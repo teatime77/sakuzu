@@ -1,0 +1,23 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "strict": true,
+        "skipLibCheck": true,
+        "esModuleInterop": true,
+        "forceConsistentCasingInFileNames": true,
+        "noEmit": true,
+        "baseUrl": ".",
+        "paths": {
+            "@plane": ["plane/ts/index.ts"],
+            "@i18n": ["i18n/ts/index.ts"],
+            "@parser": ["parser/ts/index.ts"],
+            "@algebra": ["algebra/ts/index.ts"],
+            "@layout": ["layout/ts/index.ts"]
+        },
+        "types": ["node", "vite/client"]
+    },
+    "include": ["app/**/*.ts", "plane/ts/**/*.ts", "i18n/ts/**/*.ts", "parser/ts/**/*.ts", "algebra/ts/**/*.ts", "layout/ts/**/*.ts", "vite.config.ts"]
+}

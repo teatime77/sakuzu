@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>sakuzu</title>
+</head>
+<body>
+    <a href="./plane/index.html?mode=edit">作図を開く</a>
+    <script>
+        const target = new URL("./plane/index.html", location.href);
+        target.search = location.search;
+        if (!target.searchParams.has("mode")) {
+            target.searchParams.set("mode", "edit");
+        }
+        location.replace(target.href);
+    </script>
+</body>
+</html>

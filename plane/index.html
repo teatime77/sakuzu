@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>sakuzu — 平面作図</title>
+    <script type="module" src="/app/main.ts"></script>
+</head>
+<body>
+    <div id="modal_dlg" class="modal" tabindex="0"></div>
+    <img id="pointer_img" class="pointer" src="./images/pointer.png" alt="">
+    <img id="pointer_move_img" class="pointer" src="./images/pointer_move.png" alt="">
+    <div id="katex-div" style="display:none;width:1280px;height:670px;overflow-y:scroll"></div>
+    <dialog id="help-dlg" style="position:fixed;right:20px;bottom:20px;z-index:10">
+        <span id="help-msg"></span>
+    </dialog>
+    <input id="open-file" type="file" accept=".json,application/json" hidden>
+</body>
+</html>

@@ -1,0 +1,4126 @@
+[
+  {
+    "file": "algebra/ts/algebra_util.ts",
+    "sourceSha256": "314eaf54099f824a1e8e8eb7f6ccdcfd5dd8d445261009f63fedc420f5ca647e",
+    "copiedSha256": "524f36b97b3642337f37e7f31a67dd521b87380a048d1ef80c59e7bb1df04091",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAdd",
+        "sha256": "86a3207363fec9436bd9f2530e8db59795256c268ba9cb7dfcf3797918d385fd"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeMul",
+        "sha256": "0ab661d0109d5d32e7d55f789bc88936aadb452f031a75ad529e08aae77c31c8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeDiv",
+        "sha256": "418455b6952305b8c842029c769b3b5ed516e2dc723e9c03386e1c26cbf6d5af"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEq",
+        "sha256": "51e41a38bfc45ee19fd81fc581a79d3c78ad0134992a98780b3d372e24f564ed"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "hashMap",
+        "sha256": "34fd4036da0768f6a3e126306b3e72d269caaae66faaf23ba5387cbbb38b7a80"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initHashTerm",
+        "sha256": "1fbdfb6a1d10a82c99267011b79339de23e3631de555de8ec1966bc4700baea1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "hashText",
+        "sha256": "d0cc6d9ab3183d381b6b957d417af286903ff5264fa8af719e2813b4fb0c4c60"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "hashRational",
+        "sha256": "e5d0c4896c29e581cac12d37d72e5e768638140bb6ef8df1f2a314cce8badc20"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setHashTerm",
+        "sha256": "b1968ee46bdd11d41938b026ebc03dd62d40f3aaca894183a6f7aa009d0ec76c"
+      }
+    ]
+  },
+  {
+    "file": "algebra/ts/algebra.ts",
+    "sourceSha256": "6ae4963f1e764972ecfd3de3f4f53ebcbb20dfa44c0983991270783d4bc82089",
+    "copiedSha256": "0c15309e0197d95c577dfc49a3d1f3740120ea43fba081fb21f6bed3e5d0c93b",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "transpose",
+        "sha256": "dddd4d6dde36df50ee7971cfa580af0ef330623c0c7bc397fdcc867e2169c704"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addEquations",
+        "sha256": "a093dd0e8b2362b387403c8ea89fa2e6bf3721bee6258bf5bda06c3758ced8ae"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "highlightTex",
+        "sha256": "ec4c958ce54feac00578140f8536800cef0b3895f80d8187ba437877690e7e11"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "substitute",
+        "sha256": "ac194549a34756e636ba42fbaa3bd09334cf8f6806f0f216d49211655c0e9def"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "mulTerm",
+        "sha256": "47a261bdcb7334f12f2451ad13224e04d5ef810a6bc74d3b992ffa0d72a51436"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "divideEquation",
+        "sha256": "e2323a9281004ee19662d5bcd6903c4a77a0265a76b74ead19fd4b1bbaef6abf"
+      }
+    ]
+  },
+  {
+    "file": "algebra/ts/index.ts",
+    "sourceSha256": "47437b8cbebe05dbc20dea090fa31a784ce2ce9ee28a761b3157380a9f925221",
+    "copiedSha256": "27af98d3390d9acbb28e085d440175e94c57a189ac19793cfce5678b7e882d18",
+    "complete": false,
+    "declarations": []
+  },
+  {
+    "file": "algebra/ts/simplifier.ts",
+    "sourceSha256": "b07530b256490aee906679812b58188646735590af365f3489570912f388a7ae",
+    "copiedSha256": "4f49632b7d87d3ee8432f59fb94766b7a9f6585c803c5c3026454da82e32901e",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "sleepAlgebra",
+        "sha256": "6b72d2ae86481b84298ed82405d826bb70bca3cf074ee6b885a0629b517c9f03"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "simplifyConstNumMultiplier",
+        "sha256": "4184ded38a814301a7d5834a250e190fd7e7dd347769578363e221649a06af6b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "simplifyNestedAdd",
+        "sha256": "a3f9f364d49a1e4d1185f900daac76f415159e093a2a6c740a0ef80713a5d3a6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "simplifyNestedAddAll",
+        "sha256": "4e9b2d7a954ee161fabe430c2a6e33b5010d71e7bbe3f3937ccb55922b0a6a44"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "simplifyCommonConstFactorInAdd",
+        "sha256": "24f789c585b7b88260fdcecef2d1dd710f878082dc8943d8bc586866199beb2c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "combineLikeTerms",
+        "sha256": "117bbfbe64b6d21bacb2b6bf3dd4b7546a68c1b515f3c2e343b3c9d9f5b02afa"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "reduceFraction",
+        "sha256": "d87caf30256dcc3674487cb551221e77b64dfaa3b424391b773528c0f47baef6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "simplify",
+        "sha256": "020d25f098fcb7a86ffd4d583d35133555522fe86af771bcffb7c584d175161b"
+      }
+    ]
+  },
+  {
+    "file": "i18n/ts/index.ts",
+    "sourceSha256": "8ea679f47c4b567f85fbaa3318d9128dbf6bda6cbbd89ccff5e728acaa07674f",
+    "copiedSha256": "9c9aa59dbd22500f167ca33b9c51a1d2622161715afbd293453175e7e28673ad",
+    "complete": false,
+    "declarations": []
+  },
+  {
+    "file": "i18n/ts/reading.ts",
+    "sourceSha256": "bd41ec9ace1414ffbb5e67cf25bfe1345a8ab3eea892ce6624bb329414f65230",
+    "copiedSha256": "86f3c07835dc15065957be9bef1a285ee9955efcb5634ff03c52ce4420002985",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FirstStatement",
+        "name": "urlOrigin",
+        "sha256": "c16bcd0f9175cb1fdba9617dcfe71ba3685d3dfd519b0ec8ac0e704051f08109"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "urlParams",
+        "sha256": "638f333b8f689057399fbf1a31219f2c2a6b07f68a6b0031e0ee887582058e78"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "urlBase",
+        "sha256": "166b51546111052fa4dba3c2f4ed6b27fbd5f67eeb507775734bc4ead63fda22"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "appMode",
+        "sha256": "49814611869acd6a3d086b3fbd53492e0326e74020eca279577e5768ebd52bf7"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "isEdge",
+        "sha256": "4d212479abd99cacd08cfb41a9854abc9ce571ab6a178906a3bdaab11771e5ba"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "AppMode",
+        "sha256": "34ec8b478557ef370952d74fe9ef53ea3161ecaa75c45bf0f9fd3987491fb57b"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "textLanguageCode",
+        "sha256": "da07ccd820f9bdb58abd48718bbdb428a384b2811cfa2dc71d49c75c302ad353"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "upperLatinLetters",
+        "sha256": "187d5bddc745d8a5922bd64dc84044e320800649dd81f1a5f740847f89b95365"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "lowerLatinLetters",
+        "sha256": "b080104722da9124c5d375b57f8902ff0cece7264209461915f9c5a983ad2291"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "latinLetters",
+        "sha256": "c46c1b830cdddd944a40c975afd0df9371367b4bd487d099b46b761260bf81e0"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "upperGreekLetters",
+        "sha256": "c679efa3f9def7b7f43868a0d5f5494ae9ed182a8617d1ac4279015b8d6f3ff9"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "lowerGreekLetters",
+        "sha256": "b9dd7203981c8131b34d3d569754935d004c4bf74ffc15149f395d8c6ef4d8f0"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "EngTextToId",
+        "sha256": "818be85266b7322af831becf711f496616e09897befb1a019b4c1a4ce7591890"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "TextToId",
+        "sha256": "365b57601764855fecaba34f1b73a1073e563620dfc9e297d9db31a258cab2ee"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "languages",
+        "sha256": "f4a5e5b15c2a94fed55749641af3dd42516f89e85fcf5d5c3e97e48f16d38574"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "engTexts",
+        "sha256": "46891236345f0bd1865d811acdda4446216c4eedddb982473d1a8d1dc96ed0eb"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "quotationMarks",
+        "sha256": "6549cab4d38f8afa611cd5133da38ab2e7e62e26d04d822165c0152d7b1e49f0"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "translationMap",
+        "sha256": "c8720b513f88e5d87768f4b96fc5e7acdf1330eca6822db54372ddc13f262f38"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "maxTranslationId",
+        "sha256": "6ada053f8ff3de9316476609f131b262dcee51375ab016f1b736372fdb7d5db1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setTextLanguageCode",
+        "sha256": "40f81cc9063810a0132017f10e9360a01426980f2620dda8e7611e293d62be2d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initLetters",
+        "sha256": "e082e640862667af3143c20bec42ca77bd2606052f60870fc54eb04513a31e3b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "TT",
+        "sha256": "9f00900132976a936487939390b0c4ea035979f9d44e47315481632eef77cd96"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getIdFromText",
+        "sha256": "59eb7a9aee6fe68a6766933a593b8d9a2e3b0d4bbecb952b0c62a9b9db30924d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getQuotationMarks",
+        "sha256": "317c5f88ddd95ba8f4bfe931e052278c580313844cb5ad46784e7f026f1277bb"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "token",
+        "sha256": "ffdc029102df398a7495ce70dc5d4387dda2fed61fe0390686e5fa87e9cec9a3"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractSpeech",
+        "sha256": "4ebdd39624d4d0a7ec4a6eb0ad296974cdc32ebb0b1e428ad20d60783b1af2ed"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "Readable",
+        "sha256": "3ebc829009d2efb4d5d48259f6a34b1c512cc7f1bf4051146085cea5053eb686"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Reading",
+        "sha256": "1f40e36fe76ce756c6238fe437b09f573b0b0e14edf2a88daaa86203a0905e93"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getTranslationMap",
+        "sha256": "b7d04f2315c92652b23fb9ad7b5a5c3f107125e476998e0f3e23f0a8bf4237f6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "loadTranslationMap",
+        "sha256": "7d20ffae6a6cc5d9ff0a9d1e7adde013eb8238b55108de67f021f72af924ee00"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "checkBrowser",
+        "sha256": "f911efadfe6536471fe300f631c68d066bec3a6970b1c43f79f8575117590912"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initI18n",
+        "sha256": "7a4e130a432b30da0171a699af1a9e8fe675316a503beb69f892317c22016ea6"
+      }
+    ]
+  },
+  {
+    "file": "i18n/ts/speech.ts",
+    "sourceSha256": "154a9e851bb93cb00ab3757524731dae8a097aed1816231bb4d4621e6317e702",
+    "copiedSha256": "2cc3e6d649ac88a9f31c5a60edb05d1db53ed0ef91b79d070b38d726b01d8734",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FirstStatement",
+        "name": "voiceLanguageCode",
+        "sha256": "ff7779ac50524525bbf7df032ef348bfbb1062265c88d2b90d73fff5ad022753"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "onSpeak",
+        "sha256": "3c6d10a1441c0dc43842e31225121bcd5fd7cec79d1777e634a0981ff1494851"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "cancelSpeechFlag",
+        "sha256": "fae94d6b0ef3bf6880202592d77b0b6b2f05b7cc089facbaa2e701dad8ac942c"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "voiceMap",
+        "sha256": "2c8b42a1650457a6a9611df9c332d616a4677752f2982b40643fd1365aa42975"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "activeSpeeches",
+        "sha256": "de2d6d7a4fce8fbb1cc10945bff5bde3a606befa57c59f4e78758ba617af4f15"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "speechListeners",
+        "sha256": "ab7cceaa0fda7ac42a621b5eaddf1b887124af5ceca9de2d70555ed971668284"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "langCodeList",
+        "sha256": "6a0d527999badee25e623744ed47222999551844614ce55d6931b181c6f5472c"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "langCodeMap",
+        "sha256": "a96417fbd279dd89f1cba6d06dda816b49b5fc711ccc2380aaa278eda76a37ac"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "voiceNamesDic",
+        "sha256": "12e4301bf6136c19f62acac2ba9c14f9a9478ff6d0b2194f31404e7a48742318"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "languageRegion",
+        "sha256": "a32826644ba80641fcedb709a34687086746ba572568b3efd78e456d58408a69"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setOnSpeak",
+        "sha256": "1ae43ca3e29d595f36b4d53ed4154eb2299ae1f217f81c192389f45894daa226"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setVoiceLanguageCode",
+        "sha256": "db4d46b0d0be32b61514b21aac9c5c5a48a091e59bd6dbe6f3b4d0138c4471db"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getVoiceByLangCode",
+        "sha256": "c0175a5d3f2cfe4281735f036724c1eb4eb4dd2437504338fba9e406403b2a0c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Speech",
+        "sha256": "38e248fd6985ea90e7ffb4de3fcb92b92a97c6957ae577ac0e3ec1830c58a8d1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setVoiceList",
+        "sha256": "63b0e61d2f486d309420803745ffd5c9e986a23e11b5f0af192ef7e88cbedea1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initSpeechSub",
+        "sha256": "74399a42a1c67098369cfda208208f9b23bf2815bac742c11453fb0b93835d4d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initSpeech",
+        "sha256": "c5e083473a918b16804b6b4626b8a25cb70b24c32dde07bf96aba3b97cc31a43"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "cancelSpeech",
+        "sha256": "8ba640adf37c18a8b42baad19e1d4ec715173e8a2c4fa3c4fa1b84321d9997d1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "disposeSpeech",
+        "sha256": "c6dafe03681c57ab847595f8a94c10af543b183f7b7f03e1f1d4d30809374e8f"
+      }
+    ]
+  },
+  {
+    "file": "i18n/ts/ui.ts",
+    "sourceSha256": "b9a271747051ed23614708a5de48e95ec61159df22daa36ee5b31a297269379b",
+    "copiedSha256": "80515cbffec1774ec9773bb7fe632a64d99dfedcf3dae88bb73c19f883833c89",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getDocumentSize",
+        "sha256": "b012c1efe02022233249e58907f2d7591cf0512e4750587496394aecaf2e59c4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "pixUI",
+        "sha256": "b587d5c89c4e9ef852c2c04d6adfebcf1978469515f1fb753aa904be3e5afd94"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "ratioUI",
+        "sha256": "fb88f1274a839cd8526262900f8ae2787ac9903e5d0098d39460cc49feafe235"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "ratioSum",
+        "sha256": "485308d97285e11302f89520093f19e91b724319c64cc3598fee17506e966761"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "minTotalSize",
+        "sha256": "ed65ca657769e864c96cb8ada87ced6bfbb7ccd636d6b2f0f3fd3d38af29b23d"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "AbstractUIAttr",
+        "sha256": "ce5bfaffa13c02c6c35fbfb17dcf706757e069f16a80d82c8e570909e10cd273"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Padding",
+        "sha256": "db540fb1722951761fa1412ea5e1680ccb3480166f058f9b2fec4ea6db203a3a"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "UI_padding",
+        "sha256": "c2d3198cb9ff6ef2510293550e077daa64e9630d9a19ec5031086749048c1370"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "UI_borderWidth",
+        "sha256": "5a7634081da57c70e7816fd47a06f8986a892307ee134302a653c6e92e0f26e9"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractUI",
+        "sha256": "a069cce70e310b26c8926c4e42b05fe8c10be241327d16b45f331a11efe06a9d"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "IGrid",
+        "sha256": "82ed5d4c983158140ab9a60b317449530a271177ab588a542bd50ce8ba617bfd"
+      },
+      {
+        "kind": "TypeAliasDeclaration",
+        "name": "AbstractGrid",
+        "sha256": "716be62148ce0de2f11c5a340eec06b5341bf811bd8c8f1afa2aea4e4482ac8c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initGrid",
+        "sha256": "88952dd540f105d66c91ce318857c5e48ca0fc7768fd8269892a232995c82bf3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setRowColIdxOfChildren",
+        "sha256": "a096c8621f628319a09f9b8fb1135d84106758defc152a54d6a2b23b142b44ac"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getColumnsPix",
+        "sha256": "a7b0c1202f294cac2cdad8f0a425051b30d563c45a263d58b7b7d4383fa18aab"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getRowsPix",
+        "sha256": "f5ff5d9e08f7a63d7081a8a5494710dc00cf8dbd33f6401f557e65c1f99ca525"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setMinSizeGrid",
+        "sha256": "16c1875e1183c96f06142ef7416217d7ff7c01862f0a273440fcb387b33b1842"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "layoutGrid",
+        "sha256": "ba7694ec07404f2a1231e0c0478b0d925618063a4a287ebbcbbaf69c22fb055e"
+      }
+    ]
+  },
+  {
+    "file": "i18n/ts/util.ts",
+    "sourceSha256": "cb84032e65cf9fcadd82a79438064b5f2f95ce248107fe3ccd8a6c8a91b61a2f",
+    "copiedSha256": "46ebca50560b75d9032c9ae0f3dd7db169db639a3fec92a7a5c1804a7398e21f",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "EnumDeclaration",
+        "name": "PlayMode",
+        "sha256": "25d923f5d313f6aef1e0b2dd38a3210505da2d23d57049be21399fe90ac910c9"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "thePlayMode",
+        "sha256": "dc9b277e3d3d1e7640c239ce11f0d995764b919481b988dced2249ea1219276f"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "$dic",
+        "sha256": "0c74d0a7edf7a2446e57b1942cfec10ea2ee4487b17ec877d324e40afff878c1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setPlayMode",
+        "sha256": "c96fad879c7d89ffc58e6ec190eec53ce673299388a5875879a32056ac67e4d9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getPlayMode",
+        "sha256": "4832a29c52604863f4f15343668be223489056a806538af887bda40cc54e09a4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$",
+        "sha256": "faa12cb9809f97d836bd48bfb8c12d750d0eabdcc13a07e8891cfafe2dada785"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$div",
+        "sha256": "da72427adefecd1cf8e633a6c467fea757fdd7d5b9ec625173f5a81cc56ed500"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MyError",
+        "sha256": "fb75a1f7bfc15bdc9c488a681ec684b47fa28407e9ea06a1d4dea63353d5c0e6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "assert",
+        "sha256": "da63bd40e91f347c944f69baeba8710d14a290f5734d05ad2f065c06c6691c07"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "check",
+        "sha256": "1e7b2a8cd7ae707a58d5af574dd8efa0e6808f3709cb951ada775234a746c133"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "msg",
+        "sha256": "8ebf2927d0eda0cabc0d6c9cf4547dcb69daf43fe78b179970d473016f402fe3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "sleep",
+        "sha256": "49efeeed904ec0c3e8c2bd276e85b800a695afe0a5e4b84c611f91d7cca3d455"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "range",
+        "sha256": "ed3d2f4a29853656c7fd9d0b766853cec552ecfb1eb669f90ad3ff46448159e0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "last",
+        "sha256": "924bb6468453440084b404e7c6da05b3704405434140d4c034d4f3f3d38b78d1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "unique",
+        "sha256": "1da95b512c51a5ff09a783c5bf359294f014a8ab60cee31c28d039af705e0a68"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "remove",
+        "sha256": "2b9e231b625a55a1603c6158f698863b78d7740e36b1669bae3a3e86387de773"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "sum",
+        "sha256": "86d2d80b4c45a1293b26553e99c9ada5aac17bec6992cd0f8f6eca56b95acfc9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "intersection",
+        "sha256": "8f50c5b4cb8b90657baba8a598788adc0f1b75f1e371f3a2682f89e28b941542"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "permutation",
+        "sha256": "98e500abbb921cf2e29b4b26af4b6e4a7f341bd5744b1448d3dba64c99396b9a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "areSetsEqual",
+        "sha256": "a360b649cf9672fa4feed7df42da2c615a150d693e78d585a1a6b4aaa4ac29d8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isSubSet",
+        "sha256": "051dd27060d93ca404340ec5bd2dc1cef3a0530c2886c3a0b04a29b2a1f64ec3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "fetchText",
+        "sha256": "352e576d08cdceda583dddab5d7f5ab772d07b3050422addddb3ccb7a429a0a4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "parseURL",
+        "sha256": "3c97e4743b2c80fd9cb05a69e14010a65f2521ddd4373634efedb812208d5e89"
+      }
+    ]
+  },
+  {
+    "file": "i18n/ts/vector.ts",
+    "sourceSha256": "840d471198d1598deff6f3c6d1b04120cf89556ace7bb0089a3e3d834746f977",
+    "copiedSha256": "ee614c11aa366e39efa08334106d697c95c340a45a512aba512211564ee7f5cb",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Vec2",
+        "sha256": "5d5b0d58b95156e7061dccfff0f1507353477c4e03a24d0c28c534728e95ec98"
+      }
+    ]
+  },
+  {
+    "file": "layout/ts/index.ts",
+    "sourceSha256": "f1e618703a298380b470177c739488aebdc67233d770e0589ce2aa0773cd99f8",
+    "copiedSha256": "e9571f7642224c1e25d18319495a220d76d10ce7c1fdc4b28689ad35b5064cb6",
+    "complete": false,
+    "declarations": []
+  },
+  {
+    "file": "layout/ts/layout_util.ts",
+    "sourceSha256": "72434a9446ebebff68b8270d7dbf3d5371609d06b1e8dfe3d947782959fce719",
+    "copiedSha256": "04d4a6f5c02ae3bc97012a54c48cae257c28ce6cc4152223a5e3e90534e133ca",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "linear",
+        "sha256": "d2b747dab96f8911df949d2914dcbe7f7c0554f82f182bcae9dedf7f4d4b6b5d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setImgFile",
+        "sha256": "49fbe3305de9f96a207c947f2c0ce52da05615f21fee9a4d1cc95757342b6a1d"
+      }
+    ]
+  },
+  {
+    "file": "layout/ts/main.ts",
+    "sourceSha256": "3e3aebe238c765d9a1312748f982082d1ad0d4453ae20cdf575ee0136ce2af0d",
+    "copiedSha256": "74963d7a81237cf15efd98b8310fd3282ac6490e5745c822b26d992423ab82d1",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "TypeAliasDeclaration",
+        "name": "MouseEventCallback",
+        "sha256": "e949c45d1491fc6fd9879c33d8cfd558b02b2ea076d51b1767cc170cfb56ce74"
+      },
+      {
+        "kind": "TypeAliasDeclaration",
+        "name": "EventCallback",
+        "sha256": "b04442a7619074904112b31f0353f3a3f5c6c70ea005917d648e1e9a8d7ef839"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "fgColor",
+        "sha256": "b7052e9fc816acdc2e936682e65f750733315a53ffb8052c5e3b13cb96095087"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "bgColor",
+        "sha256": "f47f19a1049d3bbc62212dca50652785b333304a226ffe7053f8c9393ceb3f2e"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "modalDlg",
+        "sha256": "9d10e4893b0c272c7f90e96eb7ce1ce09f92f31e44538dec535dc2a3548a2405"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "TextSizeFill",
+        "sha256": "cf528627b050a077c96f967f4d6985f93dc6defddd3ba5a0c456861f07895cdd"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "inputPadding",
+        "sha256": "0bb611ff3d119ab2c7b031d5c705bb882b432b37c177709266a21b93ca5bdf18"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "Orientation",
+        "sha256": "e3ef873a37fe2e42a8d5bcdaf69784b64ae0bc0cd85f18788fbae5c732bfc753"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "Attr",
+        "sha256": "e0c2951de97b9850e60e53d9e01ff7808a20783c4865c1952f105831209db616"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "UI",
+        "sha256": "539320266b34ca50a470f5308e26be9c770aadb1fc91b7c9dc450485cb60650d"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractText",
+        "sha256": "c10b6407543683ac9d54de0db73b44091b07843ead27efeeaa79bebcb561bc0f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Label",
+        "sha256": "0b83b0b205a7485347fc082f2291b45923245ca99f0d5fa2d9cc3345df83ddd9"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextDiv",
+        "sha256": "8ec7e0a0569d34878c11f95ea97ed074359ae95d8a8c957124aee57c8c4995c1"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextBox",
+        "sha256": "a54c6ec32bd25501bba7e99acdf5589772096769656612630e177673cb3496a5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LaTeXBox",
+        "sha256": "bbe360b7b390fca31a325d060073a5164cf0ceac45cd41d658f8b9cddfdefca5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractInput",
+        "sha256": "4174b17ecf586793fc75f7fab371a94b9c1fc0a3164c484d3c965e250e04cbe7"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "InputText",
+        "sha256": "42c8bb6a495c460b3cc60613c0adc40ca6dd450a52c760be7df4285f0b8b3b72"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "InputColor",
+        "sha256": "e61a6d6740227f7d837757b7be6bb5f14f6a2d5ba5dfdb8d4f2fcead85240769"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "InputNumberRange",
+        "sha256": "defe1eb0968e825fe5f19ed948c0a6b3a75908c0527bf605ee54f00e0c028124"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "InputNumber",
+        "sha256": "6eff770c2f8d75ef1b586082b45ffa61805c4cbb69b454936eac0d597c2fdfe2"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CheckBox",
+        "sha256": "39106e86202fe8a73a32bbcbeabaf3d320a1d1cc19853215eb346e9650265a09"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextArea",
+        "sha256": "85eb133960d170e9f6748683ea0fbe3a7c4bd1ba2f19c548acea259514307234"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Img",
+        "sha256": "6cfb43535bf92f804c76f0002f8a22d0fe028e3e92a858273fed41893dcb1167"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractButton",
+        "sha256": "1caa7d832d446dc69cfcf614fcab2f12ba02d25d9e45a1f4e9fb56747d41b5eb"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Button",
+        "sha256": "d946f1cff3d7b53fbe4a54f556356f7112f1843fc36b3c3dd01528ce418868b5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Anchor",
+        "sha256": "df727eca11c9eb2666edb4142b653e3ca329eaf57e6f179d1e4a0bf1873f3e8a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "RadioButton",
+        "sha256": "41e38d703b71561e36436cb11fbaf34788a8c028f6fa3ebad31fee6c6089920c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Block",
+        "sha256": "9cda06e1004cbc3ef90eb724419642455f22b67d3a8ea4d143ffe867557be343"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "autoToAst",
+        "sha256": "e95a7470c6fa82d714d9a9693726051ec62ab98356a56ad1e656c7b9d6433a1f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Grid",
+        "sha256": "3e93a51e48418d0d0edf1e51c5f1f01ce4f15c7c7256f073cb4f50d761a49f9c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Flex",
+        "sha256": "42af2fb001ba6b7e87e836d330a61822f81d7219eade50df3395623cfc446ecb"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "SelectionList",
+        "sha256": "cee4d874245fe71d82f90f9cc28c26d91683f46c68a8ae8d18fb01469bd2f143"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Dialog",
+        "sha256": "bd059b987bc50657bb824532ef80b841ac800758546f7f3a7dea2a33d373706e"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Layout",
+        "sha256": "c0c3906521164a6b691cc759009ac4173d671e22e883bfe0ecf790dea75e159d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "saveBlob",
+        "sha256": "5714c524982185bc28a52d1c55e8933f376aaff0dddc8d9d668bc6148deb80fd"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$label",
+        "sha256": "728d6b5647445c1023bcf6b95cff61ee065b5eddc7016242d3ebf18e8caedfcc"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$input_text",
+        "sha256": "8c138b26c04a9fc8f4485979c87d936cd56edc8ba046209b424112ef8d89944d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$input_color",
+        "sha256": "692f6134dca3ab67904f2d95ae877834977ed64d0c2f99743f4b6ebc5d691a46"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$input_number",
+        "sha256": "944e9987901557b43422ddc51a09f29e447f83dd267168e13b88503c3634ef95"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$checkbox",
+        "sha256": "9fb2a24ffc7043ed9a174212a7f2778a92ea6c9daa018430beaa3df9f44ca648"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$textarea",
+        "sha256": "458541c702ba3c04d01e76f6f749a44da3970dcab6acb5cdcc7e62431c232d30"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$img",
+        "sha256": "91e77ff9b0eda71ac920c28e291f0747d045feae43b2b68e2fbdcaca8cb2a456"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$button",
+        "sha256": "c457a3abf29645185e9bff4a35ebcddb4ccfb62239518205a96eeacee995c358"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$anchor",
+        "sha256": "fff3b3ac89d2889f17cbb44806f4e82ad675bbbf28e7078a606c80ca998a5c19"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$radio",
+        "sha256": "003c062cc52c78fd894830ee22a2a6270dd2d78107a708905cae8cd3982c8332"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$textbox",
+        "sha256": "01f5fd40143132d9f43bd1bc4558ec41962facb114b83f566772d2264ce6b8b3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$latex",
+        "sha256": "89f5d2c303ecda0ed46d8d808f0bfcb0aee8a35494d5e3591f280c890177aa28"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$block",
+        "sha256": "d77f0d9a710c4b43f4e09d83147e95b82804c10ff5587f06398bf14128f91a27"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$grid",
+        "sha256": "ef194f1adba3fc431a0d09738e125f6b8191d211d7049963379946929e5ef3fd"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$selection",
+        "sha256": "f8f4fdee139b5d747db16c5aec7f05a23d28650a9a99fd6a85cd2268a89d838e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$flex",
+        "sha256": "89c4653f1481e5056645099e99f65360e0e494a10d9ef8ac8c0529ac2aaab2f4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$dialog",
+        "sha256": "f079fc34c956d9f38a23558f6b6158bb019e43aa83879c6483427c11f51cfc80"
+      }
+    ]
+  },
+  {
+    "file": "layout/ts/misc.ts",
+    "sourceSha256": "ff459467470a733fb604c3651894001b35c5d01d6db36046df5cf73f78ed145c",
+    "copiedSha256": "7342d6a66c33d854e4e2bfe06fdc9540fc9c9be898ec7a376a00806295f02073",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "closeDlg",
+        "sha256": "db6ecb0633ca2346f3b7a26826418e835c194b4b81beb6eaa3862d94cd150657"
+      }
+    ]
+  },
+  {
+    "file": "parser/ts/index.ts",
+    "sourceSha256": "e343fd0a8970d35e8c607187cd9ef10f3f86e578e4943a984568b6db9df58e27",
+    "copiedSha256": "eff31b09f9090ef1ea5f1fc3a8ccc494b83c8a6c771e1afc5dedaa6668c970be",
+    "complete": false,
+    "declarations": []
+  },
+  {
+    "file": "parser/ts/lex.ts",
+    "sourceSha256": "6864c75b10b3112c0be14ba46f3bca4f99abf0e3f9969e040893cc3588e69aa5",
+    "copiedSha256": "2631bad65c9306bef0fcceb1cbc6daecba7ccf58ccb75d5a05ed5cd20f28406b",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "EnumDeclaration",
+        "name": "TokenType",
+        "sha256": "57f2e7fdd9791c0b3a63abfec44d9c6259440e9a949ff81101e3f830ba205d31"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "SymbolTable",
+        "sha256": "031db1e65aad852b0f986ae43984a96a6c61a387454de898567e8e7a7e77a30f"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "KeywordMap",
+        "sha256": "ccce7c62919f2b8ed5e433c217399601561189164ef1dc25547983376d73a662"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "IdList",
+        "sha256": "a7c4bd930ec864787e26e9ae9713246fe7dbdf3f2dcd2ea0469765464d6d8aa1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isUnicodeLetter",
+        "sha256": "1ca3f4cdb95ecf7475125df68acca6b11b48455ffa7a3077e3cf65792fd79105"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isLetter",
+        "sha256": "4c965768739ebc4836d5386fe9fd1fcbec6cbbb8ce56181fd0cb600eda09435d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isDigit",
+        "sha256": "18c5bf045103e8acd3b6fcf7f7ace79f9c55841de47e944b75aa67c2fb340847"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isIdLetter",
+        "sha256": "d43f1c5fb63f2a2e9f020c385a5f54e2816c65ada495ff481b97b7b8228350a9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isLetterOrAt",
+        "sha256": "893d8a2b8d16a618c55886ba9469e88d1116dbf2ca9b2d62e5b1c970c1e02100"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "TokenSubType",
+        "sha256": "cee3b82c879e713ad4c27d84a4ec09720fe135923458dccbc380a629de526822"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Token",
+        "sha256": "97253f0fc0c5b5eae0779f2e035d77dce08767cb73f64f51c98c3e09c7bf84b5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "lexicalAnalysis",
+        "sha256": "5b1426ac18bdc0d9506dc3493b4e5dfbe946b825aa8e25fcabea81c879fee1e9"
+      }
+    ]
+  },
+  {
+    "file": "parser/ts/parser_util.ts",
+    "sourceSha256": "eccddb3ba7db8959100a27cc8b15e555a265f915931beccf1d3e4750fe4e3914",
+    "copiedSha256": "d5b33606fcc57b1e912fa50ca3813db7cc572969056cf7d19effaef5e88efdce",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "MyError",
+        "sha256": "adda71d2c7d4662abd2f7b00da52c50e7a35e6ac2b4b19e95abbdd19d030f017"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "SyntaxError",
+        "sha256": "a08d1747cb745d0655cac9dd099dd8221a9bb68f530b09f9e3c73814435ea35d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "assert",
+        "sha256": "da63bd40e91f347c944f69baeba8710d14a290f5734d05ad2f065c06c6691c07"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "msg",
+        "sha256": "8ebf2927d0eda0cabc0d6c9cf4547dcb69daf43fe78b179970d473016f402fe3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "range",
+        "sha256": "ed3d2f4a29853656c7fd9d0b766853cec552ecfb1eb669f90ad3ff46448159e0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getUserMacros",
+        "sha256": "8dd1641d58b44384dca6634ea26a4183b3dc85c03c36292cbb1939255b29d3e5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "renderKatexSub",
+        "sha256": "bd0b006e2cd47eb66044fb34a2d6104e2aad1f707069aff4565db25ef346bb87"
+      }
+    ]
+  },
+  {
+    "file": "parser/ts/parser.ts",
+    "sourceSha256": "27500821cafc1047a41617989e6254e67a7c26d5f1627a41b7d9f6e752c08a4a",
+    "copiedSha256": "fa7abcc0a33238f26c3005ec0fd542f75a19358ff47c130e612065fdca1d4d3a",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "FirstStatement",
+        "name": "isProof",
+        "sha256": "1b3e048b789bbde583a9aa152ee119e55b21de6b595bbc9f819ea35f4522fd94"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "termDic",
+        "sha256": "04324195c7673f7ef85539b1c0a0e712edc91595cc5d8b9f721d82db220a8539"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "pathSep",
+        "sha256": "5b11e66900330b451c7e15edc9f4f9438afbf39717865e1cf9ea5722c15975e3"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "variables",
+        "sha256": "81cbbcae9bf97d8fa3a7b31fbb4cd4b54e0643c8238b576a5ad35ed20ccf1ad2"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "attachFactor",
+        "sha256": "e056b3fa97f441723c2f1b0a381d4151aa8beaf2947a5417405f8fb6b55c900b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isRelationToken",
+        "sha256": "5226edc043f6c324470835002074e87477f472ea58f3f79bd58b154a7cd98172"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isArithmeticToken",
+        "sha256": "2485d61dce95c31c9c325277854935344168f187fc436b8c52b834f79908208b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "parseMath",
+        "sha256": "6a14bd99d41ba9cd3eeecb5acab5b608cc32231cce18dd037544f1992e41aedc"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isGreek",
+        "sha256": "61eb5ba21c61726b5d56ddca17f6772edd2bef8e85268a2c9e68177a5cd85ec4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "texName",
+        "sha256": "4a2fef7048c2073dc8f5d5bd8d01f1f7643b8de801d8230f7bfcd78a94da098c"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "termId",
+        "sha256": "e70e9f417b8c7a2b576c98c815a073afabc76592afa450e59274653b906f7a3e"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Rational",
+        "sha256": "577c2793d52ebef0325b5afe93c93860e475e4b510b4cf25aebe3ca3d2924e53"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Term",
+        "sha256": "0d841877a9831ba1216841e35e2bcdc57032f143f6ee78307ce1f71aa534e7b4"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Path",
+        "sha256": "58d0a13e77182621f86c76f530b21c7e0bfab85c1586f7a54eb4ea2c51219c14"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Variable",
+        "sha256": "f8303ea24104806dada1fbbaa33e915e3e112f914598b767a1a026177cb153e6"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "RefVar",
+        "sha256": "89fdcebb402a4539f0937242ef6f735a8d50a4f25013281efc3635aeadbcb16a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ConstNum",
+        "sha256": "545f3fd6035fbf442e49671c38e77bb070dd86e68a3ccdfc66f4b4ff2445cb44"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Str",
+        "sha256": "5fc59bf37ab7a1a40253a259b65cc4dda82b8ffc1cf3542597847a6a30465f45"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "App",
+        "sha256": "cc59bb327e4dd4b06a5a43bfad8d28780f68a8f67835dd04391aef6db2f204dd"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Binding",
+        "sha256": "3234d031752a2c28b681babdeb6e47b2d5011e59247465d76a76f73e0fac0b99"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Parser",
+        "sha256": "9201c7de4d955f736c5433b2acff6f9dbf6f5babe145c2b244c7f5d36116ad39"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "operator",
+        "sha256": "50d0d1b87bfd56b61b3dbdab55993ae5412bb6ec3b02cbc3a825e3b83c698abe"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getAllTerms",
+        "sha256": "47bc4971e3efade1b2291712e09deac2f48eb85f9ca6855b8c2873487c6bb76b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "allTerms",
+        "sha256": "27bbd5a148fd7cfce96d6ccca8cf00a6db1da779c182f3686f557a298f4dade5"
+      }
+    ]
+  },
+  {
+    "file": "parser/ts/tex.ts",
+    "sourceSha256": "df1dfcb27d1ee94c23083ca271b8e8fd632e1df22e87b98ccc6e6c7f2a4be9d7",
+    "copiedSha256": "7964f1f4ac8cd7a9fd142e067ef9101ee063eb32eb549ac2c3a90843465ca64d",
+    "complete": false,
+    "declarations": [
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "Highlightable",
+        "sha256": "b38ec92019d12a28e6c3bae4914d1fcba55cf735207ac6f3bfdace428b01ca2d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "symbol2words",
+        "sha256": "ebf2cf88ebc8547b55b09f844681fede262b8e132671c6a4bdbcd208700039ba"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "tex2words",
+        "sha256": "b05a6bc52a51dd4146f1600afe23226457001d625cbd80165aa0ab5d9c8d1f65"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "oprs",
+        "sha256": "aef72ff180d0672bf79ea2049a10251cffb2aeffab9aa20e102e9a068f0cfae6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isLetter",
+        "sha256": "496ba37a8fe18906a3b2b25b4eca487e95e9577b0ff0118dd6467db683477999"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isDigit",
+        "sha256": "85e7acc73b03ba03bf01dca2d1f4c793186210ca7119ec0cf571214e95a11aa4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "pronunciationF",
+        "sha256": "0a1518e883096ca78c18817029a6466bc2e895e84bb7d6f242e2b69be641707e"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Phrase",
+        "sha256": "4a330da5a131a49f529b062269bb8203f7211559c3694be36503a52db5cc57ba"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeTextFromPhrases",
+        "sha256": "3829cf29b37596e00b7d5573b511ce00fb59468af5d403604ddde5d09ae2da2a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexNode",
+        "sha256": "c8a3eed67ebdc81ee03cc4fa4377dce45a58074b08de8b1fba225ef1e52b591d"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexBlock",
+        "sha256": "ec47f7fffc649c3ab4e0ad62dd44f13d9d5625ce520c1ae5142f07ba73012bde"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexSeq",
+        "sha256": "2e285df5fed5199c00ad9c6c76a6fcc790b8ea03584db53597dc157bf1127d63"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexLeaf",
+        "sha256": "aaa94f6659e6a949e755e364d7b1232804683826c8674fa7866bdf9345bacb31"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexNum",
+        "sha256": "a991d01569d78fe984f905ba570413cc6c3e7af7d4aa2f945538548fbea40364"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexRef",
+        "sha256": "1654e8131bb1a0e797b8475fb6846d2557f8769ca7d124fee290dcc9fbaca606"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexStr",
+        "sha256": "d18a9edfbccda97c6f7016459564eb8c80d0c98462b3bef390aaa7ab2788a6bf"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TexSpeech",
+        "sha256": "8e195b7fd66730e147328a5eb7ef1ab951775a060293d1c8f4bb293e5e3f57b3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "spc",
+        "sha256": "3c3f574180508fc8ed036525cc426c1231ee2d0b2c84ca53cccec8f4bcb0f66e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "seq",
+        "sha256": "3ce3032f73889437cdc1ccddcdd869331e4d93d5be6bbd50886f6a5dca119ca3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "join",
+        "sha256": "7ff969ed03588ce101fd7eda77339a6d3c89af134e96d09300c313cdc90bf811"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "prependValue",
+        "sha256": "2f92bc47b8e2cbaed73e3ebe8538dae4de647121ece00f01bf6d8d06ca80dab6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeFlow",
+        "sha256": "9ba57ebf693efca2ca3f72605e913e91a515feaade6f9cf00e74998b8279fe5d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeTermFlow",
+        "sha256": "f788746b11a31b91cff1402c9915058a179f4466e1602f6deed19f64d6a082c0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeNodeTextByApp",
+        "sha256": "b12ba6881c2f92bf7f618a0cf799930310c2bcb6244b8ecc7e6778f45c988121"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "showFlow",
+        "sha256": "45a89a1b9a8123c140ca3c751ab963f03259d1b9c21a61177a59e6f9a4a892df"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/all_functions.ts",
+    "sourceSha256": "7f0b42168ce07c0b1daa56d12ac28385d2b03ec369bc554ff62127482b91ff5e",
+    "copiedSha256": "7f0b42168ce07c0b1daa56d12ac28385d2b03ec369bc554ff62127482b91ff5e",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "sortShape",
+        "sha256": "4183ac022a33eb1b5b9788291e353ffc8f57fb669c7c853e917a953ef70aa7b3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "lastShape",
+        "sha256": "a7cac4748aa06d03be51bc7dbc654e596ab83494024441f1376740bad7f2f741"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "calcFootOfPerpendicular",
+        "sha256": "c0d1c65e19f0419e4bcd1843a6f84200c5f58bd7d622c34e36c5d0d4bee2ddbc"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "calcLineLineIntersection",
+        "sha256": "bbbca0557f58c680529c959ba53dc8460b8da285ae8b7db5f845674cf5383c6d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "typeIntoInput",
+        "sha256": "802673fd76543561bac1fb5ff66c76ecbe8026640e49bc72b74d697fed3c5ab0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "movePointerAndHighlight",
+        "sha256": "23ef348e8747625b39ba4e4b14d937c06ce206678e86c1bc5b5d6f4ae184b5cf"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "speakAndHighlight",
+        "sha256": "6a9e5f0da104e65d61c39f486ac82e966a0230e3584d7f1997a8dda61d00c759"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setCaptionEvent",
+        "sha256": "79bfbb0549ed3d773d6699381dc279afb1c11ab1701503ae49d1c2f26d222fd9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "deleteShapeEvent",
+        "sha256": "10f085c63c6daadb9bf0aa78d6944859494de1a775659903d70e113b06214c6a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeCanvas",
+        "sha256": "3918ef358b1905a9951338c90d7ec14f8e2541cbca3b27dacd255ba19da53a83"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeCssClass",
+        "sha256": "0655ecd70c484bf32e79209fbf57a4c9b350c4bbfc888ab32de47d3df1b09a5e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "drawLine",
+        "sha256": "e39ca60cb182db7b031809716421eb8723e29af2cf519d7c8bdad68416daa7b1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeGrid",
+        "sha256": "15aabde8e511a2762eb02f64a6284c8b85e63694397417a9f142f49310b211e3"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "$dic",
+        "sha256": "0c74d0a7edf7a2446e57b1942cfec10ea2ee4487b17ec877d324e40afff878c1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$",
+        "sha256": "faa12cb9809f97d836bd48bfb8c12d750d0eabdcc13a07e8891cfafe2dada785"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$div",
+        "sha256": "da72427adefecd1cf8e633a6c467fea757fdd7d5b9ec625173f5a81cc56ed500"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$inp",
+        "sha256": "786ad61837db2a81487583129ab234fe2a3b36c1e046e21c4fdd4c7da07b25fe"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$dlg",
+        "sha256": "1e010c4f507aa38b496d1cc65fba429344bfac193321882dd3610e661dde6dc4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "$sel",
+        "sha256": "e94d067495eb54d43f7f28493f29d0ea8b695f2388fbd2748438279332518f72"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "waitForClick",
+        "sha256": "4b0d1f27ba95795a54398095d15da05dd86bd53241ac2a8019d12dcfbb557bc5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "assert",
+        "sha256": "da63bd40e91f347c944f69baeba8710d14a290f5734d05ad2f065c06c6691c07"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "range",
+        "sha256": "ed3d2f4a29853656c7fd9d0b766853cec552ecfb1eb669f90ad3ff46448159e0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "last",
+        "sha256": "bca22b20506bb511e6973fb47b2d289c62b15f3bbf3251fa563fe6e942861437"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "unique",
+        "sha256": "1da95b512c51a5ff09a783c5bf359294f014a8ab60cee31c28d039af705e0a68"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "average",
+        "sha256": "0c0e5cc28ee672e9882384d43ed3ff47ce1caadde3e4bb52d8b2de3cf5039b35"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "fetchText",
+        "sha256": "352e576d08cdceda583dddab5d7f5ab772d07b3050422addddb3ccb7a429a0a4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "pseudoColor",
+        "sha256": "6fc9f403e2a721726453f8916606a9198cb225ea17f22e00f5e2f6ea3aedbbed"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toRadian",
+        "sha256": "799868f1289461c8f5179b58647b5223c15588112dda123cd3874da3cdd4d54a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toDegree",
+        "sha256": "a94ed784b6d41a648001e31d2f4269ea9ab7648014963d524a359265fdfc3c36"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "inRange",
+        "sha256": "e2df207b8de7cba3d9985d123a8bbd5ea0f262383f5b35ea70c88b98c9e91664"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "linear",
+        "sha256": "d2b747dab96f8911df949d2914dcbe7f7c0554f82f182bcae9dedf7f4d4b6b5d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "MinMaxXY",
+        "sha256": "1cf2691b79fb37a853e2ec7304d98fba817c4ce27d4275d16c459289bcf8e20c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "pairKey",
+        "sha256": "2e6eda8fc54b6d302b60f6b77e62684a65eb0b41a2bfe4eb7e209c5b7212b206"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "sleepInFastForward",
+        "sha256": "d3262294773599af7ca3f35af46602f76a94ec29d933732103a1b15f969bcb44"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "normalizeAngle",
+        "sha256": "f7af87f5be1ff00071118c770bcf214e1f7f2bea459597a67f54ba019c77955b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isBetweenAngles",
+        "sha256": "e085ad23b4569d60fa540cef862b1bff67d84ecae8df2a5effe45027734a014a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeName",
+        "sha256": "4a8ecb844557aea817a226c177b8be275e481f0a8b50f5f8d8faf8cd87738ba7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setterName",
+        "sha256": "9688a8e2a0bada72dfc93b64c7858c19ed0650ca5bb8661d08c4ec484af80a25"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setProperty",
+        "sha256": "81bada970786dd3c987f94c6ea0383378f939a620a5cbb5a855554e2910a669b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeReasonMsgMap",
+        "sha256": "cb5c3b4b9702e39b8e19b4e2ea8fad1f3c30705c8bff834f11701e47260e922e"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "reasonMsgMap",
+        "sha256": "84f5a7bd42c1a12c6d11ba868b54156c11f8fd130425a998694e7d04e48be43d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "reasonMsg",
+        "sha256": "2da7f05561fc1e620940f95fc04154f630964a90c3f2703928662e5a355dea87"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "removeDiv",
+        "sha256": "ff1d09581142e658f2101d41b8447bbca5b241c0fc7925b467aa4cae6420a093"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "playShape",
+        "sha256": "ad587e221a8055040aeb00eeaa90ec57bfc988a387ba566d30e3f3d408e9f1d5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "appendRow",
+        "sha256": "f6d1cbb683889e085d9d456ce859f72fe116a6ab10a49e198adbb77614e349c0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeConstantProperty",
+        "sha256": "a9c663ddf0cc0e852335c361bb199d0fb00eb13ef576649ec1c3eee7cb74b385"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeTexProperty",
+        "sha256": "23d8be628d2193fd4a3be307c05402b443bf7e9e12d9de7c820464231546e169"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "appendTitle",
+        "sha256": "fd39670fca0d3ec9f15462df994d6bedebdf0390fccb8f6532bdd2332f303112"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "appendDelete",
+        "sha256": "d0ee068b5d1e417b414cb6089aeac4cb4b5b92d2e8f83b617437145cdca6dbc6"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "usedPropertyNames",
+        "sha256": "975240f4fc37cbc6897f605fc41bce070cc82a5e7425eeb83c3e0f2e46e4aca9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setUsed_property_names",
+        "sha256": "c8d33e9c93174c35feb856806ab05c0d9750310a4c938972b788f1ad1b98bc95"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getModeColor",
+        "sha256": "31dbc0d7eb6b32c324a36539fac4a01503219b7f075449ceaabf064b7a74baac"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "modePointRadius",
+        "sha256": "69f427bd1fa9bbea133862e0be71fbc87461efeb85624851cb420c31aa0c2792"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeSelectionDlg",
+        "sha256": "6262367210ef1be7de1b5c049c747031235f1734a7b420f5b19f0ac744dab72f"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "speakReason",
+        "sha256": "e6eb0d371a9a68cdc3a890492e16edde40bde6a568d199daaeaeb69f3deaf712"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "showAuxiliaryShapes",
+        "sha256": "38b9af894e6478abc42aafac55158de43083fc08593af86b964e5e481f49b7a7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initToolList",
+        "sha256": "17ff616b9c8b31ec33b0da1fea0e0f725063331aa8a0c52b6e7d2e6634a4f77e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeShapeButton",
+        "sha256": "2a89a66fc42cd51cb14317c5b42f0d8cfbd300c61578e7d4f2ca5cd31c38a064"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addToShapeHistory",
+        "sha256": "3043a349236700aa86a6c0804bf864e6821134797c5ee9e29c4901f11a80ac7b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "pushShapeList",
+        "sha256": "2edc58fa2a2042bb80c0081ba342636e3e2803edc644f6a718d96f8eca604d4b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "popShapeList",
+        "sha256": "8171de20035a490d7056c50ad158eb949f9ab84118574a72b57439e2b1771f0a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "clearShapeList",
+        "sha256": "d65f429d04d3badca0deb534bead67970a0cddd15bacf89088b56d6f589beef7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeToolButtons",
+        "sha256": "edb292d0002328a5f12eff399f2dd28b6eaaa39069eb59d59d06b2b568ae24bb"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeToolByType",
+        "sha256": "c493a26fae3a1f278c8c41c2482f0c9e36a8bf1d3588b0d58558165ee7da168c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "recalc",
+        "sha256": "ecf24b6c788c9a518501ebe17288563f8ca5dcc8eceb23a3c4dda6c6d55908f4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "modeLineWidth",
+        "sha256": "39686c6fbc46ba09e43b944699a34efb0d171e9627b051a29ece908159b9bc73"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "showPrompt",
+        "sha256": "cd6b78c6d1054985a76eae18f79a74bb3335c157809051b9db358cd971dfc0cc"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isEquationTextBlock",
+        "sha256": "d82451a1e9ed37f6e4d70f34c0612b370d2c1979dc30841ee95010efaf54fce8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeSumOfAnglesIsPi",
+        "sha256": "a7867f30c54ada3fc7f5287cb8927ed3335bfcc8baba1bc550f7815049434a53"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeSumOfAnglesIsEqual",
+        "sha256": "44ec0c323e1632270dd61a36db67c92eac95796edc1885bb898120a2b2a4e180"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeShapeEquationByExteriorAngleTheorem",
+        "sha256": "4cc29831eb4218e1271eca767400734dc77ed9f8a4c3622c75adc9c39fe229e0"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeSumOfTriangleQuadrilateralAngles",
+        "sha256": "225c8ce49dce051e9a084f5ed9e1a3a8e939585c1a6972cf2871f60478dc18fd"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeShapeEquation",
+        "sha256": "fb8a722ebd748012bc029ed95dbc209cc7a246d1802887da028e197a26a65ebb"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Angle__setEqualAngleMarks",
+        "sha256": "ddbb8213a42754ac4d85e5f4cda80648cc55d66d10555775956092d537f90f51"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "LengthSymbol__setEqualLengthKinds",
+        "sha256": "86375df87fe6a8e8600a29abf1324836058ae0e185d19fc5da6a5d6c5febacde"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "PlayBack__setStartIndex",
+        "sha256": "b9812fb2cc32a6f7dd117b6ca338a242f6fb12f08a782a0792aba82185671d16"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Point__zero",
+        "sha256": "f8183ef53c26583d5170c9551336d84acc171d27e4a7adaff0243bc61f94fb35"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Arc__getAngles",
+        "sha256": "9dd84facb9d8edf5acc332f8daee1f94401aefb9014b5e6508744a600c1c1e84"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Builder__builderResetTool",
+        "sha256": "53eda3d38cf675ecafd8042ad9bbbb92f84bbaaa6a1a27526090d43a59417c47"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Builder__cancelTool",
+        "sha256": "a1dff89e0d7a33d88b4ecd42a57a1719f414ccd05c0211e445779c5906a06acf"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getEquationOfTextBlock",
+        "sha256": "0605e60f6f6f79f7dbe2da192fd656905d7bcf569fcc30e0b3cfbc4c4c95270b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "texClickOfTextBlock",
+        "sha256": "c1cc9807e6567e08bef99b0c3d1028e468b8bbfc3338b86de45ae5146402e40e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getTextOfTextBlock",
+        "sha256": "2546fd8a4e05ad712d44d7151aa40ac8a55fb51db85a343a35e4a043139dfb4e"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "d0d46dbbebc98f6be4030bfebbe7cdc9ab775c4abd9eb362947327504b086d45"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/constraint.ts",
+    "sourceSha256": "d84eb8302d9c119b2bfa675b8cd07323a18cdfad608bf0e46e1b8bc3031d5490",
+    "copiedSha256": "d84eb8302d9c119b2bfa675b8cd07323a18cdfad608bf0e46e1b8bc3031d5490",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Constraint",
+        "sha256": "a1caf4adc3901ade917a10f3d7265ee4291829a3c5a3077ad523934c82e861d3"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LengthEqualityConstraint",
+        "sha256": "6d92643515af95e57441b3b5e6b01eafb157be26fae6a977ef40255feb902d3a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AngleEqualityConstraint",
+        "sha256": "8218ea76ebf4b1fbd265bc702e0b2f652ad5737a24879ed28b9eb5237d82f829"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LineConstraint",
+        "sha256": "08dec24676df917939c8e240fa79d1addfeda2a1798c3427b62de9def3723794"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelPerpendicularConstraint",
+        "sha256": "3995ca23b753e9d325a4129a4d8b0c208fd7d4597920c7b7aa5c073924190b4a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelConstraint",
+        "sha256": "4bce84c185e9c5e0a63349804b196ed041ec2ccc7247f64f02efa3148d1f2906"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PerpendicularConstraint",
+        "sha256": "b53a463b787ddd887be8791af590c11d0e024f674d2bf2457e7632cc470348c1"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "1fa4a7ab1d6651916c5a845301bea604f533c3fb6aabf06aa71eda743889f9fa"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/angle_equality.ts",
+    "sourceSha256": "e96b0031db62edeab65b2374e05e247b7fdbf42ad43e82eba6e155790d9c9445",
+    "copiedSha256": "e96b0031db62edeab65b2374e05e247b7fdbf42ad43e82eba6e155790d9c9445",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "AngleEquality",
+        "sha256": "8e56653fc2957a4591b2adeb05d258a7768a74804b53225ea67e271d068f12df"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "877d665a26c37197532c9ddc97cef91010615dc26e8cacdddb282c230fc13d4e"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/expr_transform.ts",
+    "sourceSha256": "b5a280830086b9f536d1537f0f715664ecd09145cd9d30e280fa47dbcbbb4d47",
+    "copiedSha256": "b5a280830086b9f536d1537f0f715664ecd09145cd9d30e280fa47dbcbbb4d47",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "ExprTransform",
+        "sha256": "a83208ea2f65c4deb142ffeba663413d956a114c9c52c8817cf7e6bd5d5d41f6"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "fa4e7122a4505b8190b8dca09cb7376cea860f449a12afccc0bef8dfa60099d4"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/length_equality.ts",
+    "sourceSha256": "90f509672674d104b70e466f49b9bf362ae55a4c0b5301b6eaefd22df549b479",
+    "copiedSha256": "90f509672674d104b70e466f49b9bf362ae55a4c0b5301b6eaefd22df549b479",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "LengthEquality",
+        "sha256": "b1e1671067dc3ea9d84be5abcdbb8eecb4a99690ac2bc192512665dc36bd7d83"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "f786e8e7897ab8602c15145f263da4b98cb47ef1f88605b99edf9916cbc75436"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/parallel_detector.ts",
+    "sourceSha256": "ca4644c359b836d8f4ee06ab2f6c0085ed95aedd9a8f80ba1a9eaf2cd1115ddb",
+    "copiedSha256": "ca4644c359b836d8f4ee06ab2f6c0085ed95aedd9a8f80ba1a9eaf2cd1115ddb",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelDetector",
+        "sha256": "00d23d389812c0aaeda679c4d93bc358c72128182978619b80b755e616941044"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "1dad2cb2c5c5b20929c521675d09ed912ee3543fd4714631de3b07d7f4f80834"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/proposition.ts",
+    "sourceSha256": "33a832eb96e973afe3830e6ddc3e639332b433d17073156ca3c6763463dfe36c",
+    "copiedSha256": "33a832eb96e973afe3830e6ddc3e639332b433d17073156ca3c6763463dfe36c",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Proposition",
+        "sha256": "a7edd0c70371210dbf9099783299652c3cef90aa8d3e8f4030af2fe178ab0441"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ShapeProposition",
+        "sha256": "9dc90ac03b59d889124f64376810b3559ffc49b47aa38f3b0a8c06f0ba428964"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "EquationProposition",
+        "sha256": "78ebd150fcdacf87295a8c4788427d030d79e8be9bab6493239371a3480c9269"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "793f4ec590d0384c8c3e19cf89e52f77df333a5b7d1ce5ddfdb87b5e361926ed"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/quadrilateral.ts",
+    "sourceSha256": "89264c43352f9cd33c9f2cea888460b2589e439c9f8cf611023376df3903f7a0",
+    "copiedSha256": "89264c43352f9cd33c9f2cea888460b2589e439c9f8cf611023376df3903f7a0",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleQuadrilateralDetector",
+        "sha256": "13335194a4841810e9837375a44c9a74da5130b9478ffe0d4b26773d2e4a0259"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "QuadrilateralClassifier",
+        "sha256": "08771546376a949f25a074a63471e01e4ca35ff683f3a7363bc08cd5fb28c4fa"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelogramClassifier",
+        "sha256": "a7964086b788c26bf4f73c2ce8b421ee75b437495e12d0f7d2cfeb939305eaa6"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "RhombusClassifier",
+        "sha256": "0d1e73f75a846b2b288a4e3735e6d480e60082ca490d6b67b82c562157e8d621"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "85ea79694eee2bfed0270decaf34a54b0671a1b9de680640a856c81ed6145e5c"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/shape_equation.ts",
+    "sourceSha256": "f83ccb0a085fa1a08277acc134f8fb0be3566e172d0c6fe73c98f9c46a4fbeac",
+    "copiedSha256": "f83ccb0a085fa1a08277acc134f8fb0be3566e172d0c6fe73c98f9c46a4fbeac",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "TypeAliasDeclaration",
+        "name": "EquationTextBlockClass",
+        "sha256": "7128ef71f73077c64f14b5bf19de3c5156caa4dd1b0b4fc309e957ce4f2e1583"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "EquationTextBlock",
+        "sha256": "98b0ed8b0a85d0036878d8a46d3c42a63fa81fa8b9a082ab670687379ca5394c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ShapeEquation",
+        "sha256": "a76de6f2e62ce845145e9a269b0b661cad0fb658ae1a3ec177ab127abd9733c7"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "ba6464d3ef6730bb506685177d86cda2de535908bb5bb8405af9a0d955d8cdb1"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/triangle_congruence.ts",
+    "sourceSha256": "332db060111866feca872ff8472615e862d53cca59343dc4aad5b130c0a6a6de",
+    "copiedSha256": "332db060111866feca872ff8472615e862d53cca59343dc4aad5b130c0a6a6de",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleCongruence",
+        "sha256": "a0bc77f267666d1fb72ca70ffa381933df58ffc6702c1bb690643e1053bc364f"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "76c5dc388c541d309fc1d515919b36844922c79a4ca9308a6c7852dc08a67222"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/triangle_detector.ts",
+    "sourceSha256": "7cecd24d2ba818b02e00f8f08427565cbf2e70de43d741bdc42b04070238f766",
+    "copiedSha256": "7cecd24d2ba818b02e00f8f08427565cbf2e70de43d741bdc42b04070238f766",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleDetector",
+        "sha256": "30f77ce3034de1ee2941d1a9fc8f1865123b981777dbe6d58822236b315539f5"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "382b11571fe9817bc0671debd65538ddd8b7ee69d602efa328c7fb82f2bd14bc"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/deduction/triangle_similarity.ts",
+    "sourceSha256": "0f3cc510e13317ecc8adc000723cd1b406920141beac1c86bd24aba4d40462c4",
+    "copiedSha256": "0f3cc510e13317ecc8adc000723cd1b406920141beac1c86bd24aba4d40462c4",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleSimilarity",
+        "sha256": "4d47a4bcb085511fe253695b386c76c98c85d284b325daab842c6aea884df393"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "f6bee4ff1b0fe8f07e24d19a6e1d6595c614b3034c34ba086eb1827b4e3d7c53"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/dimension_symbol.ts",
+    "sourceSha256": "3615bb1758da51258cd094652fa636cdd2901b462c88797e23972c6d9e6cd071",
+    "copiedSha256": "3615bb1758da51258cd094652fa636cdd2901b462c88797e23972c6d9e6cd071",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Angle",
+        "sha256": "81ee2b8886c4b6fff12f71ec1b7abfcbd3981cc39dc27f1e69ba7c4edf2b72aa"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "DimensionLine",
+        "sha256": "8d0e7d81a8c6ff3a655e640b6a8739c6e70d7d68d32a5d08cf8de7b5c8354b20"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LengthSymbol",
+        "sha256": "2cf9594a6d00f44f845125954b1747905d8127a176b8aa80cbbf7612b1968268"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "523a148f489914be9af9131a20c52f2e2f5331e4ed5b299e3d5a9e1e11717e0c"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/enums.ts",
+    "sourceSha256": "e51231fa2c104bf49e3683f546497e8b066e24380f2ae79438ddb96cf4685929",
+    "copiedSha256": "e51231fa2c104bf49e3683f546497e8b066e24380f2ae79438ddb96cf4685929",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "EnumDeclaration",
+        "name": "ShapeMode",
+        "sha256": "09f088055645ef92b2b6b58eea2fbd5c5def352b4008b7205c4b2c2f2919ec8a"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "LineKind",
+        "sha256": "d0c5422d00e2579a6860ce578d0ce7063da40ea7dcbad925700fdac6936bfbc7"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "TriangleCongruenceReason",
+        "sha256": "1bd9669a969eac39118fc15350a38687c141f11ace74127c4fd575186a14a1fa"
+      },
+      {
+        "kind": "EmptyStatement",
+        "name": "<initialization>",
+        "sha256": "41b805ea7ac014e23556e98bb374702a08344268f92489a02f0880849394a1e4"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "ShapeEquationReason",
+        "sha256": "6508d7dac25d0a82df5350f54fb0a23b7f50a8fbcd64ffb49bde2a75971dbce5"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "LengthEqualityReason",
+        "sha256": "c75fb798010145cb2d3ebfb777b04525bea05c332d60a8a485a6f34bb73eaf5d"
+      },
+      {
+        "kind": "EmptyStatement",
+        "name": "<initialization>",
+        "sha256": "41b805ea7ac014e23556e98bb374702a08344268f92489a02f0880849394a1e4"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "ExprTransformReason",
+        "sha256": "cad37cd03ba939542bc4192ddc027db26074fa124c195c27667856d910fd0573"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "AngleEqualityReason",
+        "sha256": "67b8d19880ea5d3dbd7eee67cb821e4114159eb7d93427fee99db84692b3015b"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "PropositionReason",
+        "sha256": "230cf706d64a390c814be2274835ad6268ffe17db773de56198d9f89f4cd8528"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "TriangleQuadrilateralClass",
+        "sha256": "d7bfe6cdc205250ff989102c776215d98c50c11e58ca81d528e160286cae216d"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "ParallelogramReason",
+        "sha256": "e865042005471d95f45bcfe7860ed59589d117d172840cd48d3d2466eece5ba2"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "RhombusReason",
+        "sha256": "b0ffe5e67fa6831c510e0579af6cc4078a04320f8f981b3c0639f1c7a6e1d94b"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "IsoscelesTriangleReason",
+        "sha256": "9f977ccc23a51b647911be7826da69b9b46af1a53932463e539bf5f515cf5fc5"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "ParallelReason",
+        "sha256": "ae878066b960ab08113bbff2decb58f2568c2305a8f99101dcfc55ef9be18a28"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "TriangleSimilarityReason",
+        "sha256": "784bc4a8ffbdd9dfae9805ae0a294c1b90b494de14a59fac1872f63b745a0b1d"
+      },
+      {
+        "kind": "EmptyStatement",
+        "name": "<initialization>",
+        "sha256": "41b805ea7ac014e23556e98bb374702a08344268f92489a02f0880849394a1e4"
+      },
+      {
+        "kind": "EnumDeclaration",
+        "name": "ShapeType",
+        "sha256": "009c0de2524dc87046f66c8654d78c4d9e49ef3c82da19b2bfd8e64f6501cc66"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "85c0d64dfb78e6935ce700c59d754f5e637cf99fec2b2e867f0512df418230cf"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/factories.ts",
+    "sourceSha256": "e2eb0babe41b44b0a9f8d8f8b163400270d636bad8588597ae7b73697074a819",
+    "copiedSha256": "e2eb0babe41b44b0a9f8d8f8b163400270d636bad8588597ae7b73697074a819",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "inputTextPrompt",
+        "sha256": "2260c3ed83e68a9b07ba811d5689b9fb11ebce43bff184ba15aef9a1cefba6b4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initPlane",
+        "sha256": "ce39cfa26fefbc524d5c28a3614c0b0d6876941a0b0f1b3bd858537f1f3973e9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "viewEvent",
+        "sha256": "43ec1350dd9013f8b4532fc69fa44cced3bacae4f40d7c36bd0d1277d01008ac"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "showMenu",
+        "sha256": "75350608a0f2ccfbdec766ea3f7826ff66034823ab4d28369ddde8ad5de4ca8d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "showProperty",
+        "sha256": "e36e14d70c2f9ebd65ab1a15a98e9b90eaf8f702cb7fa6bf5c534ee4b362bd02"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "showPropertyDlg",
+        "sha256": "95bbc4428f4a2c8246bf4fac842b8883388c45ae4e4fd91413f6d4514d0b456f"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeLineSegment",
+        "sha256": "0024f06e2f6d97aae2e20e67fdee8a4fd73d2b0e0e859b23e9eb1d286c5e6a00"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeRay",
+        "sha256": "d9faa8456237dd507bb6abeea7759b7a0cd1eba8fd45072728f654d285c794c7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityByCongruentTriangles",
+        "sha256": "a123b903d44de097e12fb656755685fad048be7109cbaf1e4937680399055da2"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityBySimilarTriangles",
+        "sha256": "b9ddd8bca44920160b6115009034198b66302862c0d8396035d3c8fda16184a5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityByIsoscelesTriangleBaseAngles",
+        "sha256": "60e009d6ca6ce028e675854889150f29edb593a93a470acecec88bcc60f2357c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityByVertical_angles",
+        "sha256": "e87a03042a23afca601518c7bced43d074fbfc388fc31292817c474b244d23c9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityByParallelLines",
+        "sha256": "19f7c33e2fe754fe617d0eb1c893b915acc3b38486ee5158b7b56dea0a2de584"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityByAngleBisector",
+        "sha256": "43b2ecf1ca5754ae96abff69cd7616173b88f10942e0b9f4777003ec3dad2730"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeAngleEqualityByParallelogramOppositeAngles",
+        "sha256": "8f04e115bf0a68bf7274d7f0e1a261d41420c642b41a86b803221f3a7f3dcca1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeExprTransformByTransposition",
+        "sha256": "e1cf769d770667a3d682449bb1dc3d4b17723c36184d331a18ad781a8812b821"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeExprTransformByEquality",
+        "sha256": "7957bdd35f5dc0f7660f76c0f140a7536f4c445d9768894a46399768f3eb1471"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeExprTransformByAddEquation",
+        "sha256": "bc00adc280fa0c739dd8dff6aafab1464d20293ebf1bfce2456ea8451bbdb3e1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeExprTransformBySubstitution",
+        "sha256": "2e34a567ee5399b0cbdf5489450b4116a09fab18a358723ecaf7ce545237ff00"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeExprTransformByDividingEquation",
+        "sha256": "7ad519ef0c81e1858d3d8ac3e3769b4260f839084526969096b0e602de9a83f1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeExprTransformByArgShift",
+        "sha256": "dceb13498771e4cae78c25ed34488ec3ce74871cc64a54b142c6f8bdceb1dd13"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByCongruentTriangles",
+        "sha256": "2ad0d7ab8937b89f3331805fa67e20f4eab57302e624405ed04c717db01d3aac"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByRadiiEqual",
+        "sha256": "07d4660978b7bf428fad5a97a024958fdd0c7150ecd5989b735a239ae189d937"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByCommonCircle",
+        "sha256": "2aa4e8e01ea4ecf39b085b7858da538ae1c5049acbc92d3e5848dbc1d1ac6724"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByParallelLines",
+        "sha256": "862f528a8cfc79efa38b2be6eda9afdb5f52c93047fded96af4236436a0304dc"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByParallelLinesAuto",
+        "sha256": "6c0f530cdca9c15068db0231ca3eb65e403f4a18bb0ac3aab1889aaafd562256"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByParallelogramOppositeSides",
+        "sha256": "d04b9714df6f52c4ab5836491406fac8cd1932c2c7b76cc640746a498fb4defb"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByParallelogramDiagonalBisection",
+        "sha256": "6b7ffa698924a84934d5ed00c72508bb5851fa404332bce3d77de9914f97bf37"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEqualLengthByEquivalenceClass",
+        "sha256": "9eea779d4a5d5b808a68e2174380ad691730f5d23f7d7f4764c02f058fe0b3e7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeParallelDetectorByParallelogram",
+        "sha256": "000a48eb9045c2119f41bffb22940dfda011753cf408586ba9c1cfb23dd7cd06"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeParallelDetectorByCorrespondingAlternateAnglesEqual",
+        "sha256": "f2c8bd6299a6b933b9901133ded69e5b4480d5e5c896edd5bfc5e16689c7c3e7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeParallelDetectorBySupplementaryAngles",
+        "sha256": "6f4b4ec6929d880bb3984c060eb277e89300ace8eee75f3e0a826c8fed816e33"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeShapeProposition",
+        "sha256": "a326f1581d1bbaf4775b03d43180312d50a508c1d1734c9ec29cc909bb15cf43"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEquationProposition",
+        "sha256": "c4a7f14ab01c9ac4b3667d0a91f4a28a9e461d4e0cc464af785189907ab37a64"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeQuadrilateralClassifier",
+        "sha256": "8ddd69b56ce17cb69e68c255d50d74f6db182f286d6fd9c0403b372297a26283"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeEquationTextBlock",
+        "sha256": "70635644df48fda872e147b86f45e248a1bfbfdc77be2728979b54eb89b68504"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeShapeEquationByEquationText",
+        "sha256": "2c4c56e93f9988232b726b5905ebfe8678ecf4af28a7f00dc94111304bc08831"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeTriangleCongruence",
+        "sha256": "abe6e61d3e54c1979106a1316117e689a0109f5c6e06f2d5a7cdafad2718c88c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeIsoscelesTriangleDetector",
+        "sha256": "711328558bc1db2a1948aa222ce73ac32b079e007d8db3c65f729ddfd5226b37"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeTriangleSimilarity",
+        "sha256": "2e316389ece4d04ff9791b5afb25dc9d218159e420ab171aea7cbcd2401263f8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Point__fromArgs",
+        "sha256": "5669555e78a112587eec269cb5c588b47a90331eab0e6c70769ad28952ac4f38"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Triangle__fromPoints",
+        "sha256": "8bf5bc4df34e279e8bbcf22f7369fb1ba8b942ac4a6eabd1660829ef4787ed4d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Builder__setToolByName",
+        "sha256": "d98682c33e51ee0383bafd27e2ef3dd25640335b99da82a1515bc3877e5d1975"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Builder__setToolByShape",
+        "sha256": "c056a49ead5ee4ee59ed527750be3a516c7a833fbdd63b71cd5b6d608e9ff046"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "a70443fe78eb1a698dda39b14ff12026b53f0094fb38de230de63fdc3855ab6c"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/geometry_math.ts",
+    "sourceSha256": "4b3408d7bf3d7d10065fcff1a5f44a3e5eaf26d4671624c80e9531f7ff10332d",
+    "copiedSha256": "4b3408d7bf3d7d10065fcff1a5f44a3e5eaf26d4671624c80e9531f7ff10332d",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "calcFootFrom2Pos",
+        "sha256": "e61d0de13442032fdaa76be524bd56807b3d42edd722db3f542bb4ba94139f8b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "distanceFromLine",
+        "sha256": "e4f0d96210fbbf7eeaef5d767f34ecf17de2256cd99fed89af4900619513cd4c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "calcCirclePointTangent",
+        "sha256": "42b110bffee7d7070a76864a39dc5a7351c640cc315611e2e9482b52753e3307"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/geometry_order.ts",
+    "sourceSha256": "6affedd9e80d25dd8c1b5e9e5d4d63b76bf7171276944a8148e2b92d9a435e30",
+    "copiedSha256": "6affedd9e80d25dd8c1b5e9e5d4d63b76bf7171276944a8148e2b92d9a435e30",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isClockwise",
+        "sha256": "b3556ce7ac1b7878ef612f3c8e421c774b93237590a3b6e35be72a938d8c12e1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toClockwisePoints",
+        "sha256": "fdff596fdc58f68728865b6db544d56b069e31fbda9d44d6fddf2bd64609be77"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/geometry.ts",
+    "sourceSha256": "c144d6f79ca9cef50008185f1c1b22be327193530dea65791138b0beb8885aee",
+    "copiedSha256": "c144d6f79ca9cef50008185f1c1b22be327193530dea65791138b0beb8885aee",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Midpoint",
+        "sha256": "03ae6f8783323f1ebf99b2ead3b6b2e2a0352570951ca9d78c876de38ddb642c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractPerpendicularLine",
+        "sha256": "00c495640d1c23d134ed5c13b2271c3ff34d0633b4ac1b6f6f9ae8197079a755"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "FootOfPerpendicular",
+        "sha256": "22de8f29454b3a90cd343c27c252a1ccd50b693c9b44614419855f96027a3e5b"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PerpendicularLine",
+        "sha256": "84023343fc79a142cfac631e47867c8f472af34f80edbbc6220198c1aed0c91a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LineLineIntersection",
+        "sha256": "c7f0e5a4f22ecc43db9fecd2eaa728d44ef72355acdb603eff999720c3e0420a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LineArcIntersection",
+        "sha256": "b37337e15f3e1882165b4d94fb7044589b9921faa1e8ee2b4087ff2e50c8c467"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcArcIntersection",
+        "sha256": "b8e698c2c3a29cec5766660a9f3183b9086daff4364cd3fbfb02168e202e8584"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Tangent",
+        "sha256": "72f02beea86dcf60c44fe9bf0565cda8f1b8bd304c73b8e4e3d7c305da8b082a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleCircleTangent",
+        "sha256": "4564a3e4878a840af24978b768d17416fd4f079c2ad7be3a263565de886671a3"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CirclePointTangent",
+        "sha256": "2266e8c448906d020c814c5f2fdcb6e54673ac81f28f613b14f95428401d3d5a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AngleBisector",
+        "sha256": "3dfa5c342ad956d34b45c55b2d51ddb80c18308b2d90212988bf03e9e23f2765"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PropertyChange",
+        "sha256": "5bbb76935581c581635980f70ee93110047e71187926864fe0142ab3e36d0210"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Motion",
+        "sha256": "0a6404f0fb735a39ffa5af3393e6da4bebc51ad7de5e338d1cdbd31771c158ee"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "8acc7a9d44869d4a2c0082b5ff1bc5ab5a5e9149a4ae409f3f569e6f910021f6"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/index.ts",
+    "sourceSha256": "b0a38266720eb2d498d68faa7644702e3e32bf0b5f5e263aab9f4037a41280df",
+    "copiedSha256": "b0a38266720eb2d498d68faa7644702e3e32bf0b5f5e263aab9f4037a41280df",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "e01b76ba75b98b065480b10de4273a2fc22478c15e8a1ca89765b25d87f5fbac"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/inference.ts",
+    "sourceSha256": "d66a54e6b7def900b2c2b10b03cf38948a55e5718c4c0314fafc0a1e9d4baef5",
+    "copiedSha256": "d66a54e6b7def900b2c2b10b03cf38948a55e5718c4c0314fafc0a1e9d4baef5",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "T1",
+        "sha256": "3fe1f7978fd8bc4343fbde2b6837c2524327deb7d33e32934dded018a3e7e82c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "T2",
+        "sha256": "5176022777bc1be7947c6fd5921e2f092cbe5b0fd773992247312ea0c2338135"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "T3",
+        "sha256": "e4e879c5fdcb4acd3cc02dee9d82f3b8fd522878503ef01378abdc062393d06d"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "T4",
+        "sha256": "6ae5843c6c7e654ddb7a7ba2c395f943f331829ca33ec62a871933d457c68df1"
+      },
+      {
+        "kind": "TypeAliasDeclaration",
+        "name": "RelationLog",
+        "sha256": "dd1c77f049e9bba2e217f09c3d43d90eeaa1e0eb1d07d2adf80f0b23a67904cd"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MySet",
+        "sha256": "02703be334a7fd35edea973506f8f0c61d7902726831b70d5ed72e799b17ecba"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MyArray",
+        "sha256": "4eb0186e17bab5acf1cf85b2d4efeea65d90fb6d087cf645697d5541fb1af586"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MyMap",
+        "sha256": "deb3bae82c89b5892b53a55ae14471fecf1ab814ee54ef64a21e2a3b5bd6b441"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "GlobalState",
+        "sha256": "01e2eac651674058c15bfe0d39fb18e14573d35659ec5c322084b006313ab08d"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "supplementaryAngles",
+        "sha256": "37eedb835e83fbdcf32ef75c8702c96789d617063bb9342cac4bef451385c5c5"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "rightAngles",
+        "sha256": "a39b20b6ab4f6f2a2aa8b3678b1f6963e1fd25366c1c2f374399a2eea75173f4"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "pointsToLengthSymbol",
+        "sha256": "efc2c98effbe313bc0343e49aefa5f8220e807c724519c2d4c2c2d5c19fd19df"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "centerOfCircleArcs",
+        "sha256": "36ca54afa2b9bf6eb5f79b9e1c986cd119050601c73553e8109abeaa6021cb9d"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "pointOnCircleArcs",
+        "sha256": "42b13cbf64e99fe17b899e83369e4e104c137ce8c232ad1d86f319d753f98ba0"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "pointOnLines",
+        "sha256": "3f8e36a0cd37b9b5f2ca86bfe956d069993bfaf3aa0dcd2e8eedd6dd568cedd5"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "angleMap",
+        "sha256": "c90abebc1b92a72022ac022bbed5e679ac516c31cca3cec53d56bcde116be3f0"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "parallelogramClassifiers",
+        "sha256": "fc17dc4e12f702b0833eb02b1d590e3ab0809e5757441a075a96325c3bf16697"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "equalLengths",
+        "sha256": "051b4becd4f20dcdca546a5b1a6f21487e337ca6680ff6a9c97fe928a47a218e"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "congruentTriangles",
+        "sha256": "25ccb372d26137b21cc4499defac2e0972191602b303ab2c99d2fa2df947ef01"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "similarTriangles",
+        "sha256": "a8e0c6824ea264c5ce5f9a99f7f7d14dddd73206cfbdc4d6f0edb2295bd4cfed"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "isoscelesTriangle",
+        "sha256": "d9c32e02f498601fa0b3e99a041d0a59248273202be278f041cebc7a0742eae8"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "propositions",
+        "sha256": "06ac8149f880d3f3f69594b0cc2752730b1b9cd1c47024d74b310e1495ee817d"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "reasonToDoc",
+        "sha256": "aefafd3017e1fe6707b66a9f7546b301feb714619fd69530de52f0b45695a42d"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "usedReasons",
+        "sha256": "077bc6a65ffe74fdc8307ef4f65724b2eba2992a932f930ff3ff13bade593431"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "idMap",
+        "sha256": "919da85c2554cf9995ab72739a317c9ec7546d28bc98d4a7053797d01900e279"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "classCounters",
+        "sha256": "35212bb8219bdc65fe69b8f843624d4dbcad9df6ab40dee865333e19527df38c"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "lineKindImgNames",
+        "sha256": "660a75d08031391cbc35dfd738877d52b1086599618a4aefb0762f312fa4131e"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "propertySettingText",
+        "sha256": "cde2743b4ebaf62ca90b30b095e94fd598fc187e911d4546fb636516401cdb83"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "dependColor",
+        "sha256": "3807fd991abba022cd35a8b55cc79ce54471ace0b7c100a373431300e8f02e6f"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "targetColor",
+        "sha256": "6dc94b6d6179edba778bf80bca4c25c822dc4010b9ed1f05c5777495436621bd"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "defaultLineWidth",
+        "sha256": "2b3e548c600c6751b3f52dcf160108a873621b29218b1c769dfbd084adb543d5"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "OverLineWidth",
+        "sha256": "2820fc1aff36d6a71ed27f409ebfc4ebab2d3132f38b1d4cf046b143bfd683ee"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "enumSelectionClassName",
+        "sha256": "92e770a658a452dfb95a8f72f57cc78e513842d17adaac86b419b03112cc1c76"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "menuDialogs",
+        "sha256": "28ba6d72c38a93c146088cb26ee457543b50628f2cabaadfb8d9a0cf2be1725a"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "modeColorMap",
+        "sha256": "e1819ee2128c4f9f81214f48a6211af81b5c531ed5a0b4c182028ed48d894fc0"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "urlOrigin",
+        "sha256": "ca19481e815f8d859b7af81043201c9865a06b5a846e869a8f9bb42ffce754e2"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "urlParams",
+        "sha256": "2daf9523e664c6352da24acaba9c9a947cc2d30eda9bcad80ca4a650a66cffe6"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "urlBase",
+        "sha256": "5353a4dc35ea25320122f14dec7cfea1423c0ff350cf5cbd6b55fe294aea5a30"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "capturedShape",
+        "sha256": "318e997a91b06983c1efb3ecd59ef17f3bdd07d15f4db493c852af82b7fcfc34"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setUrlOriginParams",
+        "sha256": "744f620601253ed9bf44fe2ea11f04811974291f76a54e7e613019f1cf091dff"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setCapturedShape",
+        "sha256": "e1a4feb507f90270c6790f398dc6ebfd0f99b4ca8a210153963b663fa3e1dc67"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "Angle__radius1Pix",
+        "sha256": "c199d124d8d17c19f8a70e6d18172bdacd5c9c4916e457b2914977be94060aa3"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "Angle__numMarks",
+        "sha256": "5ab882bc933fb2c14e837c4b2eb2fa22939ccd5f89eb5341314c9b2a1b4a1d55"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "Angle__outerAngleScale",
+        "sha256": "276340368d59dbf2ce893e65a0d20bcf5791cd557308934812785769533c65de"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "Point__radiusPix",
+        "sha256": "1707a0ed47f6a3df07e1a8cfa1b721e45380a11080579e5ba55c4e0f1569c192"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "enumToImgName",
+        "sha256": "4ea0b2123750fe068b18dfa2cf19b2e544b551cd650afe1cb7d7415ed06c7712"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "IShapesSelector",
+        "sha256": "bfa3c92e2d7c575d04ab692c1f05df4a658b56784232c16107af51a030e209d9"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "ilinesSelector_2",
+        "sha256": "09dfef4ecc1f9d0ce563ef86a2c9dd5585017adb59501b714d96ddfd41da85d7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setLinesSelector_2",
+        "sha256": "709214bf2e4b7a1a1814b054b1614e8e9d1da44f6adffe370792be77ee2e1a9d"
+      },
+      {
+        "kind": "InterfaceDeclaration",
+        "name": "AppServicesType",
+        "sha256": "2602fcf5878ac8875f924ae17d89476ea87f205523871a45c9ddc8c1e10a8d41"
+      },
+      {
+        "kind": "EmptyStatement",
+        "name": "<initialization>",
+        "sha256": "41b805ea7ac014e23556e98bb374702a08344268f92489a02f0880849394a1e4"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "AppServices",
+        "sha256": "5b9a9510195580240152b06988ed4558af421afca3aa3c4b53f0b463fb1338d3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setAppServices",
+        "sha256": "5a5ea2379e6de322d1e2e3228596f3d0c7d1e5a429cfeef4cacc771c094d926e"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "toolList",
+        "sha256": "8d38f5299f0783d10c290beb3c24114663dc30b0224043a6fae2c96af9695fb2"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "editToolList",
+        "sha256": "c99f6076a7a1e8d3517c52b7ee9aef8763f0bfd84f73028576272e9bdecf6a00"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setToolList",
+        "sha256": "018130b50aa7b5c9f6efecc5a03c6a929aedf1f1648a27ca68737c7897f5fa9a"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "fcfa72350c9b77c6795cb7c358bca300b519441dcb78a91724999e4adb8aecc0"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/json.ts",
+    "sourceSha256": "5a2fca06f0de0efc16e7de807b1a6c5a37c01ec626db7e6a9a1492b3f92f11ff",
+    "copiedSha256": "5a2fca06f0de0efc16e7de807b1a6c5a37c01ec626db7e6a9a1492b3f92f11ff",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "fromXPixScale",
+        "sha256": "4238949189d64a7f41f216c64fb5c10f70ef1a16c4e054ee8b99ba581ae97c04"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "fromYPixScale",
+        "sha256": "7a30423e652d558bc6de1c7044d857b70b02a1f10d5648ba637170c4195768e8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toXPix",
+        "sha256": "f5351eda11e991fb09e6819de229b6ce3b1f35950da5b55f9af238d0cec66d23"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toYPix",
+        "sha256": "24ba0597c8da6484db053c1fbafed842413d3136e5acd65193c7b703559d61f1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toXPixScale",
+        "sha256": "f37feec30fd36c83e44124e7b88a29c824b3e08f529e3e774dbc6e60c8a2a99f"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "toYPixScale",
+        "sha256": "42832c8a873fe911bed7aed132c40f4de70e353eae8421bcef06077b5c6e5a05"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getTermFromPointerEvent",
+        "sha256": "fef125f76099f8de851ea9c8521ee44b73ac2d0f53b51302c455b38bb647cd99"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Widget",
+        "sha256": "fe077dcc5ee938a22bdc45fdb69e3496a6a884d8da3ba3fa5bf66ca5566ca239"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MathEntity",
+        "sha256": "495bfe5564a890e54d3996dd1b58989e0433a4fd898492f668a3890f7b16a480"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TermRect",
+        "sha256": "68057739600bcc15fd566a77413048fbe64cbe321764ee3a6b30e47052bcfc99"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextBlockEvent",
+        "sha256": "85ca256beeaa76b6431417e43c09c164e7783cd13490548f4082537318300ce7"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "textBlockEvent",
+        "sha256": "bc8862ea9cc1aaa1a8604fbe19386d5f1632e854f61685d76e9f70bbf7780faf"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextBlock",
+        "sha256": "2d931ea86bf8fe811d8838d3cce3cf8f15af9ed27e1d0527bdb6370d534e7c42"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "1766113a633b9398dda3829efb1840b5f9a6fa2aefff1752bb88f17256e6177e"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/matrix.ts",
+    "sourceSha256": "a0d04526639e00235ad902d1d84715ff20e1163b8dfef848972b3031dc010a7d",
+    "copiedSha256": "a0d04526639e00235ad902d1d84715ff20e1163b8dfef848972b3031dc010a7d",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Mat",
+        "sha256": "2b3258a2cfa091de4e0d7292a6a9ecf979d41d8d7c217fd008df0dd1bf646a84"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Mat2",
+        "sha256": "1b68d906c5a16a2087de37894eeb49841a78df7d21f0be160f1a0ce026de712f"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "fd33376a57daa8aa1e439656550d2a06b9495216933dced5d36b924a02e64b5f"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/operation_loader.ts",
+    "sourceSha256": "d9a898c7ece5799a93ac0c2388ea88f9330245fc72c70aa0fbc74dd48bc847e3",
+    "copiedSha256": "d9a898c7ece5799a93ac0c2388ea88f9330245fc72c70aa0fbc74dd48bc847e3",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "loadOperationsJSON",
+        "sha256": "c896e2d0b5613808540062999a3ad5975a6263ffbb2e0c555ae5d74099202683"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/operation_storage.ts",
+    "sourceSha256": "9a3a579dd338de4832cc915a0052b29b28c39f8b7ae0397293a945dfdcde1fae",
+    "copiedSha256": "9a3a579dd338de4832cc915a0052b29b28c39f8b7ae0397293a945dfdcde1fae",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "saveJson",
+        "sha256": "72e1594fd73c8b4801319785b9e18362a98703546fe55e14e9dabad1c35da28d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getOperationsText",
+        "sha256": "d1160b49c6973d35d8b016e4fdee53081ce5f8e7e8a7565d7fb60b280831306f"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/operation.ts",
+    "sourceSha256": "b6d7e7afeacf21b28e2debc63ac60b67e40a944dfaf48d17686b87a3686e55f4",
+    "copiedSha256": "b6d7e7afeacf21b28e2debc63ac60b67e40a944dfaf48d17686b87a3686e55f4",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Operation",
+        "sha256": "c7eba7e76901509f59d2fe7e381b1e2a20a34a614126525a6630165f77d14361"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ClickShape",
+        "sha256": "7198b0d45bc829df21df66057a86ad2b4d837fdd6c4ab3b3b8059f9b9b05bbf8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ClickTerm",
+        "sha256": "be55f45f930cc3c523467ba97292bb5392e26d7c6ed1e29e6b17bc7837cfbada"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "makeClickTerm",
+        "sha256": "df008f6f6c376a2c144d5d2d666b7c2ed1fe10b63c657b63dfb1944da589f736"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ToolSelection",
+        "sha256": "c730a456b89b998564ebd60deb0900f9f0d11030f53baf23af87f54ab3f6649e"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ToolFinish",
+        "sha256": "dcd60a816d34e2bca42bf75d15e9befa5e28249c957aeb70388ee826afe86d03"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "EnumSelection",
+        "sha256": "99c4d61066ccf4800ef3fa45db32c5d89567676fb5faa54a02855578330a1681"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextPrompt",
+        "sha256": "76c067d02b74358e82964f45609e322b8217fa0c41f75d1d033c68484db8414d"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PropertySetting",
+        "sha256": "53a1cb23ce7d913f3c846ef64ae34a29565a5394c89e1229e46b25c90d422078"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "71955ed140b6ec5af11fcde33ceda7fc6ffc411ee4b395f5fcfd52bde9684591"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/plane_ui.ts",
+    "sourceSha256": "b18cc6b19faf97cd6d4af95cd6f211b8b4be63614a8b9b1d463731f4aae20b64",
+    "copiedSha256": "b18cc6b19faf97cd6d4af95cd6f211b8b4be63614a8b9b1d463731f4aae20b64",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Plane",
+        "sha256": "689dbd6ecd96049d13859db20f39b0c78416bfa5506b723d2f298e2295769e96"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "b4ac3f2b662a586d5236251aeb07a455199d837f4cafc292a771dcfb54298206"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/plane_util.ts",
+    "sourceSha256": "13dc3ab6b39fc6cb46e403e05d83c8d9adb30e541dedf8e983a0b61a0d216add",
+    "copiedSha256": "13dc3ab6b39fc6cb46e403e05d83c8d9adb30e541dedf8e983a0b61a0d216add",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "UndoData",
+        "sha256": "93e678004692d0bc3d2522c9a1a44a670929e610d211784e35a405825ec36138"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "ca8e285554182f195ecac7e2137ddcaa8a7b3c0e39abafb9d789c198d86048d1"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/play.ts",
+    "sourceSha256": "6a7b9d3a18756679624a12957e77c50d1f03706adf2833780d29195c6c16543c",
+    "copiedSha256": "6a7b9d3a18756679624a12957e77c50d1f03706adf2833780d29195c6c16543c",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "8f67cb0b147555df0fc8d8a2fdec5620a4c32a2070ae4d4227c981ea1e6f60e4"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/playback_pointer.ts",
+    "sourceSha256": "d1b159b2e9ecca68e61730548afcc40759f83522a0090a049f7e93b78aa26cf4",
+    "copiedSha256": "d1b159b2e9ecca68e61730548afcc40759f83522a0090a049f7e93b78aa26cf4",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FirstStatement",
+        "name": "pointerMove",
+        "sha256": "19c33cccf46656d0af48c046b1d8ee0b4d98f05c12becfd2973e50119e8423b1"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "pointer",
+        "sha256": "bde5768439beb8954b5a671d93fb2ab28ac5ba3d8960ab55bb327e4f4ce33ca2"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "pointerPix",
+        "sha256": "d262a80f0295937478ba398004d74bd5bdc885214d1125681bca8dfc5e354987"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initPlay",
+        "sha256": "ae1fa62eb1563f87af96d9f544b4a3683aa3d4c7c44371bca12e74eba7daa109"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "movePointerPix",
+        "sha256": "97dd14ce8b3540f9bd4faff80bdd32d8912e72236627916ee7a66727795cfedc"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "movePointer",
+        "sha256": "d5f1d1a69c88bafc0c10bf46bc19b3055410aafaffc5379d981774056b4badde"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "movePointerToElement",
+        "sha256": "8f1939ca3a4dc557a31e61b3f12e80eb70058b5cfeabd7979fe6162dd3374093"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "moveToolSelectionPointer",
+        "sha256": "a2ca4f50b254cc0540e624d03d5b272c44bb8461ccb2f0e352dd7612aab4b219"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/playback.ts",
+    "sourceSha256": "4a60776e3e557a0f01015f3b710946597a789a550c88d28d2941d1f404d42be2",
+    "copiedSha256": "4a60776e3e557a0f01015f3b710946597a789a550c88d28d2941d1f404d42be2",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "playBack",
+        "sha256": "d2b3876e3c5a636411cdc4ef1c6b6ecde5f967ee510db644bbcdd4ae77cdad0d"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PlayBack",
+        "sha256": "a07ee415d4fd52fa00e70ac5473d89fe5aeeacc8a521809bf28454413fa9216e"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/property.ts",
+    "sourceSha256": "3c6ee87bdf7e17a02477e8cefcb11915c75b18584ec35e206fcd323528f12e3e",
+    "copiedSha256": "3c6ee87bdf7e17a02477e8cefcb11915c75b18584ec35e206fcd323528f12e3e",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Property",
+        "sha256": "7a160410278cf27149dac35dbc45303c0a05bf063778e4e6319a9f5fea77b7f8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextAreaProperty",
+        "sha256": "fcd8c8f50e46eedc5fe9e342fdd25369fa8bda6b61f07068ef7808aaeb27b388"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "InputProperty",
+        "sha256": "9472864be1858c3abd89522ffc894ab77181d12f69dfc7a6bf1552a3586121b6"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "StringProperty",
+        "sha256": "9b40c4960b15491386b677a0c64b07880d38e92188610f2cecec24de22c42a58"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "NumberProperty",
+        "sha256": "9184df981d383ad927772b137cf8010a1ddd886faa4379b7b929812e74a6c465"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "SelectProperty",
+        "sha256": "305eeb80e1116f334c77ad7b22fe17b4a9f95746d80217165b2683d077752279"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "BooleanProperty",
+        "sha256": "af538e1008edf8bb7d28609139dfe2dd1ec7f906151496b8766f18140981ed2c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ColorProperty",
+        "sha256": "0e4300681a990c197c4daf8ed9c5df2470a5d3dafb117a3b1443ec223d0f8a0c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ImgSelectionProperty",
+        "sha256": "1da505daf138a0301fd5dc500d2d2d16e47dc8837bfcf1f046700605cb1cf0c4"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ShapesProperty",
+        "sha256": "c8476b3c9429b9bf95a89aa3c2ef1ff4d37dfa00a90bf680aef77ffba86432a9"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "3a3a91ba9b01048e99f0654093cfee870f477340cca45c1dc4af4cf241cb8e29"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/relations.ts",
+    "sourceSha256": "cf7ddc0fbc792b15b9c2aed6335ebe7405877bd3b406a3fb699af6cece1cb512",
+    "copiedSha256": "cf7ddc0fbc792b15b9c2aed6335ebe7405877bd3b406a3fb699af6cece1cb512",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addMySetMap",
+        "sha256": "2d70fd7dc72337681ee0d0037fea05cbebe6e0b07629b52dd0f07084c19d25a9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addSetMap",
+        "sha256": "d5cf6972292a431be55f0906ce7441013a086813793df6121ec9addf98495e1b"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "perpendicularPairs",
+        "sha256": "1f00ada9c574f1794f26bee325f2b498347b67eab71e87db1b8c84441fdec6b2"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "equalCircleArcs",
+        "sha256": "af5821cace601a561bc7e44682fbbcbdbc4ae5a05599e56346f481764a523f15"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "initRelations",
+        "sha256": "cb0edae73daeee01075d6e9bb01ea36de54a03f2949cf8bc04e9685244b57932"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "recalcRelations",
+        "sha256": "b221efd9db57efd2e11f89f2bf5b44ab4e41a82a5390379565c006d9fa9f8096"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addCenterOfCircleArcs",
+        "sha256": "7bf21694ce20e9df326ab2d73c1ffd6941983c8c2b3eaf8acc606b351aaa4f01"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addPointOnCircleArcs",
+        "sha256": "75f676f25d89a875785969dc50c0014b615056dcbbd40f201c0880a83460d762"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addPointOnLines",
+        "sha256": "48e3fdd6ecee323124e3b52eda638a33105e0b92f1687e4a33660dbf4b9794bb"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getLinesByPoint",
+        "sha256": "66df9b03d9fd34e6175bdfa33b2588cca73f2bb8e41ad1450a36776d7fd1a9ad"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getCircleArcsByPoint",
+        "sha256": "f8f1e8c6d7712bb4fb3f1319de0e61acd6d2e3d80239c5c9c83eed2710f10cbe"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addPerpendicularPairs",
+        "sha256": "dd0587fe3b7c5b5bdae2ce3cb58a8bc49fcfd9c288de53170086c78842a685b7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addParallelLines",
+        "sha256": "9d3102fbfe1a1207eb99e0a8dd7365c16d2caa71c15bea4edaa4712e5eb65547"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getPerpendicularLines",
+        "sha256": "57bf65086d796d096c83ce9db23f4a2e6a34d1dd8a1e1ef52746c3b321505a7f"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getParallelLines",
+        "sha256": "c23eabc1608288fb4e93e2d8dfc7a178b1df692d7d58afc40eaf8c1a1cfbc769"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isParallel",
+        "sha256": "ff5c1c29c6a2c5596fd78a7bdfe56f871599a747de291f9a58a3d10232114d24"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isPerpendicular",
+        "sha256": "65a2e21a7d23bdde65c276ed600ba375d4636d93f3250d2430626bda787f5ab6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "areEqualCircleArcs",
+        "sha256": "da30aa8f6a0fa36f554c13fb6790d39ca341ed36d2670a3f5ba8429c21be28c3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addEqualCircleArcs",
+        "sha256": "935fb243d6f132678bb7e27b83dab28a6bd418db54ab1fc9d09b3276ca71130f"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getCommonLineOfPoints",
+        "sha256": "1459a3429f148dfb357402ba19b9bcd05dbe11100d1b54b0afba4e36ca4a8462"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getPointsFromLine",
+        "sha256": "36fddae091ecf5fffb5b102e0061aa18b87ec64b89e89e24e58bd354e4832e65"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getCommonPointOfLines",
+        "sha256": "4d28de04f35ca0bece014937eb91af77f710a016579a2162f65eb0917cad6ebe"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getLineFromPoints",
+        "sha256": "38f667e860dc9d932577a5205dd49733b2aa119be66d9ed6a8688825cb26cad2"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addCongruentSimilarTriangles",
+        "sha256": "8f6189143c07e5cf912c0af989f009ad8de4c893a6cfb55e465326a98f761de5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addCongruentTriangles",
+        "sha256": "7a8ed86308459e8ddf0283c869356e5b841da66d30fdf85069942fd0ef352963"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addSimilarTriangles",
+        "sha256": "19934d60e555818d67fccf212089ec6a2abdb0350df57893fc6635dba4514bd4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findEqualLengthsByPointsPair",
+        "sha256": "ee5c63bbeebd36326006a82ee34aa5fcfa82c02703ff606ff7558616535f458e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getParallelogramClassifier",
+        "sha256": "c669fa12d0d55d4d34103adafdbc476043cd33eab690862c28ae01b7112d26c4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getParallelogramsByDiagonalLengthSymbols",
+        "sha256": "2e487dc9595f7d2986587084c9e837a34a81a95e3ecbd60f64406e7b248ce2aa"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isParallelogramPoints",
+        "sha256": "98820110b502e0963f97bedd886c0ee887c6eed8860a34bb534c6e74cc076535"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getTrianglesByAngle",
+        "sha256": "4f06d67c21615f9cf8dda148c80503c0872fe1fd0dbe718c115e7e6db50614c5"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getTrianglesByLengthSymbol",
+        "sha256": "ac14c1089a0a5a96d73ab801198f1a7dc0bb8b79477cb6a79bcd26d4e61cb8b4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "undoRelations",
+        "sha256": "04246e784b875ae8826bcfb12ec81e20dd10eb1a12be79fe960334ba259c54b8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "redoRelations",
+        "sha256": "259af408f8172ff65f144c588eb2052a2906615293db46f5ef06e8c1306cc15e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "Mylist",
+        "sha256": "039bbe7a4c4550555fc1e72fdfd6cfcdb096be0be863dfcc51ceda34c3d5e57b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "MyIntersection",
+        "sha256": "14decb08da427f8ebee56377aa80cd701cffc824e74b854210ee096f480e4831"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addShapeSetRelations",
+        "sha256": "b5020e42cfff9e319d3ca587bd07ba2d0a822c4f084e49b09ffedd68e90be132"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isEqualLength",
+        "sha256": "0e47938874fbc500717f471be32ce399afc3ad270e6e238ce036261e1a394e60"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "angleKey",
+        "sha256": "aa45a163e9bac9cd20cbc9c1c1e5feee3825e21626f20de3b332a885c24b585d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "angleMatches3points",
+        "sha256": "c02899acfa273291c5ed4cb5a6dd2f5b0ba2e9b4262be4b5d49d5829a599f6c8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findAngleBy3points",
+        "sha256": "031d3b93d1a3d653332732eb17b1c2396f2089bd1f2114a3dbc450c7addc5dd4"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findEqualAnglesBy3pointsPair",
+        "sha256": "e2827d0e10d1c426f61172bffbe46653bcad9e5a7c1e259cee5ef7ae1bce8e29"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findAnglesInPolygon",
+        "sha256": "a9638dceed6c7fa2d8b6887834da35e1d4262f99325e4e7a990ea943b2ff9a79"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findAngle",
+        "sha256": "d759bf8cbf791d4a1f1271944cd2d7fe1393dcc206f0787c1d91171a8ada7dbe"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addEqualAngles",
+        "sha256": "3f43a2eb5cc745c94b0580a52d76b99901203217f80bc0734570f1047581ac32"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isEqualAngle",
+        "sha256": "745b986118c137feefd762b999ba69a81b65e08c07938f0db56421459ae0726e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isEqualAnglePoints",
+        "sha256": "93335aaa1181a42121b71c2102ff563bb229057e3fd446f4096462fb9ba6c5aa"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findTrianglePairByAngles",
+        "sha256": "4b579855ec5ca10f427242d087dcfca7bf6f0ab6b28236c7c07121340e1a1540"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getAngleUnitVectors",
+        "sha256": "092fcf1ae7a23b269db8511ab8bd0a462a0ff4610decc8dda6c86e40c56e9f71"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "setEqualShapes",
+        "sha256": "00ae234b5d2f465b9dd375bc2115103feb0a224249dcbef1b475dddcdee22ee3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addEqualLengths",
+        "sha256": "00cf5f18e3031daead94a1a85da4aa54c223c84e8b436687f29fc9a14226c25b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getCommonPoint",
+        "sha256": "c4d6291cb5477f4db07b0db50a6554c8462cd19e773cb4a74c234c49c844e062"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "getParallelLinesByPointsPair",
+        "sha256": "329a6bfa30f4cf3786d11e10efe929b3af0c660e0b1010eba65181941287d459"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findParallelLinesOfLengthSymbols",
+        "sha256": "8dc43ee58291f32c17989ae7e32611bdc266626a077a8fb0b210895058bc414f"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "findTrianglePairByLengthSymbols",
+        "sha256": "4600c34dedb613b57a74a6364b5c521747d768e85c3c7fa6ed0120120f6f6eb9"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/shape.ts",
+    "sourceSha256": "8b8688c1dc31deb011f762001052d53162712907162f779f3c7d865536b5f5e2",
+    "copiedSha256": "8b8688c1dc31deb011f762001052d53162712907162f779f3c7d865536b5f5e2",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "Shape",
+        "sha256": "045282204485438592bb0bb2bdd7ee19a2ab49141024cf095eb5ab23a94963b3"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Point",
+        "sha256": "18612197a370c4079a93425c75912916b1cd55dbbee37925f1f6129ae5982a8b"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractLine",
+        "sha256": "80ca905b144156d6d99e25fe255c04180d800072d3d72798311956aad74f96b5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LineByPoints",
+        "sha256": "144ca159db830582dbfd1bc0ee0a9863fe476e9fd265bdc00fa91b29b4ff05b1"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelLine",
+        "sha256": "e4d35b38417ecdd4bebe106aaf1ca24844fc6e016ae97f2e2a6c5c97d343184a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleArcEllipse",
+        "sha256": "c879104ae46bfa02986f0bcf9ee6711d607e3cd3a902a5ca25d6dc2db144cb53"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleArc",
+        "sha256": "c0dc98c78dcf3e1a3b76e9073d9729d277a157af3fa88e0d81e5696adc0a4ad5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Circle",
+        "sha256": "16a189a0e1692c8f55e043a9907cc6355c02e7e226eebf5247be7cbd697e0eaf"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleByPoint",
+        "sha256": "9636c804439c20115381cd64e5d63d128917f3e8571ef70cff6d4827766989a8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleByRadius",
+        "sha256": "c1ce4f603fb476c1a312525f914bda10f18fd808e2f1144874966151cceea120"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Ellipse",
+        "sha256": "99aaa76b15662fcc7d29ba5b4e77c18c7215fe52dd4872facbddbd3df02b9efa"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Arc",
+        "sha256": "e294c7eb09bcb88a179126e39fef59b67ead8fe6cf1a15659df1e0bb1438fdb0"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcByPoint",
+        "sha256": "b961b0e3bf30fc041a1c86b8845bebe9a509e0162718bc496f1e909de7756489"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcByRadius",
+        "sha256": "bb983ca7f15a5860f413dc966d8e119c81939e9ac149a227c6c687b0d50ebee5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcByLengthSymbol",
+        "sha256": "fb6acacdc2ab91de918aa173545092e94ff8135db5004c1ea7c2f0ce1a79ef98"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcByCircle",
+        "sha256": "1a86fdcae0776159a4d931581b741359aeeb11a026ddad660a95fe75c23e99cb"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Polygon",
+        "sha256": "6a08c391959fb5e7bc8de5009cc39a50592cc0c7efa078c5339d3cb302a46bbd"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Triangle",
+        "sha256": "343728cfce98b187cf441f9740467b57dae2454f58fac8e4e0386416d5401924"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Quadrilateral",
+        "sha256": "edd8084b106f7990062e529728b79871973b9daee495b0dc207f86a5dfdb1f9d"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "960c722bff48704f5b6592f20025893518060d55382532233d7d0ad008a88a3c"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/statement.ts",
+    "sourceSha256": "c2ff318648c49e095fa70a312c8066c1b3f6c47c37b1adaef11455f45e5a5aaf",
+    "copiedSha256": "c2ff318648c49e095fa70a312c8066c1b3f6c47c37b1adaef11455f45e5a5aaf",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "TypeAliasDeclaration",
+        "name": "menuDialogType",
+        "sha256": "301add8b3ff1ccd7c3e2f2f9572eacbc99ce6c5d92e8e8c0f4269a03c14483a7"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Assumption",
+        "sha256": "4a70e22bc74dbc562108538e814ed629728f04ad93d27a2772aa31dc458592aa"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Statement",
+        "sha256": "5b60418955808dc77260e58f0fd2915ce4ecc58e962853b06d4838c67fee9453"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "6be542469b38310538bd9e90a2516a4796018a0cbe74c844f2aec57405549fda"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/tool.ts",
+    "sourceSha256": "75dd49d2f83f54dc21bbe749861a028942315c4e3ae7ae20e2c7bd86d2f5e59b",
+    "copiedSha256": "75dd49d2f83f54dc21bbe749861a028942315c4e3ae7ae20e2c7bd86d2f5e59b",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "shapesSelector",
+        "sha256": "c08ffd26e0d2c2b02d2c077b5f3f2fb91d0424a75f21f4b193135b6418047ae1"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LinesSelector",
+        "sha256": "1e14fc9c53e0d03af15c4f571b5321704baa6e6639ba059d629d7b1f9dd51733"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleArcsSelector",
+        "sha256": "ffc436fa680f02234c134e5ace525a75e6de52658e9090727a19d744f3c20d3f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PolygonsSelector",
+        "sha256": "b80d91136db464e1e566be012da1792a0f40d8122eacc07cb1ffc3d5d0cb8956"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TrianglePairSelector",
+        "sha256": "8fb02206b7461f7de65f07695a7bf952f33a392fffb9003085af4f94996bd0b0"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "QuadrilateralSelector",
+        "sha256": "e2d1f7cce4bebe60c3d803a7cba88c7315ecf5cdc0682e968efc567ed0f3abec"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "linesSelector_2",
+        "sha256": "aa38cad9b0d4ba53982fba7538ba6095cdf75116bc6b9e94280737597a2e594f"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "78d30ddd33ce8fe155304158755ac1fcae2530d50d30043ba6df13208938b4e3"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "circleArcsSelector",
+        "sha256": "60ad4d7f0bfa69506fc7a12e63fab5c144cdfe545af8b256571520f9099fa394"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "quadrilateralSelector",
+        "sha256": "57da14b9805187b74fc2eea159c263f1e9cd9aa4d5ab2ae3a36675d1ef834e7a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "Builder",
+        "sha256": "d789839ceca5e9c17a2c4fd01a1c5ea2dec9612ae21c9229715d50e5a78565d5"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "SelectionTool",
+        "sha256": "d4f7392fc3bf78e1b12044447fec8336a472c0d5ee47104a738ea1ae2be9308d"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "RangeTool",
+        "sha256": "3d0c3af2e0642a899459616465178541903001f3d934c8ec0e32afd50e2c184e"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PointBuilder",
+        "sha256": "0d5d4b3c13d2e81ba485ee180655b6bd4c546ef25bae2e2c19f064326e62a461"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MidpointBuilder",
+        "sha256": "3e3fd23b25b3c778612dd06349859961cd560285c7b5d353d23ef95250609455"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleByPointBuilder",
+        "sha256": "406524af6a4e0effacbb6a77cdc7b6edfed2bdfe085778071f426e91452a74ad"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleByRadiusBuilder",
+        "sha256": "c5d793251bd2bc2529877326aea21c1a3fb9221ca549f195d4667e9ddd9aa436"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "EllipseBuilder",
+        "sha256": "06e49492b1af0c3b51c68620802b58c88289716640ba203c40e3ce5ee920f023"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcByPointBuilder",
+        "sha256": "4c6446a1e9d34dc5866b9af62da1ca80333299aeb66315ffd5be6c3fc89d85f6"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ArcByRadiusBuilder",
+        "sha256": "cda984d75da918bff88e44df3901d878c983f11e7b1ad374b0d5ecf58e0f22c0"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LineByPointsBuilder",
+        "sha256": "866a8d622d8b220a5a39b8ca73ce6b6e380bc19476b7233e8b4ba66c06e22a7f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LineSegmentBuilder",
+        "sha256": "f511226df85c4c51e9a2675be9605532c94d9d261ea440225c1d8b7753b0f640"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PolygonBuilder",
+        "sha256": "7a790db5e396df67029c0a0a57a6741d851d34e9651213b838b1b8ae975cd5c6"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelLineBuilder",
+        "sha256": "92c58c31aaa7ac53cc24bd819a074ac88b6f8c88ea0d3ee7ceb134e566a6a60f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PerpendicularBuilder",
+        "sha256": "d56f5a92fe5340f2d0c40cba18d5757ca5c07cf9a44c97bf3422f78953f2a8fe"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PerpendicularLineBuilder",
+        "sha256": "7e16d39951623377864c20e7742178f23a3186a48aafc08351ddc13aa0c628e8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "IntersectionBuilder",
+        "sha256": "ffb4b8f8fcd2c07782fcbddbc6e54c6ddc201c37e7618301f2adf3fa236a2879"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CirclePointTangentBuilder",
+        "sha256": "abfe5f5d2a27ca599b26f765f273eb9e0404d4712aa47f238991499fa92b68b4"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CircleCircleTangentBuilder",
+        "sha256": "b1463d55754c32fc1ae11343526eac235a4896703ded300ae9b115fb9f4080a8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractAngleBuilder",
+        "sha256": "171dfba4e5869305cfc12d2e96fda74f5cf773948603ff06e766e63d291da4f1"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AngleBuilder",
+        "sha256": "c43a2d4f78660afedf42bcc97268d6a0bf11dca660aeda938f534594152d4f62"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AngleBisectorBuilder",
+        "sha256": "fc0c070855a8ee60f39b81bbebebf50ec1efad3a759969a8442cf3dfdd841f68"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "DimensionLineBuilder",
+        "sha256": "00428cb05857de5e419873d06b5c6f1e3ffc59df4f5f6d55f0d6e727940cc250"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LengthSymbolBuilder",
+        "sha256": "3249aec67b62fe50628df47f6db07ee668a2e23365b2dec01e0821adb74cdbc8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TextBlockBuilder",
+        "sha256": "841d1df3dddf634625e87af0e4b55067704002ca24d211a85740af987f25d388"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AssumptionBuilder",
+        "sha256": "70d103c80bbb48233a69e9d3253b89afa85ae6e98275387c2f70bf14c79b72a0"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "StatementBuilder",
+        "sha256": "3e5b5502577aed642bfba718f7fcd75ddefd246785c06253ca5124f8e7e2ea2f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleCongruenceSimilarityBuilder",
+        "sha256": "a37ff23884c90a411b4a1f3d950c15f20b90375c71ef650f79227674edafbe66"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleCongruenceBuilder",
+        "sha256": "e86fec8edb722a22ef4f12e0c1adc200494d8bd40fe1b72429663e5c1a730e0c"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "TriangleSimilarityBuilder",
+        "sha256": "d2b8b90aba137694f5cb59ff915f47361f9f0e63ceb82b521479181727b229e6"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "LengthEqualityBuilder",
+        "sha256": "f35d852676c6849adc4c30a57c8ae34c44c6b16d4a00f252192bbdf5889057fb"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "AngleEqualityBuilder",
+        "sha256": "a2512b8bf7f8c9c450667e79010edbaf227b96ada0dc5e8bfde3985bb563fe35"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelDetectorBuilder",
+        "sha256": "78f6238bcce32d331ca2f13d4289286d2420f777d868a9bc12ef81520d89f964"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "EqualityConstraintBuilder",
+        "sha256": "158c23b14179d83b481b0f850f6ddc3464c9a1b66f67d81eabe39bf8c152d952"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelPerpendicularLineBuilder",
+        "sha256": "6e3641782c413133e46c4efb5192758f32f0b5657067065506aa0ef5e29ee19b"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ParallelConstraintBuilder",
+        "sha256": "4c70a70804e10e46245a088dc89c625f46297eaae419bc8959d5ddf13080ecaf"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PerpendicularConstraintBuilder",
+        "sha256": "4287a6c0bab3892fc29453975b46c5bfbf01681a55ef639f46be720263ae6117"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ClassifierBuilder",
+        "sha256": "64606df090567095827e0eeac90acf41e8907a50c63e2dc5a2645407351814ad"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "QuadrilateralClassifierBuilder",
+        "sha256": "366217131fca98a2ddceba96502c1a290166db6b219a46dd55c9351335fe58f7"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "addSupplementaryAngles",
+        "sha256": "340b1a61adeefb7ef42c9585f449ba83c4987000131e13e7b2d2b6063d944ba9"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "checkSupplementaryAngles",
+        "sha256": "96d14d254a4d2bccd7f65fe0f5901ee45cdd59ac498662fc956dfd1f7826b62d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "simplifyEquationTextBlock",
+        "sha256": "27c41a0afcea99d0275127531ad55b3683e16936a1dd093d0d5a0683ed737e7a"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ShapeEquationBuilder",
+        "sha256": "178c9d27c8411372af720c4619cc2bbad5c6f80438bd3d867db684135c998485"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "ExprTransformBuilder",
+        "sha256": "ccefc1159d12c408a4e549c71a1546a333f0c5022fe89a97018fa844396e7e9f"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "PropositionBuilder",
+        "sha256": "c0b0bdbc905be52d0a3513b4347b2d49c3492e490cf37f08427bc32436f67fb8"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "MotionBuilder",
+        "sha256": "d845cb818066d3b3da1c84d9cb0de085aa52fb190ceec472ed35d9d66565b830"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "tool_list",
+        "sha256": "a924b6e75295380d39d8c875c341a7251e2bd5d42ec445ad64df0c8e3206b15f"
+      },
+      {
+        "kind": "FirstStatement",
+        "name": "edit_tool_list",
+        "sha256": "ed3fe34655a4e547ecd3285f583ce342642c37422f95fc4bb9f73509270e5f03"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "7f25e31d244c7427bb5f2788420e7e43830d130317638ed62dafd15ea629a6b9"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "8d8b67641352342955078b74c4c1ec01c975f97887172e3db4f5535bf0269533"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/type_guards.ts",
+    "sourceSha256": "8bdc00b02fd980e1660a544f37021fe73bf7805c14a787602aff24b78d34d199",
+    "copiedSha256": "8bdc00b02fd980e1660a544f37021fe73bf7805c14a787602aff24b78d34d199",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isTriangle",
+        "sha256": "4ffee4a17dd3d0da0142fb1636304fd6f7e6393fbd5989923ad867b8f2c366a8"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isTextBlock",
+        "sha256": "ea971ccdb0b1ace7b837f5720ec898b6e2d4dd72dfcaacafe38f617fdfeb8449"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isToolSelection",
+        "sha256": "2ba8cffc3b84f0e776b2fa0538f80eb91b518bb18c97c490bac4a3ec64669d88"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isEnumSelection",
+        "sha256": "66ba1ddcedcc2e4f9280b8c7815619890ec8e570a82ba9225bcd65c52c0ac7ad"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isTextPrompt",
+        "sha256": "33831f4521c97eb2ef8011e4ed7a378881b7572e3a22dc219570ca6b49923061"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isShapeEquationBuilder",
+        "sha256": "b2fd117393711967cad05c62071ab8bc0616b7d544c0ff361ebf7ea0c829475a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isExprTransformBuilder",
+        "sha256": "8eaa85e141fcdfcc01165f35de3bd6f566f80dc7b2b2dae9f198e73222b8c344"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isT1",
+        "sha256": "807525256894627a2a26c17a42ed75bc3430411fbff07dc3ee57c60be756bb81"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isT2",
+        "sha256": "5d28b7507a451e114545daa5a1c25fee3b2b5d5b34c75891552e6525bfd21c58"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isT3",
+        "sha256": "0c7b1c23778a2e89e23d07ccc2a874a59cf50eab4a1366950fd93877d0766fca"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isT4",
+        "sha256": "f06a3d687be9d3c716fb7f7f78db760c6041852d5287ef3ac0d95303be36a36a"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isPoint",
+        "sha256": "480fd662303769528d55e3b1ff103d2198fd6722fb653ffeb62187bb60973e35"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isWidget",
+        "sha256": "50b9f122bbb0f07e4e965208fc7e7d484dc9d72d88db6282a0cfc24e1648cb76"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isExprTransform",
+        "sha256": "1fa721eaeae836b6a1a3b31a41f2c28b7034fbc4da3a93c05383d497a7a5fff2"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isShapeEquation",
+        "sha256": "9d3a80bf11740037f8d75ce97254a602c09c7d61823d61c475b5894c21f5858d"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isStatement",
+        "sha256": "11687f62eabaf18e680003bf4b52e26014ed7b1e176078f9a226e1d2b2642bac"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isMotion",
+        "sha256": "fe898a166feabe25ed6f884284d1e7f459b779e9027ea2b9c2daf9c2a5cb7f96"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isAngle",
+        "sha256": "3eced0023aef5847e9a6b0a58a07a044fcd05903059c63b36521d31d17d68b30"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isMathEntity",
+        "sha256": "b4ed3faa980343e12664057bb43ed06e179fe55990b893694cc47c386c68cef6"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isPropertySetting",
+        "sha256": "ba852b73a4d455a9b1559f3b854dafd733fae4c702f743e7585ec4f351645a48"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isPolygon",
+        "sha256": "ebc2de3d09241d1d5872ae2fcbe867202faa40da0d5aada690422152faceaf39"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isShape",
+        "sha256": "c6fa2fc7c2a5afb914711d14eb7eb1e2b4c2ae2743ea83a228e7e2eaa455ce7b"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isShapeProposition",
+        "sha256": "404cfc18239197a57a504b7382f8568304c35991d60a72f3a0dce1872e15db69"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isLengthSymbol",
+        "sha256": "fad80b1c2321cdd23c1b530ab82de62f5eaaecd99ff0f2c65a8565124c932dfe"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isTriangleCongruence",
+        "sha256": "b7ae8433b0c8db389dea186453cdb5748917915ea2be934fa002dcd9dbc5bbd1"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isLengthEquality",
+        "sha256": "066aa8fffc3ad8e2edd7459eb0ca630616e5f534a67ce2b6296881f6293ec328"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isAngleEqualityConstraint",
+        "sha256": "277eebe90a1ba7ad7c6058f8de43a1fd9c4d1d2c64228bb24320e28211525b66"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isAssumption",
+        "sha256": "76d8dcae1b99330fc12fc6a8161ad9f7eaf35e44062bcdf4f01286b445834019"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isAbstractLine",
+        "sha256": "759a22bdf53774216d61698c6f2fbc7a14c3436b29732e093cc99e24c0ce3ec3"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isCircleArc",
+        "sha256": "5d1f8682ad6b59521e1b375e4e5faed65566916708a1c3af1a4bc30b2f89240c"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isClickShape",
+        "sha256": "4915f6daec2d602f20ab18b8a6e726a3a911ce7f76898896e1c9c48c08eb9d36"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isCircle",
+        "sha256": "427c3392bf61935194b52ad6ea97ff88d638eb2aa8a79e4c3607d01ead84d12e"
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "isMotionBuilder",
+        "sha256": "910d431b202560903fadeb605febba6ae613dbdb974d554b56020e75ca3cd834"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "395a2b07b6f574e6e89cf748f56cd4201b542112a7ab8a901c9661276dee8d12"
+      }
+    ]
+  },
+  {
+    "file": "plane/ts/view.ts",
+    "sourceSha256": "fbc275991abf78f722fca252aeb1563d94ad085ea3cc3406d31914c553bd3f68",
+    "copiedSha256": "fbc275991abf78f722fca252aeb1563d94ad085ea3cc3406d31914c553bd3f68",
+    "complete": true,
+    "declarations": [
+      {
+        "kind": "ClassDeclaration",
+        "name": "AbstractCanvas",
+        "sha256": "8267040b1da162d5207cc5f3b57f8b56577a0948333b793243ea88d420186496"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "View",
+        "sha256": "008f880f6abd32505b79f0a0c2cc6ceb9c1ab33c57b5d50d72561e2753c9c432"
+      },
+      {
+        "kind": "ClassDeclaration",
+        "name": "CanvasGrid",
+        "sha256": "9e47b881167dc5b3c6a2b94f0373a9bdde80b47e90ed7983414c679da658711d"
+      },
+      {
+        "kind": "ExpressionStatement",
+        "name": "<initialization>",
+        "sha256": "7eb10d400b074cf6c4afcd9a5e1ce764a325eda519408ddd18e2d720e4b53e4e"
+      }
+    ]
+  }
+]
