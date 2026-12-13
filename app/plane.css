@@ -84,3 +84,76 @@ img:hover + .tooltip {
 
 /* ??????????????????????? */
 body { overflow: auto; background-color: #003000; }
+
+/* 教材グラフは作図画面を覆い、戻る操作で現在の作図を再表示する。 */
+.lesson-browser {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    box-sizing: border-box;
+    background: #f7faf7;
+    color: #17261a;
+    font-family: sans-serif;
+}
+
+.lesson-browser[hidden], .lesson-playback-bar[hidden] {
+    display: none;
+}
+
+.lesson-toolbar, .lesson-playback-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.lesson-toolbar h1 {
+    font-size: 22px;
+    margin: 0 16px 0 0;
+}
+
+.lesson-browser p {
+    margin: 0;
+}
+
+.lesson-toolbar button, .lesson-playback-bar button {
+    font: inherit;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+.lesson-map {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: white;
+    border: 1px solid #b5c6b8;
+}
+
+.lesson-map svg {
+    display: block;
+    max-width: none;
+}
+
+.lesson-map .node:hover path, .lesson-map .node:focus path {
+    stroke: #146bba;
+    stroke-width: 2;
+}
+
+.lesson-playback-bar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 90;
+    max-width: min(100%, 850px);
+    box-sizing: border-box;
+    padding: 8px;
+    background: #f7faf7;
+    color: #17261a;
+    font: 14px sans-serif;
+    border: 1px solid #b5c6b8;
+}

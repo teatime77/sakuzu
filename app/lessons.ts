@@ -1,0 +1,302 @@
+/**
+ * ローカル教材の読込・関連図・選択再生・全教材再生を担当する。
+ * public/movie/all-kyozai.jsonはuroaの公開教材をコピーしたversion 3の操作列。
+ * GraphvizのVizはpublic/vendor/viz-standalone.jsから読み、クラウドへ接続しない。
+ * main.tsは初期化後にload()を呼ぶ。再生の排他と停止はplayback-control.tsが担当する。
+ *
+ * JSONには元のグラフ・セクション・サムネイルが含まれない。そのため起動時の辺は
+ * enum操作とplaneのreasonToDocから作る「理由の参照」とし、数学的証明とはしない。
+ * 再生完了後はusedReasonsから、その教材への辺だけを実使用の関係に置き換える。
+ * 全教材はJSONの並び順で再生する。Stopは次の教材への進行も止める。
+ */
+import { PlayMode, TT } from "@i18n";
+import { GlobalState, loadOperationsJSON, playBack, reasonToDoc, usedReasons } from "@plane";
+import { isPlaying, runPlayback, stop } from "./playback-control";
+
+interface RecordedOperation {
+    op: string;
+    value?: unknown;
+}
+
+interface Lesson {
+    id: number;
+    name: string;
+    parent: { id: number } | null;
+    operations: RecordedOperation[];
+}
+
+interface LessonCollection {
+    type: string;
+    version: number;
+    docs: Lesson[];
+}
+
+interface LessonEdge {
+    src: number;
+    dst: number;
+}
+
+interface VizEngine {
+    renderSVGElement(dot: string): SVGSVGElement;
+}
+
+declare const Viz: {
+    instance(): Promise<VizEngine>;
+};
+
+/** movie/ts/flow.tsのfetchAllDataに対応する、ローカルファイルだけの読込境界。 */
+async function fetchAllData(): Promise<LessonCollection> {
+    const response = await fetch(new URL("../movie/all-kyozai.json", location.href));
+    if (!response.ok) {
+        throw new Error(`教材の読込に失敗しました (${response.status})。`);
+    }
+    const data = await response.json() as LessonCollection;
+    if (data == null || !Number.isFinite(data.version) || data.version < 3 || !Array.isArray(data.docs)
+        || !data.docs.every(doc => doc != null && Number.isFinite(doc.id)
+            && typeof doc.name === "string" && Array.isArray(doc.operations))) {
+        throw new Error("教材JSONはversion 3以降のdocs配列である必要があります。");
+    }
+    if (new Set(data.docs.map(doc => doc.id)).size !== data.docs.length) {
+        throw new Error("教材IDが重複しています。");
+    }
+    return data;
+}
+
+/** Graphvizへ渡すラベルを単語の境界で折り返す。引用符等はDOT生成時にエスケープする。 */
+function wrapTitle(title: string): string {
+    const lines: string[] = [];
+    let line = "";
+    for (const word of title.split(/\s+/)) {
+        if (line.length > 0 && line.length + word.length > 34) {
+            lines.push(line);
+            line = "";
+        }
+        line += (line.length > 0 ? " " : "") + word;
+    }
+    lines.push(line);
+    return lines.join("\n");
+}
+
+export class LessonBrowser {
+    private docs: Lesson[] = [];
+    private edges = new Map<string, LessonEdge>();
+    private renderer: Promise<VizEngine> | undefined;
+    private renderGeneration = 0;
+    private readonly panel = document.createElement("section");
+    private readonly map = document.createElement("div");
+    private readonly status = document.createElement("span");
+    private readonly playbackBar = document.createElement("div");
+    private readonly progress = document.createElement("span");
+
+    constructor(private readonly reportError: (error: unknown) => void) {
+        this.panel.className = "lesson-browser";
+        this.panel.setAttribute("aria-label", "教材の関連図");
+        this.panel.hidden = true;
+        const toolbar = document.createElement("div");
+        toolbar.className = "lesson-toolbar";
+        const heading = document.createElement("h1");
+        heading.textContent = "教材の関連図";
+        toolbar.append(heading,
+            this.button("全教材を再生", async () => {
+                await this.playAllGraph(PlayMode.normal);
+            }),
+            this.button("全教材を早送り", async () => {
+                await this.playAllGraph(PlayMode.fastForward);
+            }),
+            this.button("停止", async () => {
+                stop();
+            }),
+            this.button("作図画面へ", async () => {
+                this.hide();
+            }));
+        this.status.setAttribute("role", "status");
+        const legend = document.createElement("p");
+        legend.textContent = "教材をクリックすると再生します。矢印は理由の参照を表し、再生後に使用した理由で更新します。";
+        this.map.className = "lesson-map";
+        this.panel.append(toolbar, this.status, legend, this.map);
+        document.body.append(this.panel);
+
+        this.playbackBar.className = "lesson-playback-bar";
+        this.playbackBar.hidden = true;
+        this.progress.setAttribute("role", "status");
+        this.playbackBar.append(this.progress,
+            this.button("停止", async () => {
+                stop();
+            }),
+            this.button("教材グラフへ戻る", async () => {
+                this.show();
+            }));
+        document.body.append(this.playbackBar);
+    }
+
+    private button(text: string, action: () => Promise<void>): HTMLButtonElement {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.addEventListener("click", () => {
+            void action().catch(error => {
+                this.show();
+                this.status.textContent = "教材の処理を完了できませんでした。";
+                this.reportError(error);
+            });
+        });
+        return button;
+    }
+
+    /** 作図・再生が初期化された後に呼ぶ。教材の読込中から関連図の画面を表示する。 */
+    async load(): Promise<void> {
+        this.show();
+        this.status.textContent = "教材を読み込んでいます。";
+        try {
+            const data = await fetchAllData();
+            this.docs = data.docs;
+            for (const doc of this.docs) {
+                const reasons = doc.operations.filter(operation => operation != null
+                    && operation.op === "enum" && typeof operation.value === "number")
+                    .map(operation => operation.value as number);
+                this.replaceEdges(doc.id, reasons);
+            }
+            await this.makeViz();
+            this.status.textContent = `${this.docs.length}件の教材`;
+        }
+        catch (error) {
+            this.status.textContent = "教材の関連図を読み込めませんでした。作図画面は利用できます。";
+            throw error;
+        }
+    }
+
+    /** 再生を止めてグラフへ戻る。現在の処理が戻る前の別教材の開始は拒否される。 */
+    show(): void {
+        if (isPlaying()) {
+            stop();
+        }
+        this.panel.hidden = false;
+        this.playbackBar.hidden = true;
+    }
+
+    private hide(): void {
+        this.panel.hidden = true;
+    }
+
+    private replaceEdges(docId: number, reasons: Iterable<number>): void {
+        for (const [key, edge] of this.edges) {
+            if (edge.dst === docId) {
+                this.edges.delete(key);
+            }
+        }
+        for (const reason of reasons) {
+            const source = reasonToDoc.get(reason);
+            if (source !== undefined && this.docs.some(doc => doc.id === source)) {
+                this.edges.set(`${source}:${docId}`, { src: source, dst: docId });
+            }
+        }
+    }
+
+    /** 元のGraph.makeVizと同じVizのDOT→SVGを使い、DB・編集メニュー・画像取得を含めない。 */
+    private async makeViz(): Promise<void> {
+        const generation = ++this.renderGeneration;
+        const nodes = this.docs.map(doc => {
+            const label = JSON.stringify(`${doc.id}: ${wrapTitle(TT(doc.name))}`);
+            return `b${doc.id} [id="lesson-${doc.id}", label=${label}, tooltip=${JSON.stringify(TT(doc.name))}];`;
+        });
+        const edges = Array.from(this.edges.values()).map(edge => `b${edge.src} -> b${edge.dst};`);
+        const dot = `digraph lessons {
+            graph [rankdir="TB", charset="UTF-8", bgcolor="white"];
+            node [shape="box", style="rounded", fontname="sans-serif", fontsize=12];
+            ${nodes.join("\n")}
+            ${edges.join("\n")}
+        }`;
+        this.renderer ??= Viz.instance();
+        const renderer = await this.renderer;
+        const svg = renderer.renderSVGElement(dot);
+        if (generation !== this.renderGeneration) {
+            return;
+        }
+        for (const doc of this.docs) {
+            const node = svg.querySelector<SVGGElement>(`[id="lesson-${doc.id}"]`);
+            if (node === null) {
+                continue;
+            }
+            node.setAttribute("role", "button");
+            node.setAttribute("tabindex", "0");
+            node.setAttribute("aria-label", TT(doc.name));
+            node.style.cursor = "pointer";
+            const play = () => {
+                void this.playDoc(doc).catch(error => {
+                    this.show();
+                    this.status.textContent = `教材「${TT(doc.name)}」の再生に失敗しました。`;
+                    this.reportError(error);
+                });
+            };
+            node.addEventListener("click", play);
+            node.addEventListener("keydown", event => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    play();
+                }
+            });
+        }
+        this.map.replaceChildren(svg);
+    }
+
+    /** movieのローカル教材読込に対応。本文を再読込し、指定モードで一度だけ再生する。 */
+    private async loadOperationsAndPlay(doc: Lesson, mode: PlayMode, shouldStop: () => boolean): Promise<void> {
+        const operations = await loadOperationsJSON({ version: 3, operations: doc.operations });
+        if (shouldStop()) {
+            return;
+        }
+        for (const operation of operations) {
+            GlobalState.View__current!.addOperation(operation);
+        }
+        GlobalState.PlayBack__startIndex = NaN;
+        usedReasons.clear();
+        this.progress.textContent = `再生中：${TT(doc.name)}`;
+        document.title = `sakuzu — ${TT(doc.name)}`;
+        await playBack(mode);
+        if (!shouldStop()) {
+            this.replaceEdges(doc.id, usedReasons);
+        }
+    }
+
+    private async playDoc(doc: Lesson): Promise<void> {
+        if (isPlaying()) {
+            return;
+        }
+        this.hide();
+        this.playbackBar.hidden = false;
+        const completed = await runPlayback(async shouldStop => {
+            await this.loadOperationsAndPlay(doc, PlayMode.normal, shouldStop);
+        });
+        this.progress.textContent = `${completed ? "再生終了" : "停止"}：${TT(doc.name)}`;
+        await this.makeViz();
+    }
+
+    /** JSONの配列順に全教材を再生し、完了または停止後に関連図を表示する。 */
+    private async playAllGraph(mode: PlayMode): Promise<void> {
+        if (isPlaying() || this.docs.length === 0) {
+            return;
+        }
+        this.hide();
+        this.playbackBar.hidden = false;
+        let count = 0;
+        try {
+            const completed = await runPlayback(async shouldStop => {
+                for (const doc of this.docs) {
+                    if (shouldStop()) {
+                        return;
+                    }
+                    await this.loadOperationsAndPlay(doc, mode, shouldStop);
+                    if (shouldStop()) {
+                        return;
+                    }
+                    count++;
+                }
+            });
+            this.status.textContent = `${completed ? "全教材の再生終了" : "停止"}：${count}/${this.docs.length}件`;
+        }
+        finally {
+            this.show();
+            await this.makeViz();
+        }
+    }
+}
