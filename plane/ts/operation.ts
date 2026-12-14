@@ -1,11 +1,14 @@
-import type { Vec2 } from "@i18n";
-import { assert, msg, MyError } from "@i18n";
+/** 操作の記録形式と、文字入力・JSON読込・保存。 */
+import { assert, msg, MyError, Vec2 } from "@i18n";
+import type { Anchor } from "@layout";
+import { saveBlob } from "@layout";
 import type { Term } from "@parser";
 import { Path } from "@parser";
 import { isShapeEquation } from "./deduction/shape_equation";
 import { EntityState, idMap } from "./entity_state";
 import type { TextBlock } from "./json";
 import { isTextBlock } from "./json";
+import { PlaybackState } from "./playback_context";
 import type { Point, Shape } from "./shape";
 import { isShape } from "./shape";
 import { ViewState } from "./view_state";
@@ -255,3 +258,110 @@ export class PropertySetting extends Operation {
 }
 
 console.log(`Loaded: operation`);
+
+export function inputTextPrompt(message : string) : string | null {
+    let text : string | null;
+
+    if(PlaybackState.View__isPlayBack){
+
+        const operation = PlaybackState.playBackOperations!.next();
+        ViewState.View__current!.addOperation(operation);
+        if( isTextPrompt(operation)){
+            text = operation.text;
+        }
+        else{
+            throw new MyError();
+        }
+    }
+    else{
+
+        text = prompt(message);
+        if(text != null){
+            ViewState.View__current!.addOperation(new TextPrompt(text.trim()));
+        }
+    }
+
+    return text;
+}
+
+export async function loadOperationsJSON(data: any): Promise<Operation[]> {
+    if(data == null || !Array.isArray(data.operations)
+        || (data.version !== undefined && (typeof data.version !== "number" || !Number.isFinite(data.version) || data.version < 3))
+        || !data.operations.every((operation: any) => operation != null && typeof operation === "object" && !Array.isArray(operation) && typeof operation.op === "string")){
+        throw new MyError("Expected operation objects (version 3 or later). Legacy operation strings and shape JSON are no longer supported.");
+    }
+
+    const view = ViewState.View__current!;
+    view.clearCanvas();
+
+    let operations: Operation[] = [];
+
+    for (const opData of data.operations) {
+        let operation: Operation;
+
+        switch (opData.op) {
+            case "click": {
+                const position = new Vec2(opData.x, opData.y);
+                operation = new ClickShape(position, opData.shapeId);
+                break;
+            }
+
+            case "term": {
+                operation = makeClickTerm(opData.textBlock_id, opData.indexes);
+                break;
+            }
+
+            case "tool": {
+                operation = new ToolSelection(opData.name);
+                break;
+            }
+
+            case "finish": {
+                operation = new ToolFinish(opData.name);
+                break;
+            }
+
+            case "enum": {
+                operation = new EnumSelection(opData.value);
+                break;
+            }
+
+            case "text": {
+                operation = new TextPrompt(opData.text);
+                break;
+            }
+
+            case "property": {
+                operation = new PropertySetting(opData.id, opData.name, opData.value);
+                break;
+            }
+
+            default:
+                throw new MyError(`Unknown operation op: ${opData.op}`);
+        }
+
+        operations.push(operation);
+    }
+
+    return operations;
+}
+
+export function saveJson(anchor : Anchor){
+    const text = getOperationsText();
+
+    const blob = new Blob([text], { type: 'application/json' });
+
+    saveBlob(anchor, "movie", blob);
+}
+
+export function getOperationsText(){
+    const data = {
+        version : 3,
+        operations : ViewState.View__current!.operations.map(x => x.toJson())
+    };
+
+    const doc_text = JSON.stringify(data, null, 4);
+    msg(`operations-text : \n${doc_text}\n`);
+
+    return doc_text;
+}

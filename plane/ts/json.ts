@@ -6,7 +6,7 @@ import { App, isGreek, operator, RefVar, renderKatexSub } from "@parser";
 import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
 import { classCounters, EntityState, idMap } from "./entity_state";
 import { ShapeMode } from "./enums";
-import { textBlockServices } from "./text_block_services";
+import { textBlockServices } from "./text_block_context";
 import { ViewState } from "./view_state";
 
 function getTermFromPointerEvent(ev : PointerEvent, app : App) : Term | undefined {

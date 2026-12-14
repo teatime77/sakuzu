@@ -8,19 +8,16 @@ import { textBlockEvent } from "./json";
 import { ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
 import { makeCanvas } from "./plane_ui";
-import { initPlay } from "./playback_pointer";
-import { PlaybackState } from "./playback_state";
-import { showProperty, showPropertyDlg } from "./property_panel";
-import { setPropertyServices } from "./property_services";
+import { PlaybackState, initPlay } from "./playback_context";
+import { showProperty, showPropertyDlg } from "./property";
+import { setPropertyServices } from "./property_context";
 import { setRelationTypes } from "./relations";
 import { makeSelectionDlg } from "./selection_dialog";
 import { isTriangle } from "./shape";
-import { getEquationOfTextBlock, getTextOfTextBlock, setCaptionEvent, texClickOfTextBlock } from "./text_block_controller";
-import { makeCssClass } from "./text_block_dom";
-import { setTextBlockServices } from "./text_block_services";
-import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, isExprTransformBuilder, isShapeEquationBuilder } from "./tool";
-import { initializeToolCatalog } from "./tool_catalog";
-import { ToolState, setToolActions } from "./tool_state";
+import { getEquationOfTextBlock, getTextOfTextBlock, setCaptionEvent, texClickOfTextBlock } from "./text_block";
+import { makeCssClass, setTextBlockServices } from "./text_block_context";
+import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isExprTransformBuilder, isShapeEquationBuilder } from "./tool";
+import { ToolState, setToolActions } from "./tool_context";
 import { View } from "./view";
 
 /** モデルと画面の接続を、画面生成前に明示的に初期化する。 */

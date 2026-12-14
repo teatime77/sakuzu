@@ -1,8 +1,26 @@
-import { assert, getPlayMode, PlayMode, range, sleep, Vec2 } from "@i18n";
+/** 再生状態・ポインター・待機。モデルや属性画面からも利用するため、再生制御には依存しない。 */
+import { assert, getPlayMode, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
 import { linear } from "@layout";
+import type { MathEntity } from "./json";
 import type { ToolSelection } from "./operation";
-import { sleepInFastForward } from "./playback_timing";
+import type { PlayBack } from "./playback";
 import { ViewState } from "./view_state";
+
+export function PlayBack__setStartIndex(shape : MathEntity){
+    if(PlaybackState.playBackOperations != undefined){
+        const index = PlaybackState.playBackOperations.shapeToIndex.get(shape);
+        if(index != undefined){
+            PlaybackState.PlayBack__startIndex = index;
+            msg(`play start:${PlaybackState.PlayBack__startIndex}`);
+        }
+    }
+}
+
+export const PlaybackState = {
+    PlayBack__startIndex : NaN,
+    View__isPlayBack : false,
+    playBackOperations : undefined as undefined | PlayBack,
+};
 
 let pointerMove : HTMLImageElement;
 
@@ -79,4 +97,12 @@ export async function movePointerAndHighlight(item : HTMLElement){
     item.style.borderColor = "DeepSkyBlue";
     await sleepInFastForward(100);
     item.style.borderColor = borderColor;
+}
+
+export async function sleepInFastForward(milliseconds : number) : Promise<void> {
+    return new Promise((resolve) => {
+        setTimeout(()=>{
+            resolve();
+        }, milliseconds);
+    });
 }

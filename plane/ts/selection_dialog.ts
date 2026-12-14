@@ -5,8 +5,7 @@ import { $dialog, $grid, $img, $label } from "@layout";
 import { enumToImgName } from "./deduction/reasons";
 import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
 import { EnumSelection, isEnumSelection } from "./operation";
-import { movePointerAndHighlight } from "./playback_pointer";
-import { PlaybackState } from "./playback_state";
+import { movePointerAndHighlight, PlaybackState } from "./playback_context";
 import type { menuDialogType } from "./statement";
 import { ViewState } from "./view_state";
 

@@ -4,6 +4,8 @@
 
 `all_functions.ts`、`factories.ts`、`inference.ts`、`type_guards.ts`は廃止した。関数の本体と型判定は、担当する機能のファイルへ移動した。内部のファイルから公開APIの`index.ts`を読み込まず、必要な機能を直接importする。
 
+関連する小さなファイルは機能単位で統合している。再生・属性・文字表示・ツールは、本体と、下位のクラスからも参照する`*_context.ts`の2ファイルを基本とする。状態や接続口を本体へ統合すると、例えば`tool.ts`→`property.ts`→`tool.ts`のように依存が循環するため、この境界は残す。
+
 ## 機能の配置
 
 | 機能 | ファイル |
@@ -17,15 +19,17 @@
 | 推論結果と、その条件判定・生成 | 対応する`deduction/*.ts` |
 | 推論理由の説明・画像・教材参照 | `deduction/reasons.ts` |
 | 数式を持つ要素の共通型と表示文字の生成 | `equation_text.ts` |
-| 文字の表示・編集イベント | `json.ts`、`text_block_controller.ts`、`text_block_dom.ts` |
-| 属性部品・setter呼び出し・属性画面 | `property.ts`、`property_access.ts`、`property_panel.ts` |
+| 文字・数式の要素と編集イベント | `json.ts`、`text_block.ts` |
+| 文字表示の接続口・DOM・スタイル | `text_block_context.ts` |
+| 属性の編集部品・属性表示・編集ダイアログ | `property.ts` |
+| 属性の状態・接続口・setter呼び出し | `property_context.ts` |
 | 作図履歴の表示と選択 | `shape_history.ts` |
-| ツール本体・選択・解除・リセット | `tool.ts` |
-| 使用するツールと図形クラスの一覧 | `tool_catalog.ts` |
-| 登録済みツールの検索とボタン生成 | `tool_registry.ts` |
-| 理由の選択と文字入力の記録・再生 | `selection_dialog.ts`、`operation_input.ts` |
-| 操作記録の読込・保存・再生 | `operation*.ts`、`playback.ts` |
-| 再生時の表示・ポインター・待機 | `playback_presentation.ts`、`playback_pointer.ts`、`playback_timing.ts` |
+| ツール本体・選択・解除・リセット・クラス一覧 | `tool.ts` |
+| ツールの状態・検索・選択ボタン・履歴からの接続 | `tool_context.ts` |
+| 推論理由の選択 | `selection_dialog.ts` |
+| 操作記録の形式・文字入力・JSON読込・保存 | `operation.ts` |
+| 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
+| 再生状態・ポインター・待機 | `playback_context.ts` |
 | 理由と補助図形の読み上げ・強調 | `narration.ts` |
 | 画面の構成・起動・イベント接続 | `plane_ui.ts`、`bootstrap.ts` |
 
@@ -37,10 +41,10 @@
 |---|---|
 | 識別子・クラス別連番・図形の依存順序 | `entity_state.ts` |
 | 現在の画面・表示半径・途中の点 | `view_state.ts` |
-| 現在のツール・選択補助 | `tool_state.ts` |
-| 再生中かどうか・再生位置・操作列 | `playback_state.ts` |
+| 現在のツール・選択補助 | `tool_context.ts` |
+| 再生中かどうか・再生位置・操作列 | `playback_context.ts` |
 | 線幅・強調色・角や長さの記号設定 | `display_settings.ts` |
-| 属性選択部品への接続 | `property_services.ts` |
+| 属性選択部品への接続 | `property_context.ts` |
 | 幾何関係の集合と対応表 | `relations.ts` |
 | 理由の使用記録 | `deduction/reasons.ts` |
 
@@ -52,7 +56,7 @@
 
 `bootstrap.ts`は次の接続を担当する。
 
-- `tool_catalog.ts`のクラス一覧を`tool_registry.ts`へ登録する。
+- `tool.ts`のクラス一覧を`tool_context.ts`へ登録する。
 - `TextBlock`から文字の編集・内容取得へ接続する`textBlockServices`を登録する。
 - ツールと履歴から属性表示へ接続する`propertyServices`を登録する。
 - 履歴の選択からツール切り替えへ接続する`toolActions`を登録する。
@@ -60,7 +64,7 @@
 
 これらの接続は、基底クラスや関係の保管処理が派生クラス・画面全体を実行時にimportする循環を避けるために残す。通常の図形生成・推論・型判定は直接呼び出し、全機能を集めたサービス一覧を作らない。
 
-`ViewState`などの状態ファイルで上位クラスの型が必要な場合は`import type`を使う。座標計算やsetter呼び出しのような補助処理から、画面全体や属性編集部品を読み込まない。
+`ViewState`などの状態ファイルや`*_context.ts`で上位クラスの型が必要な場合は`import type`を使う。座標計算やsetter呼び出しのような補助処理から、画面全体や属性編集部品を読み込まない。
 
 ## 依存関係の確認
 

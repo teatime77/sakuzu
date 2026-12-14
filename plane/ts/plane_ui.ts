@@ -1,9 +1,9 @@
 import { setOnSpeak } from "@i18n";
 import type { Block, CheckBox, Grid, TextBox } from "@layout";
 import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
-import { saveJson } from "./operation_storage";
+import { saveJson } from "./operation";
 import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
-import { makeToolButtons } from "./tool_registry";
+import { makeToolButtons } from "./tool_context";
 import { ViewState } from "./view_state";
 
 export class Plane {

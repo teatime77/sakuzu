@@ -1,3 +1,4 @@
+/** 作図ツール、選択・解除・リセットと、使用するクラスの一覧。 */
 import { initHashTerm, setHashTerm, simplify } from "@algebra";
 import { assert, last, msg, MyError, permutation, Speech, TT, Vec2 } from "@i18n";
 import { fgColor, Grid } from "@layout";
@@ -6,23 +7,18 @@ import { parseMath, RefVar, renderKatexSub } from "@parser";
 import { lastItem } from "./collections";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
-import type { AngleEquality } from "./deduction/angle_equality";
-import { makeAngleEqualityByAngleBisector, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByIsoscelesTriangleBaseAngles, makeAngleEqualityByParallelLines, makeAngleEqualityByParallelogramOppositeAngles, makeAngleEqualityBySimilarTriangles, makeAngleEqualityByVertical_angles } from "./deduction/angle_equality";
-import type { ExprTransform } from "./deduction/expr_transform";
-import { makeExprTransformByAddEquation, makeExprTransformByDividingEquation, makeExprTransformByEquality, makeExprTransformBySubstitution, makeExprTransformByTransposition } from "./deduction/expr_transform";
+import { AngleEquality, makeAngleEqualityByAngleBisector, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByIsoscelesTriangleBaseAngles, makeAngleEqualityByParallelLines, makeAngleEqualityByParallelogramOppositeAngles, makeAngleEqualityBySimilarTriangles, makeAngleEqualityByVertical_angles } from "./deduction/angle_equality";
+import { ExprTransform, makeExprTransformByAddEquation, makeExprTransformByDividingEquation, makeExprTransformByEquality, makeExprTransformBySubstitution, makeExprTransformByTransposition } from "./deduction/expr_transform";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByParallelLines, makeEqualLengthByParallelogramDiagonalBisection, makeEqualLengthByParallelogramOppositeSides, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
-import type { ParallelDetector } from "./deduction/parallel_detector";
-import { makeParallelDetectorByCorrespondingAlternateAnglesEqual, makeParallelDetectorByParallelogram, makeParallelDetectorBySupplementaryAngles } from "./deduction/parallel_detector";
-import { makeEquationProposition, makeShapeProposition } from "./deduction/proposition";
+import { makeParallelDetectorByCorrespondingAlternateAnglesEqual, makeParallelDetectorByParallelogram, makeParallelDetectorBySupplementaryAngles, ParallelDetector } from "./deduction/parallel_detector";
+import { makeEquationProposition, makeShapeProposition, Proposition } from "./deduction/proposition";
 import type { TriangleQuadrilateralDetector } from "./deduction/quadrilateral";
-import { makeQuadrilateralClassifier } from "./deduction/quadrilateral";
+import { makeQuadrilateralClassifier, ParallelogramClassifier, RhombusClassifier } from "./deduction/quadrilateral";
 import { enumToImgName } from "./deduction/reasons";
-import { makeShapeEquation } from "./deduction/shape_equation";
-import type { TriangleCongruence } from "./deduction/triangle_congruence";
-import { isTriangleCongruence, makeTriangleCongruence } from "./deduction/triangle_congruence";
-import { makeIsoscelesTriangleDetector } from "./deduction/triangle_detector";
-import type { TriangleSimilarity } from "./deduction/triangle_similarity";
-import { makeTriangleSimilarity } from "./deduction/triangle_similarity";
+import { makeShapeEquation, ShapeEquation } from "./deduction/shape_equation";
+import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
+import { makeIsoscelesTriangleDetector, TriangleDetector } from "./deduction/triangle_detector";
+import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, DimensionLine, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
 import { showPrompt } from "./dom";
@@ -33,18 +29,16 @@ import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "./geometry
 import { toClockwisePoints } from "./geometry_order";
 import type { MathEntity, TermRect } from "./json";
 import { TextBlock } from "./json";
-import { isClickShape, isToolSelection, ToolSelection } from "./operation";
-import { inputTextPrompt } from "./operation_input";
-import { propertyServices, PropertyState } from "./property_services";
+import { inputTextPrompt, isClickShape, isToolSelection, ToolSelection } from "./operation";
+import { propertyServices, PropertyState } from "./property_context";
 import { addShapeSetRelations, addSupplementaryAngles, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "./relations";
 import { showMenu } from "./selection_dialog";
 import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, Circle, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Quadrilateral, Shape, Triangle } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { sortShape } from "./shape_order";
 import { Assumption, Statement } from "./statement";
-import { makeToolByType } from "./tool_registry";
-import type { IShapesSelector } from "./tool_state";
-import { setLinesSelector_2, ToolState } from "./tool_state";
+import type { IShapesSelector } from "./tool_context";
+import { makeToolByType, setLinesSelector_2, setToolList, ToolState } from "./tool_context";
 import type { View } from "./view";
 import { ViewState } from "./view_state";
 
@@ -2212,4 +2206,52 @@ export function Builder__setToolByShape(shape : Statement) : void {
         msg("set Statement Builder");
         ToolState.Builder__tool = new StatementBuilder(shape);
     }
+}
+
+const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
+    [ SelectionTool             , "selection"          , TT("selection")          , [  ] ],
+    [ PointBuilder              , "point"              , TT("point")              , [ Point ] ],
+    [ MidpointBuilder           , "mid_point"          , TT("mid point")          , [ Midpoint ] ],
+    [ IntersectionBuilder       , "intersection"       , TT("intersection")       , [ LineLineIntersection, LineArcIntersection, ArcArcIntersection ] ],
+    [ LineSegmentBuilder        , "line_segment"       , TT("line segment")       , [ LineByPoints ] ],
+    [ PolygonBuilder            , "polygon"            , TT("polygon")            , [ Polygon ] ],
+    [ PerpendicularBuilder      , "perpendicular"      , TT("perpendicular")      , [ FootOfPerpendicular ] ],
+    [ PerpendicularLineBuilder  , "perpendicular_line" , TT("perpendicular")      , [ PerpendicularLine ] ],
+    [ ParallelLineBuilder       , "parallel_line"      , TT("parallel line")      , [ ParallelLine ] ],
+    [ AngleBisectorBuilder      , "angle_bisector"     , TT("angle bisector")     , [ AngleBisector ]],
+    [ CircleByPointBuilder      , "circle_by_point"    , TT("circle by point")    , [ CircleByPoint ] ],
+    [ CircleByRadiusBuilder     , "circle_by_radius"   , TT("circle by radius")   , [ CircleByRadius ] ],
+    [ ArcByPointBuilder         , "arc_by_point"       , TT("arc by point")       , [ ArcByPoint ] ],
+    [ ArcByRadiusBuilder        , "arc_by_radius"      , TT("arc by radius")      , [ ArcByLengthSymbol, ArcByCircle ] ],
+    [ AngleBuilder              , "angle"              , TT("angle")              , [ Angle ] ],
+    [ LengthSymbolBuilder       , "length_symbol"      , TT("length symbol")      , [ LengthSymbol ] ],
+    [ TriangleCongruenceBuilder , "triangle_congruence", TT("triangle congruence"), [ TriangleCongruence ] ],
+    [ TriangleSimilarityBuilder , "triangle_similarity", TT("triangle similarity"), [ TriangleSimilarity ] ],
+    [ LengthEqualityBuilder     , "equal_length"       , TT("equal length")       , [ LengthEquality ] ],
+    [ AngleEqualityBuilder      , "equal_angle"        , TT("equal angle")        , [ AngleEquality ] ],
+    [ ParallelDetectorBuilder   , "parallel_detector"  , TT("parallel detector")  , [ ParallelDetector ] ],
+    [ EqualityConstraintBuilder , "equality_constraint", TT("equality constraint"), [ LengthEqualityConstraint, AngleEqualityConstraint ] ],
+    [ AssumptionBuilder         , "assumption"         , TT("assumption")         , [ Assumption ] ],
+    [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
+    [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
+    [ QuadrilateralClassifierBuilder, "quadrilateral_classifier", TT("quadrilateral classifier"), [ ParallelogramClassifier, RhombusClassifier, TriangleDetector ]],
+    [ ShapeEquationBuilder      , "shape_equation"     , TT("shape equation")     , [ ShapeEquation ] ],
+    [ ExprTransformBuilder      , "expr_transform"     , TT("expression transformation"), [ ExprTransform ] ],
+    [ PropositionBuilder        , "proposition"        , TT("proposition")        , [ Proposition ] ],
+    [ TextBlockBuilder          , "text"               , TT("text")               , [ TextBlock ] ],
+];
+
+const edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
+    [ RangeTool                 , "range"              , TT("range")              , [  ] ],
+    [ EllipseBuilder            , "ellipse"            , TT("ellipse")            , [ Ellipse ] ],
+    [ CirclePointTangentBuilder , "tangent_point"      , TT("tangent point")      , [ CirclePointTangent ] ],
+    [ CircleCircleTangentBuilder, "tangent_circles"    , TT("tangent circles")    , [ CircleCircleTangent ] ],
+    [ DimensionLineBuilder      , "dimension_line"     , TT("dimension line")     , [ DimensionLine ] ],
+    [ StatementBuilder          , "statement"          , TT("statement")          , [ Statement ] ],
+    [ MotionBuilder             , "animation"          , TT("animation")          , [ Motion ] ],
+];
+
+/** ツール一覧の登録は、画面を生成する前に一度行う。 */
+export function initializeToolCatalog(): void {
+    setToolList(tool_list, edit_tool_list);
 }

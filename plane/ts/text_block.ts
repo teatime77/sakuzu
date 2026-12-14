@@ -6,12 +6,12 @@ import { isShapeEquation } from "./deduction/shape_equation";
 import type { EquationTextBlockClass } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
 import { makeClickTerm } from "./operation";
-import { PlaybackState } from "./playback_state";
-import { showProperty } from "./property_panel";
+import { PlaybackState } from "./playback_context";
+import { showProperty } from "./property";
 import { isShape } from "./shape";
 import { isAssumption } from "./statement";
 import { isExprTransformBuilder } from "./tool";
-import { ToolState } from "./tool_state";
+import { ToolState } from "./tool_context";
 import { ViewState } from "./view_state";
 
 export function setCaptionEvent(caption : TextBlock) : void {

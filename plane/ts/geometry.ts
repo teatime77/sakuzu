@@ -4,7 +4,7 @@ import type { ShapeMode } from "./enums";
 import { calcCirclePointTangent, calcFootOfPerpendicular, calcLineLineIntersection } from "./geometry_math";
 import type { Widget } from "./json";
 import { MathEntity } from "./json";
-import { setProperty } from "./property_access";
+import { setProperty } from "./property_context";
 import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
 import type { CircleArc, LineByPoints } from "./shape";
 import { AbstractLine, Arc, Circle, Point, Point__zero, Shape, makeLineSegment } from "./shape";

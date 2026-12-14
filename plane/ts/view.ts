@@ -15,9 +15,9 @@ import type { RelationLog } from "./relation_history";
 import { equalLengths, getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations, supplementaryAngles } from "./relations";
 import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
-import { removeDiv } from "./text_block_dom";
+import { removeDiv } from "./text_block_context";
 import { SelectionTool, StatementBuilder } from "./tool";
-import { ToolState } from "./tool_state";
+import { ToolState } from "./tool_context";
 import { ViewState } from "./view_state";
 
 export abstract class AbstractCanvas {

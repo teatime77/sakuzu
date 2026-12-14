@@ -9,7 +9,7 @@ import type { EquationTextBlock } from "../equation_text";
 import { makeEquationTextBlock } from "../equation_text";
 import type { MathEntity, TextBlock } from "../json";
 import { showAuxiliaryShapes, speakReason } from "../narration";
-import { PlaybackState } from "../playback_state";
+import { PlaybackState } from "../playback_context";
 import { addSupplementaryAngles, findAnglesInPolygon, getCommonPointOfLines } from "../relations";
 import type { Point, Shape } from "../shape";
 import { isPoint } from "../shape";

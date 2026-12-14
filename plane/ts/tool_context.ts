@@ -1,10 +1,33 @@
-/** 登録済みツールの検索と選択ボタン。クラス一覧はtool_catalog.tsで定義する。 */
+/** 選択中のツール、登録済みツールの検索・ボタンと、履歴からの接続。 */
 import { appMode, AppMode, MyError } from "@i18n";
 import type { RadioButton } from "@layout";
 import { $radio } from "@layout";
 import type { MathEntity } from "./json";
 import { urlBase } from "./plane_environment";
+import type { Statement } from "./statement";
 import type { Builder } from "./tool";
+
+export const ToolState = {
+    Builder__toolName : undefined as undefined | string,
+    Builder__tool : undefined as undefined | Builder,
+};
+
+export interface IShapesSelector {
+    clear() : void;
+}
+
+export let ilinesSelector_2 : IShapesSelector;
+
+export function setLinesSelector_2(line_selector_2 : IShapesSelector){
+    ilinesSelector_2 = line_selector_2;
+}
+
+/** 履歴の選択からツールを切り替える接続。 */
+export let toolActions: { setToolByShape(shape: Statement): void };
+
+export function setToolActions(actions: typeof toolActions): void {
+    toolActions = actions;
+}
 
 function initToolList(){
     if(appMode == AppMode.edit){

@@ -14,7 +14,7 @@ import { MathEntity } from "./json";
 import { showAuxiliaryShapes, speakReason } from "./narration";
 import { Shape, Triangle } from "./shape";
 import type { StatementBuilder } from "./tool";
-import { ToolState } from "./tool_state";
+import { ToolState } from "./tool_context";
 import { ViewState } from "./view_state";
 
 export function isStatement(obj : any) : obj is Statement {

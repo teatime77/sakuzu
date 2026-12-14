@@ -9,7 +9,7 @@ import { addEqualLengths, areEqualCircleArcs, congruentTriangles, findParallelLi
 import type { AbstractLine, Circle, CircleArc } from "../shape";
 import { Quadrilateral } from "../shape";
 import { Statement } from "../statement";
-import { ilinesSelector_2 } from "../tool_state";
+import { ilinesSelector_2 } from "../tool_context";
 import { reasonMsg } from "./reasons";
 
 export class LengthEquality extends Statement {

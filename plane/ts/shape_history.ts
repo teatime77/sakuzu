@@ -5,12 +5,11 @@ import { $button, Layout } from "@layout";
 import { ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
 import { urlBase } from "./plane_environment";
-import { PlayBack__setStartIndex } from "./playback_state";
-import { propertyServices } from "./property_services";
+import { PlayBack__setStartIndex } from "./playback_context";
+import { propertyServices } from "./property_context";
 import { isPolygon } from "./shape";
 import { isStatement } from "./statement";
-import { toolList } from "./tool_registry";
-import { toolActions } from "./tool_state";
+import { toolActions, toolList } from "./tool_context";
 import { ViewState } from "./view_state";
 
 export function makeShapeButton(shape : MathEntity, in_shape_history : boolean) : Button {
