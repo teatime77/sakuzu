@@ -5,11 +5,12 @@
  * lessons.tsが起動時の教材グラフを作り、playback-control.tsが再生と停止を共有する。
  * 相対画像・翻訳URLのため画面はplane/index.htmlで開く。mode未指定は編集とする。
  */
-import { disposeSpeech, getPlayMode, initI18n, initSpeech, PlayMode, setPlayMode, setTextLanguageCode, setVoiceLanguageCode } from "@i18n";
+import { disposeSpeech, getPlayMode, initI18n, initSpeech, PlayMode, setPlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
 import { ViewState, PlaybackState, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
+import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
 import "katex/dist/katex.min.css";
 import "./plane.css";
 
@@ -26,9 +27,9 @@ async function start(): Promise<void> {
         url.searchParams.set("mode", "edit");
         history.replaceState(null, "", url);
     }
-    setTextLanguageCode(url.searchParams.get("text_lang") ?? "jpn");
-    setVoiceLanguageCode(url.searchParams.get("voice_lang") ?? "jpn");
+    restoreLanguages(url);
     await initI18n();
+    initLanguageDialog(reportError);
 
     initializePlaneServices();
     const plane = new Plane();
@@ -81,7 +82,8 @@ async function start(): Promise<void> {
                 click: async () => {
                     stop();
                 }
-            })
+            }),
+            ...makeLanguageButtons()
         ]
     });
     const root = $grid({

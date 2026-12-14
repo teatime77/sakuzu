@@ -112,13 +112,8 @@ export class Speech extends AbstractSpeech {
             setVoiceList();
         }
 
-        if(this.voice == undefined){
-
-            this.voice = getVoiceByLangCode(voiceLanguageCode);
-            if(this.voice != undefined){
-                // msg(`use voice:${this.voice.name}`);
-            }
-        }
+        // 再生中の言語選択も次の発話から反映する。発話中の音声は中断しない。
+        this.voice = getVoiceByLangCode(voiceLanguageCode);
     }
 
     emulate(speech_id : number | undefined){
@@ -193,6 +188,8 @@ export class Speech extends AbstractSpeech {
         this.prevCharIndex = 0;
     
         const uttr = new SpeechSynthesisUtterance(this.text.replaceAll("○", "マル").replaceAll("×", "バツ"));
+        // 個別の音声が見つからない場合も、ブラウザーへ選択言語を渡す。
+        uttr.lang = langCodeMap.get(voiceLanguageCode)!;
 
         uttr.addEventListener("end", this.onEnd.bind(this));
         uttr.addEventListener("boundary", this.onBoundary.bind(this));

@@ -355,17 +355,20 @@ async function getTranslationMap(lang_code : string) : Promise<[Map<number, stri
     return [id_to_text, text_to_id];
 }
 
+/** 翻訳の読込成功後にマップを置き換え、言語切替時に前の言語の訳を残さない。 */
 export async function loadTranslationMap() {
     const [id_to_text1, text_to_id1] = await getTranslationMap("eng");
     EngTextToId = text_to_id1;
 
     if(textLanguageCode == "eng"){
         TextToId = text_to_id1;
+        translationMap.clear();
         return;
     }
 
     const [id_to_text2, text_to_id2] = await getTranslationMap(textLanguageCode);
     TextToId = text_to_id2;
+    translationMap.clear();
 
     for(const [id, text2] of id_to_text2.entries()){
         const text1 = id_to_text1.get(id);

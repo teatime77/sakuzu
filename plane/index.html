@@ -17,5 +17,24 @@
         <span id="help-msg"></span>
     </dialog>
     <input id="open-file" type="file" accept=".json,application/json" hidden>
+    <!-- 音声・字幕の選択を共有する。処理と保存はapp/language-settings.tsが担当する。 -->
+    <dialog id="lang-dlg" aria-labelledby="lang-dlg-title">
+        <h2 id="lang-dlg-title">言語</h2>
+        <div class="language-options">
+            <button type="button" class="lang_button" value="ara">اَلْعَرَبِيَّةُ</button>
+            <button type="button" class="lang_button" value="chi">汉语</button>
+            <button type="button" class="lang_button" value="eng">English</button>
+            <button type="button" class="lang_button" value="fre">français</button>
+            <button type="button" class="lang_button" value="ger">Deutsch</button>
+            <button type="button" class="lang_button" value="hin">हिन्दी</button>
+            <button type="button" class="lang_button" value="ind">Indonesia</button>
+            <button type="button" class="lang_button" value="jpn">日本語</button>
+            <button type="button" class="lang_button" value="kor">한국어</button>
+            <button type="button" class="lang_button" value="rus">Русский</button>
+            <button type="button" class="lang_button" value="spa">español</button>
+            <button type="button" class="lang_button" value="por">português</button>
+        </div>
+        <form method="dialog"><button>閉じる</button></form>
+    </dialog>
 </body>
 </html>

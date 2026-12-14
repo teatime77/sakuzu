@@ -12,6 +12,7 @@
 import { PlayMode, TT } from "@i18n";
 import { ViewState, PlaybackState, loadOperationsJSON, playBack, reasonToDoc, usedReasons } from "@plane";
 import { isPlaying, runPlayback, stop } from "./playback-control";
+import { makeLanguageButtons } from "./language-settings";
 
 interface RecordedOperation {
     op: string;
@@ -108,7 +109,8 @@ export class LessonBrowser {
             }),
             this.button("作図画面へ", async () => {
                 this.hide();
-            }));
+            }),
+            ...makeLanguageButtons(false).map(button => button.button));
         this.status.setAttribute("role", "status");
         const legend = document.createElement("p");
         legend.textContent = "教材をクリックすると再生します。矢印は理由の参照を表し、再生後に使用した理由で更新します。";
@@ -125,7 +127,8 @@ export class LessonBrowser {
             }),
             this.button("教材グラフへ戻る", async () => {
                 this.show();
-            }));
+            }),
+            ...makeLanguageButtons(false).map(button => button.button));
         document.body.append(this.playbackBar);
     }
 

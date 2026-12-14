@@ -7,8 +7,31 @@ body {
 }
 
 .lang_button {
-    font-size:xxx-large;
+    font-size: 24px;
     margin: 4px;
+}
+
+/* 狭い画面では言語一覧を折り返し、選択中の言語を枠で示す。 */
+#lang-dlg {
+    max-width: min(640px, 85vw);
+}
+
+.language-options {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.lang_button[aria-pressed="true"] {
+    outline: 3px solid #146bba;
+}
+
+/* 教材画面ではLayoutを使わないため、画像ボタンの寸法をCSSで指定する。 */
+.language-setting-button {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    cursor: pointer;
 }
 
 .progress-dialog-content {

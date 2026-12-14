@@ -1,5 +1,5 @@
 
-export { AbstractSpeech, getIdFromText, initI18n, AppMode, appMode, Reading, token, TT, upperLatinLetters, isEdge, EngTextToId, setTextLanguageCode, loadTranslationMap } from "./reading.js";
+export { AbstractSpeech, getIdFromText, initI18n, AppMode, appMode, Reading, token, TT, upperLatinLetters, isEdge, EngTextToId, textLanguageCode, setTextLanguageCode, loadTranslationMap } from "./reading.js";
 
 export type { Readable } from "./reading.js";
 
