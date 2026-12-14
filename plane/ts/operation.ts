@@ -1,3 +1,4 @@
+import type { Env } from "./env";
 /** 操作の記録形式と、文字入力・JSON読込・保存。 */
 import { assert, msg, MyError, Vec2 } from "@i18n";
 import type { Anchor } from "@layout";
@@ -5,14 +6,10 @@ import { saveBlob } from "@layout";
 import type { Term } from "@parser";
 import { Path } from "@parser";
 import { isShapeEquation } from "./deduction/shape_equation";
-import { EntityState, idMap } from "./entity_state";
 import type { TextBlock } from "./json";
 import { isTextBlock } from "./json";
-import { PlaybackState } from "./playback_context";
 import type { Point, Shape } from "./shape";
 import { isShape } from "./shape";
-import { ViewState } from "./view_state";
-
 export function isToolSelection(obj : any) : obj is ToolSelection {
     return obj instanceof ToolSelection;
 }
@@ -41,8 +38,8 @@ export abstract class Operation {
     abstract toString() : string;
     abstract toJson() : any;
 
-    constructor(){
-        this.operationId = EntityState.Operation__maxId++;
+    constructor(readonly env: Env){
+        this.operationId = env.entity.Operation__maxId++;
     }
 
     dump() : string {
@@ -55,8 +52,8 @@ export class ClickShape extends Operation {
     shapeId : string | undefined;
     createdPoint? : Point;
 
-    constructor(position : Vec2, shapeId : string | undefined){
-        super();
+    constructor(env: Env, position : Vec2, shapeId : string | undefined){
+        super(env);
         this.position = position;
         this.shapeId    = shapeId;
     }
@@ -65,7 +62,7 @@ export class ClickShape extends Operation {
         let shape_str = "";
 
         if(this.shapeId != undefined){
-            const shape = idMap.get(this.shapeId) as Shape;
+            const shape = this.env.idMap.get(this.shapeId) as Shape;
             assert( isShape(shape));
             shape_str = `${this.shapeId} ${shape.constructor.name}`;
         }
@@ -106,14 +103,14 @@ export class ClickTerm extends Operation {
     textBlock_id : string;
     indexes : number[];
 
-    constructor(textBlock_id : string, indexes : number[]){
-        super();
+    constructor(env: Env, textBlock_id : string, indexes : number[]){
+        super(env);
         this.textBlock_id = textBlock_id;
         this.indexes = indexes.slice();
     }
 
     getTextBlockTerm() : [TextBlock, Term] {
-        let textBlock = ViewState.View__current!.allShapes().find(x => x.id == this.textBlock_id) as TextBlock;
+        let textBlock = this.env.view!.allShapes().find(x => x.id == this.textBlock_id) as TextBlock;
         if(!( isTextBlock(textBlock)) || textBlock.getEquation() == undefined){
             if( isShapeEquation(textBlock)){
                 // !!!!!!!!!!!!!!!!!!!!!!!! ソース修正の副作用の経過措置 !!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -149,15 +146,15 @@ export class ClickTerm extends Operation {
     }
 }
 
-export function makeClickTerm(textBlock_id : string, indexes : number[]) : ClickTerm {
-    return new ClickTerm(textBlock_id, indexes);
+export function makeClickTerm(env: Env, textBlock_id : string, indexes : number[]) : ClickTerm {
+    return new ClickTerm(env, textBlock_id, indexes);
 }
 
 export class ToolSelection extends Operation {
     toolName : string;
 
-    constructor(tool_name : string){
-        super();
+    constructor(env: Env, tool_name : string){
+        super(env);
         this.toolName = tool_name;
     }
 
@@ -173,8 +170,8 @@ export class ToolSelection extends Operation {
 export class ToolFinish extends Operation {
     toolName : string;
 
-    constructor(tool_name : string){
-        super();
+    constructor(env: Env, tool_name : string){
+        super(env);
         this.toolName = tool_name;
     }
 
@@ -190,8 +187,8 @@ export class ToolFinish extends Operation {
 export class EnumSelection extends Operation {
     value     : number;
 
-    constructor(value : number){
-        super();
+    constructor(env: Env, value : number){
+        super(env);
         this.value = value;
     }
 
@@ -207,8 +204,8 @@ export class EnumSelection extends Operation {
 export class TextPrompt extends Operation {
     text : string;
 
-    constructor(text : string){
-        super();
+    constructor(env: Env, text : string){
+        super(env);
         this.text = text;
     }
 
@@ -226,8 +223,8 @@ export class PropertySetting extends Operation {
     name  : string;
     value : string | number;
 
-    constructor(id : string, name : string, value : string | number){
-        super();
+    constructor(env: Env, id : string, name : string, value : string | number){
+        super(env);
         this.id    = id;
         this.name  = name;
         this.value = value;
@@ -259,13 +256,13 @@ export class PropertySetting extends Operation {
 
 console.log(`Loaded: operation`);
 
-export function inputTextPrompt(message : string) : string | null {
+export function inputTextPrompt(env: Env, message : string) : string | null {
     let text : string | null;
 
-    if(PlaybackState.View__isPlayBack){
+    if(env.playback.View__isPlayBack){
 
-        const operation = PlaybackState.playBackOperations!.next();
-        ViewState.View__current!.addOperation(operation);
+        const operation = env.playback.playBackOperations!.next();
+        env.view!.addOperation(operation);
         if( isTextPrompt(operation)){
             text = operation.text;
         }
@@ -277,21 +274,21 @@ export function inputTextPrompt(message : string) : string | null {
 
         text = prompt(message);
         if(text != null){
-            ViewState.View__current!.addOperation(new TextPrompt(text.trim()));
+            env.view!.addOperation(new TextPrompt(env, text.trim()));
         }
     }
 
     return text;
 }
 
-export async function loadOperationsJSON(data: any): Promise<Operation[]> {
+export async function loadOperationsJSON(env: Env, data: any): Promise<Operation[]> {
     if(data == null || !Array.isArray(data.operations)
         || (data.version !== undefined && (typeof data.version !== "number" || !Number.isFinite(data.version) || data.version < 3))
         || !data.operations.every((operation: any) => operation != null && typeof operation === "object" && !Array.isArray(operation) && typeof operation.op === "string")){
         throw new MyError("Expected operation objects (version 3 or later). Legacy operation strings and shape JSON are no longer supported.");
     }
 
-    const view = ViewState.View__current!;
+    const view = env.view!;
     view.clearCanvas();
 
     let operations: Operation[] = [];
@@ -302,37 +299,37 @@ export async function loadOperationsJSON(data: any): Promise<Operation[]> {
         switch (opData.op) {
             case "click": {
                 const position = new Vec2(opData.x, opData.y);
-                operation = new ClickShape(position, opData.shapeId);
+                operation = new ClickShape(env, position, opData.shapeId);
                 break;
             }
 
             case "term": {
-                operation = makeClickTerm(opData.textBlock_id, opData.indexes);
+                operation = makeClickTerm(env, opData.textBlock_id, opData.indexes);
                 break;
             }
 
             case "tool": {
-                operation = new ToolSelection(opData.name);
+                operation = new ToolSelection(env, opData.name);
                 break;
             }
 
             case "finish": {
-                operation = new ToolFinish(opData.name);
+                operation = new ToolFinish(env, opData.name);
                 break;
             }
 
             case "enum": {
-                operation = new EnumSelection(opData.value);
+                operation = new EnumSelection(env, opData.value);
                 break;
             }
 
             case "text": {
-                operation = new TextPrompt(opData.text);
+                operation = new TextPrompt(env, opData.text);
                 break;
             }
 
             case "property": {
-                operation = new PropertySetting(opData.id, opData.name, opData.value);
+                operation = new PropertySetting(env, opData.id, opData.name, opData.value);
                 break;
             }
 
@@ -346,18 +343,18 @@ export async function loadOperationsJSON(data: any): Promise<Operation[]> {
     return operations;
 }
 
-export function saveJson(anchor : Anchor){
-    const text = getOperationsText();
+export function saveJson(env: Env, anchor : Anchor){
+    const text = getOperationsText(env);
 
     const blob = new Blob([text], { type: 'application/json' });
 
     saveBlob(anchor, "movie", blob);
 }
 
-export function getOperationsText(){
+export function getOperationsText(env: Env){
     const data = {
         version : 3,
-        operations : ViewState.View__current!.operations.map(x => x.toJson())
+        operations : env.view!.operations.map(x => x.toJson())
     };
 
     const doc_text = JSON.stringify(data, null, 4);

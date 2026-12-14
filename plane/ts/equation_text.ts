@@ -1,3 +1,4 @@
+import type { Env } from "./env";
 /** 数式を持つ要素の共通型と、その数式を表示する文字の生成。 */
 import { Vec2 } from "@i18n";
 import type { App } from "@parser";
@@ -6,8 +7,6 @@ import type { ExprTransform } from "./deduction/expr_transform";
 import type { ShapeEquation } from "./deduction/shape_equation";
 import { TextBlock } from "./json";
 import type { Assumption } from "./statement";
-import { ViewState } from "./view_state";
-
 export type EquationTextBlockClass = AngleEqualityConstraint | Assumption | ExprTransform | ShapeEquation;
 
 export interface EquationTextBlock {
@@ -15,10 +14,10 @@ export interface EquationTextBlock {
     textBlock : TextBlock;
 }
 
-export function makeEquationTextBlock(parent : EquationTextBlockClass, equation : App) : TextBlock {
-    const view = ViewState.View__current!;
+export function makeEquationTextBlock(env: Env, parent : EquationTextBlockClass, equation : App) : TextBlock {
+    const view = env.view!;
 
-    const text_block = new TextBlock( {
+    const text_block = new TextBlock(env,  {
         parent,
         text : equation.tex(),
         isTex : true,

@@ -1,13 +1,13 @@
+import type { Env } from "./env";
 /** 作図画面の起動と、モデル・画面操作の接続。 */
 import { msg } from "@i18n";
+import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
-import { closeDlg } from "@layout";
 import { isAngle } from "./dimension_symbol";
-import { textBlockEvent } from "./json";
 import { ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
 import { makeCanvas } from "./plane_ui";
-import { PlaybackState, initPlay } from "./playback_context";
+import { initPlay } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setPropertyServices } from "./property_context";
 import { setRelationTypes } from "./relations";
@@ -15,8 +15,8 @@ import { makeSelectionDlg } from "./selection_dialog";
 import { isTriangle } from "./shape";
 import { getEquationOfTextBlock, getTextOfTextBlock, setCaptionEvent, texClickOfTextBlock } from "./text_block";
 import { makeCssClass, setTextBlockServices } from "./text_block_context";
-import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isExprTransformBuilder, isShapeEquationBuilder } from "./tool";
-import { ToolState, setToolActions } from "./tool_context";
+import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, CircleArcsSelector, LinesSelector, QuadrilateralSelector, SelectionTool, initializeToolCatalog, isExprTransformBuilder, isShapeEquationBuilder } from "./tool";
+import { setToolActions } from "./tool_context";
 import { View } from "./view";
 
 /** モデルと画面の接続を、画面生成前に明示的に初期化する。 */
@@ -26,31 +26,45 @@ export function initializePlaneServices(): void {
     setPropertyServices({ showProperty });
     setToolActions({ setToolByShape: Builder__setToolByShape });
     setRelationTypes({ isTriangle, isAngle });
+    makeCssClass();
 }
 
-export async function initPlane(plane : Plane, root : Grid){
-    initPlay();
-    makeCssClass();
+export async function initPlane(env: Env, plane : Plane, root : Grid){
+    if (env.view || env.disposed || plane.env !== env) throw new Error("Invalid plane environment.");
+    env.root = root;
+    env.modalHost = document.createElement("div");
+    env.modalHost.className = "modal";
+    env.modalHost.style.display = "none";
+    document.body.append(env.modalHost);
+    env.linesSelector_2 = new LinesSelector(env, 2);
+    env.ilinesSelector_2 = env.linesSelector_2;
+    env.circleArcsSelector = new CircleArcsSelector(env, 2);
+    env.quadrilateralSelector = new QuadrilateralSelector(env);
+    initPlay(env);
 
     plane.tool_block.onChange = async (ui : UI)=>{
         const button = ui as RadioButton;
 
         const tool_name = button.button.value;
-        await Builder__setToolByName(tool_name, true);
+        await Builder__setToolByName(env, tool_name, true);
     }
 
-    const canvas = makeCanvas(plane.canvas_block.div);
+    const canvas = makeCanvas(env, plane.canvas_block.div);
 
-    const view = new View(canvas);
+    const view = new View(env, canvas);
+    root.div.addEventListener("pointerdown", () => env.activate(), {capture: true, signal: view.eventSignal});
+    root.div.addEventListener("focusin", () => env.activate(), {signal: view.eventSignal});
+    env.modalHost.addEventListener("pointerdown", () => env.activate(), {capture: true, signal: view.eventSignal});
+    env.modalHost.addEventListener("focusin", () => env.activate(), {signal: view.eventSignal});
 
-    viewEvent(view);
+    viewEvent(env, view);
 
-    await Builder__setToolByName(SelectionTool.name, false);
+    await Builder__setToolByName(env, SelectionTool.name, false);
 
-    await makeSelectionDlg();
+    await makeSelectionDlg(env);
 }
 
-export function viewEvent(view : View){
+export function viewEvent(env: Env, view : View){
     view.canvas.addEventListener("click"      , async (ev : MouseEvent)=>{
         await view.click(ev);
     }, { signal: view.eventSignal });
@@ -67,31 +81,31 @@ export function viewEvent(view : View){
         const position = view.getPositionInCanvas(ev);
         const shape = view.getShape(position);
         if(shape != undefined){
-            await showPropertyDlg(shape, undefined);
+            await showPropertyDlg(env, shape, undefined);
         }
-    })
+    }, { signal: view.eventSignal });
 
     document.addEventListener('keydown', async (ev : KeyboardEvent) => {
-        if(PlaybackState.View__isPlayBack){
+        if(Sys.activeEnv !== env || env.playback.View__isPlayBack){
             return;
         }
 
-        await textBlockEvent.keyDown(ev);
+        await env.textBlockEvent.keyDown(ev);
 
         if (ev.key === "Escape") {
             msg("Escape key pressed!");
-            const closed = closeDlg();
+            const closed = env.closeDialog();
             if(closed){
                 return;
             }
 
-            await Builder__builderResetTool(view);
+            await Builder__builderResetTool(env, view);
         }
         else if(ev.key == "Enter"){
-            if( isShapeEquationBuilder(ToolState.Builder__tool) ||  isExprTransformBuilder(ToolState.Builder__tool)){
+            if( isShapeEquationBuilder(env.tool.Builder__tool) ||  isExprTransformBuilder(env.tool.Builder__tool)){
 
-                view.addOperation(new ToolFinish(ToolState.Builder__toolName!));
-                await ToolState.Builder__tool.finish(view);
+                view.addOperation(new ToolFinish(env, env.tool.Builder__toolName!));
+                await env.tool.Builder__tool.finish(view);
             }
         }
     }, { signal: view.eventSignal });

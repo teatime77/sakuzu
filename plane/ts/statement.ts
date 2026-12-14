@@ -1,8 +1,8 @@
+import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
 import { LaTeXBox } from "@layout";
 import type { App } from "@parser";
-import { usedReasons } from "./deduction/reasons";
 import { getModeColor } from "./display_settings";
 import type { ExprTransformReason, IsoscelesTriangleReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
 import { AngleEqualityReason, LengthEqualityReason, ShapeMode } from "./enums";
@@ -13,9 +13,6 @@ import { MathEntity } from "./json";
 import { showAuxiliaryShapes, speakReason } from "./narration";
 import { Shape, Triangle } from "./shape";
 import type { StatementBuilder } from "./tool";
-import { ToolState } from "./tool_context";
-import { ViewState } from "./view_state";
-
 export function isStatement(obj : any) : obj is Statement {
     return obj instanceof Statement;
 }
@@ -31,11 +28,11 @@ export class Assumption extends MathEntity implements EquationTextBlock {
     equation  : App;
     textBlock : TextBlock;
 
-    constructor(obj : { equation : App } ){
-        super(obj);
+    constructor(env: Env, obj : { equation : App } ){
+        super(env, obj);
 
         this.equation = obj.equation;
-        this.textBlock = makeEquationTextBlock(this, this.equation);
+        this.textBlock = makeEquationTextBlock(env, this, this.equation);
     }
 
     getAllShapes(shapes : MathEntity[]){
@@ -59,8 +56,8 @@ export class Statement extends Shape {
     auxiliaryShapes : MathEntity[] = [];
     selectedShapes : MathEntity[];
 
-    constructor(obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[], mathText? : string }){
-        super(obj);
+    constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[], mathText? : string }){
+        super(env, obj);
         this.selectedShapes = obj.shapes;
 
         if(obj.reason != undefined){
@@ -94,11 +91,11 @@ export class Statement extends Shape {
 
     makeTexUI() : LaTeXBox {
         return new LaTeXBox({
-            parent : ViewState.Plane__one!.text_block,
+            parent : this.env.plane!.text_block,
             text : "",
             click : async (ev : MouseEvent)=>{
-                const position = ViewState.View__current!.getPositionInCanvas(ev);
-                await (ToolState.Builder__tool as StatementBuilder).clickWithMouseEvent(ev, ViewState.View__current!, position, this);
+                const position = this.env.view!.getPositionInCanvas(ev);
+                await (this.env.tool.Builder__tool as StatementBuilder).clickWithMouseEvent(ev, this.env.view!, position, this);
             }
         });
     }
@@ -177,7 +174,7 @@ export class Statement extends Shape {
         this.auxiliaryShapes.forEach(x => x.setRelations());
         this.selectedShapes.forEach(x => x.setRelations());
 
-        usedReasons.add(this.reason);
+        this.env.usedReasons.add(this.reason);
         // if(this.reason == 0){
 
         //     msg(`used 0 [${this.constructor.name}]`);

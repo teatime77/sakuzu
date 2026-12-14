@@ -1,8 +1,9 @@
-import { getPlayMode, msg, PlayMode, unique, Vec2 } from "@i18n";
+import { getPlayMode } from "./play_mode";
+import type { Env } from "./env";
+import { msg, PlayMode, unique, Vec2 } from "@i18n";
 import { bgColor, fgColor } from "@layout";
 import { Angle, DimensionLine, LengthSymbol } from "./dimension_symbol";
 import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "./display_settings";
-import { EntityState, idMap } from "./entity_state";
 import { LineKind, ShapeMode } from "./enums";
 import { Motion } from "./geometry";
 import { linear } from "./geometry_math";
@@ -12,14 +13,11 @@ import type { Operation } from "./operation";
 import { ClickShape } from "./operation";
 import type { UndoData } from "./plane_util";
 import type { RelationLog } from "./relation_history";
-import { equalLengths, getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations, supplementaryAngles } from "./relations";
+import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
 import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
 import { removeDiv } from "./text_block_context";
 import { SelectionTool, StatementBuilder } from "./tool";
-import { ToolState } from "./tool_context";
-import { ViewState } from "./view_state";
-
 export abstract class AbstractCanvas {
     canvas : HTMLCanvasElement;
     ctx : CanvasRenderingContext2D;
@@ -29,7 +27,7 @@ export abstract class AbstractCanvas {
     get eventSignal(): AbortSignal { return this.listeners.signal; }
     protected disposed = false;
 
-    constructor(canvas_html : HTMLCanvasElement){
+    constructor(readonly env: Env, canvas_html : HTMLCanvasElement){
         this.canvas = canvas_html;
         this.ctx = this.canvas.getContext('2d')!; // Or 'webgl', 'webgl2'
         if (!this.ctx) {
@@ -86,11 +84,11 @@ export class View extends AbstractCanvas {
 
     isNear(real_distance : number) : boolean {
         const pix_distance = this.toXPixScale(real_distance);
-        return pix_distance < ViewState.View__nearThreshold;
+        return pix_distance < this.env.nearThreshold;
     }
 
-    constructor(canvas : HTMLCanvasElement){
-        super(canvas);
+    constructor(env: Env, canvas : HTMLCanvasElement){
+        super(env, canvas);
         this.canvas.innerHTML = "";
 
         this.movePos = Vec2.fromXY(NaN, NaN);
@@ -115,7 +113,7 @@ export class View extends AbstractCanvas {
         this.textBaseY = max_y - 0.1 * span_y;
         this.textBase = new Vec2(min_x + 0.05 * span_x, this.textBaseY);
 
-        ViewState.View__current = this;
+        env.view = this;
 
         this.resizeCanvas();
     }
@@ -124,28 +122,38 @@ export class View extends AbstractCanvas {
         const all_shapes = this.allShapes();
         all_shapes.forEach(x => x.hide());
 
-        removeDiv();
+        removeDiv(this.env);
 
-        EntityState.Widget__maxId = 1;
-        idMap.clear();
+        this.env.entity.Widget__maxId = 1;
+        this.env.idMap.clear();
 
         this.operations = [];
         this.shapes = [];
+        this.undoStack = [];
+        this.changed.clear();
+        this.env.entity.MathEntity__orderSet.clear();
+        this.env.tempPoints = [];
+        this.env.capturedShape = undefined;
+        this.env.usedReasons.clear();
+        this.env.textBlockEvent.clear();
+        this.env.property.ShapesProperty__one = undefined;
+        this.env.usedPropertyNames.clear();
+        this.env.plane.property_block.clear();
         this.dirty = true;
         this.textBase.y = this.textBaseY;
 
-        ViewState.Plane__one!.clearPlane();
-        clearShapeList();
+        this.env.plane!.clearPlane();
+        clearShapeList(this.env);
 
-        initRelations();
+        initRelations(this.env);
     }
 
     setMinMax(min : Vec2, max : Vec2){
         this.min = min;
         this.max = max;
 
-        ViewState.Point__radius  = this.fromXPixScale(Point__radiusPix);
-        ViewState.Angle__radius1 = this.fromXPixScale(Angle__radius1Pix);
+        this.env.pointRadius  = this.fromXPixScale(Point__radiusPix);
+        this.env.angleRadius = this.fromXPixScale(Angle__radius1Pix);
     }
 
     getPositionInCanvas(event : MouseEvent) : Vec2 {
@@ -226,14 +234,14 @@ export class View extends AbstractCanvas {
             // msg("redraw");
 
             this.repaint();
-            EntityState.Polygon__colorIndex = 0;
+            this.env.entity.Polygon__colorIndex = 0;
 
-            this.grid.showGrid(ViewState.Plane__one!.show_axis.checked(), ViewState.Plane__one!.show_grid.checked());
+            this.grid.showGrid(this.env.plane!.show_axis.checked(), this.env.plane!.show_grid.checked());
 
             const shapes = this.allRealShapes();
             const visible_shapes = shapes.filter(x => x.visible);
 
-            if(getPlayMode() != PlayMode.stop || ! ViewState.Plane__one!.editMode){
+            if(getPlayMode(this.env) != PlayMode.stop || ! this.env.plane!.editMode){
 
                 visible_shapes.forEach(c => c.draw());
             }
@@ -244,9 +252,9 @@ export class View extends AbstractCanvas {
 
             visible_shapes.filter(x =>  x.mode != ShapeMode.none).forEach(c => c.draw());
 
-            ToolState.Builder__tool!.drawTool(this);
+            this.env.tool.Builder__tool!.drawTool(this);
 
-            if(ViewState.Plane__one!.snap_to_grid.checked()){
+            if(this.env.plane!.snap_to_grid.checked()){
                 this.grid.showPointer();
             }
         }
@@ -257,15 +265,15 @@ export class View extends AbstractCanvas {
     async click(event : MouseEvent){
         msg("click");
         let position = this.getPositionInCanvas(event);
-        if(ViewState.Plane__one!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
-        ViewState.Point__tempPoints = [];
+        this.env.tempPoints = [];
         const shape = this.getShape(position);
 
 
-        if(ToolState.Builder__tool instanceof SelectionTool){
+        if(this.env.tool.Builder__tool instanceof SelectionTool){
             if(shape instanceof Point){
 
                 const click_shape = this.operations.find(x => x instanceof ClickShape && x.createdPoint === shape) as ClickShape;
@@ -275,18 +283,18 @@ export class View extends AbstractCanvas {
                 }
             }
 
-            await ToolState.Builder__tool.click(this, position, shape);
+            await this.env.tool.Builder__tool.click(this, position, shape);
         }
         else{
-            this.addOperation(new ClickShape(position, (shape != undefined ? shape.id : undefined)));
+            this.addOperation(new ClickShape(this.env, position, (shape != undefined ? shape.id : undefined)));
 
-            if(ToolState.Builder__tool instanceof StatementBuilder){
+            if(this.env.tool.Builder__tool instanceof StatementBuilder){
 
-                await ToolState.Builder__tool.clickWithMouseEvent(event, this, position, shape);
+                await this.env.tool.Builder__tool.clickWithMouseEvent(event, this, position, shape);
             }
             else{
 
-                await ToolState.Builder__tool!.click(this, position, shape);
+                await this.env.tool.Builder__tool!.click(this, position, shape);
             }
         }
 
@@ -300,18 +308,18 @@ export class View extends AbstractCanvas {
             return;
         }
 
-        if(ToolState.Builder__tool instanceof SelectionTool){
+        if(this.env.tool.Builder__tool instanceof SelectionTool){
             this.resetMode();
 
             if(shape instanceof LengthSymbol){
-                const length_symbols = equalLengths.find(x => x.has(shape));
+                const length_symbols = this.env.relations.equalLengths.find(x => x.has(shape));
                 if(length_symbols != undefined){
                     Array.from(length_symbols.values()).forEach(x => x.setMode(ShapeMode.depend));
                     this.dirty = true;
                 }
             }
             else if(shape instanceof Angle){
-                const angles = Array.from(supplementaryAngles.flat()).find(x => x.has(shape));
+                const angles = Array.from(this.env.relations.supplementaryAngles.flat()).find(x => x.has(shape));
                 if(angles != undefined){
                     this.resetMode();
                     angles.forEach(x => x.setMode(ShapeMode.depend));
@@ -319,15 +327,15 @@ export class View extends AbstractCanvas {
                 }
             }
             else if(shape instanceof AbstractLine){
-                const points = getPointsFromLine(shape);
+                const points = getPointsFromLine(this.env, shape);
                 points.forEach(x => x.setMode(ShapeMode.depend));
 
-                const parallel_lines = getParallelLines(shape);
+                const parallel_lines = getParallelLines(this.env, shape);
                 if(parallel_lines != undefined){
                     parallel_lines.forEach(x => x.setMode(ShapeMode.target));
                 }
 
-                const perpendicular_lines = getPerpendicularLines(shape);
+                const perpendicular_lines = getPerpendicularLines(this.env, shape);
                 if(perpendicular_lines != undefined){
                     perpendicular_lines.forEach(x => x.setMode(ShapeMode.depend));
                 }
@@ -347,13 +355,13 @@ export class View extends AbstractCanvas {
         }
 
         let position = this.getPositionInCanvas(event);
-        if(ViewState.Plane__one!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
         const shape = this.getShape(position);
 
-        ToolState.Builder__tool!.pointerdown(event, this, position, shape);
+        this.env.tool.Builder__tool!.pointerdown(event, this, position, shape);
     }
 
     pointermove(event : PointerEvent) : void {
@@ -361,11 +369,11 @@ export class View extends AbstractCanvas {
         event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(ViewState.Plane__one!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
-        const shapes = this.allShapes().concat(ToolState.Builder__tool!.pendingShapes());
+        const shapes = this.allShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
 
         const old_near_shape = shapes.find(x => x.isOver);
         const near_shape = this.getShape(position);
@@ -384,11 +392,11 @@ export class View extends AbstractCanvas {
         }
 
         const shape = this.getShape(position);
-        ToolState.Builder__tool!.pointermove(event, this, position, shape);
+        this.env.tool.Builder__tool!.pointermove(event, this, position, shape);
 
         this.movePos = position;
 
-        if(ViewState.Plane__one!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked()){
             const prev_snap_position = this.grid.snapPosition;
             this.grid.setSnapPosition();
             if(! prev_snap_position.equals(this.grid.snapPosition)){
@@ -404,19 +412,19 @@ export class View extends AbstractCanvas {
         }
 
         let position = this.getPositionInCanvas(event);
-        if(ViewState.Plane__one!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
         const shape = this.getShape(position);
-        ToolState.Builder__tool!.pointerup(event, this, position, shape);
+        this.env.tool.Builder__tool!.pointerup(event, this, position, shape);
     }
 
     wheel(event : WheelEvent){
         event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(ViewState.Plane__one!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
@@ -431,7 +439,7 @@ export class View extends AbstractCanvas {
 
         this.allRealShapes().forEach(x => x.updateCaption());
 
-        ViewState.View__current!.dirty = true;
+        this.env.view!.dirty = true;
     }
 
     resizeCanvas() : void {
@@ -445,17 +453,19 @@ export class View extends AbstractCanvas {
     }
 
     addOperation(operation : Operation){
+        if (operation.env !== this.env) throw new Error("Operation belongs to another environment.");
         this.operations.push(operation);
     }
 
     addShape(shape : MathEntity){
+        if (shape.env !== this.env) throw new Error("Shape belongs to another environment.");
         this.shapes.push(shape);
         shape.setOrder();
-        addToShapeHistory(shape);
+        addToShapeHistory(this.env, shape);
     }
 
     getShape(position : Vec2) : Shape | undefined {
-        const shapes = this.allRealShapes().concat(ToolState.Builder__tool!.pendingShapes());
+        const shapes = this.allRealShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
         const point = shapes.filter(x => x instanceof Point).find(x => x.isNear(position));
         if(point != undefined){
             return point;
@@ -550,13 +560,13 @@ export class View extends AbstractCanvas {
             this.shapes       = [];
             this.relationLogs = [];
 
-            initRelations();
+            initRelations(this.env);
         }
 
         undoData.shapes.forEach(x => x.hide());
 
-        while(ViewState.View__current!.shapes.length < ViewState.Plane__one!.shapes_block.children.length){
-            const ui = popShapeList();
+        while(this.env.view!.shapes.length < this.env.plane!.shapes_block.children.length){
+            const ui = popShapeList(this.env);
             if(ui != undefined){
                 undoData.historyUIs.unshift(ui);
             }
@@ -580,7 +590,7 @@ export class View extends AbstractCanvas {
 
         undoData.shapes.forEach(x => x.show());
 
-        undoData.historyUIs.forEach(x => pushShapeList(x));
+        undoData.historyUIs.forEach(x => pushShapeList(this.env, x));
 
         this.dirty = true;
     }
@@ -633,7 +643,7 @@ export class View extends AbstractCanvas {
     }
 
     drawLineWith2Points(line : AbstractLine, pointB : Point){
-        const l = ViewState.View__current!.max.distance(ViewState.View__current!.min);
+        const l = this.env.view!.max.distance(this.env.view!.min);
         const p_plus  = line.pointA.position.add(line.e.mul( l));
         const p_minus = line.pointA.position.add(line.e.mul(-l));
 
@@ -704,13 +714,13 @@ export class View extends AbstractCanvas {
 
     drawPartialPolygon(points : Point[], mode : ShapeMode){
         const color = getModeColor(mode);
-        const radius = modePointRadius(mode);
+        const radius = modePointRadius(this.env, mode);
 
         const positions = points.map(x => x.position);
-        positions.forEach(x => ViewState.View__current!.drawCircleRaw(x, radius, color));
+        positions.forEach(x => this.env.view!.drawCircleRaw(x, radius, color));
 
         const line_width = modeLineWidth(mode);
-        ViewState.View__current!.drawPolygonRaw(positions, color, line_width);
+        this.env.view!.drawPolygonRaw(positions, color, line_width);
     }
 
     drawLinesRaw(lines : [Vec2, Vec2][], color : string, line_width : number){
@@ -814,6 +824,8 @@ export class View extends AbstractCanvas {
 }
 
 class CanvasGrid {
+    get env(): Env { return this.view.env; }
+
     view : View;
     subSpanX : number | undefined;
     subSpanY : number | undefined;

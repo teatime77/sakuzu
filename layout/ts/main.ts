@@ -984,10 +984,12 @@ export class SelectionList extends Grid {
 export class Dialog extends UI {
     div : HTMLDivElement;
     content : UI;
+    private readonly host?: HTMLElement;
 
-    constructor(data : Attr & { content : UI }){
+    constructor(data : Attr & { content : UI, host?: HTMLElement }){
         super(data);
         this.content = data.content;
+        this.host = data.host;
 
         this.div = document.createElement("div");
         this.div.style.position = "fixed";
@@ -1018,12 +1020,13 @@ export class Dialog extends UI {
     }
 
     open() : boolean {
-        return this.div.parentElement == modalDlg;
+        return this.div.parentElement == (this.host ?? modalDlg);
     }
 
     close(){
-        modalDlg.innerHTML = "";
-        modalDlg.style.display = "none";
+        const host = this.host ?? modalDlg;
+        this.div.remove();
+        if (host.childElementCount === 0) host.style.display = "none";
     }
 
     showModal(){
@@ -1034,14 +1037,14 @@ export class Dialog extends UI {
             this.showStyle(0, 0);
         });
     */
-        if(this.div.parentElement != modalDlg){
-
-            modalDlg.append(this.div);
+        const host = this.host ?? modalDlg;
+        if(this.div.parentElement != host){
+            host.append(this.div);
         }
 
         this.showStyle(0, 0);
 
-        modalDlg.style.display = "block";
+        host.style.display = "block";
     }
 }
 
@@ -1146,6 +1149,6 @@ export function $flex(data : Attr & { direction?: string, children : UI[] }) : F
     return new Flex(data).setStyle() as Flex;
 }
 
-export function $dialog(data : Attr & { content : UI, okClick? : MouseEventCallback }) : Dialog {
+export function $dialog(data : Attr & { content : UI, host?: HTMLElement, okClick? : MouseEventCallback }) : Dialog {
     return new Dialog(data).setStyle() as Dialog;
 }

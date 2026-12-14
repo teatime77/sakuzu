@@ -1,5 +1,7 @@
+import { getPlayMode } from "./play_mode";
+import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
-import { MyError, PlayMode, Reading, TT, Vec2, getPlayMode, msg, sleep } from "@i18n";
+import { MyError, PlayMode, Reading, TT, Vec2, msg, sleep } from "@i18n";
 import type { ShapeMode } from "./enums";
 import { calcCirclePointTangent, calcFootOfPerpendicular, calcLineLineIntersection } from "./geometry_math";
 import type { Widget } from "./json";
@@ -8,14 +10,12 @@ import { setProperty } from "./property_context";
 import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
 import type { CircleArc, LineByPoints } from "./shape";
 import { AbstractLine, Arc, Circle, Point, Point__zero, Shape, makeLineSegment } from "./shape";
-import { ViewState } from "./view_state";
-
 export class Midpoint extends Point {
     pointA   : Point;
     pointB   : Point;
 
-    constructor(obj : { position : Vec2, pointA: Point, pointB: Point }){
-        super(obj);
+    constructor(env: Env, obj : { position : Vec2, pointA: Point, pointB: Point }){
+        super(env, obj);
         this.pointA = obj.pointA;
         this.pointB = obj.pointB;
 
@@ -43,10 +43,10 @@ export class Midpoint extends Point {
 
     setRelations(): void {
         super.setRelations();
-        const line = getCommonLineOfPoints(this.pointA, this.pointB);
+        const line = getCommonLineOfPoints(this.env, this.pointA, this.pointB);
         if(line != undefined){
             // msg(`add mid point On Lines point:${this.id} line:${line.id}`);
-            addPointOnLines(this, line);
+            addPointOnLines(this.env, this, line);
         }
     }
 }
@@ -54,8 +54,8 @@ export class Midpoint extends Point {
 abstract class AbstractPerpendicularLine extends AbstractLine {
     line: AbstractLine;
 
-    constructor(obj : { lineKind : number, pointA : Point, line : AbstractLine }){
-        super(obj);
+    constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine }){
+        super(env, obj);
 
         this.line = obj.line;
     }
@@ -63,15 +63,15 @@ abstract class AbstractPerpendicularLine extends AbstractLine {
 
     setRelations(): void {
         super.setRelations();
-        addPerpendicularPairs(this, this.line);
+        addPerpendicularPairs(this.env, this, this.line);
     }
 }
 
 export class FootOfPerpendicular extends AbstractPerpendicularLine {
     foot : Point;
 
-    constructor(obj : { lineKind : number, pointA : Point, line : AbstractLine, foot : Point }){
-        super(obj);
+    constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine, foot : Point }){
+        super(env, obj);
         this.foot = obj.foot;
 
         this.calc();
@@ -100,7 +100,7 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
     }
 
     draw() : void {
-        ViewState.View__current!.drawLineWith2Points(this, this.foot);
+        this.env.view!.drawLineWith2Points(this, this.foot);
     }
 
     reading() : Reading {
@@ -109,15 +109,15 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
 
     setRelations(): void {
         super.setRelations();
-        addPointOnLines(this.foot, this);
-        addPointOnLines(this.foot, this.line);
+        addPointOnLines(this.env, this.foot, this);
+        addPointOnLines(this.env, this.foot, this.line);
     }
 }
 
 export class PerpendicularLine extends AbstractPerpendicularLine {
 
-    constructor(obj : { lineKind : number, pointA : Point, line : AbstractLine }){
-        super(obj);
+    constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine }){
+        super(env, obj);
 
         this.calc();
     }
@@ -136,8 +136,8 @@ export class LineLineIntersection extends Point {
     lineA : AbstractLine;
     lineB : AbstractLine;
 
-    constructor(obj : { position : Vec2, lineA:AbstractLine, lineB:AbstractLine }) {
-        super(obj)
+    constructor(env: Env, obj : { position : Vec2, lineA:AbstractLine, lineB:AbstractLine }) {
+        super(env, obj)
         this.lineA = obj.lineA;
         this.lineB = obj.lineB;
 
@@ -161,8 +161,8 @@ export class LineLineIntersection extends Point {
 
     setRelations(): void {
         super.setRelations();
-        addPointOnLines(this, this.lineA);
-        addPointOnLines(this, this.lineB);
+        addPointOnLines(this.env, this, this.lineA);
+        addPointOnLines(this.env, this, this.lineB);
     }
 }
 
@@ -172,8 +172,8 @@ export class LineArcIntersection extends Shape {
     pointA : Point;
     pointB : Point;
 
-    constructor(obj : { line:AbstractLine, arc:CircleArc, pointA : Point, pointB : Point }){
-        super(obj);
+    constructor(env: Env, obj : { line:AbstractLine, arc:CircleArc, pointA : Point, pointB : Point }){
+        super(env, obj);
 
         this.line   = obj.line;
         this.arc    = obj.arc;
@@ -253,11 +253,11 @@ export class LineArcIntersection extends Shape {
     setRelations(): void {
         super.setRelations();
 
-        addPointOnLines(this.pointA, this.line);
-        addPointOnLines(this.pointB, this.line);
+        addPointOnLines(this.env, this.pointA, this.line);
+        addPointOnLines(this.env, this.pointB, this.line);
 
-        addPointOnCircleArcs(this.pointA, this.arc);
-        addPointOnCircleArcs(this.pointB, this.arc);
+        addPointOnCircleArcs(this.env, this.pointA, this.arc);
+        addPointOnCircleArcs(this.env, this.pointB, this.arc);
     }
 }
 
@@ -267,8 +267,8 @@ export class ArcArcIntersection extends Shape {
     pointA : Point;
     pointB : Point;
 
-    constructor(obj : { arc1:CircleArc, arc2:CircleArc, pointA : Point, pointB : Point }){
-        super(obj);
+    constructor(env: Env, obj : { arc1:CircleArc, arc2:CircleArc, pointA : Point, pointB : Point }){
+        super(env, obj);
 
         this.arc1   = obj.arc1;
         this.arc2   = obj.arc2;
@@ -353,11 +353,11 @@ export class ArcArcIntersection extends Shape {
     setRelations(): void {
         super.setRelations();
 
-        addPointOnCircleArcs(this.pointA, this.arc1);
-        addPointOnCircleArcs(this.pointB, this.arc1);
+        addPointOnCircleArcs(this.env, this.pointA, this.arc1);
+        addPointOnCircleArcs(this.env, this.pointB, this.arc1);
 
-        addPointOnCircleArcs(this.pointA, this.arc2);
-        addPointOnCircleArcs(this.pointB, this.arc2);
+        addPointOnCircleArcs(this.env, this.pointA, this.arc2);
+        addPointOnCircleArcs(this.env, this.pointB, this.arc2);
     }
 }
 
@@ -372,8 +372,8 @@ export class CircleCircleTangent extends Tangent {
     point   : Point;
     lines   : LineByPoints[] = [];
 
-    constructor(obj : { circle1 : Circle, circle2 : Circle }){
-        super(obj);
+    constructor(env: Env, obj : { circle1 : Circle, circle2 : Circle }){
+        super(env, obj);
         if(obj.circle1.radius() <= obj.circle2.radius()){
 
             this.circle1 = obj.circle1;
@@ -391,15 +391,15 @@ export class CircleCircleTangent extends Tangent {
             this.point = data.point;
         }
         else{
-            this.point = Point__zero();
+            this.point = Point__zero(env);
         }
 
         if(data.lines != undefined){
             this.lines = data.lines;
         }
         else{
-            const line_a = makeLineSegment( Point__zero(), Point__zero());
-            const line_b = makeLineSegment( Point__zero(), Point__zero());
+            const line_a = makeLineSegment(env,  Point__zero(env), Point__zero(env));
+            const line_b = makeLineSegment(env,  Point__zero(env), Point__zero(env));
             this.lines = [ line_a, line_b ];
         }
 
@@ -465,8 +465,8 @@ export class CirclePointTangent extends Tangent {
     tangentPoints : Point[] = [];
     lines   : LineByPoints[] = [];
 
-    constructor( obj : { circle : Circle, point : Point }){
-        super(obj);
+    constructor(env: Env,  obj : { circle : Circle, point : Point }){
+        super(env, obj);
         this.circle = obj.circle;
         this.point  = obj.point;
 
@@ -476,15 +476,15 @@ export class CirclePointTangent extends Tangent {
             this.tangentPoints = data.tangentPoints;
         }
         else{
-            this.tangentPoints = [ Point__zero(), Point__zero() ];
+            this.tangentPoints = [ Point__zero(env), Point__zero(env) ];
         }
 
         if(data.lines != undefined){
             this.lines = data.lines;
         }
         else{
-            const line_a = makeLineSegment(this.point, Point__zero());
-            const line_b = makeLineSegment(this.point, Point__zero());
+            const line_a = makeLineSegment(env, this.point, Point__zero(env));
+            const line_b = makeLineSegment(env, this.point, Point__zero(env));
             this.lines = [ line_a, line_b ];
         }
 
@@ -533,9 +533,9 @@ export class AngleBisector extends AbstractLine {
     lineB       : AbstractLine;
     directionB  : number;
 
-    constructor(obj : { lineKind : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
-        (obj as any).pointA = getCommonPointOfLines(obj.lineA, obj.lineB);
-        super(obj as any);
+    constructor(env: Env, obj : { lineKind : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
+        (obj as any).pointA = getCommonPointOfLines(env, obj.lineA, obj.lineB);
+        super(env, obj as any);
         this.lineA       = obj.lineA;
         this.directionA  = obj.directionA;
 
@@ -582,8 +582,8 @@ export class PropertyChange {
 export class Motion extends MathEntity {
     propertyChanges : PropertyChange[] = [];
 
-    constructor(obj : { propertyChanges : PropertyChange[] }){
-        super(obj);
+    constructor(env: Env, obj : { propertyChanges : PropertyChange[] }){
+        super(env, obj);
         this.propertyChanges = obj.propertyChanges;
     }
 
@@ -602,7 +602,7 @@ export class Motion extends MathEntity {
         while(true){
             const endTime = Date.now();
             let rate = (endTime - startTime) / 3000;
-            if(getPlayMode() == PlayMode.fastForward){
+            if(getPlayMode(this.env) == PlayMode.fastForward){
                 rate *= 3;
             }
             if(1 < rate){
@@ -619,8 +619,8 @@ export class Motion extends MathEntity {
                 }
             }
 
-            ViewState.View__current!.dirty = true;
-            ViewState.View__current!.updateShapes();
+            this.env.view!.dirty = true;
+            this.env.view!.updateShapes();
             await sleep(10);
         }
     }

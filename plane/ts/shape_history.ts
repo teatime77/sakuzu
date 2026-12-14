@@ -1,3 +1,4 @@
+import type { Env } from "./env";
 /** 作図履歴と図形選択ボタンの表示。 */
 import { MyError, assert } from "@i18n";
 import type { Button, UI } from "@layout";
@@ -9,13 +10,11 @@ import { PlayBack__setStartIndex } from "./playback_context";
 import { propertyServices } from "./property_context";
 import { isPolygon } from "./shape";
 import { isStatement } from "./statement";
-import { toolActions, toolList } from "./tool_context";
-import { ViewState } from "./view_state";
-
-export function makeShapeButton(shape : MathEntity, in_shape_history : boolean) : Button {
+import { toolActions, availableTools } from "./tool_context";
+export function makeShapeButton(env: Env, shape : MathEntity, in_shape_history : boolean) : Button {
     let shape_img_name : string | undefined;
 
-    for(const [ , img_name, , shape_classes] of toolList){
+    for(const [ , img_name, , shape_classes] of availableTools()){
         if(shape_classes.some(x => x.name == shape.constructor.name)){
 
             shape_img_name = img_name;
@@ -41,42 +40,42 @@ export function makeShapeButton(shape : MathEntity, in_shape_history : boolean) 
 
     button.click = async (ev : MouseEvent)=>{
         if(in_shape_history){
-            PlayBack__setStartIndex(shape);
+            PlayBack__setStartIndex(env, shape);
 
-            if(button.parent == ViewState.Plane__one!.shapes_block && isStatement(shape)){
-                toolActions.setToolByShape(shape);
+            if(button.parent == env.plane!.shapes_block && isStatement(shape)){
+                toolActions.setToolByShape(env, shape);
             }
 
-            propertyServices.showProperty(shape, 0);
+            propertyServices.showProperty(env, shape, 0);
         }
 
-        ViewState.View__current!.resetMode();
+        env.view!.resetMode();
         shape.setMode(ShapeMode.target);
     };
 
     return button;
 }
 
-export function addToShapeHistory(shape : MathEntity){
-    const button = makeShapeButton(shape, true);
+export function addToShapeHistory(env: Env, shape : MathEntity){
+    const button = makeShapeButton(env, shape, true);
 
-    ViewState.Plane__one!.shapes_block.addChild(button);
-    assert(ViewState.Plane__one!.shapes_block.children.length == ViewState.View__current!.shapes.length);
+    env.plane!.shapes_block.addChild(button);
+    assert(env.plane!.shapes_block.children.length == env.view!.shapes.length);
     Layout.root.updateRootLayout();
 }
 
-export function pushShapeList(ui : UI){
-    ViewState.Plane__one!.shapes_block.addChild(ui);
+export function pushShapeList(env: Env, ui : UI){
+    env.plane!.shapes_block.addChild(ui);
     Layout.root.updateRootLayout();
 }
 
-export function popShapeList() : UI | undefined {
-    const child = ViewState.Plane__one!.shapes_block.popChild();
+export function popShapeList(env: Env) : UI | undefined {
+    const child = env.plane!.shapes_block.popChild();
     Layout.root.updateRootLayout();
     return child;
 }
 
-export function clearShapeList(){
-    ViewState.Plane__one!.shapes_block.clear();
+export function clearShapeList(env: Env){
+    env.plane!.shapes_block.clear();
     Layout.root.updateRootLayout();
 }

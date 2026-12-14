@@ -6,11 +6,11 @@
  *
  * JSONには元のグラフ・セクション・サムネイルが含まれない。そのため起動時の辺は
  * enum操作とplaneのreasonToDocから作る「理由の参照」とし、数学的証明とはしない。
- * 再生完了後はusedReasonsから、その教材への辺だけを実使用の関係に置き換える。
+ * 再生完了後はthis.env.usedReasonsから、その教材への辺だけを実使用の関係に置き換える。
  * 全教材はJSONの並び順で再生する。Stopは次の教材への進行も止める。
  */
 import { PlayMode, TT } from "@i18n";
-import { ViewState, PlaybackState, loadOperationsJSON, playBack, reasonToDoc, usedReasons } from "@plane";
+import { loadOperationsJSON, playBack, reasonToDoc, type Env } from "@plane";
 import { isPlaying, runPlayback, stop } from "./playback-control";
 import { makeLanguageButtons } from "./language-settings";
 
@@ -89,7 +89,7 @@ export class LessonBrowser {
     private readonly playbackBar = document.createElement("div");
     private readonly progress = document.createElement("span");
 
-    constructor(private readonly reportError: (error: unknown) => void) {
+    constructor(private readonly env: Env, private readonly reportError: (error: unknown) => void) {
         this.panel.className = "lesson-browser";
         this.panel.setAttribute("aria-label", "教材の関連図");
         this.panel.hidden = true;
@@ -105,7 +105,7 @@ export class LessonBrowser {
                 await this.playAllGraph(PlayMode.fastForward);
             }),
             this.button("停止", async () => {
-                stop();
+                stop(this.env);
             }),
             this.button("作図画面へ", async () => {
                 this.hide();
@@ -123,7 +123,7 @@ export class LessonBrowser {
         this.progress.setAttribute("role", "status");
         this.playbackBar.append(this.progress,
             this.button("停止", async () => {
-                stop();
+                stop(this.env);
             }),
             this.button("教材グラフへ戻る", async () => {
                 this.show();
@@ -171,7 +171,7 @@ export class LessonBrowser {
     /** 再生を止めてグラフへ戻る。現在の処理が戻る前の別教材の開始は拒否される。 */
     show(): void {
         if (isPlaying()) {
-            stop();
+            stop(this.env);
         }
         this.panel.hidden = false;
         this.playbackBar.hidden = true;
@@ -244,20 +244,20 @@ export class LessonBrowser {
 
     /** movieのローカル教材読込に対応。本文を再読込し、指定モードで一度だけ再生する。 */
     private async loadOperationsAndPlay(doc: Lesson, mode: PlayMode, shouldStop: () => boolean): Promise<void> {
-        const operations = await loadOperationsJSON({ version: 3, operations: doc.operations });
+        const operations = await loadOperationsJSON(this.env, { version: 3, operations: doc.operations });
         if (shouldStop()) {
             return;
         }
         for (const operation of operations) {
-            ViewState.View__current!.addOperation(operation);
+            this.env.view.addOperation(operation);
         }
-        PlaybackState.PlayBack__startIndex = NaN;
-        usedReasons.clear();
+        this.env.playback.PlayBack__startIndex = NaN;
+        this.env.usedReasons.clear();
         this.progress.textContent = `再生中：${TT(doc.name)}`;
         document.title = `sakuzu — ${TT(doc.name)}`;
-        await playBack(mode);
+        await playBack(this.env, mode);
         if (!shouldStop()) {
-            this.replaceEdges(doc.id, usedReasons);
+            this.replaceEdges(doc.id, this.env.usedReasons);
         }
     }
 
@@ -267,7 +267,7 @@ export class LessonBrowser {
         }
         this.hide();
         this.playbackBar.hidden = false;
-        const completed = await runPlayback(async shouldStop => {
+        const completed = await runPlayback(this.env, async shouldStop => {
             await this.loadOperationsAndPlay(doc, PlayMode.normal, shouldStop);
         });
         this.progress.textContent = `${completed ? "再生終了" : "停止"}：${TT(doc.name)}`;
@@ -283,7 +283,7 @@ export class LessonBrowser {
         this.playbackBar.hidden = false;
         let count = 0;
         try {
-            const completed = await runPlayback(async shouldStop => {
+            const completed = await runPlayback(this.env, async shouldStop => {
                 for (const doc of this.docs) {
                     if (shouldStop()) {
                         return;

@@ -1,10 +1,12 @@
+import { getPlayMode, setPlayMode } from "./play_mode";
+import type { Env } from "./env";
+import { Sys } from "./env";
 /** 操作記録の再生と、要素ごとの読み上げ・強調表示。 */
 import type { AbstractSpeech, Reading } from "@i18n";
-import { assert, getPlayMode, isEdge, msg, MyError, PlayMode, setPlayMode, sleep, Speech, TT, unique } from "@i18n";
+import { assert, isEdge, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
 import { makeNodeTextByApp, parseMath, showFlow } from "@parser";
 import { isExprTransform } from "./deduction/expr_transform";
 import { isShapeEquation } from "./deduction/shape_equation";
-import { idMap } from "./entity_state";
 import { ShapeMode } from "./enums";
 import { isMotion } from "./geometry";
 import type { MathEntity } from "./json";
@@ -12,40 +14,49 @@ import { isTextBlock } from "./json";
 import { speakAndHighlight } from "./narration";
 import type { Operation } from "./operation";
 import { ClickShape, ClickTerm, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
-import { movePointer, moveToolSelectionPointer, PlaybackState } from "./playback_context";
+import { movePointer, moveToolSelectionPointer } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setProperty } from "./property_context";
 import type { Shape } from "./shape";
 import { isShape } from "./shape";
 import { isStatement } from "./statement";
 import { Builder__setToolByName, isExprTransformBuilder } from "./tool";
-import { ToolState } from "./tool_context";
 import type { View } from "./view";
-import { ViewState } from "./view_state";
-
-export async function playBack(play_mode : PlayMode){
-    const view : View = ViewState.View__current!;
-
-    const operations_copy = view.operations.slice();
-    view.restoreView();
-    view.clearCanvas();
-
-    if(!isNaN(PlaybackState.PlayBack__startIndex)){
-        play_mode = PlayMode.fastForward;
+export async function playBack(env: Env, play_mode : PlayMode){
+    if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
+        throw new MyError("Another playback is running, or this environment is closed.");
     }
+    const ownsPlayback = Sys.playbackEnv === undefined;
+    Sys.playbackEnv = env;
+    try {
+        const view : View = env.view!;
 
-    setPlayMode(play_mode);
+        const operations_copy = view.operations.slice();
+        view.restoreView();
+        view.clearCanvas();
 
-    PlaybackState.playBackOperations = new PlayBack(view, operations_copy);
+        if(!isNaN(env.playback.PlayBack__startIndex)){
+            play_mode = PlayMode.fastForward;
+        }
 
-    assert(view.shapes.length == 0);
+        setPlayMode(env, play_mode);
 
-    await PlaybackState.playBackOperations.play();
+        env.playback.playBackOperations = new PlayBack(env, view, operations_copy);
 
-    view.restoreView();
+        assert(view.shapes.length == 0);
 
-    view.dirty = true;
-    view.updateShapes();
+        await env.playback.playBackOperations.play();
+
+        view.restoreView();
+
+        view.dirty = true;
+        view.updateShapes();
+    }
+    finally {
+        env.playback.View__isPlayBack = false;
+        setPlayMode(env, PlayMode.stop);
+        if (ownsPlayback && Sys.playbackEnv === env) Sys.playbackEnv = undefined;
+    }
 }
 
 export class PlayBack {
@@ -57,7 +68,7 @@ export class PlayBack {
     shapeToIndex = new Map<MathEntity,number>();
     private viewShapesLength : number;
 
-    constructor(view : View, operations : Operation[]){
+    constructor(readonly env: Env, view : View, operations : Operation[]){
         this.view = view;
         this.operations = operations.slice();
         this.index = 0;
@@ -69,9 +80,9 @@ export class PlayBack {
     }
 
     next() : Operation {
-        if(this.index == PlaybackState.PlayBack__startIndex && getPlayMode() == PlayMode.fastForward){
-            PlaybackState.PlayBack__startIndex = NaN;
-            setPlayMode(PlayMode.normal);
+        if(this.index == this.env.playback.PlayBack__startIndex && getPlayMode(this.env) == PlayMode.fastForward){
+            this.env.playback.PlayBack__startIndex = NaN;
+            setPlayMode(this.env, PlayMode.normal);
         }
 
         const shapes = this.view.shapes.slice(this.viewShapesLength);
@@ -89,18 +100,18 @@ export class PlayBack {
     }
 
     async play(){
-        PlaybackState.View__isPlayBack = true;
+        this.env.playback.View__isPlayBack = true;
 
-        const view : View = ViewState.View__current!;
+        const view : View = this.env.view!;
         let start_shape_idx = view.shapes.length;
 
-        const speech = new Speech();
+        const speech = this.env.createSpeech();
 
         let new_shapes : MathEntity[] = view.shapes.slice();
         const named_all_shape_map = new Map<string, Shape>();
 
         while(!this.done()){
-            if(getPlayMode() == PlayMode.stop){
+            if(getPlayMode(this.env) == PlayMode.stop){
 
                 // view.operations = operations_copy;
                 break;
@@ -114,10 +125,10 @@ export class PlayBack {
             const operation = this.next();
             view.addOperation(operation);
             if(operation instanceof ClickShape){
-                await movePointer(operation.position);
+                await movePointer(this.env, operation.position);
                 let shape : Shape | undefined;
                 if(operation.shapeId != undefined){
-                    shape = idMap.get(operation.shapeId) as Shape;
+                    shape = this.env.idMap.get(operation.shapeId) as Shape;
                     if( isTextBlock(shape)){
                         shape = undefined;
                     }
@@ -125,32 +136,32 @@ export class PlayBack {
                     }
                     else{
                         msg(`no shape: ${operation.shapeId}`)
-                        const ids = Array.from(idMap.keys()).sort();
+                        const ids = Array.from(this.env.idMap.keys()).sort();
                         for(const id of ids){
-                            msg(`  ${id} ${idMap.get(id)!.constructor.name}`);
+                            msg(`  ${id} ${this.env.idMap.get(id)!.constructor.name}`);
                         }
 
                         throw new MyError();
                     }
                 }
-                await ToolState.Builder__tool!.click(view, operation.position, shape);
+                await this.env.tool.Builder__tool!.click(view, operation.position, shape);
             }
             else if(operation instanceof ClickTerm){
-                if( isExprTransformBuilder(ToolState.Builder__tool)){
+                if( isExprTransformBuilder(this.env.tool.Builder__tool)){
                     const [textBlock, term] = operation.getTextBlockTerm();
-                    await ToolState.Builder__tool.termClick(term, textBlock);
+                    await this.env.tool.Builder__tool.termClick(term, textBlock);
                 }
                 else{
                     throw new MyError();
                 }
             }
             else if(operation instanceof ToolSelection){
-                await moveToolSelectionPointer(operation);
-                await Builder__setToolByName(operation.toolName, false);
+                await moveToolSelectionPointer(this.env, operation);
+                await Builder__setToolByName(this.env, operation.toolName, false);
             }
             else if(operation instanceof ToolFinish){
-                assert(ToolState.Builder__toolName == operation.toolName);
-                await ToolState.Builder__tool!.finish(view);
+                assert(this.env.tool.Builder__toolName == operation.toolName);
+                await this.env.tool.Builder__tool!.finish(view);
             }
             else if(operation instanceof PropertySetting){
                 const shape = view.allShapes().find(x => x.id == operation.id)!;
@@ -160,7 +171,7 @@ export class PlayBack {
                 }
 
                 if([ "name", "lineKind", "angleMark" ].includes(operation.name)){
-                    await showPropertyDlg(shape, operation);
+                    await showPropertyDlg(this.env, shape, operation);
                 }
                 else{
                     setProperty(shape, operation.name, operation.value);
@@ -170,8 +181,8 @@ export class PlayBack {
                 throw new MyError();
             }
 
-            if(ToolState.Builder__tool!.done){
-                ToolState.Builder__tool!.done = false;
+            if(this.env.tool.Builder__tool!.done){
+                this.env.tool.Builder__tool!.done = false;
 
                 const shapes = view.shapes.slice(start_shape_idx);
                 for(const shape of shapes){
@@ -193,7 +204,7 @@ export class PlayBack {
                         continue;
                     }
 
-                    await playShape(speech, new_shapes, named_all_shape_map, shape);
+                    await playShape(this.env, speech, new_shapes, named_all_shape_map, shape);
                 }
 
                 start_shape_idx = view.shapes.length;
@@ -205,15 +216,15 @@ export class PlayBack {
 
         new_shapes.forEach(x => {x.show(); x.setMode(ShapeMode.none); });
 
-        PlaybackState.View__isPlayBack = false;
+        this.env.playback.View__isPlayBack = false;
 
-        setPlayMode(PlayMode.stop);
-        PlaybackState.PlayBack__startIndex = NaN;
+        setPlayMode(this.env, PlayMode.stop);
+        this.env.playback.PlayBack__startIndex = NaN;
     }
 }
 
-export async function playShape(speech : AbstractSpeech, all_shapes : MathEntity[], named_all_shape_map : Map<string, Shape>, shape : MathEntity){
-    showProperty(shape, 0);
+export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], named_all_shape_map : Map<string, Shape>, shape : MathEntity){
+    showProperty(env, shape, 0);
 
     let highlighted = new Set<Reading>();
 

@@ -1,86 +1,83 @@
+import { getPlayMode } from "./play_mode";
+import type { Env } from "./env";
 /** 再生状態・ポインター・待機。モデルや属性画面からも利用するため、再生制御には依存しない。 */
-import { assert, getPlayMode, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
+import { assert, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
 import { linear } from "@layout";
 import type { MathEntity } from "./json";
 import type { ToolSelection } from "./operation";
-import type { PlayBack } from "./playback";
-import { ViewState } from "./view_state";
-
-export function PlayBack__setStartIndex(shape : MathEntity){
-    if(PlaybackState.playBackOperations != undefined){
-        const index = PlaybackState.playBackOperations.shapeToIndex.get(shape);
+export function PlayBack__setStartIndex(env: Env, shape : MathEntity){
+    if(env.playback.playBackOperations != undefined){
+        const index = env.playback.playBackOperations.shapeToIndex.get(shape);
         if(index != undefined){
-            PlaybackState.PlayBack__startIndex = index;
-            msg(`play start:${PlaybackState.PlayBack__startIndex}`);
+            env.playback.PlayBack__startIndex = index;
+            msg(`play start:${env.playback.PlayBack__startIndex}`);
         }
     }
 }
 
-export const PlaybackState = {
-    PlayBack__startIndex : NaN,
-    View__isPlayBack : false,
-    playBackOperations : undefined as undefined | PlayBack,
-};
-
-let pointerMove : HTMLImageElement;
-
-let pointer : HTMLImageElement;
-
-let pointerPix : Vec2 = Vec2.zero();
-
-export function initPlay(){
-    pointerMove = document.getElementById("pointer_move_img") as HTMLImageElement;
-    pointer = document.getElementById("pointer_img") as HTMLImageElement;
+export function initPlay(env: Env){
+    const makePointer = (name: string, image: string) => {
+        const element = document.createElement("img");
+        element.id = env.domId(name);
+        element.className = "pointer";
+        element.src = `../plane/images/${image}.png`;
+        element.alt = "";
+        element.style.pointerEvents = "none";
+        document.body.append(element);
+        return element;
+    };
+    env.pointerMove = makePointer("pointer-move", "pointer_move");
+    env.pointer = makePointer("pointer", "pointer");
 }
 
-export async function movePointerPix(pix : Vec2){
-    if(getPlayMode() != PlayMode.fastForward){
-        pointerMove.style.visibility = "visible";
+export async function movePointerPix(env: Env, pix : Vec2){
+    if(getPlayMode(env) != PlayMode.fastForward){
+        env.pointerMove.style.visibility = "visible";
 
         const step = 20;
         for(const i of range(step)){
-            const x = linear(0, i, step - 1, pointerPix.x, pix.x);
-            const y = linear(0, i, step - 1, pointerPix.y, pix.y);
+            const x = linear(0, i, step - 1, env.pointerPix.x, pix.x);
+            const y = linear(0, i, step - 1, env.pointerPix.y, pix.y);
 
-            pointerMove.style.left = `${x}px`;
-            pointerMove.style.top  = `${y}px`;
+            env.pointerMove.style.left = `${x}px`;
+            env.pointerMove.style.top  = `${y}px`;
             await sleep(10);
         }
 
-        pointerMove.style.visibility = "hidden";
+        env.pointerMove.style.visibility = "hidden";
     }
 
-    pointer.style.left = `${pix.x}px`;
-    pointer.style.top  = `${pix.y}px`;
-    pointer.style.visibility     = "visible";
+    env.pointer.style.left = `${pix.x}px`;
+    env.pointer.style.top  = `${pix.y}px`;
+    env.pointer.style.visibility     = "visible";
     await sleep(500);
-    pointer.style.visibility     = "hidden";
+    env.pointer.style.visibility     = "hidden";
 
-    pointerPix = pix;
+    env.pointerPix = pix;
 }
 
-export async function movePointer(pos : Vec2){
-    const pix = ViewState.View__current!.toPixPosition(pos);
-    const rect = ViewState.View__current!.canvas.getBoundingClientRect();
+export async function movePointer(env: Env, pos : Vec2){
+    const pix = env.view!.toPixPosition(pos);
+    const rect = env.view!.canvas.getBoundingClientRect();
     const new_pix = new Vec2(rect.x + pix.x, rect.y + pix.y);
 
-    await movePointerPix(new_pix);
+    await movePointerPix(env, new_pix);
 }
 
-export async function movePointerToElement(ele : HTMLElement){
+export async function movePointerToElement(env: Env, ele : HTMLElement){
     const rect = ele.getBoundingClientRect();
     const x = rect.x + 0.5 * rect.width;
     const y = rect.y + 0.5 * rect.height;
 
-    await movePointerPix(new Vec2(x, y));
+    await movePointerPix(env, new Vec2(x, y));
 }
 
-export async function moveToolSelectionPointer(operation : ToolSelection){
-    const id = `${operation.toolName}-radio`;
-    const radio = document.getElementById(id)!;
+export async function moveToolSelectionPointer(env: Env, operation : ToolSelection){
+    const id = env.domId(`${operation.toolName}-radio`);
+    const radio = env.plane.tool_block.div.querySelector<HTMLElement>(`[id="${id}"]`)!;
     assert(radio != null);
 
-    await movePointerToElement(radio);
+    await movePointerToElement(env, radio);
 }
 
 export async function typeIntoInput(element: HTMLInputElement, text: string, delay = 100) {
@@ -90,10 +87,10 @@ export async function typeIntoInput(element: HTMLInputElement, text: string, del
     }
 }
 
-export async function movePointerAndHighlight(item : HTMLElement){
+export async function movePointerAndHighlight(env: Env, item : HTMLElement){
     const borderColor = item.style.borderColor;
 
-    await movePointerToElement(item);
+    await movePointerToElement(env, item);
     item.style.borderColor = "DeepSkyBlue";
     await sleepInFastForward(100);
     item.style.borderColor = borderColor;

@@ -1,3 +1,4 @@
+import type { Env } from "./env";
 import type { Vec2 } from "@i18n";
 import { MyError, Reading, TT, assert } from "@i18n";
 import type { App } from "@parser";
@@ -14,8 +15,8 @@ import { Statement } from "./statement";
 export abstract class Constraint extends Statement {
     textBlock : TextBlock | undefined;
 
-    constructor(obj : {shapes : MathEntity[]}){
-        super(obj);
+    constructor(env: Env, obj : {shapes : MathEntity[]}){
+        super(env, obj);
     }
 
     getAllShapes(shapes : MathEntity[]){
@@ -37,10 +38,10 @@ export class LengthEqualityConstraint extends Constraint {
     lengthSymbolA : LengthSymbol;
     lengthSymbolB : LengthSymbol;
 
-    constructor(obj : { lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol }){
+    constructor(env: Env, obj : { lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol }){
         const data = obj as any;
         data.shapes = [ obj.lengthSymbolA, obj.lengthSymbolB ];
-        super(data);
+        super(env, data);
         let points = [ obj.lengthSymbolA, obj.lengthSymbolB ].map(x => [x.pointA, x.pointB]).flat();
         this.point = lastShape(points);
         this.point.addConstraint(this);
@@ -50,7 +51,7 @@ export class LengthEqualityConstraint extends Constraint {
 
         this.calc();
 
-        LengthSymbol__setEqualLengthKinds(this.selectedShapes as LengthSymbol[]);
+        LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);
     }
 
 
@@ -97,15 +98,15 @@ export class LengthEqualityConstraint extends Constraint {
 
     setRelations(): void {
         super.setRelations();
-        addEqualLengths(this.lengthSymbolA, this.lengthSymbolB);
+        addEqualLengths(this.env, this.lengthSymbolA, this.lengthSymbolB);
     }
 }
 
 export class AngleEqualityConstraint extends Constraint {
     equation : App | undefined;
 
-    constructor(obj : {shapes : MathEntity[]}){
-        super(obj);
+    constructor(env: Env, obj : {shapes : MathEntity[]}){
+        super(env, obj);
 
         const angles = this.selectedShapes as Angle[];
         if(angles.every(x => x.name != "")){
@@ -113,11 +114,11 @@ export class AngleEqualityConstraint extends Constraint {
             const text = `${angles[0].name} == ${angles[1].name}`;
             this.equation = parseMath(text) as App;
 
-            this.textBlock = makeEquationTextBlock(this, this.equation);
+            this.textBlock = makeEquationTextBlock(env, this, this.equation);
         }
         else{
 
-            Angle__setEqualAngleMarks(angles);
+            Angle__setEqualAngleMarks(env, angles);
         }
     }
 
@@ -126,7 +127,7 @@ export class AngleEqualityConstraint extends Constraint {
         assert(this.selectedShapes.length == 2 && this.selectedShapes.every(x => x instanceof Angle));
         const [angleA, angleB] = this.selectedShapes as Angle[];
 
-        addEqualAngles(angleA, angleB);
+        addEqualAngles(this.env, angleA, angleB);
     }
 
     reading() : Reading {
@@ -139,10 +140,10 @@ abstract class LineConstraint extends Constraint {
     lineA : AbstractLine;
     lineB : LineByPoints;
 
-    constructor(obj : { lineA : AbstractLine, lineB : LineByPoints }){
+    constructor(env: Env, obj : { lineA : AbstractLine, lineB : LineByPoints }){
         const data = obj as any;
         data.shapes = [ obj.lineA, obj.lineB ];
-        super(data);
+        super(env, data);
         assert(obj.lineA.order < obj.lineB.order);
         this.lineA = obj.lineA;
         this.lineB = obj.lineB;
@@ -150,8 +151,8 @@ abstract class LineConstraint extends Constraint {
 }
 
 export abstract class ParallelPerpendicularConstraint extends LineConstraint {
-    constructor(obj : { lineA : AbstractLine, lineB : LineByPoints }){
-        super(obj);
+    constructor(env: Env, obj : { lineA : AbstractLine, lineB : LineByPoints }){
+        super(env, obj);
 
         this.lineB.pointB.addConstraint(this);
         this.calc();
@@ -185,14 +186,14 @@ export abstract class ParallelPerpendicularConstraint extends LineConstraint {
 export class ParallelConstraint extends ParallelPerpendicularConstraint {
     setRelations(){
         super.setRelations();
-        addParallelLines(this.lineA, this.lineB);
+        addParallelLines(this.env, this.lineA, this.lineB);
     }
 }
 
 export class PerpendicularConstraint extends ParallelPerpendicularConstraint {
     setRelations(){
         super.setRelations();
-        addPerpendicularPairs(this.lineA, this.lineB);
+        addPerpendicularPairs(this.env, this.lineA, this.lineB);
     }
 }
 

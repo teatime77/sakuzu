@@ -1,11 +1,9 @@
-import { setOnSpeak } from "@i18n";
+import type { Env } from "./env";
 import type { Block, CheckBox, Grid, TextBox } from "@layout";
 import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
 import { saveJson } from "./operation";
 import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
 import { makeToolButtons } from "./tool_context";
-import { ViewState } from "./view_state";
-
 export class Plane {
     menu_block : Block;
     tool_block : Block;
@@ -20,29 +18,29 @@ export class Plane {
     show_grid! : CheckBox;
     snap_to_grid! : CheckBox;
 
-    constructor(){
-        ViewState.Plane__one = this;
+    constructor(readonly env: Env){
+        env.plane = this;
 
         setUrlOriginParams();
         this.editMode = (urlParams.get("mode") == "edit");
 
-        const tool_buttons = makeToolButtons();
+        const tool_buttons = makeToolButtons(env);
 
-        ViewState.Plane__one.show_axis = $checkbox({
+        env.plane.show_axis = $checkbox({
             text : "Axis",
             change : async (ev : Event)=>{
-                ViewState.View__current!.dirty = true;
+                env.view!.dirty = true;
             }
         });
 
-        ViewState.Plane__one.show_grid = $checkbox({
+        env.plane.show_grid = $checkbox({
             text : "Grid",
             change : async (ev : Event)=>{
-                ViewState.View__current!.dirty = true;
+                env.view!.dirty = true;
             }
         });
 
-        ViewState.Plane__one.snap_to_grid = $checkbox({
+        env.plane.snap_to_grid = $checkbox({
             text : "Snap to Grid",
         });
 
@@ -51,18 +49,18 @@ export class Plane {
 
         this.menu_block = $flex({
             children : [
-                ViewState.Plane__one.show_axis
+                env.plane.show_axis
                 ,
-                ViewState.Plane__one.show_grid
+                env.plane.show_grid
                 ,
-                ViewState.Plane__one.snap_to_grid
+                env.plane.snap_to_grid
                 ,
                 $button({
                     width : "24px",
                     height : "24px",
                     url : `${urlBase}/../plane/images/undo.png`,
                     click : async(ev : MouseEvent)=>{
-                        await ViewState.View__current!.undo();
+                        await env.view!.undo();
                     }
                 })
                 ,
@@ -71,14 +69,14 @@ export class Plane {
                     height : "24px",
                     url : `${urlBase}/../plane/images/redo.png`,
                     click : async(ev : MouseEvent)=>{
-                        await ViewState.View__current!.redo();
+                        await env.view!.redo();
                     }
                 })
                 ,
                 $button({
                     text : "Save",
                     click : async(ev : MouseEvent)=>{
-                        saveJson(save_anchor);
+                        saveJson(env, save_anchor);
                     }
                 })
                 ,
@@ -87,13 +85,13 @@ export class Plane {
         });
 
         this.tool_block = $grid({
-            id : "tool-block",
+            id : env.domId("tool-block"),
             columns  : "36px 36px",
             children : tool_buttons,
         });
 
         this.text_block = $flex({
-            id : "text-block",
+            id : env.domId("text-block"),
             children : [],
         });
 
@@ -106,19 +104,19 @@ export class Plane {
         });
 
         this.property_block = $grid({
-            id : "property-div",
+            id : env.domId("property-div"),
             columns  : "50% 50%",
             children : [],
         });
 
         this.shapes_block = $flex({
-            id : "shapes-block",
+            id : env.domId("shapes-block"),
             direction : "column",
             children : [],
         });
 
         this.narration_box = $textbox({
-            id : "narration-box",
+            id : env.domId("narration-box"),
             text : "",
             color : fgColor,
             padding : 20,
@@ -126,9 +124,6 @@ export class Plane {
             fontSize : "48px",
         });
 
-        setOnSpeak( (text : string)=>{
-            this.narration_box.setText(text);
-        });
     }
 
     clearPlane(){
@@ -139,9 +134,9 @@ export class Plane {
 
 console.log(`Loaded: plane-ui`);
 
-export function makeCanvas(div : HTMLElement) : HTMLCanvasElement {
+export function makeCanvas(env: Env, div : HTMLElement) : HTMLCanvasElement {
     const canvas = document.createElement("canvas");
-    canvas.id = "main-canvas";
+    canvas.id = env.domId("main-canvas");
     canvas.style.width  = "100%";
     canvas.style.height = "100%";
 

@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { TT, range } from "@i18n";
 import type { Angle } from "../dimension_symbol";
@@ -8,8 +9,8 @@ import type { Triangle } from "../shape";
 import { Statement } from "../statement";
 
 export class TriangleSimilarity extends Statement {
-    constructor(obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[] }){
-        super(obj);
+    constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[] }){
+        super(env, obj);
     }
 
     reading(): Reading {
@@ -19,13 +20,13 @@ export class TriangleSimilarity extends Statement {
     setRelations(): void {
         super.setRelations();
         const triangles = this.selectedShapes as Triangle[];
-        addSimilarTriangles(triangles[0], triangles[1]);
+        addSimilarTriangles(this.env, triangles[0], triangles[1]);
     }
 }
 
 console.log(`Loaded: triangle-similarity`);
 
-export function makeTriangleSimilarity(A : Triangle, B : Triangle) : TriangleSimilarity | undefined {
+export function makeTriangleSimilarity(env: Env, A : Triangle, B : Triangle) : TriangleSimilarity | undefined {
 
     const equal_angle_pairs : Angle[] = [];
 
@@ -34,12 +35,12 @@ export function makeTriangleSimilarity(A : Triangle, B : Triangle) : TriangleSim
         const angle_pointsA = [ A.points[idx], A.points[(idx + 1) % 3], A.points[(idx + 2) % 3] ];
         const angle_pointsB = [ B.points[idx], B.points[(idx + 1) % 3], B.points[(idx + 2) % 3] ];
 
-        const angleA = findAngle(angle_pointsA);
+        const angleA = findAngle(env, angle_pointsA);
         if(angleA != undefined){
-            const angleB = findAngle(angle_pointsB);
+            const angleB = findAngle(env, angle_pointsB);
             if(angleB != undefined){
 
-                if(isEqualAngle(angleA, angleB)){
+                if(isEqualAngle(env, angleA, angleB)){
                     equal_angle_pairs.push(angleA, angleB);
                 }
             }
@@ -48,7 +49,7 @@ export function makeTriangleSimilarity(A : Triangle, B : Triangle) : TriangleSim
 
     if(equal_angle_pairs.length == 4){
 
-        return new TriangleSimilarity({
+        return new TriangleSimilarity(env, {
             reason : TriangleSimilarityReason.two_equal_angle_pairs,
             shapes : [A, B],
             auxiliaryShapes : equal_angle_pairs

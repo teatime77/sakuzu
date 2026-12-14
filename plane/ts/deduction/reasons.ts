@@ -95,8 +95,6 @@ export const reasonToDoc = new Map<number, number>([
     [ ParallelogramReason.each_diagonal_bisections, 9],
 ]);
 
-export const usedReasons = new Set<number>();
-
 export const enumToImgName = new Map<number, string>([
     [ TriangleCongruenceReason.side_side_side, "side_side_side" ],
     [ TriangleCongruenceReason.side_angle_side, "side_angle_side" ],

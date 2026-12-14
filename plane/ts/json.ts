@@ -1,14 +1,12 @@
+import type { Env } from "./env";
 import { transpose } from "@algebra";
 import type { AbstractSpeech, Readable } from "@i18n";
-import { assert, msg, MyError, Reading, Speech, Vec2 } from "@i18n";
+import { assert, msg, MyError, Reading, Vec2 } from "@i18n";
 import type { Highlightable, Term } from "@parser";
 import { App, isGreek, operator, RefVar, renderKatexSub } from "@parser";
 import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
-import { EntityState, idMap } from "./entity_state";
 import { ShapeMode } from "./enums";
 import { textBlockServices } from "./text_block_context";
-import { ViewState } from "./view_state";
-
 function getTermFromPointerEvent(ev : PointerEvent, app : App) : Term | undefined {
     const terms = app.allTerms();
 
@@ -35,18 +33,19 @@ export abstract class Widget {
     id : string;
     order : number = NaN;
 
-    constructor(obj : any){
+    constructor(readonly env: Env, obj : any){
+        if (env.disposed) throw new MyError("This drawing environment is closed.");
         if(obj.id != undefined){
 
             this.id = `${obj.id}`;
-            EntityState.Widget__maxId = Math.max(EntityState.Widget__maxId, obj.id);
+            env.entity.Widget__maxId = Math.max(env.entity.Widget__maxId, obj.id);
 
         }
         else{
-            this.id = `${++EntityState.Widget__maxId}`;
+            this.id = `${++env.entity.Widget__maxId}`;
         }
-        assert(!idMap.has(this.id));
-        idMap.set(this.id, this);
+        assert(!env.idMap.has(this.id));
+        env.idMap.set(this.id, this);
     }
 
     getProperties(){
@@ -64,8 +63,8 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
     mute : boolean = false;
     interval : number = 1;
 
-    constructor(obj : any){
-        super(obj);
+    constructor(env: Env, obj : any){
+        super(env, obj);
 
         if(obj.visible != undefined && !obj.visible){
             this.visible = false;
@@ -79,9 +78,9 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
             this.interval = obj.interval;
         }
 
-        if(ViewState.View__current != undefined){
+        if(env.view != undefined){
 
-            ViewState.View__current!.dirty = true;
+            env.view!.dirty = true;
         }
     }
 
@@ -116,7 +115,7 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
     }
 
     setOrder(){
-        if(EntityState.MathEntity__orderSet.has(this)){
+        if(this.env.entity.MathEntity__orderSet.has(this)){
             assert(!isNaN(this.order));
             return;
         }
@@ -124,14 +123,14 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
             dep.setOrder();
         }
 
-        assert(!EntityState.MathEntity__orderSet.has(this));
-        this.order = EntityState.MathEntity__orderSet.size;
-        EntityState.MathEntity__orderSet.add(this);
+        assert(!this.env.entity.MathEntity__orderSet.has(this));
+        this.order = this.env.entity.MathEntity__orderSet.size;
+        this.env.entity.MathEntity__orderSet.add(this);
     }
 
     setMode(mode : ShapeMode){
         this.mode = mode;
-        ViewState.View__current!.dirty = true;
+        this.env.view!.dirty = true;
     }
 
     delete(deleted : Set<string>){
@@ -174,10 +173,19 @@ export class TermRect {
 }
 
 export class TextBlockEvent {
+    constructor(readonly env: Env) {}
+
     startTerm : Term | undefined;
     term : Term | undefined;
     textBlock : TextBlock | undefined;
     downTime : number = NaN;
+
+    clear(): void {
+        this.startTerm = undefined;
+        this.term = undefined;
+        this.textBlock = undefined;
+        this.downTime = NaN;
+    }
 
     setTextBlockEvent(textBlock : TextBlock){
         textBlock.div.addEventListener("pointerdown", (ev : PointerEvent)=>{
@@ -289,7 +297,7 @@ export class TextBlockEvent {
             const root = this.term.getRoot();
             if(new_idx == -1){
                 if(parent.isAdd() && parent.parent != null && parent.parent.isEq() && 0 < parent.argIdx()){
-                    await transpose(root, this.term, div, new Speech(), true, false);
+                    await transpose(root, this.term, div, this.env.createSpeech(), true, false);
                     renderKatexSub(div, root.tex());
                 }
             }
@@ -300,7 +308,7 @@ export class TextBlockEvent {
             }
             else if(new_idx == parent.args.length){
                 if(parent.isAdd() && parent.parent != null && parent.parent.isEq() && parent.argIdx() == 0){
-                    await transpose(root, this.term, div, new Speech(), false, false);
+                    await transpose(root, this.term, div, this.env.createSpeech(), false, false);
                     renderKatexSub(div, root.tex());
                 }
             }
@@ -311,8 +319,6 @@ export class TextBlockEvent {
     }
 }
 
-export const textBlockEvent = new TextBlockEvent();
-
 export class TextBlock extends MathEntity {
     parent : MathEntity | undefined;
     text  : string;
@@ -322,8 +328,8 @@ export class TextBlock extends MathEntity {
     offset : Vec2 = new Vec2(0, 0);
     termRects : TermRect[] = [];
 
-    constructor(obj : { parent? : MathEntity, text : string, isTex : boolean, offset : Vec2 }){
-        super(obj);
+    constructor(env: Env, obj : { parent? : MathEntity, text : string, isTex : boolean, offset : Vec2 }){
+        super(env, obj);
         this.parent = obj.parent;
         this.text  = obj.text;
         this.isTex = obj.isTex;
@@ -343,16 +349,16 @@ export class TextBlock extends MathEntity {
 
         this.setVisible(this.visible);
 
-        ViewState.View__current!.canvas.parentElement!.append(this.div);
+        env.view!.canvas.parentElement!.append(this.div);
 
         if(this.getEquation() == undefined){
 
-            textBlockServices.setCaptionEvent(this);
+            textBlockServices.setCaptionEvent(env, this);
         }
 
         this.updateTextPosition();
 
-        textBlockEvent.setTextBlockEvent(this);
+        env.textBlockEvent.setTextBlockEvent(this);
     }
 
     getEquation() : App | undefined {
@@ -384,7 +390,7 @@ export class TextBlock extends MathEntity {
     async texClick(ev : MouseEvent) : Promise<void> {
         ev.stopPropagation();
 
-        textBlockServices.texClickOfTextBlock(this, ev);
+        textBlockServices.texClickOfTextBlock(this.env, this, ev);
     }
 
     updateTextDiv(){
@@ -426,7 +432,7 @@ export class TextBlock extends MathEntity {
             this.div.style.display = "";
         }
         else{
-            if(ViewState.Plane__one!.editMode){
+            if(this.env.plane!.editMode){
 
                 this.div.style.color = "gray";
             }
@@ -450,13 +456,13 @@ export class TextBlock extends MathEntity {
     }
 
     setTextPosition(x : number, y : number){
-        this.div.style.left = `${ViewState.View__current!.canvas.offsetLeft + toXPix(x + this.offset.x)}px`;
-        this.div.style.top  = `${ViewState.View__current!.canvas.offsetTop  + toYPix(y + this.offset.y)}px`;
+        this.div.style.left = `${this.env.view!.canvas.offsetLeft + toXPix(this.env, x + this.offset.x)}px`;
+        this.div.style.top  = `${this.env.view!.canvas.offsetTop  + toYPix(this.env, y + this.offset.y)}px`;
     }
 
     updateTextPosition(){
-        this.div.style.left = `${ViewState.View__current!.canvas.offsetLeft + toXPix(this.offset.x)}px`;
-        this.div.style.top  = `${ViewState.View__current!.canvas.offsetTop  + toYPix(this.offset.y)}px`;
+        this.div.style.left = `${this.env.view!.canvas.offsetLeft + toXPix(this.env, this.offset.x)}px`;
+        this.div.style.top  = `${this.env.view!.canvas.offsetTop  + toYPix(this.env, this.offset.y)}px`;
     }
 
     setRotation(degree : number){
@@ -469,16 +475,16 @@ export class TextBlock extends MathEntity {
 
     captionPointerdown(event : PointerEvent){
         this.div.setPointerCapture(event.pointerId);
-        setCapturedShape(this);
+        setCapturedShape(this.env, this);
     }
 
     captionPointermove(event : PointerEvent){
-        if(capturedShape != this){
+        if(this.env.capturedShape != this){
             return;
         }
 
-        this.offset.x += fromXPixScale(event.movementX);
-        this.offset.y -= fromYPixScale(event.movementY);
+        this.offset.x += fromXPixScale(this.env, event.movementX);
+        this.offset.y -= fromYPixScale(this.env, event.movementY);
 
         this.div.style.left = `${this.div.offsetLeft + event.movementX}px`;
         this.div.style.top  = `${this.div.offsetTop  + event.movementY}px`;
@@ -486,7 +492,7 @@ export class TextBlock extends MathEntity {
 
     captionPointerup(event : PointerEvent){
         this.div.releasePointerCapture(event.pointerId);
-        setCapturedShape(undefined);
+        setCapturedShape(this.env, undefined);
     }
 
     reading() : Reading {
@@ -518,8 +524,6 @@ export function isMathEntity(obj : any) : obj is MathEntity {
     return obj instanceof MathEntity;
 }
 
-export let capturedShape : MathEntity | undefined;
-
-export function setCapturedShape(captured_shape : MathEntity | undefined){
-    capturedShape = captured_shape;
+export function setCapturedShape(env: Env, captured_shape : MathEntity | undefined){
+    env.capturedShape = captured_shape;
 }

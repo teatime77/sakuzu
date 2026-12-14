@@ -1,15 +1,14 @@
+import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { assert, msg, MyError, range, TT } from "@i18n";
 import type { Angle } from "../dimension_symbol";
 import { LengthSymbol } from "../dimension_symbol";
 import { ParallelogramReason, RhombusReason, ShapeMode, TriangleQuadrilateralClass } from "../enums";
 import type { MathEntity } from "../json";
-import { findEqualAnglesBy3pointsPair, findEqualLengthsByPointsPair, getCommonLineOfPoints, getCommonPointOfLines, getParallelLinesByPointsPair, isEqualLength, parallelogramClassifiers } from "../relations";
+import { findEqualAnglesBy3pointsPair, findEqualLengthsByPointsPair, getCommonLineOfPoints, getCommonPointOfLines, getParallelLinesByPointsPair, isEqualLength } from "../relations";
 import type { Point, Shape } from "../shape";
 import { AbstractLine, Quadrilateral } from "../shape";
 import { Statement } from "../statement";
-import { ViewState } from "../view_state";
-
 export abstract class TriangleQuadrilateralDetector extends Statement {
     shapeClass! : TriangleQuadrilateralClass;
 }
@@ -27,7 +26,7 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
     setRelations(): void {
         super.setRelations();
 
-        parallelogramClassifiers.add(this);
+        this.env.relations.parallelogramClassifiers.add(this);
     }
 
     draw() : void {
@@ -61,7 +60,7 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
 
             const color = shape.modeColor();
             const line_width = shape.modeLineWidth();
-            ViewState.View__current!.drawLineRaw(p1.position, p2.position, color, line_width);
+            this.env.view!.drawLineRaw(p1.position, p2.position, color, line_width);
         }
     }
 }
@@ -80,7 +79,7 @@ export class RhombusClassifier extends ParallelogramClassifier {
 
 console.log(`Loaded: quadrilateral`);
 
-export function makeQuadrilateralClassifier(points : Point[], reason : ParallelogramReason | RhombusReason ) : ParallelogramClassifier | RhombusClassifier | undefined{
+export function makeQuadrilateralClassifier(env: Env, points : Point[], reason : ParallelogramReason | RhombusReason ) : ParallelogramClassifier | RhombusClassifier | undefined{
     let equalSideLengthSymbolsA : LengthSymbol[] | undefined;
     let equalSideLengthSymbolsB : LengthSymbol[] | undefined;
 
@@ -93,39 +92,39 @@ export function makeQuadrilateralClassifier(points : Point[], reason : Parallelo
     let diagonalBisectionLengthSymbolsA : LengthSymbol[] | undefined;
     let diagonalBisectionLengthSymbolsB : LengthSymbol[] | undefined;
 
-    equalSideLengthSymbolsA = findEqualLengthsByPointsPair([points[0], points[1]], [points[2], points[3]]);
-    equalSideLengthSymbolsB = findEqualLengthsByPointsPair([points[1], points[2]], [points[3], points[0]]);
+    equalSideLengthSymbolsA = findEqualLengthsByPointsPair(env, [points[0], points[1]], [points[2], points[3]]);
+    equalSideLengthSymbolsB = findEqualLengthsByPointsPair(env, [points[1], points[2]], [points[3], points[0]]);
 
-    parallelLinesA = getParallelLinesByPointsPair([points[0], points[1]], [points[2], points[3]]);
-    parallelLinesB = getParallelLinesByPointsPair([points[1], points[2]], [points[3], points[0]]);
+    parallelLinesA = getParallelLinesByPointsPair(env, [points[0], points[1]], [points[2], points[3]]);
+    parallelLinesB = getParallelLinesByPointsPair(env, [points[1], points[2]], [points[3], points[0]]);
 
-    equalAnglesA = findEqualAnglesBy3pointsPair([points[0], points[1], points[2]], [points[2], points[3], points[0]]);
-    equalAnglesB = findEqualAnglesBy3pointsPair([points[1], points[2], points[3]], [points[3], points[0], points[1]]);
+    equalAnglesA = findEqualAnglesBy3pointsPair(env, [points[0], points[1], points[2]], [points[2], points[3], points[0]]);
+    equalAnglesB = findEqualAnglesBy3pointsPair(env, [points[1], points[2], points[3]], [points[3], points[0], points[1]]);
 
     diagonalBisectionLengthSymbolsA = undefined;
     diagonalBisectionLengthSymbolsB = undefined;
 
-    const diagonalA = getCommonLineOfPoints(points[0], points[2]);
-    const diagonalB = getCommonLineOfPoints(points[1], points[3]);
+    const diagonalA = getCommonLineOfPoints(env, points[0], points[2]);
+    const diagonalB = getCommonLineOfPoints(env, points[1], points[3]);
     if(diagonalA != undefined && diagonalB != undefined){
-        const intersection = getCommonPointOfLines(diagonalA, diagonalB);
+        const intersection = getCommonPointOfLines(env, diagonalA, diagonalB);
         if(intersection != undefined){
-            diagonalBisectionLengthSymbolsA = findEqualLengthsByPointsPair([points[0], intersection], [points[2], intersection]);
-            diagonalBisectionLengthSymbolsB = findEqualLengthsByPointsPair([points[1], intersection], [points[3], intersection]);
+            diagonalBisectionLengthSymbolsA = findEqualLengthsByPointsPair(env, [points[0], intersection], [points[2], intersection]);
+            diagonalBisectionLengthSymbolsB = findEqualLengthsByPointsPair(env, [points[1], intersection], [points[3], intersection]);
         }
     }
 
-    const lines = range(4).map(i => getCommonLineOfPoints(points[i], points[(i + 1) % 4])) as AbstractLine[];
+    const lines = range(4).map(i => getCommonLineOfPoints(env, points[i], points[(i + 1) % 4])) as AbstractLine[];
     if(lines.some(x => x == undefined)){
         throw new MyError();
     }
 
-    const quadrilateral = new Quadrilateral({points, lines});
+    const quadrilateral = new Quadrilateral(env, {points, lines});
 
     switch(reason){
     case ParallelogramReason.each_opposite_sides_are_equal:
         if(equalSideLengthSymbolsA != undefined && equalSideLengthSymbolsB != undefined){
-            return new ParallelogramClassifier({
+            return new ParallelogramClassifier(env, {
                 reason : reason,
                 auxiliaryShapes : equalSideLengthSymbolsA.concat(equalSideLengthSymbolsB),
                 shapes : [ quadrilateral ]
@@ -135,7 +134,7 @@ export function makeQuadrilateralClassifier(points : Point[], reason : Parallelo
 
     case ParallelogramReason.each_opposite_sides_are_parallel:
         if(parallelLinesA != undefined && parallelLinesB != undefined){
-            return new ParallelogramClassifier({
+            return new ParallelogramClassifier(env, {
                 reason : reason,
                 auxiliaryShapes : parallelLinesA.concat(parallelLinesB),
                 shapes : [ quadrilateral ]
@@ -146,7 +145,7 @@ export function makeQuadrilateralClassifier(points : Point[], reason : Parallelo
     case ParallelogramReason.each_opposite_angles_are_equal:
         if(equalAnglesA != undefined && equalAnglesB != undefined){
 
-            return new ParallelogramClassifier({
+            return new ParallelogramClassifier(env, {
                 reason : reason,
                 auxiliaryShapes : equalAnglesA.concat(equalAnglesB),
                 shapes : [ quadrilateral ]
@@ -169,7 +168,7 @@ export function makeQuadrilateralClassifier(points : Point[], reason : Parallelo
             else{
                 break;
             }
-            return new ParallelogramClassifier({
+            return new ParallelogramClassifier(env, {
                 reason,
                 auxiliaryShapes,
                 shapes : [ quadrilateral ]
@@ -178,7 +177,7 @@ export function makeQuadrilateralClassifier(points : Point[], reason : Parallelo
 
     case ParallelogramReason.each_diagonal_bisections:
         if(diagonalBisectionLengthSymbolsA != undefined && diagonalBisectionLengthSymbolsB != undefined){
-            return new ParallelogramClassifier({
+            return new ParallelogramClassifier(env, {
                 reason,
                 auxiliaryShapes : diagonalBisectionLengthSymbolsA.concat(diagonalBisectionLengthSymbolsB),
                 shapes : [ quadrilateral ]
@@ -188,8 +187,8 @@ export function makeQuadrilateralClassifier(points : Point[], reason : Parallelo
 
     case RhombusReason.all_sides_are_equal:
         if(equalSideLengthSymbolsA != undefined && equalSideLengthSymbolsB != undefined){
-            if(isEqualLength(equalSideLengthSymbolsA[0], equalSideLengthSymbolsB[0])){
-                return new RhombusClassifier({
+            if(isEqualLength(env, equalSideLengthSymbolsA[0], equalSideLengthSymbolsB[0])){
+                return new RhombusClassifier(env, {
                     reason : reason,
                     auxiliaryShapes : equalSideLengthSymbolsA.concat(equalSideLengthSymbolsB),
                     shapes : [ quadrilateral ]

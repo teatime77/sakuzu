@@ -12,7 +12,7 @@
 |---|---|
 | 図形とその生成・型判定 | `shape.ts` |
 | 座標・角度の計算 | `geometry_math.ts`、`geometry_order.ts` |
-| 現在の画面を使う座標変換と描画補助 | `canvas_coordinates.ts` |
+| 所属Envの画面を使う座標変換と描画補助 | `canvas_coordinates.ts` |
 | 幾何関係の登録・検索・補角の登録 | `relations.ts` |
 | 関係の変更記録とundo/redo用コレクション | `relation_history.ts` |
 | 制約、角と長さの表示記号 | `constraint.ts`、`dimension_symbol.ts` |
@@ -30,6 +30,8 @@
 | 操作記録の形式・文字入力・JSON読込・保存 | `operation.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
+| 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
+| 作図ごとの再生速度と音声サービスへの接続 | `play_mode.ts` |
 | 理由と補助図形の読み上げ・強調 | `narration.ts` |
 | 画面の構成・起動・イベント接続 | `plane_ui.ts`、`bootstrap.ts` |
 
@@ -39,20 +41,67 @@
 
 | 状態 | 所有するファイル |
 |---|---|
-| 識別子・図形の依存順序 | `entity_state.ts` |
-| 現在の画面・表示半径・途中の点 | `view_state.ts` |
-| 現在のツール・選択補助 | `tool_context.ts` |
-| 再生中かどうか・再生位置・操作列 | `playback_context.ts` |
-| 線幅・強調色・角や長さの記号設定 | `display_settings.ts` |
-| 属性選択部品への接続 | `property_context.ts` |
-| 幾何関係の集合と対応表 | `relations.ts` |
-| 理由の使用記録 | `deduction/reasons.ts` |
+| 図形IDの対応表 | `Env.idMap` |
+| 識別子・図形の依存順序・色の採番 | `Env.entity`（`EntityState`のインスタンス） |
+| 画面・表示半径・途中の点 | `Env.view`、`Env.plane`、`Env.pointRadius`、`Env.angleRadius`、`Env.tempPoints` |
+| 現在のツール・選択補助 | `Env.tool`、各Selectorのインスタンス |
+| 再生状態・位置・操作列 | `Env.playback`、`Env.playMode` |
+| 文字・属性編集・ドラッグ中の対象 | `Env.textBlockEvent`、`Env.property`、`Env.usedPropertyNames`、`Env.capturedShape` |
+| 幾何関係の集合と対応表 | `Env.relations`（`Relations`のインスタンス） |
+| 理由の使用記録 | `Env.usedReasons` |
+| 入力対象・音声を伴う再生の対象 | `Sys.activeEnv`、`Sys.playbackEnv` |
+| 共通の線幅・色・記号の初期設定 | `display_settings.ts` |
 
-状態の初期値と利用時の更新処理は維持している。`MySet`、`MyArray`、`MyMap`は変更を現在の画面の`relationLogs`へ記録するため、汎用コレクションではなく関係の変更履歴として扱う。
+`ViewState`は廃止した。`Widget`、図形、操作記録、Builder、Selectorは所属する`Env`を保持する。状態を使う関数は第1引数でEnvを受け取り、描画・登録・検索・操作再生ではそのEnvだけを参照する。`Sys.activeEnv`はキーボードの入力先を選ぶために使い、図形や再生処理の所有先を決めるためには使わない。
+
+`MySet`、`MyArray`、`MyMap`もEnvを受け取り、変更を所属EnvのViewの`relationLogs`へ記録する。入れ子の関係集合にも同じEnvを渡す。作図Aと作図Bで同じ図形IDを使っても、ID検索と幾何関係はそれぞれ独立する。
+
+型判定の接続、ツールのクラス一覧、理由・画像・教材の対応表は共有する。ツールボタンの作成では一覧へ追記せず、その画面に必要な一覧を取得する。
 
 ## 起動と機能間の接続
 
-アプリは`initializePlaneServices()`を呼び、続いて`Plane`を生成し、レイアウト設定後に`initPlane()`を呼ぶ。`app/main.ts`に呼び出し例がある。`index.ts`をimportしただけでは接続処理を実行しない。
+アプリは`initializePlaneServices()`を一度呼び、作図ごとに`new Env()`と`new Plane(env)`を生成する。レイアウト設定後に`initPlane(env, plane, root)`を呼ぶ。rootはその作図の画面部品だけを含むGridとする。`app/main.ts`に単一画面の呼び出し例がある。`index.ts`をimportしただけでは接続処理を実行しない。
+
+複数画面を表示するときも、`Layout.initLayout()`は一度呼び、各作図のGridを共通のLayout内へ並べる。例:
+
+```ts
+import { $grid, Layout } from "@layout";
+import { Env, Plane, initializePlaneServices, initPlane } from "@plane";
+
+initializePlaneServices();
+function makePane() {
+    const env = new Env();
+    const plane = new Plane(env);
+    const root = $grid({
+        rows: "36px 720px 96px",
+        children: [
+            plane.menu_block,
+            $grid({
+                columns: "80px 960px 44px 300px",
+                children: [
+                    plane.tool_block,
+                    $grid({rows: "480px 240px", children: [plane.canvas_block, plane.text_block]}),
+                    plane.shapes_block,
+                    plane.property_block,
+                ],
+            }),
+            plane.narration_box,
+        ],
+    });
+    return {env, plane, root};
+}
+const drawing = makePane();
+const theorem = makePane();
+Layout.initLayout($grid({columns: "1384px 1384px", children: [drawing.root, theorem.root]}));
+await initPlane(drawing.env, drawing.plane, drawing.root);
+await initPlane(theorem.env, theorem.plane, theorem.root);
+```
+
+図形の生成は`new Point(env, {position: new Vec2(x, y)})`のように行う。操作履歴のAPIも`loadOperationsJSON(env, data)`、`getOperationsText(env)`、`playBack(env, mode)`のように対象Envを明示する。JSONにEnvやDOMの接頭辞は含めず、操作履歴のversion 3形式は維持する。図形のプロパティJSONによる復元はまだ追加していない。
+
+DOMのIDは`env.domId()`で作図ごとの接頭辞を付ける。ラベル削除・属性画面の検索はその画面内に限定する。各Envはダイアログの表示先、案内表示、再生ポインターを持つ。音声の字幕出力先と再生速度も生成時にEnvへ固定する。音声を伴う操作再生は一度に一つとし、他のEnvでの再生開始は拒否する。
+
+画面を閉じるときは`env.dispose()`を呼ぶ。対象Viewのイベントと描画ループ、待機中のダイアログ入力、案内のタイマー、所有するDOMを片付ける。別のEnvのID・関係集合・図形は変更しない。
 
 `bootstrap.ts`は次の接続を担当する。
 
@@ -64,7 +113,7 @@
 
 これらの接続は、基底クラスや関係の保管処理が派生クラス・画面全体を実行時にimportする循環を避けるために残す。通常の図形生成・推論・型判定は直接呼び出し、全機能を集めたサービス一覧を作らない。
 
-`ViewState`などの状態ファイルや`*_context.ts`で上位クラスの型が必要な場合は`import type`を使う。座標計算やsetter呼び出しのような補助処理から、画面全体や属性編集部品を読み込まない。
+Envの型だけが必要な箇所では`import type { Env }`を使う。`*_context.ts`の共有サービスも呼出元のEnvを引数に受け取る。座標計算やsetter呼び出しのような補助処理から、画面全体や属性編集部品を読み込まない。
 
 ## 依存関係の確認
 

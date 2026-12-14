@@ -24,6 +24,8 @@ npm run preview
 
 `npm run check:cycles`は、型だけの依存を除いた実行時のimport/exportを解析し、`plane/ts`が関わる循環参照を確認します。`npm run check:cycles -- .`ではプロジェクト全体を対象にします。これはソースの依存解析であり、画面や教材再生の動作確認ではありません。
 
+作図ごとの状態は`Env`に保持します。複数画面を組み込む場合は、それぞれ`new Env()`、`new Plane(env)`、`initPlane(env, plane, root)`で生成し、一つのLayout内へ配置します。図形ID・幾何関係・ツール・編集・再生状態はEnvごとに独立し、キーボードは選択中の画面へ送ります。既存の起動画面は一つのEnvを使います。複数画面の組込例とAPIは[plane/docs/modules.md](plane/docs/modules.md)にあります。閉じるときは`env.dispose()`を呼びます。
+
 既存の作図・推論・操作記録の制限も引き継ぎます。Open JSONは操作オブジェクト形式version 3以降を対象とし、すべての画面編集を保存・再現できるという意味ではありません。
 
 初回コピーの範囲と照合結果は[COPY_REPORT.md](COPY_REPORT.md)、当時の宣言のハッシュは[copy-manifest.json](copy-manifest.json)を参照してください。もとの仕様資料は`plane/docs/`にあります。

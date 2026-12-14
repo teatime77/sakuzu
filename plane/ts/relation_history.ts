@@ -1,7 +1,6 @@
+import type { Env } from "./env";
 /** 関係の変更を記録するコレクションと、undo/redo用の記録形式。 */
 import { MyError } from "@i18n";
-import { ViewState } from "./view_state";
-
 export class T1 {
     set   : Set<any>;
     value : any;
@@ -51,7 +50,7 @@ export type RelationLog = T1|T2|T3|T4;
 export class MySet<T> {
     protected data: Set<T> = new Set<T>();
 
-    constructor(data: T[] = []){
+    constructor(readonly env: Env, data: T[] = []){
         this.data = new Set<T>(data);
     }
 
@@ -63,7 +62,7 @@ export class MySet<T> {
         if(!this.data.has(value)){
             this.data.add(value);
 
-            ViewState.View__current!.relationLogs.push(new T1(this.data, value));
+            this.env.view!.relationLogs.push(new T1(this.data, value));
         }
     }
 
@@ -91,7 +90,7 @@ export class MySet<T> {
 export class MyArray<T> {
     private data: T[] = [];
 
-    constructor(initialData: T[] = []) {
+    constructor(readonly env: Env, initialData: T[] = []) {
       this.data = initialData;
     }
 
@@ -101,7 +100,7 @@ export class MyArray<T> {
 
     filter(callback: (item: T, index: number, array: T[]) => boolean): MyArray<T> {
       const filteredArray = this.data.filter(callback);
-      return new MyArray<T>(filteredArray);
+      return new MyArray<T>(this.env, filteredArray);
     }
 
     toArray(): T[] {
@@ -119,7 +118,7 @@ export class MyArray<T> {
     push(value : T){
         this.data.push(value);
 
-        ViewState.View__current!.relationLogs.push(new T2(this.data, value));
+        this.env.view!.relationLogs.push(new T2(this.data, value));
     }
 
     flat(){
@@ -150,7 +149,7 @@ export class MyArray<T> {
             this.data.splice(index, 1);
 
             const value = this.data[index];
-            ViewState.View__current!.relationLogs.push(new T3(this.data, value, index));
+            this.env.view!.relationLogs.push(new T3(this.data, value, index));
         }
     }
 }
@@ -158,14 +157,14 @@ export class MyArray<T> {
 export class MyMap<K, V> {
     private map: Map<K, V> = new Map<K, V>();
 
-    constructor() {}
+    constructor(readonly env: Env) {}
 
     set(key: K, value: V): void {
         if(!this.map.has(key)){
 
             this.map.set(key, value);
 
-            ViewState.View__current!.relationLogs.push(new T4(this.map, key, value));
+            this.env.view!.relationLogs.push(new T4(this.map, key, value));
         }
     }
 

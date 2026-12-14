@@ -98,7 +98,10 @@ export class Speech extends AbstractSpeech {
         activeSpeeches.delete(this);
     }
 
-    constructor(){ 
+    constructor(
+        private readonly output?: (text: string) => void,
+        private readonly playMode: () => PlayMode = getPlayMode,
+    ){
         super();
         
         AbstractSpeech.one = this;
@@ -161,11 +164,9 @@ export class Speech extends AbstractSpeech {
         this.speaking = true;
         activeSpeeches.add(this);
 
-        if(onSpeak != undefined){
-            onSpeak(this.text);
-        }
+        (this.output ?? onSpeak)?.(this.text);
 
-        if(getPlayMode() == PlayMode.fastForward){
+        if(this.playMode() == PlayMode.fastForward){
 
             const speech_id = getIdFromText(this.text);
 

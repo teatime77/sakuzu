@@ -1,14 +1,13 @@
+import type { Env } from "./env";
 /** 図形・記号の表示設定と強調時の表示。 */
 import { fgColor } from "@layout";
 import { ShapeMode } from "./enums";
-import { ViewState } from "./view_state";
-
 export function getModeColor(mode : ShapeMode) : string {
     return modeColorMap.get(mode)!;
 }
 
-export function modePointRadius(mode : ShapeMode) : number {
-    return (mode == ShapeMode.none ? 1 : 2) * ViewState.Point__radius!;
+export function modePointRadius(env: Env, mode : ShapeMode) : number {
+    return (mode == ShapeMode.none ? 1 : 2) * env.pointRadius!;
 }
 
 export function modeLineWidth(mode : ShapeMode) : number {

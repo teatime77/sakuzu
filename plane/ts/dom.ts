@@ -1,36 +1,24 @@
-/** 画面要素の取得とクリック待機・案内表示。 */
-import { getPlayMode, PlayMode } from "@i18n";
+/** 作図ごとの案内表示。取得・削除・タイマーは所属Env内に限定する。 */
+import { PlayMode } from "@i18n";
+import type { Env } from "./env";
+import { getPlayMode } from "./play_mode";
 
-const $dic = new Map<string, HTMLElement>();
-
-export function $(id : string) : HTMLElement {
-    let ele = $dic.get(id);
-    if(ele == undefined){
-        ele = document.getElementById(id)!;
-        $dic.set(id, ele);
+export function showPrompt(env: Env, text: string): void {
+    if (!env.helpDialog) {
+        const dialog = document.createElement("dialog");
+        dialog.id = env.domId("help");
+        dialog.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:10";
+        const message = document.createElement("span");
+        dialog.append(message);
+        document.body.append(dialog);
+        env.helpDialog = dialog;
+        env.helpMessage = message;
     }
-
-    return ele;
-}
-
-export function $div(id : string) : HTMLDivElement {
-    return $(id) as HTMLDivElement;
-}
-
-export function $dlg(id : string) : HTMLDialogElement {
-    return $(id) as HTMLDialogElement;
-}
-
-export function showPrompt(text : string){
-    const dlg = $dlg("help-dlg");
-    $("help-msg").innerText = text;
-
-    // dlg.remove();
-    // document.body.append(dlg);
-
-    dlg.show();
-    const timeout = (getPlayMode() == PlayMode.fastForward ? 50 : 3000);
-    setTimeout(()=>{
-        dlg.close();
-    }, timeout);
+    if (env.promptTimeout !== undefined) window.clearTimeout(env.promptTimeout);
+    env.helpMessage!.textContent = text;
+    if (!env.helpDialog.open) env.helpDialog.show();
+    env.promptTimeout = window.setTimeout(() => {
+        env.helpDialog?.close();
+        env.promptTimeout = undefined;
+    }, getPlayMode(env) === PlayMode.fastForward ? 50 : 3000);
 }

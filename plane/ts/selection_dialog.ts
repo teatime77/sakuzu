@@ -1,16 +1,15 @@
+import type { Env } from "./env";
 /** 推論理由の選択画面と、選択操作の記録・再生。 */
 import { assert, MyError, TT } from "@i18n";
-import type { Dialog, UI } from "@layout";
+import type { UI } from "@layout";
 import { $dialog, $grid, $img, $label } from "@layout";
 import { enumToImgName } from "./deduction/reasons";
 import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
 import { EnumSelection, isEnumSelection } from "./operation";
-import { movePointerAndHighlight, PlaybackState } from "./playback_context";
+import { movePointerAndHighlight } from "./playback_context";
 import type { menuDialogType } from "./statement";
-import { ViewState } from "./view_state";
 
-
-export async function makeSelectionDlg(){
+export async function makeSelectionDlg(env: Env){
     const data : [string, string, (typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType |
         typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason)][] = [
         [ TT("Reason for length equality"), "length-equality-reason", LengthEqualityReason ],
@@ -29,7 +28,7 @@ export async function makeSelectionDlg(){
     const span_id_prefixes = data.map(x => x[1]);
     const dics = data.map(x => x[2]);
 
-    menuDialogs.clear();
+    env.menuDialogs.clear();
     for(const [idx, dic] of dics.entries()){
         const children : UI[] = [];
 
@@ -52,7 +51,7 @@ export async function makeSelectionDlg(){
 
                 // console.log(`of key:[${key}]${typeof key} value:[${value}]${typeof value} dic[value]:[${dic[value]}]`);
                 const img = $img({
-                    id     : `${span_id_prefixes[idx]}-${key}`,
+                    id     : env.domId(`${span_id_prefixes[idx]}-${key}`),
                     className : enumSelectionClassName,
                     imgUrl : `../plane/images/${img_name}.png`,
                     width  : "64px",
@@ -73,28 +72,28 @@ export async function makeSelectionDlg(){
         });
 
         const dlg = $dialog({
+            host: env.modalHost,
             content : grid
         });
 
-        menuDialogs.set(dic, dlg);
+        env.menuDialogs.set(dic, dlg);
     }
 }
 
 export const enumSelectionClassName = "enum_selection_item";
 
-export const menuDialogs = new Map<menuDialogType, Dialog>();
-
-export async function showMenu(dlgType : menuDialogType) : Promise<number> {
-    const dlg = menuDialogs.get(dlgType)!;
+export async function showMenu(env: Env, dlgType : menuDialogType) : Promise<number> {
+    env.activate();
+    const dlg = env.menuDialogs.get(dlgType)!;
     assert(dlg != undefined);
     dlg.showModal();
 
     let value : number
 
-    if(PlaybackState.View__isPlayBack){
-        const operation = PlaybackState.playBackOperations!.next();
+    if(env.playback.View__isPlayBack){
+        const operation = env.playback.playBackOperations!.next();
         // msg(`show Menu:${operation.dump()}`);
-        ViewState.View__current!.addOperation(operation);
+        env.view!.addOperation(operation);
         if( isEnumSelection(operation)){
 
             const items = Array.from(dlg.html().getElementsByClassName(enumSelectionClassName)) as HTMLElement[];
@@ -102,7 +101,7 @@ export async function showMenu(dlgType : menuDialogType) : Promise<number> {
             const enum_value = `${operation.value}`;
             const item  = items.find(x => x.dataset.operation_value == enum_value)!;
             assert(item != undefined);
-            await movePointerAndHighlight(item);
+            await movePointerAndHighlight(env, item);
 
             value = operation.value;
         }
@@ -112,9 +111,8 @@ export async function showMenu(dlgType : menuDialogType) : Promise<number> {
     }
     else{
 
-        value = await waitForClick(dlg.html());
-
-        ViewState.View__current!.addOperation(new EnumSelection(value));
+        value = await waitForClick(dlg.html(), env.lifetime.signal);
+        if (!env.disposed) env.view!.addOperation(new EnumSelection(env, value));
     }
 
     dlg.close();
@@ -122,11 +120,15 @@ export async function showMenu(dlgType : menuDialogType) : Promise<number> {
     return value
 }
 
-export async function waitForClick(element: HTMLElement): Promise<number> {
+export async function waitForClick(element: HTMLElement, signal?: AbortSignal): Promise<number> {
     return new Promise<number>((resolve : (id:number)=>void) => {
-
+        const finish = (value: number) => {
+            element.removeEventListener("click", clickHandler);
+            signal?.removeEventListener("abort", abortHandler);
+            resolve(value);
+        };
+        const abortHandler = () => finish(NaN);
         const clickHandler = (ev : MouseEvent) => {
-            element.removeEventListener('click', clickHandler);
 
             const target = ev.target as HTMLElement;
             let result_value = NaN;
@@ -134,9 +136,10 @@ export async function waitForClick(element: HTMLElement): Promise<number> {
 
                 result_value = parseInt(target.dataset.operation_value!);
             }
-            resolve(result_value);
+            finish(result_value);
         }
-
+        if (signal?.aborted) { finish(NaN); return; }
+        signal?.addEventListener("abort", abortHandler, {once: true});
         element.addEventListener('click', clickHandler);
     });
 }

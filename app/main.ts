@@ -5,9 +5,9 @@
  * lessons.tsが起動時の教材グラフを作り、playback-control.tsが再生と停止を共有する。
  * 相対画像・翻訳URLのため画面はplane/index.htmlで開く。mode未指定は編集とする。
  */
-import { disposeSpeech, getPlayMode, initI18n, initSpeech, PlayMode, setPlayMode } from "@i18n";
+import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
-import { ViewState, PlaybackState, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
@@ -32,8 +32,9 @@ async function start(): Promise<void> {
     initLanguageDialog(reportError);
 
     initializePlaneServices();
-    const plane = new Plane();
-    const lessons = new LessonBrowser(reportError);
+    const env = new Env();
+    const plane = new Plane(env);
+    const lessons = new LessonBrowser(env, reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const controls = $flex({
         children: [
@@ -55,7 +56,7 @@ async function start(): Promise<void> {
                 text: "Play",
                 click: async () => {
                     try {
-                        await replay(PlayMode.normal);
+                        await replay(env, PlayMode.normal);
                     }
                     catch (error) {
                         reportError(error);
@@ -65,12 +66,13 @@ async function start(): Promise<void> {
             $button({
                 text: "Fast forward",
                 click: async () => {
-                    if (isPlaying()) {
-                        setPlayMode(PlayMode.fastForward);
+                    if (Sys.playbackEnv === env) {
+                        setPlayMode(env, PlayMode.fastForward);
                         return;
                     }
+                    if (isPlaying()) return;
                     try {
-                        await replay(PlayMode.fastForward);
+                        await replay(env, PlayMode.fastForward);
                     }
                     catch (error) {
                         reportError(error);
@@ -80,7 +82,7 @@ async function start(): Promise<void> {
             $button({
                 text: "Stop",
                 click: async () => {
-                    stop();
+                    stop(env);
                 }
             }),
             ...makeLanguageButtons()
@@ -107,30 +109,30 @@ async function start(): Promise<void> {
         ]
     });
     Layout.initLayout(root);
-    await initPlane(plane, root);
+    await initPlane(env, plane, root);
     initSpeech();
-    initRelations();
+    initRelations(env);
 
     openFile.addEventListener("change", async () => {
         const file = openFile.files?.[0];
-        if (file === undefined || isPlaying() || getPlayMode() !== PlayMode.stop) {
+        if (file === undefined || isPlaying() || getPlayMode(env) !== PlayMode.stop) {
             return;
         }
         try {
-            await runPlayback(async shouldStop => {
+            await runPlayback(env, async shouldStop => {
                 const data = JSON.parse(await file.text());
                 if (shouldStop()) {
                     return;
                 }
-                const operations = await loadOperationsJSON(data);
+                const operations = await loadOperationsJSON(env, data);
                 if (shouldStop()) {
                     return;
                 }
                 for (const operation of operations) {
-                    ViewState.View__current!.addOperation(operation);
+                    env.view.addOperation(operation);
                 }
-                PlaybackState.PlayBack__startIndex = NaN;
-                await playBack(PlayMode.fastForward);
+                env.playback.PlayBack__startIndex = NaN;
+                await playBack(env, PlayMode.fastForward);
             });
         }
         catch (error) {
@@ -141,8 +143,8 @@ async function start(): Promise<void> {
         }
     });
     window.addEventListener("pagehide", () => {
-        stop();
-        ViewState.View__current?.dispose();
+        stop(env);
+        for (const instance of [...Sys.envs]) instance.dispose();
         disposeSpeech();
         Layout.dispose();
     }, { once: true });

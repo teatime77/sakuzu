@@ -1,12 +1,13 @@
 /** 文字表示の接続口・DOM・スタイル。TextBlockの基底クラスからも利用できる補助処理。 */
 import type { App } from "@parser";
 import type { TextBlock } from "./json";
+import type { Env } from "./env";
 
 /** TextBlockから画面操作へ接続する。実装は起動時に登録する。 */
 export interface TextBlockServices {
-    setCaptionEvent(caption: TextBlock): void;
+    setCaptionEvent(env: Env, caption: TextBlock): void;
     getEquationOfTextBlock(self: TextBlock): App | undefined;
-    texClickOfTextBlock(self: TextBlock, ev: MouseEvent): Promise<void>;
+    texClickOfTextBlock(env: Env, self: TextBlock, ev: MouseEvent): Promise<void>;
     getTextOfTextBlock(self: TextBlock): string;
 }
 
@@ -17,6 +18,7 @@ export function setTextBlockServices(services: TextBlockServices): void {
 }
 
 export function makeCssClass(){
+    if (document.getElementById("plane-text-styles")) return;
     const styles = [
 `.tex_div {
     position: absolute;
@@ -35,17 +37,15 @@ export function makeCssClass(){
 }`
     ];
 
-    for(const style of styles){
-        const tex_style = document.createElement('style');
-        tex_style.innerHTML = style;
-
-        document.getElementsByTagName('head')[0].appendChild(tex_style);
-    }
+    const element = document.createElement("style");
+    element.id = "plane-text-styles";
+    element.textContent = styles.join("\n");
+    document.head.append(element);
 }
 
-export function removeDiv(){
+export function removeDiv(env: Env){
     for(const class_name of [ "tex_div", "selectable_tex" ]){
-        const tex_divs = Array.from(document.body.getElementsByClassName(class_name)) as HTMLDivElement[];
+        const tex_divs = Array.from(env.plane.canvas_block.div.getElementsByClassName(class_name)) as HTMLDivElement[];
         tex_divs.forEach(x => x.remove());
     }
 }

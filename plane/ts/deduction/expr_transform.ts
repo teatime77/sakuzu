@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import { addEquations, divideEquation, substitute, transpose } from "@algebra";
 import type { AbstractSpeech, Speech } from "@i18n";
 import { Reading, sleep } from "@i18n";
@@ -17,12 +18,12 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     terms : Term[];
     textBlock : TextBlock;
 
-    constructor(obj : { reason : ExprTransformReason, equation : App, terms : Term[]} ){
-        super(obj);
+    constructor(env: Env, obj : { reason : ExprTransformReason, equation : App, terms : Term[]} ){
+        super(env, obj);
         this.reason   = obj.reason;
         this.equation = obj.equation;
         this.terms    = obj.terms;
-        this.textBlock = makeEquationTextBlock(this, this.equation);
+        this.textBlock = makeEquationTextBlock(env, this, this.equation);
     }
 
     getProperties(){
@@ -62,11 +63,11 @@ export function isExprTransform(obj : any) : obj is ExprTransform {
     return obj instanceof ExprTransform;
 }
 
-export async function makeExprTransformByTransposition(term : Term, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform>{
+export async function makeExprTransformByTransposition(env: Env, term : Term, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform>{
     const [equation, term_cp] = term.cloneRoot();
     await transpose(equation, term_cp, textBlock.div, speech);
 
-    const exprTransform = new ExprTransform({
+    const exprTransform = new ExprTransform(env, {
         reason   : ExprTransformReason.transposition,
         equation : equation,
         terms : [term_cp]
@@ -78,7 +79,7 @@ export async function makeExprTransformByTransposition(term : Term, textBlock : 
 /*
     a = e , b = e ⇒ a = b
 */
-export async function makeExprTransformByEquality(terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
+export async function makeExprTransformByEquality(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const refvars : RefVar[] = [];
     let   eq_expr : Term | undefined;
     let   roots : App[] = [];
@@ -122,9 +123,9 @@ export async function makeExprTransformByEquality(terms : Term[], textBlocks : T
     const text = refvars.map(x => x.name).join(" = ");
     const equation = parseMath(text) as App;
 
-    setEqualShapes(refvars);
+    setEqualShapes(env, refvars);
 
-    const exprTransform = new ExprTransform({
+    const exprTransform = new ExprTransform(env, {
         reason   : ExprTransformReason.equality,
         equation : equation,
         terms : refvars
@@ -133,11 +134,11 @@ export async function makeExprTransformByEquality(terms : Term[], textBlocks : T
     return exprTransform;
 }
 
-export async function makeExprTransformByAddEquation(terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
+export async function makeExprTransformByAddEquation(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const divs = textBlocks.map(x => x.div);
     const equation = await addEquations(terms, divs, speech);
 
-    const exprTransform = new ExprTransform({
+    const exprTransform = new ExprTransform(env, {
         reason   : ExprTransformReason.add_equation,
         equation : equation,
         terms
@@ -146,10 +147,10 @@ export async function makeExprTransformByAddEquation(terms : Term[], textBlocks 
     return exprTransform;
 }
 
-export async function makeExprTransformBySubstitution(terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
+export async function makeExprTransformBySubstitution(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const equation = await substitute(terms[0], terms[1], textBlocks[0].div, textBlocks[1].div, speech);
 
-    const exprTransform = new ExprTransform({
+    const exprTransform = new ExprTransform(env, {
         reason   : ExprTransformReason.substitution,
         equation : equation,
         terms
@@ -158,11 +159,11 @@ export async function makeExprTransformBySubstitution(terms : Term[], textBlocks
     return exprTransform;
 }
 
-export async function makeExprTransformByDividingEquation(root : App, mathText : string, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform | undefined> {
+export async function makeExprTransformByDividingEquation(env: Env, root : App, mathText : string, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform | undefined> {
     const term = parseMath(mathText);
     const equation = await divideEquation(root, term, textBlock.div, speech);
 
-    const exprTransform = new ExprTransform({
+    const exprTransform = new ExprTransform(env, {
         reason   : ExprTransformReason.dividing_equation,
         equation,
         terms    : [root, term]

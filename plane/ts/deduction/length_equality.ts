@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { MyError, TT, areSetsEqual, msg } from "@i18n";
 import type { LengthSymbol } from "../dimension_symbol";
@@ -5,18 +6,17 @@ import { LengthSymbol__setEqualLengthKinds } from "../dimension_symbol";
 import { LengthEqualityReason } from "../enums";
 import { toClockwisePoints } from "../geometry_order";
 import type { MathEntity } from "../json";
-import { addEqualLengths, areEqualCircleArcs, congruentTriangles, findTrianglePairByLengthSymbols, getCommonPoint, getParallelogramClassifier, getParallelogramsByDiagonalLengthSymbols, isParallel } from "../relations";
+import { addEqualLengths, areEqualCircleArcs, findTrianglePairByLengthSymbols, getCommonPoint, getParallelogramClassifier, getParallelogramsByDiagonalLengthSymbols, isParallel } from "../relations";
 import type { AbstractLine, Circle, CircleArc } from "../shape";
 import { Quadrilateral } from "../shape";
 import { Statement } from "../statement";
-import { ilinesSelector_2 } from "../tool_context";
 import { reasonMsg } from "./reasons";
 
 export class LengthEquality extends Statement {
-    constructor(obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
-        super(obj);
+    constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
+        super(env, obj);
 
-        LengthSymbol__setEqualLengthKinds(this.selectedShapes as LengthSymbol[]);
+        LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);
     }
 
     reading(): Reading {
@@ -27,7 +27,7 @@ export class LengthEquality extends Statement {
         super.setRelations();
 
         const [ lengthSymbolA, lengthSymbolB ] = this.selectedShapes as LengthSymbol[];
-        addEqualLengths(lengthSymbolA, lengthSymbolB);
+        addEqualLengths(this.env, lengthSymbolA, lengthSymbolB);
     }
 
     verify() : LengthEquality | undefined {
@@ -36,16 +36,16 @@ export class LengthEquality extends Statement {
         case LengthEqualityReason.radii_equal:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
 
-                lengthEquality = makeEqualLengthByRadiiEqual(lengthSymbolA, lengthSymbolB);
+                lengthEquality = makeEqualLengthByRadiiEqual(this.env, lengthSymbolA, lengthSymbolB);
             }
             break;
 
         case LengthEqualityReason.common_circle:{
                 const circle = this.auxiliaryShapes[0] as Circle;
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByCommonCircle(lengthSymbolA, lengthSymbolB, circle);
+                lengthEquality = makeEqualLengthByCommonCircle(this.env, lengthSymbolA, lengthSymbolB, circle);
                 if(lengthEquality == undefined){
-                    lengthEquality = makeEqualLengthByCommonCircle(lengthSymbolA, lengthSymbolB, circle);
+                    lengthEquality = makeEqualLengthByCommonCircle(this.env, lengthSymbolA, lengthSymbolB, circle);
                 }
             }
             break;
@@ -53,32 +53,32 @@ export class LengthEquality extends Statement {
         case LengthEqualityReason.parallel_lines_distance:{
                 const parallel_lines = this.auxiliaryShapes as AbstractLine[];
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByParallelLines(lengthSymbolA, lengthSymbolB, parallel_lines);
-                ilinesSelector_2.clear();
+                lengthEquality = makeEqualLengthByParallelLines(this.env, lengthSymbolA, lengthSymbolB, parallel_lines);
+                this.env.ilinesSelector_2.clear();
             }
             break;
 
         case LengthEqualityReason.congruent_triangles:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByCongruentTriangles(lengthSymbolA, lengthSymbolB);
+                lengthEquality = makeEqualLengthByCongruentTriangles(this.env, lengthSymbolA, lengthSymbolB);
             }
             break;
 
         case LengthEqualityReason.parallelogram_opposite_sides:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByParallelogramOppositeSides(lengthSymbolA, lengthSymbolB);
+                lengthEquality = makeEqualLengthByParallelogramOppositeSides(this.env, lengthSymbolA, lengthSymbolB);
             }
             break;
 
         case LengthEqualityReason.parallelogram_diagonal_bisection:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByParallelogramDiagonalBisection(lengthSymbolA, lengthSymbolB);
+                lengthEquality = makeEqualLengthByParallelogramDiagonalBisection(this.env, lengthSymbolA, lengthSymbolB);
             }
             break;
 
         case LengthEqualityReason.equivalence_class:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByEquivalenceClass(lengthSymbolA, lengthSymbolB);
+                lengthEquality = makeEqualLengthByEquivalenceClass(this.env, lengthSymbolA, lengthSymbolB);
             }
             break;
 
@@ -108,13 +108,13 @@ export function isLengthEquality(obj : any) : obj is LengthEquality {
     return obj instanceof LengthEquality;
 }
 
-export function makeEqualLengthByCongruentTriangles(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
-    const triangleAB = findTrianglePairByLengthSymbols(lengthSymbolA, lengthSymbolB, congruentTriangles);
+export function makeEqualLengthByCongruentTriangles(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
+    const triangleAB = findTrianglePairByLengthSymbols(lengthSymbolA, lengthSymbolB, env.relations.congruentTriangles);
     if(triangleAB != undefined){
         const [triangleA, triangleB] = triangleAB;
 
         // msg(`equal length:congruent triangles`);
-        return new LengthEquality({
+        return new LengthEquality(env, {
             reason          : LengthEqualityReason.congruent_triangles,
             auxiliaryShapes : [ triangleA, triangleB ],
             shapes          : [ lengthSymbolA, lengthSymbolB ]
@@ -128,10 +128,10 @@ export function makeEqualLengthByCongruentTriangles(lengthSymbolA : LengthSymbol
     }
 }
 
-export function makeEqualLengthByRadiiEqual(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
-    if(lengthSymbolA.circle != undefined && lengthSymbolB.circle != undefined && areEqualCircleArcs(lengthSymbolA.circle, lengthSymbolB.circle)){
+export function makeEqualLengthByRadiiEqual(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
+    if(lengthSymbolA.circle != undefined && lengthSymbolB.circle != undefined && areEqualCircleArcs(env, lengthSymbolA.circle, lengthSymbolB.circle)){
         // msg(`radii-equal`);
-        return new LengthEquality({
+        return new LengthEquality(env, {
             reason : LengthEqualityReason.radii_equal,
             auxiliaryShapes : [ lengthSymbolA.circle, lengthSymbolB.circle ],
             shapes : [ lengthSymbolA, lengthSymbolB ]
@@ -141,7 +141,7 @@ export function makeEqualLengthByRadiiEqual(lengthSymbolA : LengthSymbol, length
     return undefined;
 }
 
-export function makeEqualLengthByCommonCircle(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, circle : CircleArc) : LengthEquality | undefined {
+export function makeEqualLengthByCommonCircle(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, circle : CircleArc) : LengthEquality | undefined {
     const ABC = getCommonPoint(lengthSymbolA, lengthSymbolB);
     if(ABC != undefined){
         const [A, B, C] = ABC;
@@ -149,7 +149,7 @@ export function makeEqualLengthByCommonCircle(lengthSymbolA : LengthSymbol, leng
         if(circle.center == A && circle.includesPoint(B) && circle.includesPoint(C)){
 
             // msg(`common-circle`);
-            return new LengthEquality({
+            return new LengthEquality(env, {
                 reason : LengthEqualityReason.common_circle,
                 auxiliaryShapes : [ circle ],
                 shapes : [ lengthSymbolA, lengthSymbolB ]
@@ -160,12 +160,12 @@ export function makeEqualLengthByCommonCircle(lengthSymbolA : LengthSymbol, leng
     return undefined;
 }
 
-export function makeEqualLengthByParallelLines(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, parallel_lines : AbstractLine[]) : LengthEquality | undefined {
-    if(!isParallel(parallel_lines[0], parallel_lines[1])){
+export function makeEqualLengthByParallelLines(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, parallel_lines : AbstractLine[]) : LengthEquality | undefined {
+    if(!isParallel(env, parallel_lines[0], parallel_lines[1])){
         return undefined;
     }
 
-    if(lengthSymbolA.line != undefined && lengthSymbolB.line != undefined && isParallel(lengthSymbolA.line, lengthSymbolB.line)){
+    if(lengthSymbolA.line != undefined && lengthSymbolB.line != undefined && isParallel(env, lengthSymbolA.line, lengthSymbolB.line)){
     }
     else{
         return undefined;
@@ -182,38 +182,38 @@ export function makeEqualLengthByParallelLines(lengthSymbolA : LengthSymbol, len
     }
 
     msg(`parallel-lines`);
-    return new LengthEquality({
+    return new LengthEquality(env, {
         reason : LengthEqualityReason.parallel_lines_distance,
         auxiliaryShapes : parallel_lines,
         shapes : [ lengthSymbolA, lengthSymbolB ]
     });
 }
 
-export function makeEqualLengthByParallelogramOppositeSides(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
+export function makeEqualLengthByParallelogramOppositeSides(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     let points = [ lengthSymbolA.pointA, lengthSymbolA.pointB, lengthSymbolB.pointA, lengthSymbolB.pointB];
     points = toClockwisePoints(points);
 
-    const parallelogramClassifier =  getParallelogramClassifier(points);
+    const parallelogramClassifier =  getParallelogramClassifier(env, points);
     if(parallelogramClassifier == undefined){
         msg(`no parallelogram`);
         return undefined;
     }
 
-    const parallelogram = new Quadrilateral({
+    const parallelogram = new Quadrilateral(env, {
         points,
         lines : []
     });
 
     // msg(`parallelogram-sides`);
-    return new LengthEquality({
+    return new LengthEquality(env, {
         reason : LengthEqualityReason.parallelogram_opposite_sides,
         auxiliaryShapes : [parallelogram],
         shapes : [ lengthSymbolA, lengthSymbolB ]
     });
 }
 
-export function makeEqualLengthByParallelogramDiagonalBisection(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
-    const parallelograms = getParallelogramsByDiagonalLengthSymbols(lengthSymbolA, lengthSymbolB);
+export function makeEqualLengthByParallelogramDiagonalBisection(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
+    const parallelograms = getParallelogramsByDiagonalLengthSymbols(env, lengthSymbolA, lengthSymbolB);
     for(const parallelogram of parallelograms){
         const diagonal_intersection = parallelogram.diagonalIntersection();
         if(diagonal_intersection != undefined){
@@ -226,7 +226,7 @@ export function makeEqualLengthByParallelogramDiagonalBisection(lengthSymbolA : 
                    areSetsEqual(lengthSymbol_vertices, [parallelogram.points[1], parallelogram.points[3]]) ){
 
                     // msg(`parallelogram-diagonal-bisection`);
-                    return new LengthEquality({
+                    return new LengthEquality(env, {
                         reason : LengthEqualityReason.parallelogram_diagonal_bisection,
                         auxiliaryShapes : [parallelogram],
                         shapes : [ lengthSymbolA, lengthSymbolB ]
@@ -239,9 +239,9 @@ export function makeEqualLengthByParallelogramDiagonalBisection(lengthSymbolA : 
     return undefined;
 }
 
-export function makeEqualLengthByEquivalenceClass(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
+export function makeEqualLengthByEquivalenceClass(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     if(lengthSymbolA.isEqual(lengthSymbolB)){
-        return new LengthEquality({
+        return new LengthEquality(env, {
             reason : LengthEqualityReason.equivalence_class,
             shapes : [ lengthSymbolA, lengthSymbolB ]
         });

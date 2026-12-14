@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { MyError, TT, areSetsEqual, assert, msg, permutation, unique } from "@i18n";
 import type { Angle } from "../dimension_symbol";
@@ -6,17 +7,17 @@ import { AngleEqualityReason } from "../enums";
 import type { AngleBisector } from "../geometry";
 import { toClockwisePoints } from "../geometry_order";
 import type { MathEntity } from "../json";
-import { addEqualAngles, congruentTriangles, findTrianglePairByAngles, getAngleUnitVectors, getCommonPointOfLines, isParallel, isoscelesTriangle, similarTriangles } from "../relations";
+import { addEqualAngles, findTrianglePairByAngles, getAngleUnitVectors, getCommonPointOfLines, isParallel } from "../relations";
 import type { Point, Quadrilateral } from "../shape";
 import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
 export class AngleEquality extends Statement {
-    constructor(obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
-        super(obj);
+    constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
+        super(env, obj);
 
         const angles = this.selectedShapes as Angle[];
-        Angle__setEqualAngleMarks(angles);
+        Angle__setEqualAngleMarks(env, angles);
     }
 
     reading(): Reading {
@@ -27,7 +28,7 @@ export class AngleEquality extends Statement {
         super.setRelations();
 
         const [angleA, angleB] = this.selectedShapes as Angle[];
-        addEqualAngles(angleA, angleB);
+        addEqualAngles(this.env, angleA, angleB);
     }
 
     verify() : AngleEquality | undefined {
@@ -38,33 +39,33 @@ export class AngleEquality extends Statement {
         const reason_str = reasonMsg(this.reason);
         switch(this.reason){
         case AngleEqualityReason.vertical_angles:
-            angleEquality = makeAngleEqualityByVertical_angles(angleA, angleB);
+            angleEquality = makeAngleEqualityByVertical_angles(this.env, angleA, angleB);
             break;
 
         case AngleEqualityReason.parallel_line_angles:{
-                angleEquality = makeAngleEqualityByParallelLines(angleA, angleB);
+                angleEquality = makeAngleEqualityByParallelLines(this.env, angleA, angleB);
             }
             break;
 
         case AngleEqualityReason.angle_bisector:{
 
                 const angle_bisector = this.auxiliaryShapes[2] as AngleBisector;
-                angleEquality = makeAngleEqualityByAngleBisector(angleA, angleB, angle_bisector);
+                angleEquality = makeAngleEqualityByAngleBisector(this.env, angleA, angleB, angle_bisector);
             }
             break;
 
         case AngleEqualityReason.congruent_triangles:
-            angleEquality = makeAngleEqualityByCongruentTriangles(angleA, angleB);
+            angleEquality = makeAngleEqualityByCongruentTriangles(this.env, angleA, angleB);
             break;
 
         case AngleEqualityReason.parallelogram_opposite_angles:{
                 const parallelogram = this.auxiliaryShapes[0] as Quadrilateral;
-                angleEquality = makeAngleEqualityByParallelogramOppositeAngles(angleA, angleB, parallelogram);
+                angleEquality = makeAngleEqualityByParallelogramOppositeAngles(this.env, angleA, angleB, parallelogram);
             }
             break;
 
         case AngleEqualityReason.similar_triangles:
-            angleEquality = makeAngleEqualityBySimilarTriangles(angleA, angleB);
+            angleEquality = makeAngleEqualityBySimilarTriangles(this.env, angleA, angleB);
             break;
 
         default:
@@ -85,13 +86,13 @@ export class AngleEquality extends Statement {
 
 console.log(`Loaded: angle-equality`);
 
-export function makeAngleEqualityByCongruentTriangles(angleA : Angle, angleB : Angle) : AngleEquality | undefined {
-    const triangleAB = findTrianglePairByAngles(angleA, angleB, congruentTriangles);
+export function makeAngleEqualityByCongruentTriangles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
+    const triangleAB = findTrianglePairByAngles(angleA, angleB, env.relations.congruentTriangles);
     if(triangleAB != undefined){
         const [triangleA, triangleB] = triangleAB;
 
         // msg(`equal angle:congruent triangles`);
-        return new AngleEquality({
+        return new AngleEquality(env, {
             reason : AngleEqualityReason.congruent_triangles,
             auxiliaryShapes : [
                 triangleA, triangleB
@@ -109,11 +110,11 @@ export function makeAngleEqualityByCongruentTriangles(angleA : Angle, angleB : A
     }
 }
 
-export function makeAngleEqualityBySimilarTriangles(angleA : Angle, angleB : Angle) : AngleEquality | undefined {
-    const triangleAB = findTrianglePairByAngles(angleA, angleB, similarTriangles);
+export function makeAngleEqualityBySimilarTriangles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
+    const triangleAB = findTrianglePairByAngles(angleA, angleB, env.relations.similarTriangles);
     if(triangleAB != undefined){
         const [triangleA, triangleB] = triangleAB;
-        return new AngleEquality({
+        return new AngleEquality(env, {
             reason : AngleEqualityReason.similar_triangles,
             auxiliaryShapes : [ triangleA, triangleB ],
             shapes : [ angleA, angleB ]
@@ -127,20 +128,20 @@ export function makeAngleEqualityBySimilarTriangles(angleA : Angle, angleB : Ang
     }
 }
 
-export function makeAngleEqualityByIsoscelesTriangleBaseAngles(angleA : Angle, angleB : Angle) : AngleEquality | undefined {
+export function makeAngleEqualityByIsoscelesTriangleBaseAngles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     for(const [angle1, angle2] of permutation([angleA, angleB])){
         if(angle1.lineA == angle2.lineB && angle1.directionA == - angle2.directionB){
-            const triangle = isoscelesTriangle.find(x => x.points[1] == angle1.intersection && x.points[2] == angle2.intersection);
+            const triangle = env.relations.isoscelesTriangle.find(x => x.points[1] == angle1.intersection && x.points[2] == angle2.intersection);
             if(triangle == undefined){
                 return undefined;
             }
 
-            const vertex = getCommonPointOfLines(angle1.lineB, angle2.lineA);
+            const vertex = getCommonPointOfLines(env, angle1.lineB, angle2.lineA);
             if(vertex != triangle.points[0]){
                 return undefined;
             }
 
-            return new AngleEquality({
+            return new AngleEquality(env, {
                 reason : AngleEqualityReason.isosceles_triangle_base_angles,
                 auxiliaryShapes : [ triangle ],
                 shapes : [ angleA, angleB ]
@@ -151,7 +152,7 @@ export function makeAngleEqualityByIsoscelesTriangleBaseAngles(angleA : Angle, a
     return undefined;
 }
 
-export function makeAngleEqualityByVertical_angles(angleA : Angle, angleB : Angle) : AngleEquality | undefined {
+export function makeAngleEqualityByVertical_angles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     if(angleA.intersection == angleB.intersection){
         // msg("intersectionA == intersectionB");
         if(angleA.lineA == angleB.lineA && angleA.lineB == angleB.lineB){
@@ -160,7 +161,7 @@ export function makeAngleEqualityByVertical_angles(angleA : Angle, angleB : Angl
             const [ e_AA, e_AB, e_BA, e_BB ] = getAngleUnitVectors(angleA, angleB);
             if(Math.sign(e_AA.dot(e_BA)) == -1 && Math.sign(e_AB.dot(e_BB)) == -1){
                 // msg(`equal angle:vertical angle`);
-                return new AngleEquality({
+                return new AngleEquality(env, {
                     reason : AngleEqualityReason.vertical_angles,
                     auxiliaryShapes : [
                         angleA.lineA, angleA.lineB
@@ -180,7 +181,7 @@ export function makeAngleEqualityByVertical_angles(angleA : Angle, angleB : Angl
     return undefined;
 }
 
-export function makeAngleEqualityByParallelLines(angleA : Angle, angleB : Angle) : AngleEquality | undefined {
+export function makeAngleEqualityByParallelLines(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
 
     let angle_lines = unique([ angleA.lineA, angleA.lineB, angleB.lineA, angleB.lineB  ]);
     if(angle_lines.length != 3){
@@ -194,7 +195,7 @@ export function makeAngleEqualityByParallelLines(angleA : Angle, angleB : Angle)
     const parallel_lines = angle_lines.filter(x => x != cross_line);
     assert(parallel_lines.length == 2);
 
-    if(! isParallel(parallel_lines[0], parallel_lines[1])){
+    if(! isParallel(env, parallel_lines[0], parallel_lines[1])){
         msg("not parallel");
         return undefined;
     }
@@ -223,7 +224,7 @@ export function makeAngleEqualityByParallelLines(angleA : Angle, angleB : Angle)
 
     if(cross_sign * parallel_sign == 1){
         // msg(`equal angle:parallel lines`);
-        return new AngleEquality({
+        return new AngleEquality(env, {
             reason : AngleEqualityReason.parallel_line_angles,
             auxiliaryShapes : parallel_lines.concat(cross_line),
             shapes : [
@@ -237,17 +238,17 @@ export function makeAngleEqualityByParallelLines(angleA : Angle, angleB : Angle)
     }
 }
 
-export function makeAngleEqualityByAngleBisector(angleA : Angle, angleB : Angle, angle_bisector : AngleBisector) : AngleEquality {
+export function makeAngleEqualityByAngleBisector(env: Env, angleA : Angle, angleB : Angle, angle_bisector : AngleBisector) : AngleEquality {
     const [ lineA, lineB ] = [ angleA.lineA, angleB.lineB ];
 
-    return new AngleEquality({
+    return new AngleEquality(env, {
         reason          : AngleEqualityReason.angle_bisector,
         auxiliaryShapes : [ lineA, lineB, angle_bisector ],
         shapes          : [ angleA, angleB ]
     });
 }
 
-export function makeAngleEqualityByParallelogramOppositeAngles(angleA : Angle, angleB : Angle, parallelogram : Quadrilateral) : AngleEquality | undefined {
+export function makeAngleEqualityByParallelogramOppositeAngles(env: Env, angleA : Angle, angleB : Angle, parallelogram : Quadrilateral) : AngleEquality | undefined {
     if(! parallelogram.isParallelogram()){
         return undefined;
     }
@@ -275,7 +276,7 @@ export function makeAngleEqualityByParallelogramOppositeAngles(angleA : Angle, a
             assert(triad[1] == angle.intersection);
             if(angle.lineA.includesPoint(triad[2]) && angle.lineB.includesPoint(triad[0])){
                 // msg(`equal angle:parallelogram`);
-                return new AngleEquality({
+                return new AngleEquality(env, {
                     reason : AngleEqualityReason.parallelogram_opposite_angles,
                     auxiliaryShapes : [parallelogram],
                     shapes : [

@@ -1,5 +1,6 @@
+import type { Env } from "./env";
 /** 属性の編集部品、属性表示、編集ダイアログ。 */
-import { AbstractSpeech, appMode, AppMode, assert, msg, MyError, range, TT, unique, Vec2 } from "@i18n";
+import { appMode, AppMode, assert, msg, MyError, range, TT, unique, Vec2 } from "@i18n";
 import type { CheckBox, Grid, InputColor, InputNumber, InputText, RadioButton, SelectionList, TextArea, UI } from "@layout";
 import { $checkbox, $dialog, $grid, $input_color, $input_number, $input_text, $label, $latex, $radio, $selection, $textarea, bgColor, fgColor, Layout } from "@layout";
 import { App, Term } from "@parser";
@@ -12,16 +13,15 @@ import type { MathEntity, Widget } from "./json";
 import { isMathEntity, isTextBlock, isWidget, TextBlock } from "./json";
 import { isPropertySetting, PropertySetting } from "./operation";
 import { urlBase } from "./plane_environment";
-import { movePointerAndHighlight, movePointerToElement, PlaybackState, typeIntoInput } from "./playback_context";
-import { PropertyState, setProperty } from "./property_context";
+import { movePointerAndHighlight, movePointerToElement, typeIntoInput } from "./playback_context";
+import { setProperty } from "./property_context";
 import { waitForClick } from "./selection_dialog";
 import type { AbstractLine, Shape } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { isMotionBuilder } from "./tool";
-import { ToolState } from "./tool_context";
-import { ViewState } from "./view_state";
-
 export abstract class Property {
+    get env(): Env { return this.widgets[0].env; }
+
     widgets : Widget[];
     name   : string;
 
@@ -39,12 +39,12 @@ export abstract class Property {
             const oldValue = obj[this.name];
             setProperty(widget, this.name, newValue);
 
-            if(isMotionBuilder(ToolState.Builder__tool) && !(widget instanceof Motion)){
-                ToolState.Builder__tool.animation.addPropertyChange(widget, this.name, oldValue, newValue);
+            if(isMotionBuilder(this.env.tool.Builder__tool) && !(widget instanceof Motion)){
+                this.env.tool.Builder__tool.animation.addPropertyChange(widget, this.name, oldValue, newValue);
             }
         }
 
-        ViewState.View__current!.dirty = true;
+        this.env.view!.dirty = true;
     }
 
     abstract ui() : UI;
@@ -56,7 +56,7 @@ export class TextAreaProperty extends Property {
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name);
         this.textArea = $textarea({
-            id   : "text-block-text-area",
+            id   : this.env.domId("text-block-text-area"),
             cols : 20,
             rows : name == "mathText" ? 6 : 10,
             value : value,
@@ -88,12 +88,12 @@ export abstract class InputProperty extends Property {
     valueChanged(widget_id : string, name : string, new_value : string | number) : void {
         this.setValue(new_value);
 
-        const operation = ViewState.View__current!.operations.find(x => x instanceof PropertySetting && x.id == widget_id && x.name == name) as PropertySetting;
+        const operation = this.env.view!.operations.find(x => x instanceof PropertySetting && x.id == widget_id && x.name == name) as PropertySetting;
         if(operation != undefined){
             operation.value = new_value;
         }
         else{
-            ViewState.View__current!.addOperation( new PropertySetting(widget_id, name, new_value) );
+            this.env.view!.addOperation( new PropertySetting(this.env, widget_id, name, new_value) );
         }
     }
 }
@@ -275,10 +275,10 @@ export class ShapesProperty extends Property {
 
         if(name == "selectedShapes"){
 
-            PropertyState.ShapesProperty__one = this;
+            this.env.property.ShapesProperty__one = this;
         }
 
-        const buttons = value.map(x => makeShapeButton(x, false));
+        const buttons = value.map(x => makeShapeButton(this.env, x, false));
         for(const button of buttons){
             button.button.style.position = "";
         }
@@ -333,10 +333,8 @@ export function appendTitle(grid : Grid, nest : number, title : string){
     grid.addChild(filler);
 }
 
-export let usedPropertyNames : Set<string>;
-
-export function setUsed_property_names(used_property_names : Set<string>){
-    usedPropertyNames = used_property_names;
+export function setUsed_property_names(env: Env, used_property_names : Set<string>){
+    env.usedPropertyNames = used_property_names;
 }
 
 export const lineKindImgNames = [ "line", "half_line_1", "half_line_2", "line_segment" ];
@@ -347,9 +345,9 @@ export const propertySettingText = new Map<string, string>([
     [ "name"     , TT("Set the name.")],
 ])
 
-export function showProperty(widget : Widget | Widget[], nest : number) : void {
+export function showProperty(env: Env, widget : Widget | Widget[], nest : number) : void {
     if(nest == 0){
-        setUsed_property_names(new Set<string>());
+        setUsed_property_names(env, new Set<string>());
     }
 
     let widgets : Widget[];
@@ -371,7 +369,7 @@ export function showProperty(widget : Widget | Widget[], nest : number) : void {
         }
     }
 
-    const grid = ViewState.Plane__one!.property_block;
+    const grid = env.plane!.property_block;
     if(nest == 0){
         grid.clear();
     }
@@ -385,7 +383,7 @@ export function showProperty(widget : Widget | Widget[], nest : number) : void {
     for(const property_name of properties){
         assert(typeof property_name == "string");
 
-        if(usedPropertyNames.has(property_name)){
+        if(env.usedPropertyNames.has(property_name)){
             continue;
         }
 
@@ -481,7 +479,7 @@ export function showProperty(widget : Widget | Widget[], nest : number) : void {
 
             case "object":
                 if( isWidget(value)){
-                    showProperty(value, nest + 1);
+                    showProperty(env, value, nest + 1);
                 }
                 else if(value instanceof Vec2){
                     const text = `x:${value.x.toFixed(1)} y:${value.y.toFixed(1)}`;
@@ -506,7 +504,7 @@ export function showProperty(widget : Widget | Widget[], nest : number) : void {
             msg(`no property:${property.name}`);
         }
 
-        usedPropertyNames.add(property_name);
+        env.usedPropertyNames.add(property_name);
     }
 
     if(appMode == AppMode.play){
@@ -520,7 +518,7 @@ export function showProperty(widget : Widget | Widget[], nest : number) : void {
     Layout.root.updateRootLayout();
 }
 
-export async function showPropertyDlg(widget : Widget, operation :PropertySetting | undefined) : Promise<void>{
+export async function showPropertyDlg(env: Env, widget : Widget, operation :PropertySetting | undefined) : Promise<void>{
     const basic_names = [ "name", "lineKind", "angleMark"  ]
     const names = widget.getProperties().filter(x => basic_names.includes(x));
 
@@ -565,19 +563,22 @@ export async function showPropertyDlg(widget : Widget, operation :PropertySettin
     }
 
     const dlg = $dialog({
+        host: env.modalHost,
         content : grid
     });
 
+    env.propertyDialogs.add(dlg);
+    env.activate();
     dlg.showModal();
 
-    if(PlaybackState.View__isPlayBack){
+    if(env.playback.View__isPlayBack){
         if( isPropertySetting(operation)){
             // View.current.addOperation(operation);
 
             const text = propertySettingText.get(operation.name)!;
             assert(text != undefined);
 
-            const speech = AbstractSpeech.one;
+            const speech = env.speech!;
             await speech.speak(text);
             // msg(`opr ${operation.id} ${operation.toString()}`);
 
@@ -594,7 +595,7 @@ export async function showPropertyDlg(widget : Widget, operation :PropertySettin
                     const buttons = all_buttons.filter(x => x.dataset.property_name == operation.name);
                     item  = buttons.find(x => x.dataset.operation_value == `${operation.value}`)!;
                     assert(item != undefined);
-                    await movePointerAndHighlight(item);
+                    await movePointerAndHighlight(env, item);
 
                     if(operation.name == "angleMark"){
                         (widget as Angle).setAngleMark(value);
@@ -609,7 +610,7 @@ export async function showPropertyDlg(widget : Widget, operation :PropertySettin
             case "name":{
                     const input = (property as StringProperty).input.html() as HTMLInputElement;
 
-                    await movePointerToElement(input);
+                    await movePointerToElement(env, input);
                     await typeIntoInput(input, operation.value as string);
                     (widget as Shape).setName(operation.value as string);
                 }
@@ -627,10 +628,11 @@ export async function showPropertyDlg(widget : Widget, operation :PropertySettin
     }
     else{
 
-        await waitForClick(dlg.html());
+        await waitForClick(dlg.html(), env.lifetime.signal);
 
         // View.current.addOperation(new EnumSelection(value));
     }
 
     dlg.close();
+    env.propertyDialogs.delete(dlg);
 }

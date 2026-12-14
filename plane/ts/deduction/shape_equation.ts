@@ -1,5 +1,6 @@
+import type { Env } from "../env";
 import type { Reading } from "@i18n";
-import { AbstractSpeech, areSetsEqual, assert, check, intersection, msg, MyError, permutation, range, TT, unique } from "@i18n";
+import { areSetsEqual, assert, check, intersection, msg, MyError, permutation, range, TT, unique } from "@i18n";
 import type { App } from "@parser";
 import { parseMath } from "@parser";
 import { lastItem } from "../collections";
@@ -9,7 +10,6 @@ import type { EquationTextBlock } from "../equation_text";
 import { makeEquationTextBlock } from "../equation_text";
 import type { MathEntity, TextBlock } from "../json";
 import { showAuxiliaryShapes, speakReason } from "../narration";
-import { PlaybackState } from "../playback_context";
 import { addSupplementaryAngles, findAnglesInPolygon, getCommonPointOfLines } from "../relations";
 import type { Point, Shape } from "../shape";
 import { isPoint } from "../shape";
@@ -19,17 +19,17 @@ export class ShapeEquation extends Statement implements EquationTextBlock {
     equation : App;
     textBlock : TextBlock;
 
-    constructor(obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], equation : App }){
-        super(obj);
+    constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], equation : App }){
+        super(env, obj);
         this.equation = obj.equation;
 
-        this.textBlock = makeEquationTextBlock(this, this.equation);
+        this.textBlock = makeEquationTextBlock(env, this, this.equation);
 
         if(this.reason == ShapeEquationReason.sum_of_angles_is_pi && this.auxiliaryShapes.length == 2){
             assert(this.auxiliaryShapes.every(x => x instanceof Angle));
 
             const [angle1, angle2] = this.auxiliaryShapes as Angle[];
-            addSupplementaryAngles(angle1, angle2);
+            addSupplementaryAngles(env, angle1, angle2);
             // msg(`add-Supplementary-Angles ${angle1.name} ${angle2.name}`);
         }
     }
@@ -55,7 +55,7 @@ export function isShapeEquation(obj : any) : obj is ShapeEquation {
     return obj instanceof ShapeEquation;
 }
 
-export async function makeSumOfAnglesIsPi(angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
+export async function makeSumOfAnglesIsPi(env: Env, angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
     const angles_list = permutation(angles_arg);
     for(const angles of angles_list){
         if( range(angles.length - 1).every( i => angles[i].commonLineBA(angles[i + 1]) ) ){
@@ -63,7 +63,7 @@ export async function makeSumOfAnglesIsPi(angles_arg: Angle[]) : Promise<ShapeEq
             if(first_angle.lineA == last_angle.lineB && first_angle.directionA == - last_angle.directionB){
 
                 const text = angles.map(x => x.name).join(" + ") + " = pi";
-                return await makeShapeEquationByEquationText(ShapeEquationReason.sum_of_angles_is_pi, angles, text);
+                return await makeShapeEquationByEquationText(env, ShapeEquationReason.sum_of_angles_is_pi, angles, text);
             }
         }
     }
@@ -71,7 +71,7 @@ export async function makeSumOfAnglesIsPi(angles_arg: Angle[]) : Promise<ShapeEq
     return undefined;
 }
 
-export async function makeSumOfAnglesIsEqual(angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
+export async function makeSumOfAnglesIsEqual(env: Env, angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
     check(3 <= angles_arg.length);
     const angles_list = permutation(angles_arg);
     for(const angles of angles_list){
@@ -80,7 +80,7 @@ export async function makeSumOfAnglesIsEqual(angles_arg: Angle[]) : Promise<Shap
         if(outer_angle.commonLineAA(inner_angles[0]) && outer_angle.commonLineBB(lastItem(inner_angles))){
             if(range(inner_angles.length - 1).every(i => inner_angles[i].commonLineBA(inner_angles[i + 1]))){
                 const text = `${outer_angle.name} = ` + inner_angles.map(x => x.name).join(" + ");
-                return await makeShapeEquationByEquationText(ShapeEquationReason.sum_of_angles_is_equal, angles, text);
+                return await makeShapeEquationByEquationText(env, ShapeEquationReason.sum_of_angles_is_equal, angles, text);
             }
         }
     }
@@ -88,15 +88,15 @@ export async function makeSumOfAnglesIsEqual(angles_arg: Angle[]) : Promise<Shap
     return undefined;
 }
 
-export async function makeShapeEquationByExteriorAngleTheorem(angles: Angle[]) : Promise<ShapeEquation | undefined>  {
+export async function makeShapeEquationByExteriorAngleTheorem(env: Env, angles: Angle[]) : Promise<ShapeEquation | undefined>  {
     for(const [angle1, angle2, angle3] of permutation(angles)){
         if(angle1.lineA == angle2.lineB && angle1.directionA == - angle2.directionB){
-            const intersection = getCommonPointOfLines(angle1.lineB, angle2.lineA);
+            const intersection = getCommonPointOfLines(env, angle1.lineB, angle2.lineA);
             if(angle3.intersection == intersection){
                 if(areSetsEqual([angle1.lineB, angle2.lineA], [angle3.lineA, angle3.lineB])){
 
                     const text = `${angle1.name} + ${angle2.name} = ${angle3.name}`;
-                    return await makeShapeEquationByEquationText(ShapeEquationReason.exterior_angle_theorem, angles, text);
+                    return await makeShapeEquationByEquationText(env, ShapeEquationReason.exterior_angle_theorem, angles, text);
                 }
             }
         }
@@ -105,7 +105,7 @@ export async function makeShapeEquationByExteriorAngleTheorem(angles: Angle[]) :
     return undefined;
 }
 
-export async function makeSumOfTriangleQuadrilateralAngles(angles: Angle[], reason : ShapeEquationReason) : Promise<ShapeEquation | undefined>  {
+export async function makeSumOfTriangleQuadrilateralAngles(env: Env, angles: Angle[], reason : ShapeEquationReason) : Promise<ShapeEquation | undefined>  {
     let num_vertices : number;
     let sum_angles : string;
     if(reason == ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi){
@@ -121,10 +121,10 @@ export async function makeSumOfTriangleQuadrilateralAngles(angles: Angle[], reas
     check(angles.every(x => x.name != ""));
 
     const text = angles.map(x => x.name).join(" + ") + " = " + sum_angles;
-    return await makeShapeEquationByEquationText(reason, angles, text);
+    return await makeShapeEquationByEquationText(env, reason, angles, text);
 }
 
-export async function makeShapeEquation(reason : ShapeEquationReason, shapes: Shape[]) : Promise<ShapeEquation | undefined>  {
+export async function makeShapeEquation(env: Env, reason : ShapeEquationReason, shapes: Shape[]) : Promise<ShapeEquation | undefined>  {
     switch(reason){
     case ShapeEquationReason.sum_of_angles_is_pi:
     case ShapeEquationReason.sum_of_angles_is_equal:
@@ -133,7 +133,7 @@ export async function makeShapeEquation(reason : ShapeEquationReason, shapes: Sh
         const angles = shapes as Angle[];
 
         if(reason == ShapeEquationReason.exterior_angle_theorem){
-            return await makeShapeEquationByExteriorAngleTheorem(angles);
+            return await makeShapeEquationByExteriorAngleTheorem(env, angles);
         }
 
         const intersections = unique(angles.map(x => intersection));
@@ -144,11 +144,11 @@ export async function makeShapeEquation(reason : ShapeEquationReason, shapes: Sh
 
         if(reason == ShapeEquationReason.sum_of_angles_is_pi){
 
-            return await makeSumOfAnglesIsPi(angles);
+            return await makeSumOfAnglesIsPi(env, angles);
         }
         else{
 
-            return await makeSumOfAnglesIsEqual(angles);
+            return await makeSumOfAnglesIsEqual(env, angles);
         }
     }
 
@@ -156,9 +156,9 @@ export async function makeShapeEquation(reason : ShapeEquationReason, shapes: Sh
     case ShapeEquationReason.sum_of_interior_angles_of_quadrilateral_is_2pi:{
 
         assert(shapes.every(x => isPoint(x)));
-        const angles = findAnglesInPolygon(shapes as Point[]);
+        const angles = findAnglesInPolygon(env, shapes as Point[]);
 
-        return await makeSumOfTriangleQuadrilateralAngles(angles, reason);
+        return await makeSumOfTriangleQuadrilateralAngles(env, angles, reason);
     }
 
     default:
@@ -166,7 +166,7 @@ export async function makeShapeEquation(reason : ShapeEquationReason, shapes: Sh
     }
 }
 
-export async function makeShapeEquationByEquationText(reason : ShapeEquationReason, auxiliaryShapes : MathEntity[], text : string) : Promise<ShapeEquation | undefined> {
+export async function makeShapeEquationByEquationText(env: Env, reason : ShapeEquationReason, auxiliaryShapes : MathEntity[], text : string) : Promise<ShapeEquation | undefined> {
     // msg(`angles eq: ${text}`);
 
     const equation = parseMath(text) as App;
@@ -175,14 +175,14 @@ export async function makeShapeEquationByEquationText(reason : ShapeEquationReas
         return undefined;
     }
 
-    if(PlaybackState.View__isPlayBack){
-        const speech = AbstractSpeech.one;
+    if(env.playback.View__isPlayBack){
+        const speech = env.speech!;
         await speakReason(speech, reason);
         await showAuxiliaryShapes(reason, auxiliaryShapes);
         await speech.waitEnd();
     }
 
-    return new ShapeEquation({
+    return new ShapeEquation(env, {
         reason,
         auxiliaryShapes,
         shapes : [],

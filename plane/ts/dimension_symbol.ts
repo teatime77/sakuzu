@@ -1,14 +1,13 @@
+import type { Env } from "./env";
 import { MyError, Reading, TT, Vec2, areSetsEqual, assert, permutation, range } from "@i18n";
 import { drawLine, fromXPixScale, fromYPixScale } from "./canvas_coordinates";
 import { Angle__numMarks, Angle__outerAngleScale, NotationState } from "./display_settings";
 import { Midpoint } from "./geometry";
 import { inRange, toDegree } from "./geometry_math";
 import type { MathEntity, TextBlock } from "./json";
-import { Mylist, addEqualLengths, angleKey, angleMap, centerOfCircleArcs, equalLengths, getCommonLineOfPoints, getCommonPointOfLines, pointsToLengthSymbol, rightAngles } from "./relations";
+import { Mylist, addEqualLengths, angleKey, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
 import type { AbstractLine, ArcByRadius, CircleByRadius, Point } from "./shape";
 import { Shape, pairKey } from "./shape";
-import { ViewState } from "./view_state";
-
 export class Angle extends Shape {
     angleMark!  : number;
     lineA       : AbstractLine;
@@ -23,8 +22,8 @@ export class Angle extends Shape {
 
     outerAngle : boolean = false;
 
-    constructor(obj : { angleMark : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
-        super(obj);
+    constructor(env: Env, obj : { angleMark : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
+        super(env, obj);
 
         assert(obj.angleMark != undefined);
         this.setAngleMark(obj.angleMark);
@@ -38,7 +37,7 @@ export class Angle extends Shape {
         this.eA          = this.lineA.e.mul(this.directionA);
         this.eB          = this.lineB.e.mul(this.directionB);
 
-        this.intersection = getCommonPointOfLines(this.lineA, this.lineB)!;
+        this.intersection = getCommonPointOfLines(env, this.lineA, this.lineB)!;
         if(this.intersection == undefined){
             throw new MyError();
         }
@@ -59,7 +58,7 @@ export class Angle extends Shape {
     setAngleMark(angle_mark : number){
         this.angleMark = angle_mark;
         if(angle_mark == NotationState.Angle__RightAngleMark){
-            rightAngles.add(this);
+            this.env.relations.rightAngles.add(this);
         }
     }
 
@@ -82,13 +81,13 @@ export class Angle extends Shape {
     }
 
     radiusPlus(){
-        return this.outerAngle ? Angle__outerAngleScale * ViewState.Angle__radius1! : 0;
+        return this.outerAngle ? Angle__outerAngleScale * this.env.angleRadius! : 0;
     }
 
     isNear(position : Vec2) : boolean {
         const distance = this.intersection.position.distance(position);
 
-        let radius = ViewState.Angle__radius1! * 1.2;
+        let radius = this.env.angleRadius! * 1.2;
 
         let near_radius;
         if(this.outerAngle){
@@ -114,8 +113,8 @@ export class Angle extends Shape {
     }
 
     calc(){
-        const idx = ViewState.View__current!.shapes.indexOf(this);
-        let shapes = (idx == -1 ? ViewState.View__current!.shapes : ViewState.View__current!.shapes.slice(0, idx));
+        const idx = this.env.view!.shapes.indexOf(this);
+        let shapes = (idx == -1 ? this.env.view!.shapes : this.env.view!.shapes.slice(0, idx));
 
         this.outerAngle = shapes.some(x => x instanceof Angle && this.intersection == x.intersection && (this.commonLineAA(x) || this.commonLineBB(x)) );
 
@@ -131,12 +130,12 @@ export class Angle extends Shape {
 
         if(this.isRightAngle()){
 
-            const vx = (new Vec2(ViewState.Angle__radius1!, 0)).rot(start);
-            const vy = (new Vec2(ViewState.Angle__radius1!, 0)).rot(end);
+            const vx = (new Vec2(this.env.angleRadius!, 0)).rot(start);
+            const vy = (new Vec2(this.env.angleRadius!, 0)).rot(end);
             const positions : Vec2[] = [
                 center, center.add(vx), center.add(vx).add(vy), center.add(vy)
             ];
-            ViewState.View__current!.drawPolygon(this, positions);
+            this.env.view!.drawPolygon(this, positions);
         }
         else{
 
@@ -144,8 +143,8 @@ export class Angle extends Shape {
 
             for(const i of range(this.angleMark)){
                 assert(i < scales.length);
-                const radius = ViewState.Angle__radius1! * scales[i] + this.radiusPlus();
-                ViewState.View__current!.drawArc(this, center, radius, start, end);
+                const radius = this.env.angleRadius! * scales[i] + this.radiusPlus();
+                this.env.view!.drawArc(this, center, radius, start, end);
             }
         }
     }
@@ -162,12 +161,12 @@ export class Angle extends Shape {
         const mid_angle = (start + end) / 2;
         const center = this.intersection.position;
 
-        const radius = ViewState.Angle__radius1! * 2 + this.radiusPlus();
+        const radius = this.env.angleRadius! * 2 + this.radiusPlus();
 
         const dx = radius * Math.cos(mid_angle);
         const dy = radius * Math.sin(mid_angle);
         const caption_center = center.add(new Vec2(dx, dy));
-        const caption_center_pix = ViewState.View__current!.toPixPosition(caption_center);
+        const caption_center_pix = this.env.view!.toPixPosition(caption_center);
 
         const rect = this.caption.div.getBoundingClientRect();
         const x = caption_center_pix.x - 0.5 * rect.width;
@@ -185,7 +184,7 @@ export class Angle extends Shape {
         super.setRelations();
 
         const key = angleKey(this.lineA, this.directionA, this.lineB, this.directionB, this.intersection);
-        angleMap.set(key, this);
+        this.env.relations.angleMap.set(key, this);
     }
 
     lines() : [AbstractLine, AbstractLine] {
@@ -215,8 +214,8 @@ export class DimensionLine extends Shape {
     center! : Vec2;
     text : string = "";
 
-    constructor(obj : { caption : TextBlock, pointA : Point, pointB : Point, shift : number }){
-        super(obj);
+    constructor(env: Env, obj : { caption : TextBlock, pointA : Point, pointB : Point, shift : number }){
+        super(env, obj);
         this.pointA    = obj.pointA;
         this.pointB    = obj.pointB;
         this.shift     = obj.shift;
@@ -228,7 +227,7 @@ export class DimensionLine extends Shape {
     setShift(shift : number){
         this.shift = shift;
         this.calc();
-        ViewState.View__current!.dirty = true;
+        this.env.view!.dirty = true;
     }
 
     getProperties(){
@@ -255,8 +254,8 @@ export class DimensionLine extends Shape {
 
     updateCaption(){
         const [text_width, text_height] = this.caption!.getSize();
-        const x = this.center.x - fromXPixScale(0.5 * text_width);
-        const y = this.center.y + fromYPixScale(0.5 * text_height);
+        const x = this.center.x - fromXPixScale(this.env, 0.5 * text_width);
+        const y = this.center.y + fromYPixScale(this.env, 0.5 * text_height);
 
         this.caption!.setTextPosition(x, y);
     }
@@ -273,7 +272,7 @@ export class DimensionLine extends Shape {
         const A_shift = A.add(this.shiftVec);
         const B_shift = B.add(this.shiftVec);
 
-        const shift_pix_len = ViewState.View__current!.toXPixScale(Math.abs(this.shift));
+        const shift_pix_len = this.env.view!.toXPixScale(Math.abs(this.shift));
         const ratio = (shift_pix_len + 5) / shift_pix_len;
         const shift_plus = this.shiftVec.mul(ratio);
         const A_shift_plus = A.add(shift_plus);
@@ -285,11 +284,11 @@ export class DimensionLine extends Shape {
         const degree = toDegree( Math.atan2(-AB.y, AB.x) );
         this.caption.setRotation(degree);
 
-        ViewState.View__current!.drawLine(this, A, A_shift_plus);
-        ViewState.View__current!.drawLine(this, B, B_shift_plus);
+        this.env.view!.drawLine(this, A, A_shift_plus);
+        this.env.view!.drawLine(this, B, B_shift_plus);
 
-        ViewState.View__current!.drawLine(this, A_shift, A_shift_inside);
-        ViewState.View__current!.drawLine(this, B_shift, B_shift_inside);
+        this.env.view!.drawLine(this, A_shift, A_shift_inside);
+        this.env.view!.drawLine(this, B_shift, B_shift_inside);
     }
 }
 
@@ -301,8 +300,8 @@ export class LengthSymbol extends Shape {
     line? : AbstractLine;
     circle? : CircleByRadius | ArcByRadius;
 
-    constructor(obj : { pointA : Point, pointB : Point, lengthKind : number }){
-        super(obj);
+    constructor(env: Env, obj : { pointA : Point, pointB : Point, lengthKind : number }){
+        super(env, obj);
 
         if(obj.lengthKind == undefined){
             throw new MyError("length kind is undefined.")
@@ -340,7 +339,7 @@ export class LengthSymbol extends Shape {
     isNear(position : Vec2) : boolean {
         const center = this.center();
         const real_distance = center.distance(position);
-        return ViewState.View__current!.isNear(real_distance);
+        return this.env.view!.isNear(real_distance);
     }
 
     length() : number {
@@ -351,7 +350,7 @@ export class LengthSymbol extends Shape {
     }
 
     isEqual(lengthSymbol : LengthSymbol) : boolean {
-        const equal_length_set = equalLengths.find(x => x.has(this));
+        const equal_length_set = this.env.relations.equalLengths.find(x => x.has(this));
         if(equal_length_set != undefined){
             return equal_length_set.has(lengthSymbol);
         }
@@ -360,9 +359,9 @@ export class LengthSymbol extends Shape {
     }
 
     draw() : void {
-        ViewState.View__current!.drawLine(this, this.pointA.position, this.pointB.position);
+        this.env.view!.drawLine(this, this.pointA.position, this.pointB.position);
 
-        const tick_half_length = fromXPixScale(10);
+        const tick_half_length = fromXPixScale(this.env, 10);
 
         const A = this.pointA.position;
         const B = this.pointB.position;
@@ -378,7 +377,7 @@ export class LengthSymbol extends Shape {
             const tick_1 = center.add( e45.mul(- tick_half_length) );
             const tick_2 = center.add( e45.mul(  tick_half_length) );
 
-            drawLine(this, tick_1, tick_2);
+            drawLine(this.env, this, tick_1, tick_2);
             return;
         }
 
@@ -403,12 +402,12 @@ export class LengthSymbol extends Shape {
             const tick_1 = pos.add( normal_minus );
             const tick_2 = pos.add( normal_plus );
 
-            drawLine(this, tick_1, tick_2);
+            drawLine(this.env, this, tick_1, tick_2);
         }
     }
 
     findEqualLengthByMidPoint(){
-        const all_shapes = ViewState.View__current!.allShapes();
+        const all_shapes = this.env.view!.allShapes();
 
         const length_symbols = all_shapes.filter(x => x instanceof LengthSymbol && x != this && x.line == this.line) as LengthSymbol[];
         if(length_symbols.length == 0){
@@ -426,7 +425,7 @@ export class LengthSymbol extends Shape {
             const mid_points = all_shapes.filter(x => x instanceof Midpoint && areSetsEqual([x, x.pointA, x.pointB], points)) as Midpoint[];
             for(const mid_point of mid_points){
                 if(this.points().includes(mid_point) && length_symbol.points().includes(mid_point)){
-                    addEqualLengths(this, length_symbol);
+                    addEqualLengths(this.env, this, length_symbol);
                     // msg(`equal-length-by-midpoint:${this.id} mid:${mid_point.id} ${length_symbol.id}`);
                     return;
                 }
@@ -445,14 +444,14 @@ export class LengthSymbol extends Shape {
         this.pointB.setRelations();
 
         const key = pairKey(this.pointA, this.pointB);
-        pointsToLengthSymbol.set(key, this);
+        this.env.relations.pointsToLengthSymbol.set(key, this);
 
-        this.line = getCommonLineOfPoints(this.pointA, this.pointB);
+        this.line = getCommonLineOfPoints(this.env, this.pointA, this.pointB);
 
         this.circle = undefined;
 
         for(const [center, point] of [[this.pointA, this.pointB], [this.pointB, this.pointA]]){
-            const circles = Mylist(centerOfCircleArcs.get(center));
+            const circles = Mylist(this.env.relations.centerOfCircleArcs.get(center));
             if(circles.length != 0){
 
                 this.circle = circles.find(x => x.includesPoint(point)) as CircleByRadius | ArcByRadius;
@@ -481,7 +480,7 @@ export function isLengthSymbol(obj : any) : obj is LengthSymbol {
     return obj instanceof LengthSymbol;
 }
 
-export function Angle__setEqualAngleMarks(angles : Angle[]){
+export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
     assert(angles.length == 2 && angles.every(x => isAngle(x)));
 
     const named_angle = angles.find(x => x.name != "");
@@ -518,7 +517,7 @@ export function Angle__setEqualAngleMarks(angles : Angle[]){
             angles.forEach(x => x.angleMark = max_angleMark);
         }
         else{
-            const all_angles = ViewState.View__current!.allShapes().filter(x => isAngle(x));
+            const all_angles = env.view!.allShapes().filter(x => isAngle(x));
             if(all_angles.length == 0){
 
                 angles.forEach(x => x.angleMark = NotationState.Angle__DefaultAngleMark + 1);
@@ -532,7 +531,7 @@ export function Angle__setEqualAngleMarks(angles : Angle[]){
     }
 }
 
-export function LengthSymbol__setEqualLengthKinds(lengthSymbols : LengthSymbol[]){
+export function LengthSymbol__setEqualLengthKinds(env: Env, lengthSymbols : LengthSymbol[]){
     assert(lengthSymbols.every(x => isLengthSymbol(x)));
 
     const max_lengthKind = Math.max(... lengthSymbols.map(x => x.lengthKind));
@@ -540,7 +539,7 @@ export function LengthSymbol__setEqualLengthKinds(lengthSymbols : LengthSymbol[]
         lengthSymbols.forEach(x => x.lengthKind = max_lengthKind);
     }
     else{
-        const all_lengthSymbols = ViewState.View__current!.allShapes().filter(x => isLengthSymbol(x));
+        const all_lengthSymbols = env.view!.allShapes().filter(x => isLengthSymbol(x));
         if(all_lengthSymbols.length == 0){
 
             lengthSymbols.forEach(x => x.lengthKind = NotationState.LengthSymbol__DefaultLengthKind + 1);

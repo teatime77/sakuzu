@@ -1,46 +1,31 @@
-/**
- * 作図画面と教材ブラウザーの再生を直列にし、Stopで全教材の次の読込も止める。
- * 一回の再生中は別の読込を開始せず、停止後も現在の処理が戻るまでは待つ。
- * 操作再生はplane/tsへ委譲する。停止は一時停止・再開ではない。
- */
-import { cancelSpeech, PlayMode, setPlayMode } from "@i18n";
-import { PlaybackState, playBack } from "@plane";
+/** 音声を伴う再生はアプリ内で一つ。処理の対象Envは完了まで保持する。 */
+import { cancelSpeech, PlayMode } from "@i18n";
+import { Sys, playBack, setPlayMode, type Env } from "@plane";
 
-let playing = false;
-let playbackGeneration = 0;
+export function isPlaying(): boolean { return Sys.playbackEnv !== undefined; }
 
-export function isPlaying(): boolean {
-    return playing;
+export function stop(env: Env): void {
+    env.playbackGeneration++;
+    if (Sys.playbackEnv === env) cancelSpeech();
+    setPlayMode(env, PlayMode.stop);
 }
 
-export function stop(): void {
-    playbackGeneration++;
-    cancelSpeech();
-    setPlayMode(PlayMode.stop);
-}
-
-/** action全体を一つの再生として扱う。拒否・停止時はfalseを返す。 */
-export async function runPlayback(action: (shouldStop: () => boolean) => Promise<void>): Promise<boolean> {
-    if (playing) {
-        return false;
-    }
-    playing = true;
-    const generation = ++playbackGeneration;
-    const shouldStop = () => generation !== playbackGeneration;
+export async function runPlayback(env: Env, action: (shouldStop: () => boolean) => Promise<void>): Promise<boolean> {
+    if (isPlaying() || env.disposed) return false;
+    Sys.playbackEnv = env;
+    const generation = ++env.playbackGeneration;
+    const shouldStop = () => env.disposed || generation !== env.playbackGeneration;
     try {
         await action(shouldStop);
         return !shouldStop();
     }
     finally {
-        playing = false;
-        setPlayMode(PlayMode.stop);
-        PlaybackState.View__isPlayBack = false;
+        setPlayMode(env, PlayMode.stop);
+        env.playback.View__isPlayBack = false;
+        if (Sys.playbackEnv === env) Sys.playbackEnv = undefined;
     }
 }
 
-/** 現在の作図操作の再生。教材本文を読み直す処理はlessons.tsが担当する。 */
-export async function replay(mode: PlayMode): Promise<void> {
-    await runPlayback(async () => {
-        await playBack(mode);
-    });
+export async function replay(env: Env, mode: PlayMode): Promise<void> {
+    await runPlayback(env, async () => { await playBack(env, mode); });
 }

@@ -1,3 +1,4 @@
+import type { Env } from "./env";
 /** 文字・数式の編集イベントと、親要素からの表示内容の取得。 */
 import type { App } from "@parser";
 import { isAngleEqualityConstraint } from "./constraint";
@@ -6,20 +7,16 @@ import { isShapeEquation } from "./deduction/shape_equation";
 import type { EquationTextBlockClass } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
 import { makeClickTerm } from "./operation";
-import { PlaybackState } from "./playback_context";
 import { showProperty } from "./property";
 import { isShape } from "./shape";
 import { isAssumption } from "./statement";
 import { isExprTransformBuilder } from "./tool";
-import { ToolState } from "./tool_context";
-import { ViewState } from "./view_state";
-
-export function setCaptionEvent(caption : TextBlock) : void {
+export function setCaptionEvent(env: Env, caption : TextBlock) : void {
     caption.div.addEventListener("pointerdown", caption.captionPointerdown.bind(caption));
     caption.div.addEventListener("pointermove", caption.captionPointermove.bind(caption));
     caption.div.addEventListener("pointerup", caption.captionPointerup.bind(caption));
     caption.div.addEventListener("click", (ev : MouseEvent)=>{
-        showProperty(caption, 0);
+        showProperty(env, caption, 0);
     });
 
     caption.div.addEventListener("dblclick", (ev : MouseEvent)=>{
@@ -34,7 +31,7 @@ export function setCaptionEvent(caption : TextBlock) : void {
         caption.div.style.cursor = "move";
         caption.text = caption.div.innerText;
 
-        const text_area = document.getElementById("text-block-text-area") as HTMLTextAreaElement;
+        const text_area = env.plane.property_block.div.querySelector<HTMLTextAreaElement>(`[id="${env.domId("text-block-text-area")}"]`);
         if(text_area != null){
             text_area.value = caption.text;
         }
@@ -58,22 +55,22 @@ export function getEquationOfTextBlock(self : TextBlock) : App | undefined {
     return undefined;
 }
 
-export async function texClickOfTextBlock(self : TextBlock, ev : MouseEvent) : Promise<void> {
-    if(isExprTransformBuilder(ToolState.Builder__tool)){
+export async function texClickOfTextBlock(env: Env, self : TextBlock, ev : MouseEvent) : Promise<void> {
+    if(isExprTransformBuilder(env.tool.Builder__tool)){
         const srcTermRect = self.getClickedTermRect(ev.clientX, ev.clientY);
 
-        const dstTermRect = ToolState.Builder__tool.getDstTermRect(self.termRects, srcTermRect);
+        const dstTermRect = env.tool.Builder__tool.getDstTermRect(self.termRects, srcTermRect);
         const dstTerm = dstTermRect.term;
 
-        if(!PlaybackState.View__isPlayBack){
+        if(!env.playback.View__isPlayBack){
             const path = dstTerm.getPath();
 
-            const operation = makeClickTerm(self.id, path.indexes);
+            const operation = makeClickTerm(env, self.id, path.indexes);
 
-            ViewState.View__current!.addOperation(operation);
+            env.view!.addOperation(operation);
         }
 
-        await ToolState.Builder__tool.termClick(dstTerm, self);
+        await env.tool.Builder__tool.termClick(dstTerm, self);
     }
 }
 
