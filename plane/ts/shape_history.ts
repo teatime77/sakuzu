@@ -15,7 +15,7 @@ import { ViewState } from "./view_state";
 export function makeShapeButton(shape : MathEntity, in_shape_history : boolean) : Button {
     let shape_img_name : string | undefined;
 
-    for(const [ tool, img_name, title, shape_classes] of toolList){
+    for(const [ , img_name, , shape_classes] of toolList){
         if(shape_classes.some(x => x.name == shape.constructor.name)){
 
             shape_img_name = img_name;

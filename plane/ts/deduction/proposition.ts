@@ -39,10 +39,6 @@ export class EquationProposition extends Statement implements EquationTextBlock 
 
 console.log(`Loaded: proposition`);
 
-export function isShapeProposition(obj : any) : obj is ShapeProposition {
-    return obj instanceof ShapeProposition;
-}
-
 export function makeShapeProposition(reason : PropositionReason, shapes: (Angle | LengthSymbol)[]) : ShapeProposition {
     return new ShapeProposition({
         reason,

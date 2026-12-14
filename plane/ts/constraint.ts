@@ -8,7 +8,7 @@ import { makeEquationTextBlock } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
 import type { AbstractLine, LineByPoints, Point, Shape } from "./shape";
-import { lastShape, sortShape } from "./shape_order";
+import { lastShape } from "./shape_order";
 import { Statement } from "./statement";
 
 export abstract class Constraint extends Statement {
@@ -41,7 +41,6 @@ export class LengthEqualityConstraint extends Constraint {
         const data = obj as any;
         data.shapes = [ obj.lengthSymbolA, obj.lengthSymbolB ];
         super(data);
-        const [lengthSymbolA, lengthSymbolB] = sortShape<LengthSymbol>([ obj.lengthSymbolA, obj.lengthSymbolB ]);
         let points = [ obj.lengthSymbolA, obj.lengthSymbolB ].map(x => [x.pointA, x.pointB]).flat();
         this.point = lastShape(points);
         this.point.addConstraint(this);
@@ -76,7 +75,6 @@ export class LengthEqualityConstraint extends Constraint {
         }
 
         const dir = this.point.position.sub(anchor.position).unit();
-        const theta = Math.atan2(dir.y, dir.x);
         const adjusted_position = anchor.position.add(dir.mul(length));
         this.point.setPosition(adjusted_position);
     }

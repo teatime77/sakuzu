@@ -9,6 +9,3 @@ export const EntityState = {
 };
 
 export const idMap = new Map<string, Widget>();
-
-// クラスごとの通し番号。
-export const classCounters = new Map<string, number>();

@@ -1,14 +1,12 @@
 import type { Vec2 } from "@i18n";
-import { MyError, TT, areSetsEqual, assert, intersection, msg, range, remove } from "@i18n";
+import { MyError, TT, areSetsEqual, assert, intersection, msg, range } from "@i18n";
 import type { RefVar } from "@parser";
-import type { Proposition, ShapeProposition } from "./deduction/proposition";
+import type { Proposition } from "./deduction/proposition";
 import type { ParallelogramClassifier } from "./deduction/quadrilateral";
 import type { Angle, LengthSymbol } from "./dimension_symbol";
-import { PropositionReason } from "./enums";
 import { isClockwise, toClockwisePoints } from "./geometry_order";
 import type { MathEntity } from "./json";
-import type { RelationLog } from "./relation_history";
-import { MyArray, MyMap, MySet, isT1, isT2, isT3, isT4 } from "./relation_history";
+import { MyArray, MyMap, MySet } from "./relation_history";
 import type { AbstractLine, CircleArc, Point, Quadrilateral, Shape, Triangle } from "./shape";
 import type { View } from "./view";
 import { ViewState } from "./view_state";
@@ -16,7 +14,6 @@ import { ViewState } from "./view_state";
 /** 関係の検索に必要な型判定。派生クラスへの実行時依存を起動側で接続する。 */
 interface RelationTypes {
     isTriangle(obj: unknown): obj is Triangle;
-    isShapeProposition(obj: unknown): obj is ShapeProposition;
     isAngle(obj: unknown): obj is Angle;
 }
 let relationTypes: RelationTypes;
@@ -54,15 +51,6 @@ function addMySetMap<T, V>(a : T, b : V, map:MyMap<T, MySet<V>>){
     set.add(b);
 }
 
-function addSetMap<T, V>(a : T, b : V, map:Map<T, MySet<V>>){
-    let set = map.get(a);
-    if(set == undefined){
-        set = new MySet<V>();
-        map.set(a, set);
-    }
-    set.add(b);
-}
-
 let perpendicularPairs = new MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>();
 
 let equalCircleArcs = new MyArray<MySet<CircleArc>>();
@@ -89,11 +77,6 @@ export function initRelations(){
     propositions.clear();
 
     ViewState.View__current!.relationLogs = [];
-}
-
-export function recalcRelations(view : View){
-    initRelations();
-    view.shapes.forEach(x => x.setRelations());
 }
 
 export function addCenterOfCircleArcs(point : Point, circle : CircleArc){
@@ -277,10 +260,6 @@ export function getCommonPointOfLines(lineA : AbstractLine, lineB : AbstractLine
     return undefined;
 }
 
-export function getLineFromPoints(lines : AbstractLine[], pointA : Point, pointB : Point) : AbstractLine | undefined {
-    return lines.find(x => x.includesPoint(pointA) && x.includesPoint(pointB));
-}
-
 export function addCongruentSimilarTriangles(is_congruent : boolean, triangle1 : Triangle, triangle2 : Triangle){
     if(!(relationTypes.isTriangle(triangle1) &&  relationTypes.isTriangle(triangle2))){
         msg("old Congruent Triangles")
@@ -447,56 +426,6 @@ export function getTrianglesByLengthSymbol(length_symbol : LengthSymbol, triangl
     return triangles_with_length_symbol;
 }
 
-// Replay existing relation logs without creating separate relation stores.
-export function undoRelations(relationLogs : RelationLog[]){
-    for(const x of relationLogs.slice().reverse()){
-        if(isT1(x)){
-            assert(x.set.has(x.value));
-            x.set.delete(x.value);
-        }
-        else if(isT2(x)){
-            assert(x.array.includes(x.value));
-            remove(x.array, x.value);
-        }
-        else if(isT3(x)){
-            x.array.splice(x.index, 0, x.value);
-
-        }
-        else if(isT4(x)){
-            assert(x.map.get(x.key) == x.value);
-            x.map.delete(x.key);
-        }
-        else{
-            throw new MyError();
-        }
-    }
-}
-
-export function redoRelations(relationLogs : RelationLog[]){
-    for(const x of relationLogs){
-        if(isT1(x)){
-            assert(!x.set.has(x.value));
-            x.set.add(x.value);
-        }
-        else if(isT2(x)){
-            assert(!x.array.includes(x.value));
-            x.array.push(x.value);
-        }
-        else if(isT3(x)){
-            remove(x.array, x.value);
-        }
-        else if(isT4(x)){
-            assert(!x.map.has(x.key));
-            x.map.set(x.key, x.value);
-        }
-        else{
-            throw new MyError();
-        }
-
-        ViewState.View__current!.relationLogs.push(x);
-    }
-}
-
 // Helpers for the relation collections and their change history.
 export function Mylist<T>(set : MySet<T> | undefined) : T[] {
     if(set == undefined){
@@ -615,16 +544,7 @@ export function findAngle(angle_points_arg : Point[]) : Angle | undefined {
     const directionB = Math.sign(CB.dot(lineB.e));
 
     const key = angleKey(lineA, directionA, lineB, directionB, C);
-    const angle = angleMap.get(key);
-    if(angle == undefined){
-        const point_ids = angle_points.map(x => `${x.id}`).join(", ");
-        // msg(`point ids:${point_ids}  key:${key}`);
-        for(const map_key of angleMap.keys()){
-            // msg(`map key:${map_key}`);
-        }
-    }
-
-    return angle;
+    return angleMap.get(key);
 }
 
 export function addEqualAngles(angle1 : Angle, angle2 : Angle){
@@ -647,9 +567,6 @@ export function addEqualAngles(angle1 : Angle, angle2 : Angle){
 
     angle_set.add(angle1);
     angle_set.add(angle2);
-
-    const angle_equality_propositions = propositions.filter(x => relationTypes.isShapeProposition(x) && x.reason == PropositionReason.angle_equality).toArray() as ShapeProposition[];
-    const proven_proposition = angle_equality_propositions.find(x => areSetsEqual(x.selectedShapes, [angle1, angle2]));
 }
 
 export function isEqualAngle(angleA : Angle, angleB : Angle) : boolean {
@@ -661,17 +578,6 @@ export function isEqualAngle(angleA : Angle, angleB : Angle) : boolean {
         if(angle_set.has(angleA)){
             return angle_set.has(angleB);
         }
-    }
-
-    return false;
-}
-
-export function isEqualAnglePoints(angle_pointsA : Point[], angle_pointsB : Point[]) : boolean {
-    const angleA = findAngle(angle_pointsA);
-    const angleB = findAngle(angle_pointsB);
-
-    if(angleA != undefined && angleB != undefined){
-        return isEqualAngle(angleA, angleB);
     }
 
     return false;
@@ -781,37 +687,6 @@ export function getParallelLinesByPointsPair(As : [Point, Point], Bs : [Point, P
     else{
         return undefined;
     }
-}
-
-export function findParallelLinesOfLengthSymbols(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : [AbstractLine, AbstractLine] | undefined{
-    const As : [Point, Point] = [lengthSymbolA.pointA, lengthSymbolA.pointB];
-    const Bs : [Point, Point] = [lengthSymbolB.pointA, lengthSymbolB.pointB];
-
-    const line_pair1 = getParallelLinesByPointsPair(As, Bs);
-    if(line_pair1 == undefined){
-        return undefined;
-    }
-
-    for(const idx of [0, 1]){
-        let Cs : [Point, Point];
-        let Ds : [Point, Point];
-
-        if(idx == 0){
-            Cs = [As[0], Bs[0]];
-            Ds = [As[1], Bs[1]];
-        }
-        else{
-            Cs = [As[0], Bs[1]];
-            Ds = [As[1], Bs[0]];
-        }
-
-        const line_pair2 = getParallelLinesByPointsPair(Cs, Ds);
-        if(line_pair2 != undefined){
-            return line_pair2;
-        }
-    }
-
-    return undefined;
 }
 
 export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {

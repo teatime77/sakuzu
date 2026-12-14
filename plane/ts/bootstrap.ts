@@ -2,7 +2,6 @@
 import { msg } from "@i18n";
 import type { Grid, RadioButton, UI } from "@layout";
 import { closeDlg } from "@layout";
-import { isShapeProposition } from "./deduction/proposition";
 import { isAngle } from "./dimension_symbol";
 import { textBlockEvent } from "./json";
 import { ToolFinish } from "./operation";
@@ -26,7 +25,7 @@ export function initializePlaneServices(): void {
     setTextBlockServices({ setCaptionEvent, getEquationOfTextBlock, texClickOfTextBlock, getTextOfTextBlock });
     setPropertyServices({ showProperty });
     setToolActions({ setToolByShape: Builder__setToolByShape });
-    setRelationTypes({ isTriangle, isShapeProposition, isAngle });
+    setRelationTypes({ isTriangle, isAngle });
 }
 
 export async function initPlane(plane : Plane, root : Grid){

@@ -1,15 +1,15 @@
-import { areSetsEqual, assert, MyError, permutation, range, Reading, token, TT, upperLatinLetters, Vec2 } from "@i18n";
+import { areSetsEqual, MyError, range, Reading, token, TT, Vec2 } from "@i18n";
 import { fgColor } from "@layout";
 import { fromXPixScale, fromYPixScale } from "./canvas_coordinates";
 import type { Constraint } from "./constraint";
-import type { Angle, LengthSymbol } from "./dimension_symbol";
+import type { LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, getModeColor, modePointRadius, OverLineWidth } from "./display_settings";
 import { EntityState } from "./entity_state";
 import { LineKind, ShapeMode } from "./enums";
 import { calcFootOfPerpendicular, distanceFromLine, isBetweenAngles } from "./geometry_math";
 import type { Widget } from "./json";
 import { MathEntity, TextBlock } from "./json";
-import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, congruentTriangles, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints, pointOnCircleArcs, pointOnLines, similarTriangles } from "./relations";
+import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints, pointOnCircleArcs, pointOnLines } from "./relations";
 import { ViewState } from "./view_state";
 
 export function isTriangle(obj : any) : obj is Triangle {
@@ -44,30 +44,6 @@ export function pairKey(a : Widget, b : Widget) : string {
     return a.id <= b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`;
 }
 
-function makeName(){
-    const points = ViewState.View__current!.allRealShapes().filter(x => isPoint(x)).concat(ViewState.Point__tempPoints);
-
-    const upper_latin_letters = upperLatinLetters;
-    const idxes = points.map(x => upper_latin_letters.indexOf(x.name));
-
-    let name : string;
-    if(idxes.length == 0){
-        name = upper_latin_letters[0];
-    }
-    else{
-        const max_idx = Math.max(...idxes);
-        if(max_idx == -1){
-            name = upper_latin_letters[0];
-        }
-        else if(max_idx + 1 < upper_latin_letters.length){
-            name = upper_latin_letters[max_idx + 1];
-        }
-        else{
-            throw new MyError();
-        }
-    }
-}
-
 export function Point__zero() : Point {
     return Point__fromArgs(Vec2.zero());
 }
@@ -85,7 +61,6 @@ export abstract class Shape extends MathEntity {
     color     : string = fgColor;
     lineWidth : number = defaultLineWidth;
     caption   : TextBlock | undefined;
-    depends   : Shape[] = [];
     constraints : Constraint[] = [];
 
     abstract draw() : void;
@@ -114,10 +89,6 @@ export abstract class Shape extends MathEntity {
             this.caption.parent = this;
             this.caption.updateTextDiv();
         }
-    }
-
-    copy() : Shape {
-        throw new MyError();
     }
 
 
@@ -248,10 +219,6 @@ export class Point extends Shape {
         }
 
         ViewState.Point__tempPoints.push(this);
-    }
-
-    copy() : Point {
-        return Point__fromArgs(this.position.copy());
     }
 
 
@@ -677,8 +644,6 @@ export abstract class Circle extends CircleArc {
     }
 
     draw() : void {
-        const stroke_color = this.modeColor();
-        const line_width = this.modeLineWidth();
         ViewState.View__current!.drawCircle(this, this.center.position, this.radius());
     }
 }
@@ -1126,60 +1091,8 @@ export class Polygon extends Shape {
 
 export class Triangle extends Polygon {
 
-    angleIndex(angle : Angle) : number {
-        const idx = this.points.indexOf(angle.intersection);
-        if(idx != -1){
-
-            const other_points = [0, 1, 2].filter(i => i != idx).map(i => this.points[i]);
-            assert(other_points.length == 2);
-            for(const [p1, p2] of permutation<Point>(other_points)){
-                if(angle.lineA.includesPoint(p1) && angle.lineB.includesPoint(p2)){
-                    return idx;
-                }
-            }
-        }
-
-        return -1;
-    }
-
-    lengthSymbolIndex(lengthSymbol : LengthSymbol) : number {
-        for(const [i1, i2] of [[0,1], [1,2], [2,0]]){
-            for(const [p1, p2] of permutation<Point>([ this.points[i1], this.points[i2] ])){
-                if(lengthSymbol.pointA == p1 && lengthSymbol.pointB == p2){
-                    return i1;
-                }
-            }
-        }
-
-        return -1;
-    }
-
     key() : string {
         return this.points.map(x => `${x.id}`).join(":");
-    }
-
-    isCongruent(triangle : Triangle) : boolean {
-        for(const triangles of congruentTriangles){
-            if(triangles.some(x => x.isEqual(this))){
-                return triangles.some(x => x.isEqual(triangle));
-            }
-        }
-
-        return false;
-    }
-
-    isSimilar(triangle : Triangle) : boolean {
-        if(this.isCongruent(triangle)){
-            return true;
-        }
-
-        for(const triangles of similarTriangles){
-            if(triangles.some(x => x.isEqual(this))){
-                return triangles.some(x => x.isEqual(triangle));
-            }
-        }
-
-        return false;
     }
 
 }

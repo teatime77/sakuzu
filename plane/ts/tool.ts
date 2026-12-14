@@ -189,13 +189,6 @@ export class TrianglePairSelector {
         [this.triangleA, this.triangleB].filter(x => x != undefined).forEach(x => x.draw());
     }
 
-    areCongruentTriangles() : boolean {
-        if(this.triangleA != undefined && this.triangleB != undefined){
-            return this.triangleA.isCongruent(this.triangleB);
-        }
-
-        throw new MyError();
-    }
 }
 
 export class QuadrilateralSelector extends PolygonsSelector {
@@ -268,12 +261,6 @@ export class Builder {
     }
 
     drawTool(view : View){
-    }
-
-    drawPendingShape(shape : Shape){
-        const shapes : Shape[] = [];
-        shape.getAllShapes(shapes);
-        shapes.forEach(x => x.draw());
     }
 
     resetTool(shape : MathEntity | undefined){
@@ -1597,7 +1584,6 @@ export class ParallelDetectorBuilder extends Builder {
 
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let detector : ParallelDetector | undefined;
-        let finished = false;
 
         switch(this.parallelReason){
         case ParallelReason.parallelogram:
@@ -1609,7 +1595,6 @@ export class ParallelDetectorBuilder extends Builder {
                 else{
                     shape.setMode(ShapeMode.depend);
 
-                    finished = true;
                     detector = makeParallelDetectorByParallelogram(this.lineA, shape);
                 }
             }
@@ -1623,7 +1608,6 @@ export class ParallelDetectorBuilder extends Builder {
 
                 if(this.angles.length == 2){
 
-                    finished = true;
                     if(this.parallelReason == ParallelReason.corresponding_angles_or_alternate_angles_are_equal){
                         detector = makeParallelDetectorByCorrespondingAlternateAnglesEqual(this.angles[0], this.angles[1]);
                     }

@@ -1,5 +1,5 @@
 /** 属性の編集部品、属性表示、編集ダイアログ。 */
-import { AbstractSpeech, appMode, AppMode, assert, msg, MyError, range, remove, TT, unique, Vec2 } from "@i18n";
+import { AbstractSpeech, appMode, AppMode, assert, msg, MyError, range, TT, unique, Vec2 } from "@i18n";
 import type { CheckBox, Grid, InputColor, InputNumber, InputText, RadioButton, SelectionList, TextArea, UI } from "@layout";
 import { $checkbox, $dialog, $grid, $input_color, $input_number, $input_text, $label, $latex, $radio, $selection, $textarea, bgColor, fgColor, Layout } from "@layout";
 import { App, Term } from "@parser";
@@ -301,24 +301,6 @@ export class ShapesProperty extends Property {
 
 console.log(`Loaded: property`);
 
-export function deleteShapeEvent(shape : MathEntity, button : HTMLButtonElement){
-    button.addEventListener("click", (ev : MouseEvent)=>{
-        const ok = confirm("Are you sure to delete this shape?");
-        if(ok){
-            const idx = ViewState.View__current!.shapes.indexOf(shape);
-            if(idx == -1){
-                throw new MyError();
-            }
-            const button = ViewState.Plane__one!.shapes_block.children[idx];
-            ViewState.Plane__one!.shapes_block.removeChild(button);
-
-            remove(ViewState.View__current!.shapes, shape);
-            shape.delete(new Set<string>());
-            ViewState.View__current!.dirty = true;
-        }
-    });
-}
-
 export function appendRow(grid : Grid, nest : number, name : string, value : UI){
     const label = $label({
         text : name
@@ -349,32 +331,6 @@ export function appendTitle(grid : Grid, nest : number, title : string){
 
     grid.addChild(label);
     grid.addChild(filler);
-}
-
-function appendDelete(tbl : HTMLTableElement, shape : MathEntity){
-    const all_dependencies = ViewState.View__current!.allShapes().map(x => x.dependencies()).flat();
-
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-    cell.colSpan = 2;
-
-    const button = document.createElement("button");
-    button.innerText = "delete";
-    button.style.color = fgColor;
-    button.style.backgroundColor = bgColor;
-
-    if(all_dependencies.includes(shape as Shape)){
-        button.disabled = true;
-    }
-    else{
-
-        deleteShapeEvent(shape, button);
-    }
-
-    cell.append(button);
-    row.append(cell);
-
-    tbl.append(row);
 }
 
 export let usedPropertyNames : Set<string>;

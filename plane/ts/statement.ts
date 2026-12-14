@@ -1,8 +1,7 @@
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
 import { LaTeXBox } from "@layout";
-import type { App, Term } from "@parser";
-import { parseMath, SyntaxError } from "@parser";
+import type { App } from "@parser";
 import { usedReasons } from "./deduction/reasons";
 import { getModeColor } from "./display_settings";
 import type { ExprTransformReason, IsoscelesTriangleReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
@@ -110,30 +109,6 @@ export class Statement extends Shape {
         shapes.push(... this.auxiliaryShapes);
     }
 
-    showMathText(){
-        StatementState.Statement__idTimeout = undefined;
-
-        let term : Term;
-        try{
-
-            term = parseMath(this.mathText);
-        }
-        catch(e){
-            if(e instanceof SyntaxError){
-                return;
-            }
-
-            throw e;
-        }
-        const tex_text = term.tex();
-
-        if(this.latexBox == undefined){
-            this.latexBox = this.makeTexUI();
-        }
-
-        this.latexBox.setText(tex_text);
-    }
-
     setMode(mode : ShapeMode){
         super.setMode(mode);
         if(this.latexBox != undefined){
@@ -215,7 +190,3 @@ export class Statement extends Shape {
 }
 
 console.log(`Loaded: statement`);
-
-export const StatementState = {
-    Statement__idTimeout : undefined as number | undefined,
-};

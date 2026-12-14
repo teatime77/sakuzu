@@ -40,7 +40,7 @@ export function makeToolButtons() : RadioButton[] {
 
     const tool_buttons : RadioButton[] = [];
 
-    for(const [ tool, img_name, title, shapes] of toolList){
+    for(const [ tool, img_name, title] of toolList){
         const id = `${tool.name}-radio`;
         const radio = $radio({
             id,
@@ -58,7 +58,7 @@ export function makeToolButtons() : RadioButton[] {
 }
 
 export function makeToolByType(tool_name: string): Builder {
-    for(const [ tool, img_name, title, shapes] of toolList){
+    for(const [tool] of toolList){
         if(tool.name == tool_name){
             return new tool()
         }

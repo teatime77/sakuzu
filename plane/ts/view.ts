@@ -2,7 +2,7 @@ import { getPlayMode, msg, PlayMode, unique, Vec2 } from "@i18n";
 import { bgColor, fgColor } from "@layout";
 import { Angle, DimensionLine, LengthSymbol } from "./dimension_symbol";
 import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "./display_settings";
-import { classCounters, EntityState, idMap } from "./entity_state";
+import { EntityState, idMap } from "./entity_state";
 import { LineKind, ShapeMode } from "./enums";
 import { Motion } from "./geometry";
 import { linear } from "./geometry_math";
@@ -23,11 +23,8 @@ import { ViewState } from "./view_state";
 export abstract class AbstractCanvas {
     canvas : HTMLCanvasElement;
     ctx : CanvasRenderingContext2D;
-    downPos : Vec2 = Vec2.zero();
     movePos : Vec2 = Vec2.zero();
-    uiOrgPos : Vec2 = Vec2.zero();
     pointerId : number = NaN;
-    moved : boolean = false;
     protected listeners = new AbortController();
     get eventSignal(): AbortSignal { return this.listeners.signal; }
     protected disposed = false;
@@ -129,10 +126,8 @@ export class View extends AbstractCanvas {
 
         removeDiv();
 
-        classCounters.clear();
         EntityState.Widget__maxId = 1;
         idMap.clear();
-        // this.id = this.calcId();
 
         this.operations = [];
         this.shapes = [];
@@ -172,18 +167,6 @@ export class View extends AbstractCanvas {
 
     fromPixScale(position : Vec2) : Vec2 {
         return new Vec2(this.fromXPixScale(position.x), this.fromYPixScale(position.y));
-    }
-
-    fromXPix(pix : number) : number {
-        return linear(0, pix, this.canvas.clientWidth, this.min.x, this.max.x);
-    }
-
-    fromYPix(pix : number) : number {
-        return linear(0, pix, this.canvas.clientHeight, this.min.y, this.max.y);
-    }
-
-    fromPix(position : Vec2) : Vec2 {
-        return new Vec2(this.fromXPix(position.x), this.fromYPix(position.y));
     }
 
     toXPixScale(n : number) : number {
@@ -230,25 +213,9 @@ export class View extends AbstractCanvas {
         return unique_shapes;
     }
 
-    removeUnusedDivs(){
-        const used_divs = this.allRealShapes().filter(x => x.caption != undefined).map(x => x.caption!.div);
-        const used_divs_set = new Set<HTMLDivElement>(used_divs);
-        const canvas_divs = Array.from(this.canvas.getElementsByTagName("div"));
-        const unused_divs = canvas_divs.filter(x => !used_divs_set.has);
-        for(const div of unused_divs){
-            this.canvas.removeChild(div);
-        }
-    }
-
     resetMode(){
         this.allShapes().forEach(x =>{ x.setMode(ShapeMode.none); x.isOver = false; });
         this.dirty = true;
-    }
-
-    resetOrders(){
-        EntityState.MathEntity__orderSet.clear();
-        this.allShapes().forEach(x => x.order = NaN);
-        this.shapes.forEach(x => x.setOrder());
     }
 
     drawShapes(){
@@ -601,8 +568,6 @@ export class View extends AbstractCanvas {
     }
 
     async redo(){
-        const view : View = ViewState.View__current!;
-
         if(this.undoStack.length == 0){
             return;
         }
@@ -623,10 +588,6 @@ export class View extends AbstractCanvas {
     restoreView(){
         const motions = this.shapes.filter(x => x instanceof Motion) as Motion[];
         motions.reverse().forEach(x => x.restorePropertyChanges());
-    }
-
-    texPosition(){
-
     }
 
     getAttributes(shape : Shape | undefined) : [string, number]{
@@ -766,11 +727,6 @@ export class View extends AbstractCanvas {
             ctx.lineWidth   = line_width;
             ctx.stroke();
         }
-    }
-
-    drawLines(shape : Shape, lines : [Vec2, Vec2][]){
-        const [color, line_width] = this.getAttributes(shape);
-        this.drawLinesRaw(lines, color, line_width);
     }
 
     drawArcRaw(center : Vec2, radius : number, start_angle : number, end_angle : number, color : string, line_width? : number){

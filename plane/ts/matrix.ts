@@ -1,4 +1,4 @@
-import { range, msg, Vec2 } from "@i18n";
+import { range, Vec2 } from "@i18n";
 
 export class Mat {
     dt: (number[])[];
@@ -40,21 +40,6 @@ export class Mat {
         }
 
         return m;
-    }
-
-    print(name:string = ""){
-        if(name != ""){
-            msg(`${name} = [`)
-        }
-        else{
-            msg("[");
-        }
-
-        let [nrow, ncol] = this.dim();
-        for(let r = 0; r < nrow; r++){
-            let s = this.dt[r].map(x => x.toFixed(5)).join(", ");
-            msg(`\t[ ${s} ]`);
-        }
     }
 
     mul(x : Mat | number) : Mat {

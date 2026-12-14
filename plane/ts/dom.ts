@@ -17,16 +17,8 @@ export function $div(id : string) : HTMLDivElement {
     return $(id) as HTMLDivElement;
 }
 
-export function $inp(id : string) : HTMLInputElement {
-    return $(id) as HTMLInputElement;
-}
-
 export function $dlg(id : string) : HTMLDialogElement {
     return $(id) as HTMLDialogElement;
-}
-
-export function $sel(id : string) : HTMLSelectElement {
-    return $(id) as HTMLSelectElement;
 }
 
 export function showPrompt(text : string){

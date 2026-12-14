@@ -149,36 +149,3 @@ export function makeCanvas(div : HTMLElement) : HTMLCanvasElement {
 
     return canvas;
 }
-
-export function makeGrid(plane : Plane){
-    const root = $grid({
-        rows     : "25px 100% 25px 80px",
-        children:[
-            $grid({
-                children: [
-                    plane.menu_block
-                ]
-            })
-            ,
-            $grid({
-                columns  : "50px 50% 50% 300px",
-
-                children : [
-                    plane.tool_block
-                    ,
-                    plane.text_block
-                    ,
-                    plane.canvas_block
-                    ,
-                    plane.property_block
-                ]
-            })
-            ,
-            plane.shapes_block
-            ,
-            plane.narration_box
-        ]
-    });
-
-    return root;
-}

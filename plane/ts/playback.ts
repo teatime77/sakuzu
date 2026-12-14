@@ -272,18 +272,10 @@ export async function playShape(speech : AbstractSpeech, all_shapes : MathEntity
     speech.callback = undefined;
 
     if( isShapeEquation(shape) ||  isExprTransform(shape)){
-        const [node, text] = makeNodeTextByApp(shape.equation);
+        const [, text] = makeNodeTextByApp(shape.equation);
 
         const div_child = shape.textBlock.div.children[0] as HTMLElement;
 
-        /*
-            const id = setInterval(()=>{
-                speech.prevCharIndex++;
-                if(text.length < speech.prevCharIndex){
-                    clearInterval(id);
-                }
-            }, 100);
-        */
         if(isEdge){
 
             await showFlow(speech, shape.equation, shape.textBlock.div, named_all_shape_map);

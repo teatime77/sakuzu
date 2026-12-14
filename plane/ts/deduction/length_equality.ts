@@ -5,7 +5,7 @@ import { LengthSymbol__setEqualLengthKinds } from "../dimension_symbol";
 import { LengthEqualityReason } from "../enums";
 import { toClockwisePoints } from "../geometry_order";
 import type { MathEntity } from "../json";
-import { addEqualLengths, areEqualCircleArcs, congruentTriangles, findParallelLinesOfLengthSymbols, findTrianglePairByLengthSymbols, getCommonPoint, getParallelogramClassifier, getParallelogramsByDiagonalLengthSymbols, isParallel } from "../relations";
+import { addEqualLengths, areEqualCircleArcs, congruentTriangles, findTrianglePairByLengthSymbols, getCommonPoint, getParallelogramClassifier, getParallelogramsByDiagonalLengthSymbols, isParallel } from "../relations";
 import type { AbstractLine, Circle, CircleArc } from "../shape";
 import { Quadrilateral } from "../shape";
 import { Statement } from "../statement";
@@ -187,20 +187,6 @@ export function makeEqualLengthByParallelLines(lengthSymbolA : LengthSymbol, len
         auxiliaryShapes : parallel_lines,
         shapes : [ lengthSymbolA, lengthSymbolB ]
     });
-}
-
-export function makeEqualLengthByParallelLinesAuto(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
-    const parallel_lines = findParallelLinesOfLengthSymbols(lengthSymbolA, lengthSymbolB);
-    if(parallel_lines != undefined){
-        msg(`parallel-lines`);
-        return new LengthEquality({
-            reason : LengthEqualityReason.parallel_lines_distance,
-            auxiliaryShapes : parallel_lines,
-            shapes : [ lengthSymbolA, lengthSymbolB ]
-        });
-    }
-
-    return undefined;
 }
 
 export function makeEqualLengthByParallelogramOppositeSides(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {

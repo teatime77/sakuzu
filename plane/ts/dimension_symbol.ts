@@ -107,8 +107,6 @@ export class Angle extends Shape {
             const v = position.sub(this.intersection.position);
 
             const theta = Math.atan2(v.y, v.x);
-            const result = inRange(start, theta, end);
-
             return inRange(start, theta, end);
         }
 
@@ -196,10 +194,6 @@ export class Angle extends Shape {
 
     commonLineAA(angle : Angle) : boolean {
         return this.lineA == angle.lineA && this.directionA == angle.directionA;
-    }
-
-    commonLineConnect(angle : Angle) : boolean {
-        return this.lineA == angle.lineB && this.directionA == - angle.directionB;
     }
 
     commonLineBA(angle : Angle) : boolean {

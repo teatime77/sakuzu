@@ -2,22 +2,6 @@
 import { MyError } from "@i18n";
 import { ViewState } from "./view_state";
 
-export function isT1(obj : any) : obj is T1 {
-    return obj instanceof T1;
-}
-
-export function isT2(obj : any) : obj is T2 {
-    return obj instanceof T2;
-}
-
-export function isT3(obj : any) : obj is T3 {
-    return obj instanceof T3;
-}
-
-export function isT4(obj : any) : obj is T4 {
-    return obj instanceof T4;
-}
-
 export class T1 {
     set   : Set<any>;
     value : any;

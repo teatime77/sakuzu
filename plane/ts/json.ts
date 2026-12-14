@@ -4,7 +4,7 @@ import { assert, msg, MyError, Reading, Speech, Vec2 } from "@i18n";
 import type { Highlightable, Term } from "@parser";
 import { App, isGreek, operator, RefVar, renderKatexSub } from "@parser";
 import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
-import { classCounters, EntityState, idMap } from "./entity_state";
+import { EntityState, idMap } from "./entity_state";
 import { ShapeMode } from "./enums";
 import { textBlockServices } from "./text_block_context";
 import { ViewState } from "./view_state";
@@ -44,19 +44,9 @@ export abstract class Widget {
         }
         else{
             this.id = `${++EntityState.Widget__maxId}`;
-            // this.id = this.calcId();
         }
         assert(!idMap.has(this.id));
         idMap.set(this.id, this);
-    }
-
-    calcId() : string {
-        // 新規作成時はクラス名から自動採番 (例: "Point_1")
-        const className = this.constructor.name;
-        const count = (classCounters.get(className) || 0) + 1;
-        classCounters.set(className, count);
-
-        return `${className}_${count}`;
     }
 
     getProperties(){
@@ -150,7 +140,7 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         }
         deleted.add(this.id);
 
-        for(let [name, val] of Object.entries(this)){
+        for(const val of Object.values(this)){
             if(val instanceof MathEntity){
                 val.delete(deleted);
             }
@@ -382,7 +372,6 @@ export class TextBlock extends MathEntity {
         const refvar_rects = this.termRects.filter(x => x.term instanceof RefVar);
         for(const term_rect of refvar_rects){
             const rect = term_rect.rect;
-            const span = term_rect.span;
 
             if(rect.left <= x && x < rect.right && rect.top <= y && y < rect.bottom){
                 return term_rect;

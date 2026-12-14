@@ -1,5 +1,5 @@
 /** 座標・角度・数値の計算。図形を受け取る処理も、図形のクラスを実行時には参照しない。 */
-import { assert, MyError, sum, Vec2 } from "@i18n";
+import { assert, MyError, Vec2 } from "@i18n";
 import { Mat2 } from "./matrix";
 import type { AbstractLine } from "./shape";
 
@@ -68,43 +68,6 @@ export function calcLineLineIntersection(l1 : AbstractLine, l2 : AbstractLine) :
     const position = l1.pointA.position.add(l1.e.mul(u));
 
     return position;
-}
-
-export function average(v : number[]) : number {
-    return sum(v) / v.length;
-}
-
-export function pseudoColor(n : number) : [number, number, number] {
-    n = Math.max(0, Math.min(1, n));
-
-    let r:number, g:number, b:number;
-
-    if(n < 0.25){
-        b = 1;
-        g = n * 4;
-        r = 0;
-    }
-    else if(n < 0.5){
-        b = (0.5 - n) * 4;
-        g = 1;
-        r = 0;
-    }
-    else if(n < 0.75){
-        b = 0;
-        g = 1;
-        r = (n - 0.5) * 4;
-    }
-    else{
-        b = 0;
-        g = (1 - n) * 4;
-        r = 1;
-    }
-
-    return [r, g, b];
-}
-
-export function toRadian(degree : number) : number {
-    return degree * Math.PI / 180;
 }
 
 export function toDegree(radian : number) : number {
