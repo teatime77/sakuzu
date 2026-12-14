@@ -1,10 +1,10 @@
 /**
  * 作図画面と教材ブラウザーの再生を直列にし、Stopで全教材の次の読込も止める。
  * 一回の再生中は別の読込を開始せず、停止後も現在の処理が戻るまでは待つ。
- * plane/tsの操作再生本体は変更しない。停止は一時停止・再開ではない。
+ * 操作再生はplane/tsへ委譲する。停止は一時停止・再開ではない。
  */
 import { cancelSpeech, PlayMode, setPlayMode } from "@i18n";
-import { GlobalState, playBack } from "@plane";
+import { PlaybackState, playBack } from "@plane";
 
 let playing = false;
 let playbackGeneration = 0;
@@ -34,7 +34,7 @@ export async function runPlayback(action: (shouldStop: () => boolean) => Promise
     finally {
         playing = false;
         setPlayMode(PlayMode.stop);
-        GlobalState.View__isPlayBack = false;
+        PlaybackState.View__isPlayBack = false;
     }
 }
 

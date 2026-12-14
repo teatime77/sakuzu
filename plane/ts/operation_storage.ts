@@ -1,7 +1,7 @@
 import { msg } from "@i18n";
-import { saveBlob } from "@layout";
 import type { Anchor } from "@layout";
-import { GlobalState } from "./inference";
+import { saveBlob } from "@layout";
+import { ViewState } from "./view_state";
 
 export function saveJson(anchor : Anchor){
     const text = getOperationsText();
@@ -14,11 +14,11 @@ export function saveJson(anchor : Anchor){
 export function getOperationsText(){
     const data = {
         version : 3,
-        operations : GlobalState.View__current!.operations.map(x => x.toJson())
+        operations : ViewState.View__current!.operations.map(x => x.toJson())
     };
 
     const doc_text = JSON.stringify(data, null, 4);
     msg(`operations-text : \n${doc_text}\n`);
-    
+
     return doc_text;
 }

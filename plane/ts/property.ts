@@ -1,14 +1,17 @@
-import { msg, assert, MyError } from "@i18n";
-import { $checkbox, $grid, $input_number, $label, $radio, $selection, $textarea, bgColor, CheckBox, fgColor, InputColor, InputNumber, RadioButton, TextArea, UI } from "@layout";
-import { InputText, $input_text, $input_color, SelectionList } from "@layout";
-
-import { GlobalState, urlBase } from "./inference";
-import { Widget, MathEntity, TextBlock } from "./json";
-import { makeShapeButton, setProperty } from "./all_functions";
-
+import { assert, msg, MyError } from "@i18n";
+import type { CheckBox, InputColor, InputNumber, InputText, RadioButton, SelectionList, TextArea, UI } from "@layout";
+import { $checkbox, $grid, $input_color, $input_number, $input_text, $label, $radio, $selection, $textarea, bgColor, fgColor } from "@layout";
 import { Motion } from "./geometry";
+import type { MathEntity, Widget } from "./json";
+import { TextBlock } from "./json";
 import { PropertySetting } from "./operation";
-import { isMotionBuilder } from "./type_guards";
+import { urlBase } from "./plane_environment";
+import { setProperty } from "./property_access";
+import { PropertyState } from "./property_services";
+import { makeShapeButton } from "./shape_history";
+import { isMotionBuilder } from "./tool";
+import { ToolState } from "./tool_state";
+import { ViewState } from "./view_state";
 
 export abstract class Property {
     widgets : Widget[];
@@ -28,12 +31,12 @@ export abstract class Property {
             const oldValue = obj[this.name];
             setProperty(widget, this.name, newValue);
 
-            if(isMotionBuilder(GlobalState.Builder__tool) && !(widget instanceof Motion)){
-                GlobalState.Builder__tool.animation.addPropertyChange(widget, this.name, oldValue, newValue);
+            if(isMotionBuilder(ToolState.Builder__tool) && !(widget instanceof Motion)){
+                ToolState.Builder__tool.animation.addPropertyChange(widget, this.name, oldValue, newValue);
             }
         }
 
-        GlobalState.View__current!.dirty = true;
+        ViewState.View__current!.dirty = true;
     }
 
     abstract ui() : UI;
@@ -77,12 +80,12 @@ export abstract class InputProperty extends Property {
     valueChanged(widget_id : string, name : string, new_value : string | number) : void {
         this.setValue(new_value);
 
-        const operation = GlobalState.View__current!.operations.find(x => x instanceof PropertySetting && x.id == widget_id && x.name == name) as PropertySetting;
+        const operation = ViewState.View__current!.operations.find(x => x instanceof PropertySetting && x.id == widget_id && x.name == name) as PropertySetting;
         if(operation != undefined){
             operation.value = new_value;
         }
         else{
-            GlobalState.View__current!.addOperation( new PropertySetting(widget_id, name, new_value) );
+            ViewState.View__current!.addOperation( new PropertySetting(widget_id, name, new_value) );
         }
     }
 }
@@ -140,7 +143,6 @@ export class NumberProperty extends InputProperty {
     }
 }
 
-
 export class SelectProperty extends Property {
     select : HTMLSelectElement;
 
@@ -173,7 +175,6 @@ export class SelectProperty extends Property {
         throw new MyError();
     }
 }
-
 
 export class BooleanProperty extends InputProperty {
     input : CheckBox;
@@ -235,7 +236,7 @@ export class ImgSelectionProperty extends Property {
                 value : `${idx}`,
                 url,
                 width  : "36px",
-                height : "36px",    
+                height : "36px",
             });
             radio.html().dataset.operation_value = `${idx}`;
             radio.html().dataset.property_name   = name;
@@ -266,7 +267,7 @@ export class ShapesProperty extends Property {
 
         if(name == "selectedShapes"){
 
-            GlobalState.ShapesProperty__one = this;
+            PropertyState.ShapesProperty__one = this;
         }
 
         const buttons = value.map(x => makeShapeButton(x, false));
@@ -281,7 +282,7 @@ export class ShapesProperty extends Property {
             this.buttonsUI = $grid({
                 columns : buttons.map(x => "auto").join(" "),
                 children : buttons
-            });    
+            });
         }
     }
 

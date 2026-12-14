@@ -1,9 +1,7 @@
-import { MyError } from "@i18n";
-import { UI } from "@layout";
-import { GlobalState, RelationLog } from "./inference";
-import { MathEntity } from "./json";
-import { Operation } from "./operation";
-
+import type { UI } from "@layout";
+import type { MathEntity } from "./json";
+import type { Operation } from "./operation";
+import type { RelationLog } from "./relation_history";
 
 export class UndoData {
     operations : Operation[] = [];
@@ -11,8 +9,5 @@ export class UndoData {
     relationLogs : RelationLog[] = [];
     historyUIs   : UI[] = [];
 }
-  
-
-
 
 console.log(`Loaded: plane-util`);

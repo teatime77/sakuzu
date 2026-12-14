@@ -1,9 +1,13 @@
 import { assert } from "@i18n";
-import { App } from "@parser";
-import { propositions } from "../inference";
-import { MathEntity, TextBlock } from "../json";
+import type { App } from "@parser";
+import { parseMath } from "@parser";
+import type { Angle, LengthSymbol } from "../dimension_symbol";
+import type { PropositionReason } from "../enums";
+import type { EquationTextBlock } from "../equation_text";
+import type { MathEntity } from "../json";
+import { TextBlock } from "../json";
+import { propositions } from "../relations";
 import { Statement } from "../statement";
-import { EquationTextBlock } from "./shape_equation";
 
 export abstract class Proposition extends Statement {
     constructor(obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[] }){
@@ -34,3 +38,27 @@ export class EquationProposition extends Statement implements EquationTextBlock 
 }
 
 console.log(`Loaded: proposition`);
+
+export function isShapeProposition(obj : any) : obj is ShapeProposition {
+    return obj instanceof ShapeProposition;
+}
+
+export function makeShapeProposition(reason : PropositionReason, shapes: (Angle | LengthSymbol)[]) : ShapeProposition {
+    return new ShapeProposition({
+        reason,
+        auxiliaryShapes : [],
+        shapes,
+    });
+}
+
+export function makeEquationProposition(reason : PropositionReason, mathText : string) : EquationProposition | undefined {
+    const equation = parseMath(mathText) as App;
+    assert(equation.isRootEq());
+
+    return new EquationProposition({
+        reason,
+        auxiliaryShapes : [],
+        shapes : [],
+        equation
+    });
+}

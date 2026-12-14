@@ -1,15 +1,14 @@
-///<reference path="shape.ts" />
-
-import { Reading, TT, MyError, msg, getPlayMode, PlayMode, sleep, AbstractSpeech, Vec2 } from "@i18n";
-
-import { ShapeMode } from "./enums";
-import { AppServices, GlobalState } from "./inference";
-import { Widget, MathEntity } from "./json";
-import { calcFootOfPerpendicular, calcLineLineIntersection, Point__zero, setProperty } from "./all_functions";
+import type { AbstractSpeech } from "@i18n";
+import { MyError, PlayMode, Reading, TT, Vec2, getPlayMode, msg, sleep } from "@i18n";
+import type { ShapeMode } from "./enums";
+import { calcCirclePointTangent, calcFootOfPerpendicular, calcLineLineIntersection } from "./geometry_math";
+import type { Widget } from "./json";
+import { MathEntity } from "./json";
+import { setProperty } from "./property_access";
 import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
-import { calcCirclePointTangent } from "./geometry_math";
-
-import { AbstractLine, Point, Shape, CircleArc, Circle, Arc, LineByPoints } from "./shape";
+import type { CircleArc, LineByPoints } from "./shape";
+import { AbstractLine, Arc, Circle, Point, Point__zero, Shape, makeLineSegment } from "./shape";
+import { ViewState } from "./view_state";
 
 export class Midpoint extends Point {
     pointA   : Point;
@@ -52,7 +51,6 @@ export class Midpoint extends Point {
     }
 }
 
-
 abstract class AbstractPerpendicularLine extends AbstractLine {
     line: AbstractLine;
 
@@ -61,7 +59,7 @@ abstract class AbstractPerpendicularLine extends AbstractLine {
 
         this.line = obj.line;
     }
-    
+
 
     setRelations(): void {
         super.setRelations();
@@ -78,7 +76,7 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
 
         this.calc();
     }
-    
+
 
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -102,7 +100,7 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
     }
 
     draw() : void {
-        GlobalState.View__current!.drawLineWith2Points(this, this.foot);
+        ViewState.View__current!.drawLineWith2Points(this, this.foot);
     }
 
     reading() : Reading {
@@ -115,8 +113,6 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
         addPointOnLines(this.foot, this.line);
     }
 }
-
-
 
 export class PerpendicularLine extends AbstractPerpendicularLine {
 
@@ -136,10 +132,6 @@ export class PerpendicularLine extends AbstractPerpendicularLine {
     }
 }
 
-
-
-
-
 export class LineLineIntersection extends Point {
     lineA : AbstractLine;
     lineB : AbstractLine;
@@ -157,7 +149,7 @@ export class LineLineIntersection extends Point {
         return [ this.lineA, this.lineB ];
     }
 
-    calc(){        
+    calc(){
         const position = calcLineLineIntersection(this.lineA, this.lineB);
 
         this.setPosition(position);
@@ -173,7 +165,6 @@ export class LineLineIntersection extends Point {
         addPointOnLines(this, this.lineB);
     }
 }
-
 
 export class LineArcIntersection extends Shape {
     line : AbstractLine;
@@ -207,7 +198,7 @@ export class LineArcIntersection extends Shape {
         this.pointB.setMode(mode);
     }
 
-    calc(){        
+    calc(){
 
         // 円/弧の中心
         const center = this.arc.center;
@@ -233,7 +224,7 @@ export class LineArcIntersection extends Shape {
         // 線分の単位方向ベクトル
         this.line.calc();
         let e = this.line.e;
-        
+
         // 交点の座標
         let positionA = foot.add(e.mul(t));
         let positionB = foot.add(e.mul(-t));
@@ -270,7 +261,6 @@ export class LineArcIntersection extends Shape {
     }
 }
 
-
 export class ArcArcIntersection extends Shape {
     arc1 : CircleArc;
     arc2 : CircleArc;
@@ -303,7 +293,7 @@ export class ArcArcIntersection extends Shape {
         this.pointB.setMode(mode);
     }
 
-    calc(){        
+    calc(){
         // 円/弧の中心
         const c1 = this.arc1.center;
         const c2 = this.arc2.center;
@@ -336,7 +326,7 @@ export class ArcArcIntersection extends Shape {
 
         // 円/弧の交点から、円/弧の中心を結ぶ直線におろした垂線の足
         const foot = c1.position.add(e1.mul(t));
-        
+
         // 交点の座標
         let positionA = foot.add(e2.mul(h));
         let positionB = foot.add(e2.mul(-h));
@@ -371,15 +361,13 @@ export class ArcArcIntersection extends Shape {
     }
 }
 
-
 export abstract class Tangent extends Shape {
 
 }
 
-
 export class CircleCircleTangent extends Tangent {
     circle1 : Circle;
-    circle2 : Circle;    
+    circle2 : Circle;
 
     point   : Point;
     lines   : LineByPoints[] = [];
@@ -410,8 +398,8 @@ export class CircleCircleTangent extends Tangent {
             this.lines = data.lines;
         }
         else{
-            const line_a = AppServices.makeLineSegment( Point__zero(), Point__zero());
-            const line_b = AppServices.makeLineSegment( Point__zero(), Point__zero());
+            const line_a = makeLineSegment( Point__zero(), Point__zero());
+            const line_b = makeLineSegment( Point__zero(), Point__zero());
             this.lines = [ line_a, line_b ];
         }
 
@@ -471,8 +459,6 @@ export class CircleCircleTangent extends Tangent {
     }
 }
 
-
-
 export class CirclePointTangent extends Tangent {
     circle : Circle;
     point  : Point;
@@ -497,8 +483,8 @@ export class CirclePointTangent extends Tangent {
             this.lines = data.lines;
         }
         else{
-            const line_a = AppServices.makeLineSegment(this.point, Point__zero());
-            const line_b = AppServices.makeLineSegment(this.point, Point__zero());
+            const line_a = makeLineSegment(this.point, Point__zero());
+            const line_b = makeLineSegment(this.point, Point__zero());
             this.lines = [ line_a, line_b ];
         }
 
@@ -540,7 +526,6 @@ export class CirclePointTangent extends Tangent {
     }
 }
 
-
 export class AngleBisector extends AbstractLine {
     lineA       : AbstractLine;
     directionA  : number;
@@ -549,7 +534,7 @@ export class AngleBisector extends AbstractLine {
     directionB  : number;
 
     constructor(obj : { lineKind : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
-        (obj as any).pointA = getCommonPointOfLines(obj.lineA, obj.lineB); 
+        (obj as any).pointA = getCommonPointOfLines(obj.lineA, obj.lineB);
         super(obj as any);
         this.lineA       = obj.lineA;
         this.directionA  = obj.directionA;
@@ -575,9 +560,6 @@ export class AngleBisector extends AbstractLine {
 
 }
 
-
-
-
 export class PropertyChange {
     widget : Widget;
     propertyName : string;
@@ -597,7 +579,6 @@ export class PropertyChange {
     }
 }
 
-
 export class Motion extends MathEntity {
     propertyChanges : PropertyChange[] = [];
 
@@ -614,7 +595,7 @@ export class Motion extends MathEntity {
 
     reading(): Reading {
         throw new MyError();
-    }   
+    }
 
     async animate(speech : AbstractSpeech){
         const startTime = Date.now();
@@ -638,8 +619,8 @@ export class Motion extends MathEntity {
                 }
             }
 
-            GlobalState.View__current!.dirty = true;
-            GlobalState.View__current!.updateShapes();
+            ViewState.View__current!.dirty = true;
+            ViewState.View__current!.updateShapes();
             await sleep(10);
         }
     }
@@ -649,5 +630,8 @@ export class Motion extends MathEntity {
     }
 }
 
-
 console.log(`Loaded: geometry`);
+
+export function isMotion(obj : any) : obj is Motion {
+    return obj instanceof Motion;
+}

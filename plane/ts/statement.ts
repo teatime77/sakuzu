@@ -1,17 +1,31 @@
-import { AbstractSpeech, assert, Reading, sleep } from "@i18n";
+import type { AbstractSpeech } from "@i18n";
+import { assert, Reading, sleep } from "@i18n";
 import { LaTeXBox } from "@layout";
-import { App, Term, parseMath, SyntaxError } from "@parser";
-
-import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeMode, ShapeType } from "./enums";
-import { AppServices, GlobalState, usedReasons } from "./inference";
-import { TextBlock, MathEntity } from "./json";
-import { getModeColor, showAuxiliaryShapes, speakReason } from "./all_functions";
-
+import type { App, Term } from "@parser";
+import { parseMath, SyntaxError } from "@parser";
+import { usedReasons } from "./deduction/reasons";
+import { getModeColor } from "./display_settings";
+import type { ExprTransformReason, IsoscelesTriangleReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
+import { AngleEqualityReason, LengthEqualityReason, ShapeMode } from "./enums";
+import type { EquationTextBlock } from "./equation_text";
+import { makeEquationTextBlock } from "./equation_text";
+import type { TextBlock } from "./json";
+import { MathEntity } from "./json";
+import { showAuxiliaryShapes, speakReason } from "./narration";
 import { Shape, Triangle } from "./shape";
-import { EquationTextBlock } from "./deduction/shape_equation";
 import type { StatementBuilder } from "./tool";
+import { ToolState } from "./tool_state";
+import { ViewState } from "./view_state";
 
-export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType | 
+export function isStatement(obj : any) : obj is Statement {
+    return obj instanceof Statement;
+}
+
+export function isAssumption(obj : any) : obj is Assumption {
+    return obj instanceof Assumption;
+}
+
+export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType |
 typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason;
 
 export class Assumption extends MathEntity implements EquationTextBlock {
@@ -22,7 +36,7 @@ export class Assumption extends MathEntity implements EquationTextBlock {
         super(obj);
 
         this.equation = obj.equation;
-        this.textBlock = AppServices.makeEquationTextBlock(this, this.equation);
+        this.textBlock = makeEquationTextBlock(this, this.equation);
     }
 
     getAllShapes(shapes : MathEntity[]){
@@ -76,16 +90,16 @@ export class Statement extends Shape {
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return new Reading(this, "", []);
-    }    
+    }
 
 
     makeTexUI() : LaTeXBox {
         return new LaTeXBox({
-            parent : GlobalState.Plane__one!.text_block,
+            parent : ViewState.Plane__one!.text_block,
             text : "",
             click : async (ev : MouseEvent)=>{
-                const position = GlobalState.View__current!.getPositionInCanvas(ev);
-                await (GlobalState.Builder__tool as StatementBuilder).clickWithMouseEvent(ev, GlobalState.View__current!, position, this);
+                const position = ViewState.View__current!.getPositionInCanvas(ev);
+                await (ToolState.Builder__tool as StatementBuilder).clickWithMouseEvent(ev, ViewState.View__current!, position, this);
             }
         });
     }
@@ -97,7 +111,7 @@ export class Statement extends Shape {
     }
 
     showMathText(){
-        GlobalState.Statement__idTimeout = undefined;
+        StatementState.Statement__idTimeout = undefined;
 
         let term : Term;
         try{
@@ -134,13 +148,13 @@ export class Statement extends Shape {
         shapes.filter(x => x.mode != ShapeMode.none).forEach(x => x.draw());
     }
 
-    show(){    
+    show(){
         if(this.latexBox != undefined){
             this.latexBox.show();
         }
     }
 
-    hide(){        
+    hide(){
         if(this.latexBox != undefined){
             this.latexBox.hide();
         }
@@ -164,7 +178,7 @@ export class Statement extends Shape {
                 for(const [i, shape] of this.auxiliaryShapes.entries()){
                     shape.setMode(i == 0 ? ShapeMode.target1 : ShapeMode.target2);
                     await sleep(500);
-                }    
+                }
             }
             else{
 
@@ -178,7 +192,7 @@ export class Statement extends Shape {
         await speech.speak(reading.text);
 
         await this.showSelectedShapes();
-        
+
         await speech.waitEnd();
     }
 
@@ -200,5 +214,8 @@ export class Statement extends Shape {
     }
 }
 
-
 console.log(`Loaded: statement`);
+
+export const StatementState = {
+    Statement__idTimeout : undefined as number | undefined,
+};

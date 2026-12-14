@@ -1,38 +1,13 @@
-import { AbstractSpeech, assert, msg, MyError, Reading, Speech, Vec2 } from "@i18n";
-import type { Readable } from "@i18n";
-import { App, isGreek, operator, RefVar, renderKatexSub, Term } from "@parser";
-import type { Highlightable } from "@parser";
 import { transpose } from "@algebra";
-
+import type { AbstractSpeech, Readable } from "@i18n";
+import { assert, msg, MyError, Reading, Speech, Vec2 } from "@i18n";
+import type { Highlightable, Term } from "@parser";
+import { App, isGreek, operator, RefVar, renderKatexSub } from "@parser";
+import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
+import { classCounters, EntityState, idMap } from "./entity_state";
 import { ShapeMode } from "./enums";
-import { AppServices, capturedShape, classCounters, GlobalState, idMap, setCapturedShape } from "./inference";
-
-
-
-
-export function fromXPixScale(pix : number) : number {
-    return GlobalState.View__current!.fromXPixScale(pix);
-}
-
-export function fromYPixScale(pix : number) : number {
-    return GlobalState.View__current!.fromYPixScale(pix);
-}
-
-export function toXPix(n : number) : number {
-    return GlobalState.View__current!.toXPix(n);
-}
-
-export function toYPix(n : number) : number {
-    return GlobalState.View__current!.toYPix(n);
-}
-
-export function toXPixScale(n : number) : number {
-    return GlobalState.View__current!.toXPixScale(n);
-}
-
-export function toYPixScale(n : number) : number {
-    return GlobalState.View__current!.toYPixScale(n);
-}
+import { textBlockServices } from "./text_block_services";
+import { ViewState } from "./view_state";
 
 function getTermFromPointerEvent(ev : PointerEvent, app : App) : Term | undefined {
     const terms = app.allTerms();
@@ -60,15 +35,15 @@ export abstract class Widget {
     id : string;
     order : number = NaN;
 
-    constructor(obj : any){        
+    constructor(obj : any){
         if(obj.id != undefined){
 
             this.id = `${obj.id}`;
-            GlobalState.Widget__maxId = Math.max(GlobalState.Widget__maxId, obj.id);
+            EntityState.Widget__maxId = Math.max(EntityState.Widget__maxId, obj.id);
 
         }
         else{
-            this.id = `${++GlobalState.Widget__maxId}`;
+            this.id = `${++EntityState.Widget__maxId}`;
             // this.id = this.calcId();
         }
         assert(!idMap.has(this.id));
@@ -80,7 +55,7 @@ export abstract class Widget {
         const className = this.constructor.name;
         const count = (classCounters.get(className) || 0) + 1;
         classCounters.set(className, count);
-        
+
         return `${className}_${count}`;
     }
 
@@ -113,10 +88,10 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         if(obj.interval != undefined){
             this.interval = obj.interval;
         }
-        
-        if(GlobalState.View__current != undefined){
 
-            GlobalState.View__current!.dirty = true;
+        if(ViewState.View__current != undefined){
+
+            ViewState.View__current!.dirty = true;
         }
     }
 
@@ -151,7 +126,7 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
     }
 
     setOrder(){
-        if(GlobalState.MathEntity__orderSet.has(this)){
+        if(EntityState.MathEntity__orderSet.has(this)){
             assert(!isNaN(this.order));
             return;
         }
@@ -159,14 +134,14 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
             dep.setOrder();
         }
 
-        assert(!GlobalState.MathEntity__orderSet.has(this));
-        this.order = GlobalState.MathEntity__orderSet.size;
-        GlobalState.MathEntity__orderSet.add(this);
+        assert(!EntityState.MathEntity__orderSet.has(this));
+        this.order = EntityState.MathEntity__orderSet.size;
+        EntityState.MathEntity__orderSet.add(this);
     }
 
     setMode(mode : ShapeMode){
         this.mode = mode;
-        GlobalState.View__current!.dirty = true;
+        ViewState.View__current!.dirty = true;
     }
 
     delete(deleted : Set<string>){
@@ -179,16 +154,16 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
             if(val instanceof MathEntity){
                 val.delete(deleted);
             }
-        }    
+        }
     }
 
     async play(speech : AbstractSpeech){
     }
 
-    show(){        
+    show(){
     }
 
-    hide(){        
+    hide(){
     }
 
     setRelations(){
@@ -378,11 +353,11 @@ export class TextBlock extends MathEntity {
 
         this.setVisible(this.visible);
 
-        GlobalState.View__current!.canvas.parentElement!.append(this.div);
+        ViewState.View__current!.canvas.parentElement!.append(this.div);
 
         if(this.getEquation() == undefined){
 
-            AppServices.setCaptionEvent(this);
+            textBlockServices.setCaptionEvent(this);
         }
 
         this.updateTextPosition();
@@ -391,7 +366,7 @@ export class TextBlock extends MathEntity {
     }
 
     getEquation() : App | undefined {
-        return AppServices.getEquationOfTextBlock(this);
+        return textBlockServices.getEquationOfTextBlock(this);
     }
 
 
@@ -420,11 +395,11 @@ export class TextBlock extends MathEntity {
     async texClick(ev : MouseEvent) : Promise<void> {
         ev.stopPropagation();
 
-        AppServices.texClickOfTextBlock(this, ev);
+        textBlockServices.texClickOfTextBlock(this, ev);
     }
 
     updateTextDiv(){
-        let text = AppServices.getTextOfTextBlock(this);
+        let text = textBlockServices.getTextOfTextBlock(this);
 
         if(this.isTex){
 
@@ -462,7 +437,7 @@ export class TextBlock extends MathEntity {
             this.div.style.display = "";
         }
         else{
-            if(GlobalState.Plane__one!.editMode){
+            if(ViewState.Plane__one!.editMode){
 
                 this.div.style.color = "gray";
             }
@@ -472,11 +447,11 @@ export class TextBlock extends MathEntity {
         }
     }
 
-    show(){        
+    show(){
         this.div.style.display = "";
     }
 
-    hide(){        
+    hide(){
         this.div.style.display = "none";
     }
 
@@ -486,13 +461,13 @@ export class TextBlock extends MathEntity {
     }
 
     setTextPosition(x : number, y : number){
-        this.div.style.left = `${GlobalState.View__current!.canvas.offsetLeft + toXPix(x + this.offset.x)}px`;
-        this.div.style.top  = `${GlobalState.View__current!.canvas.offsetTop  + toYPix(y + this.offset.y)}px`;
+        this.div.style.left = `${ViewState.View__current!.canvas.offsetLeft + toXPix(x + this.offset.x)}px`;
+        this.div.style.top  = `${ViewState.View__current!.canvas.offsetTop  + toYPix(y + this.offset.y)}px`;
     }
 
     updateTextPosition(){
-        this.div.style.left = `${GlobalState.View__current!.canvas.offsetLeft + toXPix(this.offset.x)}px`;
-        this.div.style.top  = `${GlobalState.View__current!.canvas.offsetTop  + toYPix(this.offset.y)}px`;
+        this.div.style.left = `${ViewState.View__current!.canvas.offsetLeft + toXPix(this.offset.x)}px`;
+        this.div.style.top  = `${ViewState.View__current!.canvas.offsetTop  + toYPix(this.offset.y)}px`;
     }
 
     setRotation(degree : number){
@@ -515,7 +490,7 @@ export class TextBlock extends MathEntity {
 
         this.offset.x += fromXPixScale(event.movementX);
         this.offset.y -= fromYPixScale(event.movementY);
-        
+
         this.div.style.left = `${this.div.offsetLeft + event.movementX}px`;
         this.div.style.top  = `${this.div.offsetTop  + event.movementY}px`;
     }
@@ -540,6 +515,22 @@ export class TextBlock extends MathEntity {
     }
 }
 
-
-
 console.log(`Loaded: json`);
+
+export function isTextBlock(obj : any) : obj is TextBlock {
+    return obj instanceof TextBlock;
+}
+
+export function isWidget(obj : any) : obj is Widget {
+    return obj instanceof Widget;
+}
+
+export function isMathEntity(obj : any) : obj is MathEntity {
+    return obj instanceof MathEntity;
+}
+
+export let capturedShape : MathEntity | undefined;
+
+export function setCapturedShape(captured_shape : MathEntity | undefined){
+    capturedShape = captured_shape;
+}

@@ -1,11 +1,34 @@
-import { assert, msg, MyError, Vec2 } from "@i18n";
-import { Path, Term } from "@parser";
-
-import { GlobalState, idMap } from "./inference";
+import type { Vec2 } from "@i18n";
+import { assert, msg, MyError } from "@i18n";
+import type { Term } from "@parser";
+import { Path } from "@parser";
+import { isShapeEquation } from "./deduction/shape_equation";
+import { EntityState, idMap } from "./entity_state";
 import type { TextBlock } from "./json";
-
+import { isTextBlock } from "./json";
 import type { Point, Shape } from "./shape";
-import { isShape, isShapeEquation, isTextBlock } from "./type_guards";
+import { isShape } from "./shape";
+import { ViewState } from "./view_state";
+
+export function isToolSelection(obj : any) : obj is ToolSelection {
+    return obj instanceof ToolSelection;
+}
+
+export function isEnumSelection(obj : any) : obj is EnumSelection {
+    return obj instanceof EnumSelection;
+}
+
+export function isTextPrompt(obj : any) : obj is TextPrompt {
+    return obj instanceof TextPrompt;
+}
+
+export function isPropertySetting(obj : any) : obj is PropertySetting {
+    return obj instanceof PropertySetting;
+}
+
+export function isClickShape(obj : any) : obj is ClickShape {
+    return obj instanceof ClickShape;
+}
 
 export abstract class Operation {
     operationId : number;
@@ -16,7 +39,7 @@ export abstract class Operation {
     abstract toJson() : any;
 
     constructor(){
-        this.operationId = GlobalState.Operation__maxId++;
+        this.operationId = EntityState.Operation__maxId++;
     }
 
     dump() : string {
@@ -87,7 +110,7 @@ export class ClickTerm extends Operation {
     }
 
     getTextBlockTerm() : [TextBlock, Term] {
-        let textBlock = GlobalState.View__current!.allShapes().find(x => x.id == this.textBlock_id) as TextBlock;
+        let textBlock = ViewState.View__current!.allShapes().find(x => x.id == this.textBlock_id) as TextBlock;
         if(!( isTextBlock(textBlock)) || textBlock.getEquation() == undefined){
             if( isShapeEquation(textBlock)){
                 // !!!!!!!!!!!!!!!!!!!!!!!! ソース修正の副作用の経過措置 !!!!!!!!!!!!!!!!!!!!!!!!!!!!

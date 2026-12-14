@@ -1,35 +1,35 @@
-import { TT, assert, Reading, Speech, permutation, last, areSetsEqual, intersection, unique, Vec2 } from "@i18n";
-import { App } from "@parser";
+import type { Reading } from "@i18n";
+import { AbstractSpeech, areSetsEqual, assert, check, intersection, msg, MyError, permutation, range, TT, unique } from "@i18n";
+import type { App } from "@parser";
+import { parseMath } from "@parser";
+import { lastItem } from "../collections";
+import { Angle, isAngle } from "../dimension_symbol";
 import { ShapeEquationReason } from "../enums";
-import { AppServices } from "../inference";
-import { MathEntity, TextBlock } from "../json";
-import { AngleEqualityConstraint } from "../constraint";
-import { Angle } from "../dimension_symbol";
-import { Assumption, Statement } from "../statement";
-import { ExprTransform } from "./expr_transform";
-
-export type EquationTextBlockClass = AngleEqualityConstraint | Assumption | ExprTransform | ShapeEquation;
-
-export interface EquationTextBlock {
-    equation  : App;
-    textBlock : TextBlock;
-}
+import type { EquationTextBlock } from "../equation_text";
+import { makeEquationTextBlock } from "../equation_text";
+import type { MathEntity, TextBlock } from "../json";
+import { showAuxiliaryShapes, speakReason } from "../narration";
+import { PlaybackState } from "../playback_state";
+import { addSupplementaryAngles, findAnglesInPolygon, getCommonPointOfLines } from "../relations";
+import type { Point, Shape } from "../shape";
+import { isPoint } from "../shape";
+import { Statement } from "../statement";
 
 export class ShapeEquation extends Statement implements EquationTextBlock {
     equation : App;
     textBlock : TextBlock;
-    
+
     constructor(obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], equation : App }){
         super(obj);
         this.equation = obj.equation;
 
-        this.textBlock = AppServices.makeEquationTextBlock(this, this.equation);
+        this.textBlock = makeEquationTextBlock(this, this.equation);
 
         if(this.reason == ShapeEquationReason.sum_of_angles_is_pi && this.auxiliaryShapes.length == 2){
             assert(this.auxiliaryShapes.every(x => x instanceof Angle));
 
             const [angle1, angle2] = this.auxiliaryShapes as Angle[];
-            AppServices.addSupplementaryAngles(angle1, angle2);
+            addSupplementaryAngles(angle1, angle2);
             // msg(`add-Supplementary-Angles ${angle1.name} ${angle2.name}`);
         }
     }
@@ -40,13 +40,153 @@ export class ShapeEquation extends Statement implements EquationTextBlock {
         return this.textReading(TT(""));
     }
 
-    show(){        
+    show(){
         this.textBlock.show();
     }
 
-    hide(){        
+    hide(){
         this.textBlock.hide();
     }
 }
 
 console.log(`Loaded: shape-equation`);
+
+export function isShapeEquation(obj : any) : obj is ShapeEquation {
+    return obj instanceof ShapeEquation;
+}
+
+export async function makeSumOfAnglesIsPi(angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
+    const angles_list = permutation(angles_arg);
+    for(const angles of angles_list){
+        if( range(angles.length - 1).every( i => angles[i].commonLineBA(angles[i + 1]) ) ){
+            const [first_angle, last_angle] = [ angles[0], lastItem(angles) ];
+            if(first_angle.lineA == last_angle.lineB && first_angle.directionA == - last_angle.directionB){
+
+                const text = angles.map(x => x.name).join(" + ") + " = pi";
+                return await makeShapeEquationByEquationText(ShapeEquationReason.sum_of_angles_is_pi, angles, text);
+            }
+        }
+    }
+
+    return undefined;
+}
+
+export async function makeSumOfAnglesIsEqual(angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
+    check(3 <= angles_arg.length);
+    const angles_list = permutation(angles_arg);
+    for(const angles of angles_list){
+        const outer_angle = angles[0];
+        const inner_angles = angles.slice(1);
+        if(outer_angle.commonLineAA(inner_angles[0]) && outer_angle.commonLineBB(lastItem(inner_angles))){
+            if(range(inner_angles.length - 1).every(i => inner_angles[i].commonLineBA(inner_angles[i + 1]))){
+                const text = `${outer_angle.name} = ` + inner_angles.map(x => x.name).join(" + ");
+                return await makeShapeEquationByEquationText(ShapeEquationReason.sum_of_angles_is_equal, angles, text);
+            }
+        }
+    }
+
+    return undefined;
+}
+
+export async function makeShapeEquationByExteriorAngleTheorem(angles: Angle[]) : Promise<ShapeEquation | undefined>  {
+    for(const [angle1, angle2, angle3] of permutation(angles)){
+        if(angle1.lineA == angle2.lineB && angle1.directionA == - angle2.directionB){
+            const intersection = getCommonPointOfLines(angle1.lineB, angle2.lineA);
+            if(angle3.intersection == intersection){
+                if(areSetsEqual([angle1.lineB, angle2.lineA], [angle3.lineA, angle3.lineB])){
+
+                    const text = `${angle1.name} + ${angle2.name} = ${angle3.name}`;
+                    return await makeShapeEquationByEquationText(ShapeEquationReason.exterior_angle_theorem, angles, text);
+                }
+            }
+        }
+    }
+
+    return undefined;
+}
+
+export async function makeSumOfTriangleQuadrilateralAngles(angles: Angle[], reason : ShapeEquationReason) : Promise<ShapeEquation | undefined>  {
+    let num_vertices : number;
+    let sum_angles : string;
+    if(reason == ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi){
+        num_vertices = 3;
+        sum_angles   = "pi";
+    }
+    else{
+        num_vertices = 4;
+        sum_angles   = "2 * pi";
+    }
+
+    check(angles.length == num_vertices);
+    check(angles.every(x => x.name != ""));
+
+    const text = angles.map(x => x.name).join(" + ") + " = " + sum_angles;
+    return await makeShapeEquationByEquationText(reason, angles, text);
+}
+
+export async function makeShapeEquation(reason : ShapeEquationReason, shapes: Shape[]) : Promise<ShapeEquation | undefined>  {
+    switch(reason){
+    case ShapeEquationReason.sum_of_angles_is_pi:
+    case ShapeEquationReason.sum_of_angles_is_equal:
+    case ShapeEquationReason.exterior_angle_theorem:{
+        check(shapes.every(x => isAngle(x) && x.name != ""), TT("The selected shapes are not named angles."));
+        const angles = shapes as Angle[];
+
+        if(reason == ShapeEquationReason.exterior_angle_theorem){
+            return await makeShapeEquationByExteriorAngleTheorem(angles);
+        }
+
+        const intersections = unique(angles.map(x => intersection));
+        if(intersections.length != 1){
+            msg(TT("The vertices of the angles do not match."));
+            return undefined;
+        }
+
+        if(reason == ShapeEquationReason.sum_of_angles_is_pi){
+
+            return await makeSumOfAnglesIsPi(angles);
+        }
+        else{
+
+            return await makeSumOfAnglesIsEqual(angles);
+        }
+    }
+
+    case ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi:
+    case ShapeEquationReason.sum_of_interior_angles_of_quadrilateral_is_2pi:{
+
+        assert(shapes.every(x => isPoint(x)));
+        const angles = findAnglesInPolygon(shapes as Point[]);
+
+        return await makeSumOfTriangleQuadrilateralAngles(angles, reason);
+    }
+
+    default:
+        throw new MyError();
+    }
+}
+
+export async function makeShapeEquationByEquationText(reason : ShapeEquationReason, auxiliaryShapes : MathEntity[], text : string) : Promise<ShapeEquation | undefined> {
+    // msg(`angles eq: ${text}`);
+
+    const equation = parseMath(text) as App;
+    if(! equation.isEq()){
+        msg(`can not make an equation: ${text}`);
+        return undefined;
+    }
+
+    if(PlaybackState.View__isPlayBack){
+        const speech = AbstractSpeech.one;
+        await speakReason(speech, reason);
+        await showAuxiliaryShapes(reason, auxiliaryShapes);
+        await speech.waitEnd();
+    }
+
+    return new ShapeEquation({
+        reason,
+        auxiliaryShapes,
+        shapes : [],
+        equation
+    });
+
+}

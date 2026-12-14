@@ -1,7 +1,7 @@
 import { MyError, Vec2 } from "@i18n";
-import { AppServices, GlobalState } from "./inference";
-import { ClickShape, ToolSelection, ToolFinish, EnumSelection, TextPrompt, PropertySetting } from "./operation";
 import type { Operation } from "./operation";
+import { ClickShape, EnumSelection, makeClickTerm, PropertySetting, TextPrompt, ToolFinish, ToolSelection } from "./operation";
+import { ViewState } from "./view_state";
 
 export async function loadOperationsJSON(data: any): Promise<Operation[]> {
     if(data == null || !Array.isArray(data.operations)
@@ -10,7 +10,7 @@ export async function loadOperationsJSON(data: any): Promise<Operation[]> {
         throw new MyError("Expected operation objects (version 3 or later). Legacy operation strings and shape JSON are no longer supported.");
     }
 
-    const view = GlobalState.View__current!;
+    const view = ViewState.View__current!;
     view.clearCanvas();
 
     let operations: Operation[] = [];
@@ -26,7 +26,7 @@ export async function loadOperationsJSON(data: any): Promise<Operation[]> {
             }
 
             case "term": {
-                operation = AppServices.makeClickTerm(opData.textBlock_id, opData.indexes);
+                operation = makeClickTerm(opData.textBlock_id, opData.indexes);
                 break;
             }
 

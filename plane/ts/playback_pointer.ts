@@ -1,9 +1,11 @@
 import { assert, getPlayMode, PlayMode, range, sleep, Vec2 } from "@i18n";
 import { linear } from "@layout";
-import { GlobalState } from "./inference";
 import type { ToolSelection } from "./operation";
+import { sleepInFastForward } from "./playback_timing";
+import { ViewState } from "./view_state";
 
 let pointerMove : HTMLImageElement;
+
 let pointer : HTMLImageElement;
 
 let pointerPix : Vec2 = Vec2.zero();
@@ -21,7 +23,7 @@ export async function movePointerPix(pix : Vec2){
         for(const i of range(step)){
             const x = linear(0, i, step - 1, pointerPix.x, pix.x);
             const y = linear(0, i, step - 1, pointerPix.y, pix.y);
-    
+
             pointerMove.style.left = `${x}px`;
             pointerMove.style.top  = `${y}px`;
             await sleep(10);
@@ -29,7 +31,7 @@ export async function movePointerPix(pix : Vec2){
 
         pointerMove.style.visibility = "hidden";
     }
-    
+
     pointer.style.left = `${pix.x}px`;
     pointer.style.top  = `${pix.y}px`;
     pointer.style.visibility     = "visible";
@@ -40,8 +42,8 @@ export async function movePointerPix(pix : Vec2){
 }
 
 export async function movePointer(pos : Vec2){
-    const pix = GlobalState.View__current!.toPixPosition(pos);
-    const rect = GlobalState.View__current!.canvas.getBoundingClientRect();
+    const pix = ViewState.View__current!.toPixPosition(pos);
+    const rect = ViewState.View__current!.canvas.getBoundingClientRect();
     const new_pix = new Vec2(rect.x + pix.x, rect.y + pix.y);
 
     await movePointerPix(new_pix);
@@ -61,4 +63,20 @@ export async function moveToolSelectionPointer(operation : ToolSelection){
     assert(radio != null);
 
     await movePointerToElement(radio);
+}
+
+export async function typeIntoInput(element: HTMLInputElement, text: string, delay = 100) {
+    for (let i = 0; i < text.length; i++) {
+        element.value += text[i];
+        await new Promise(resolve => setTimeout(resolve, delay));
+    }
+}
+
+export async function movePointerAndHighlight(item : HTMLElement){
+    const borderColor = item.style.borderColor;
+
+    await movePointerToElement(item);
+    item.style.borderColor = "DeepSkyBlue";
+    await sleepInFastForward(100);
+    item.style.borderColor = borderColor;
 }

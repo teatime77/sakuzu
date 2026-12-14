@@ -18,8 +18,12 @@ npm run build
 npm run preview
 ```
 
-`dist/`が静的配信用の成果物です。作図本体と、コピーした既存関数・メソッドの内容は変更していません。依存モジュールでは必要な宣言をコピーし、import/exportだけを整理しました。独立起動と画面接続は`app/main.ts`、ローカル教材とグラフは`app/lessons.ts`、再生の排他と停止は`app/playback-control.ts`が担当します。クラウド教材管理・認証・他アプリの起動は含みません。
+`dist/`が静的配信用の成果物です。独立起動と画面接続は`app/main.ts`、ローカル教材とグラフは`app/lessons.ts`、再生の排他と停止は`app/playback-control.ts`が担当します。クラウド教材管理・認証・他アプリの起動は含みません。
+
+作図の関数・状態は機能ごとに配置しています。推論の判定・生成は`plane/ts/deduction/`の対応するファイル、座標計算は`geometry_math.ts`、属性画面は`property_panel.ts`、履歴表示は`shape_history.ts`、再生時の表示は`playback_presentation.ts`にあります。`bootstrap.ts`の`initializePlaneServices()`で文字表示・属性画面・ツール・関係検索を接続してから、`Plane`を生成します。作図内部のimportは機能のファイルを直接参照し、`index.ts`はアプリ向けの公開APIをまとめます。配置と依存関係は[plane/docs/modules.md](plane/docs/modules.md)を参照してください。
+
+`npm run check:cycles`は、型だけの依存を除いた実行時のimport/exportを解析し、`plane/ts`が関わる循環参照を確認します。`npm run check:cycles -- .`ではプロジェクト全体を対象にします。これはソースの依存解析であり、画面や教材再生の動作確認ではありません。
 
 既存の作図・推論・操作記録の制限も引き継ぎます。Open JSONは操作オブジェクト形式version 3以降を対象とし、すべての画面編集を保存・再現できるという意味ではありません。
 
-コピー範囲と照合結果は[COPY_REPORT.md](COPY_REPORT.md)、コピーした宣言のハッシュは[copy-manifest.json](copy-manifest.json)を参照してください。もとの仕様資料は`plane/docs/`にあります。
+初回コピーの範囲と照合結果は[COPY_REPORT.md](COPY_REPORT.md)、当時の宣言のハッシュは[copy-manifest.json](copy-manifest.json)を参照してください。もとの仕様資料は`plane/docs/`にあります。

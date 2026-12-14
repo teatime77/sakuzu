@@ -1,13 +1,13 @@
 /**
  * sakuzuの独立起動とブラウザーの操作部品を接続する。
- * 作図・制約・推論・保存・再生の本体はコピーしたplane/tsを使い、変更しない。
+ * 作図・制約・推論・保存・再生の本体はplane/tsの公開APIを使う。
  * JSONファイルとローカル教材を既存の読込・再生へ渡す。
  * lessons.tsが起動時の教材グラフを作り、playback-control.tsが再生と停止を共有する。
  * 相対画像・翻訳URLのため画面はplane/index.htmlで開く。mode未指定は編集とする。
  */
 import { disposeSpeech, getPlayMode, initI18n, initSpeech, PlayMode, setPlayMode, setTextLanguageCode, setVoiceLanguageCode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
-import { GlobalState, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { ViewState, PlaybackState, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import "katex/dist/katex.min.css";
@@ -30,6 +30,7 @@ async function start(): Promise<void> {
     setVoiceLanguageCode(url.searchParams.get("voice_lang") ?? "jpn");
     await initI18n();
 
+    initializePlaneServices();
     const plane = new Plane();
     const lessons = new LessonBrowser(reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
@@ -124,9 +125,9 @@ async function start(): Promise<void> {
                     return;
                 }
                 for (const operation of operations) {
-                    GlobalState.View__current!.addOperation(operation);
+                    ViewState.View__current!.addOperation(operation);
                 }
-                GlobalState.PlayBack__startIndex = NaN;
+                PlaybackState.PlayBack__startIndex = NaN;
                 await playBack(PlayMode.fastForward);
             });
         }
@@ -139,7 +140,7 @@ async function start(): Promise<void> {
     });
     window.addEventListener("pagehide", () => {
         stop();
-        GlobalState.View__current?.dispose();
+        ViewState.View__current?.dispose();
         disposeSpeech();
         Layout.dispose();
     }, { once: true });

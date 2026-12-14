@@ -1,19 +1,24 @@
-import { msg, getPlayMode, PlayMode, Vec2, unique } from "@i18n";
+import { getPlayMode, msg, PlayMode, unique, Vec2 } from "@i18n";
 import { bgColor, fgColor } from "@layout";
-
+import { Angle, DimensionLine, LengthSymbol } from "./dimension_symbol";
+import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "./display_settings";
+import { classCounters, EntityState, idMap } from "./entity_state";
 import { LineKind, ShapeMode } from "./enums";
-import { Angle__radius1Pix, classCounters, defaultLineWidth, equalLengths, GlobalState, idMap, Point__radiusPix, RelationLog, supplementaryAngles } from "./inference";
-import { Widget, MathEntity, TextBlock } from "./json";
-import { addToShapeHistory, clearShapeList, getModeColor, linear, modeLineWidth, modePointRadius, popShapeList, pushShapeList, recalc, removeDiv } from "./all_functions";
-import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
-
-import { Shape, Point, AbstractLine, CircleArcEllipse } from "./shape";
-import { Angle, LengthSymbol, DimensionLine } from "./dimension_symbol";
 import { Motion } from "./geometry";
-import { Operation, ClickShape } from "./operation";
-import { SelectionTool, StatementBuilder } from "./tool";
-
+import { linear } from "./geometry_math";
+import type { MathEntity } from "./json";
+import { TextBlock } from "./json";
+import type { Operation } from "./operation";
+import { ClickShape } from "./operation";
 import type { UndoData } from "./plane_util";
+import type { RelationLog } from "./relation_history";
+import { equalLengths, getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations, supplementaryAngles } from "./relations";
+import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
+import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
+import { removeDiv } from "./text_block_dom";
+import { SelectionTool, StatementBuilder } from "./tool";
+import { ToolState } from "./tool_state";
+import { ViewState } from "./view_state";
 
 export abstract class AbstractCanvas {
     canvas : HTMLCanvasElement;
@@ -84,7 +89,7 @@ export class View extends AbstractCanvas {
 
     isNear(real_distance : number) : boolean {
         const pix_distance = this.toXPixScale(real_distance);
-        return pix_distance < GlobalState.View__nearThreshold;
+        return pix_distance < ViewState.View__nearThreshold;
     }
 
     constructor(canvas : HTMLCanvasElement){
@@ -92,7 +97,7 @@ export class View extends AbstractCanvas {
         this.canvas.innerHTML = "";
 
         this.movePos = Vec2.fromXY(NaN, NaN);
-        
+
         this.grid   = new CanvasGrid(this);
 
         this.canvas.width  = this.canvas.clientWidth;
@@ -113,7 +118,7 @@ export class View extends AbstractCanvas {
         this.textBaseY = max_y - 0.1 * span_y;
         this.textBase = new Vec2(min_x + 0.05 * span_x, this.textBaseY);
 
-        GlobalState.View__current = this;
+        ViewState.View__current = this;
 
         this.resizeCanvas();
     }
@@ -123,9 +128,9 @@ export class View extends AbstractCanvas {
         all_shapes.forEach(x => x.hide());
 
         removeDiv();
-    
+
         classCounters.clear();
-        GlobalState.Widget__maxId = 1;
+        EntityState.Widget__maxId = 1;
         idMap.clear();
         // this.id = this.calcId();
 
@@ -134,18 +139,18 @@ export class View extends AbstractCanvas {
         this.dirty = true;
         this.textBase.y = this.textBaseY;
 
-        GlobalState.Plane__one!.clearPlane();
+        ViewState.Plane__one!.clearPlane();
         clearShapeList();
-        
-        initRelations();    
+
+        initRelations();
     }
 
     setMinMax(min : Vec2, max : Vec2){
         this.min = min;
         this.max = max;
 
-        GlobalState.Point__radius  = this.fromXPixScale(Point__radiusPix);
-        GlobalState.Angle__radius1 = this.fromXPixScale(Angle__radius1Pix);
+        ViewState.Point__radius  = this.fromXPixScale(Point__radiusPix);
+        ViewState.Angle__radius1 = this.fromXPixScale(Angle__radius1Pix);
     }
 
     getPositionInCanvas(event : MouseEvent) : Vec2 {
@@ -241,7 +246,7 @@ export class View extends AbstractCanvas {
     }
 
     resetOrders(){
-        GlobalState.MathEntity__orderSet.clear();
+        EntityState.MathEntity__orderSet.clear();
         this.allShapes().forEach(x => x.order = NaN);
         this.shapes.forEach(x => x.setOrder());
     }
@@ -254,14 +259,14 @@ export class View extends AbstractCanvas {
             // msg("redraw");
 
             this.repaint();
-            GlobalState.Polygon__colorIndex = 0;
+            EntityState.Polygon__colorIndex = 0;
 
-            this.grid.showGrid(GlobalState.Plane__one!.show_axis.checked(), GlobalState.Plane__one!.show_grid.checked());
+            this.grid.showGrid(ViewState.Plane__one!.show_axis.checked(), ViewState.Plane__one!.show_grid.checked());
 
             const shapes = this.allRealShapes();
             const visible_shapes = shapes.filter(x => x.visible);
-            
-            if(getPlayMode() != PlayMode.stop || ! GlobalState.Plane__one!.editMode){
+
+            if(getPlayMode() != PlayMode.stop || ! ViewState.Plane__one!.editMode){
 
                 visible_shapes.forEach(c => c.draw());
             }
@@ -272,9 +277,9 @@ export class View extends AbstractCanvas {
 
             visible_shapes.filter(x =>  x.mode != ShapeMode.none).forEach(c => c.draw());
 
-            GlobalState.Builder__tool!.drawTool(this);
+            ToolState.Builder__tool!.drawTool(this);
 
-            if(GlobalState.Plane__one!.snap_to_grid.checked()){
+            if(ViewState.Plane__one!.snap_to_grid.checked()){
                 this.grid.showPointer();
             }
         }
@@ -285,15 +290,15 @@ export class View extends AbstractCanvas {
     async click(event : MouseEvent){
         msg("click");
         let position = this.getPositionInCanvas(event);
-        if(GlobalState.Plane__one!.snap_to_grid.checked()){
+        if(ViewState.Plane__one!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
-        GlobalState.Point__tempPoints = [];
+        ViewState.Point__tempPoints = [];
         const shape = this.getShape(position);
 
 
-        if(GlobalState.Builder__tool instanceof SelectionTool){
+        if(ToolState.Builder__tool instanceof SelectionTool){
             if(shape instanceof Point){
 
                 const click_shape = this.operations.find(x => x instanceof ClickShape && x.createdPoint === shape) as ClickShape;
@@ -303,18 +308,18 @@ export class View extends AbstractCanvas {
                 }
             }
 
-            await GlobalState.Builder__tool.click(this, position, shape);
+            await ToolState.Builder__tool.click(this, position, shape);
         }
         else{
             this.addOperation(new ClickShape(position, (shape != undefined ? shape.id : undefined)));
 
-            if(GlobalState.Builder__tool instanceof StatementBuilder){
+            if(ToolState.Builder__tool instanceof StatementBuilder){
 
-                await GlobalState.Builder__tool.clickWithMouseEvent(event, this, position, shape);
+                await ToolState.Builder__tool.clickWithMouseEvent(event, this, position, shape);
             }
             else{
 
-                await GlobalState.Builder__tool!.click(this, position, shape);
+                await ToolState.Builder__tool!.click(this, position, shape);
             }
         }
 
@@ -328,7 +333,7 @@ export class View extends AbstractCanvas {
             return;
         }
 
-        if(GlobalState.Builder__tool instanceof SelectionTool){
+        if(ToolState.Builder__tool instanceof SelectionTool){
             this.resetMode();
 
             if(shape instanceof LengthSymbol){
@@ -375,25 +380,25 @@ export class View extends AbstractCanvas {
         }
 
         let position = this.getPositionInCanvas(event);
-        if(GlobalState.Plane__one!.snap_to_grid.checked()){
+        if(ViewState.Plane__one!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
         const shape = this.getShape(position);
 
-        GlobalState.Builder__tool!.pointerdown(event, this, position, shape);
+        ToolState.Builder__tool!.pointerdown(event, this, position, shape);
     }
 
     pointermove(event : PointerEvent) : void {
         // タッチによる画面スクロールを止める
-        event.preventDefault(); 
+        event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(GlobalState.Plane__one!.snap_to_grid.checked()){
+        if(ViewState.Plane__one!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
-        const shapes = this.allShapes().concat(GlobalState.Builder__tool!.pendingShapes());
+        const shapes = this.allShapes().concat(ToolState.Builder__tool!.pendingShapes());
 
         const old_near_shape = shapes.find(x => x.isOver);
         const near_shape = this.getShape(position);
@@ -412,11 +417,11 @@ export class View extends AbstractCanvas {
         }
 
         const shape = this.getShape(position);
-        GlobalState.Builder__tool!.pointermove(event, this, position, shape);
+        ToolState.Builder__tool!.pointermove(event, this, position, shape);
 
         this.movePos = position;
 
-        if(GlobalState.Plane__one!.snap_to_grid.checked()){
+        if(ViewState.Plane__one!.snap_to_grid.checked()){
             const prev_snap_position = this.grid.snapPosition;
             this.grid.setSnapPosition();
             if(! prev_snap_position.equals(this.grid.snapPosition)){
@@ -430,21 +435,21 @@ export class View extends AbstractCanvas {
             msg(`pointerup:${event.button.toString(2)}`);
             return;
         }
-        
+
         let position = this.getPositionInCanvas(event);
-        if(GlobalState.Plane__one!.snap_to_grid.checked()){
+        if(ViewState.Plane__one!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
         const shape = this.getShape(position);
-        GlobalState.Builder__tool!.pointerup(event, this, position, shape);
+        ToolState.Builder__tool!.pointerup(event, this, position, shape);
     }
 
     wheel(event : WheelEvent){
         event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(GlobalState.Plane__one!.snap_to_grid.checked()){
+        if(ViewState.Plane__one!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
 
@@ -459,7 +464,7 @@ export class View extends AbstractCanvas {
 
         this.allRealShapes().forEach(x => x.updateCaption());
 
-        GlobalState.View__current!.dirty = true;
+        ViewState.View__current!.dirty = true;
     }
 
     resizeCanvas() : void {
@@ -483,7 +488,7 @@ export class View extends AbstractCanvas {
     }
 
     getShape(position : Vec2) : Shape | undefined {
-        const shapes = this.allRealShapes().concat(GlobalState.Builder__tool!.pendingShapes());
+        const shapes = this.allRealShapes().concat(ToolState.Builder__tool!.pendingShapes());
         const point = shapes.filter(x => x instanceof Point).find(x => x.isNear(position));
         if(point != undefined){
             return point;
@@ -503,7 +508,7 @@ export class View extends AbstractCanvas {
         if(line != undefined){
             return line;
         }
-        
+
         const circle = shapes.filter(x => x instanceof CircleArcEllipse).find(x => x.isNear(position));
         return circle;
     }
@@ -511,11 +516,11 @@ export class View extends AbstractCanvas {
     updateShapes(){
         for(const shape of this.getShapes()){
             let shapes : MathEntity[] = [];
-            
+
             shape.getAllShapes(shapes);
 
             const points = shapes.filter(x => x instanceof Point) as Point[];
-            
+
             for(const point of points){
                 const bounds = point.getBounds();
                 if(bounds.length == 1){
@@ -583,7 +588,7 @@ export class View extends AbstractCanvas {
 
         undoData.shapes.forEach(x => x.hide());
 
-        while(GlobalState.View__current!.shapes.length < GlobalState.Plane__one!.shapes_block.children.length){
+        while(ViewState.View__current!.shapes.length < ViewState.Plane__one!.shapes_block.children.length){
             const ui = popShapeList();
             if(ui != undefined){
                 undoData.historyUIs.unshift(ui);
@@ -596,7 +601,7 @@ export class View extends AbstractCanvas {
     }
 
     async redo(){
-        const view : View = GlobalState.View__current!;
+        const view : View = ViewState.View__current!;
 
         if(this.undoStack.length == 0){
             return;
@@ -658,7 +663,7 @@ export class View extends AbstractCanvas {
         ctx.lineTo(pix2.x, pix2.y);
         ctx.strokeStyle = color;
         ctx.lineWidth = line_width;
-        ctx.stroke();   
+        ctx.stroke();
     }
 
     drawLine(shape : Shape | undefined, p1 : Vec2, p2 : Vec2){
@@ -667,7 +672,7 @@ export class View extends AbstractCanvas {
     }
 
     drawLineWith2Points(line : AbstractLine, pointB : Point){
-        const l = GlobalState.View__current!.max.distance(GlobalState.View__current!.min);
+        const l = ViewState.View__current!.max.distance(ViewState.View__current!.min);
         const p_plus  = line.pointA.position.add(line.e.mul( l));
         const p_minus = line.pointA.position.add(line.e.mul(-l));
 
@@ -741,10 +746,10 @@ export class View extends AbstractCanvas {
         const radius = modePointRadius(mode);
 
         const positions = points.map(x => x.position);
-        positions.forEach(x => GlobalState.View__current!.drawCircleRaw(x, radius, color));
+        positions.forEach(x => ViewState.View__current!.drawCircleRaw(x, radius, color));
 
         const line_width = modeLineWidth(mode);
-        GlobalState.View__current!.drawPolygonRaw(positions, color, line_width);
+        ViewState.View__current!.drawPolygonRaw(positions, color, line_width);
     }
 
     drawLinesRaw(lines : [Vec2, Vec2][], color : string, line_width : number){
@@ -847,7 +852,7 @@ export class View extends AbstractCanvas {
         ctx.strokeStyle = color;
         ctx.lineWidth = line_width;
         ctx.rect(x, y, w, h);
-        ctx.stroke();   
+        ctx.stroke();
     }
 
 }
@@ -941,7 +946,7 @@ class CanvasGrid {
 
                     sub_lines.push([p1, p2]);
                 }
-            }        
+            }
 
             this.view.drawLinesRaw(axis_lines, fgColor, 1.0);
             this.view.drawLinesRaw(main_lines, "gray", 0.5);
@@ -956,7 +961,7 @@ class CanvasGrid {
                 const a = n * main_span;
 
                 const text = (n == 0 ? "0" : a.toFixed(fraction_digits));
-                if(axis == "X"){                    
+                if(axis == "X"){
                     this.view.drawText(new Vec2(a, 0), text, fgColor);
                 }
                 else{
@@ -1018,3 +1023,16 @@ class CanvasGrid {
 }
 
 console.log(`Loaded: view`);
+
+export function recalc(shape : MathEntity, changed : Set<MathEntity>){
+    const dependencies = shape.dependencies();
+    for(const dep of dependencies){
+        recalc(dep, changed);
+    }
+
+    if( isShape(shape) && dependencies.some(x => changed.has(x)) ){
+        shape.calc();
+
+        changed.add(shape);
+    }
+}

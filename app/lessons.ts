@@ -10,7 +10,7 @@
  * 全教材はJSONの並び順で再生する。Stopは次の教材への進行も止める。
  */
 import { PlayMode, TT } from "@i18n";
-import { GlobalState, loadOperationsJSON, playBack, reasonToDoc, usedReasons } from "@plane";
+import { ViewState, PlaybackState, loadOperationsJSON, playBack, reasonToDoc, usedReasons } from "@plane";
 import { isPlaying, runPlayback, stop } from "./playback-control";
 
 interface RecordedOperation {
@@ -246,9 +246,9 @@ export class LessonBrowser {
             return;
         }
         for (const operation of operations) {
-            GlobalState.View__current!.addOperation(operation);
+            ViewState.View__current!.addOperation(operation);
         }
-        GlobalState.PlayBack__startIndex = NaN;
+        PlaybackState.PlayBack__startIndex = NaN;
         usedReasons.clear();
         this.progress.textContent = `再生中：${TT(doc.name)}`;
         document.title = `sakuzu — ${TT(doc.name)}`;

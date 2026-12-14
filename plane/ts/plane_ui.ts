@@ -1,9 +1,10 @@
 import { setOnSpeak } from "@i18n";
-import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, Block, CheckBox, Grid, TextBox, fgColor } from "@layout";
-
-import { GlobalState, setUrlOriginParams, urlBase, urlParams } from "./inference";
-import { makeToolButtons } from "./all_functions";
+import type { Block, CheckBox, Grid, TextBox } from "@layout";
+import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
 import { saveJson } from "./operation_storage";
+import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
+import { makeToolButtons } from "./tool_registry";
+import { ViewState } from "./view_state";
 
 export class Plane {
     menu_block : Block;
@@ -20,48 +21,48 @@ export class Plane {
     snap_to_grid! : CheckBox;
 
     constructor(){
-        GlobalState.Plane__one = this;
-        
+        ViewState.Plane__one = this;
+
         setUrlOriginParams();
         this.editMode = (urlParams.get("mode") == "edit");
-        
+
         const tool_buttons = makeToolButtons();
-        
-        GlobalState.Plane__one.show_axis = $checkbox({
+
+        ViewState.Plane__one.show_axis = $checkbox({
             text : "Axis",
             change : async (ev : Event)=>{
-                GlobalState.View__current!.dirty = true;
+                ViewState.View__current!.dirty = true;
             }
         });
 
-        GlobalState.Plane__one.show_grid = $checkbox({
+        ViewState.Plane__one.show_grid = $checkbox({
             text : "Grid",
             change : async (ev : Event)=>{
-                GlobalState.View__current!.dirty = true;                
+                ViewState.View__current!.dirty = true;
             }
         });
 
-        GlobalState.Plane__one.snap_to_grid = $checkbox({
+        ViewState.Plane__one.snap_to_grid = $checkbox({
             text : "Snap to Grid",
         });
 
         const save_anchor = $anchor({
         });
-        
+
         this.menu_block = $flex({
             children : [
-                GlobalState.Plane__one.show_axis
+                ViewState.Plane__one.show_axis
                 ,
-                GlobalState.Plane__one.show_grid
+                ViewState.Plane__one.show_grid
                 ,
-                GlobalState.Plane__one.snap_to_grid
+                ViewState.Plane__one.snap_to_grid
                 ,
                 $button({
                     width : "24px",
                     height : "24px",
                     url : `${urlBase}/../plane/images/undo.png`,
                     click : async(ev : MouseEvent)=>{
-                        await GlobalState.View__current!.undo();
+                        await ViewState.View__current!.undo();
                     }
                 })
                 ,
@@ -70,7 +71,7 @@ export class Plane {
                     height : "24px",
                     url : `${urlBase}/../plane/images/redo.png`,
                     click : async(ev : MouseEvent)=>{
-                        await GlobalState.View__current!.redo();
+                        await ViewState.View__current!.redo();
                     }
                 })
                 ,
@@ -84,18 +85,18 @@ export class Plane {
                 save_anchor
             ],
         });
-    
+
         this.tool_block = $grid({
             id : "tool-block",
             columns  : "36px 36px",
             children : tool_buttons,
         });
-    
+
         this.text_block = $flex({
             id : "text-block",
             children : [],
         });
-    
+
         this.canvas_block = $block({
             width:"960px",
             height:"480px",
@@ -103,19 +104,19 @@ export class Plane {
             color : fgColor,
             // backgroundColor : "cornsilk"
         });
-    
+
         this.property_block = $grid({
             id : "property-div",
             columns  : "50% 50%",
             children : [],
         });
-    
+
         this.shapes_block = $flex({
             id : "shapes-block",
             direction : "column",
             children : [],
-        });       
-        
+        });
+
         this.narration_box = $textbox({
             id : "narration-box",
             text : "",
@@ -130,10 +131,54 @@ export class Plane {
         });
     }
 
-    clearPlane(){    
+    clearPlane(){
         this.text_block.div.innerHTML = "";
         this.narration_box.div.innerHTML = "";
     }
 }
 
 console.log(`Loaded: plane-ui`);
+
+export function makeCanvas(div : HTMLElement) : HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    canvas.id = "main-canvas";
+    canvas.style.width  = "100%";
+    canvas.style.height = "100%";
+
+    div.append(canvas);
+
+    return canvas;
+}
+
+export function makeGrid(plane : Plane){
+    const root = $grid({
+        rows     : "25px 100% 25px 80px",
+        children:[
+            $grid({
+                children: [
+                    plane.menu_block
+                ]
+            })
+            ,
+            $grid({
+                columns  : "50px 50% 50% 300px",
+
+                children : [
+                    plane.tool_block
+                    ,
+                    plane.text_block
+                    ,
+                    plane.canvas_block
+                    ,
+                    plane.property_block
+                ]
+            })
+            ,
+            plane.shapes_block
+            ,
+            plane.narration_box
+        ]
+    });
+
+    return root;
+}

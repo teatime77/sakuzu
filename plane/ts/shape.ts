@@ -1,17 +1,84 @@
-///<reference path="json.ts" />
-
-import { TT, areSetsEqual, permutation, Vec2, Reading, token, MyError, assert, range } from "@i18n";
-import { fgColor } from "@layout"
-
-import { LineKind, ShapeMode } from "./enums";
-import { pointOnLines, pointOnCircleArcs, congruentTriangles, similarTriangles, defaultLineWidth, OverLineWidth, GlobalState, AppServices } from "./inference";
-import { MathEntity, fromXPixScale, fromYPixScale, TextBlock } from "./json";
-import { Arc__getAngles, calcFootOfPerpendicular, getModeColor, isBetweenAngles, modePointRadius, Point__zero } from "./all_functions";
-import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints } from "./relations";
-import { distanceFromLine } from "./geometry_math";
-
+import { areSetsEqual, assert, MyError, permutation, range, Reading, token, TT, upperLatinLetters, Vec2 } from "@i18n";
+import { fgColor } from "@layout";
+import { fromXPixScale, fromYPixScale } from "./canvas_coordinates";
 import type { Constraint } from "./constraint";
-import type { LengthSymbol, Angle } from "./dimension_symbol";
+import type { Angle, LengthSymbol } from "./dimension_symbol";
+import { defaultLineWidth, getModeColor, modePointRadius, OverLineWidth } from "./display_settings";
+import { EntityState } from "./entity_state";
+import { LineKind, ShapeMode } from "./enums";
+import { calcFootOfPerpendicular, distanceFromLine, isBetweenAngles } from "./geometry_math";
+import type { Widget } from "./json";
+import { MathEntity, TextBlock } from "./json";
+import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, congruentTriangles, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints, pointOnCircleArcs, pointOnLines, similarTriangles } from "./relations";
+import { ViewState } from "./view_state";
+
+export function isTriangle(obj : any) : obj is Triangle {
+    return obj instanceof Triangle;
+}
+
+export function isPoint(obj : any) : obj is Point {
+    return obj instanceof Point;
+}
+
+export function isPolygon(obj : any) : obj is Polygon {
+    return obj instanceof Polygon;
+}
+
+export function isShape(obj : any) : obj is Shape {
+    return obj instanceof Shape;
+}
+
+export function isAbstractLine(obj : any) : obj is AbstractLine {
+    return obj instanceof AbstractLine;
+}
+
+export function isCircleArc(obj : any) : obj is CircleArc {
+    return obj instanceof CircleArc;
+}
+
+export function isCircle(obj : any) : obj is Circle {
+    return obj instanceof Circle;
+}
+
+export function pairKey(a : Widget, b : Widget) : string {
+    return a.id <= b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`;
+}
+
+function makeName(){
+    const points = ViewState.View__current!.allRealShapes().filter(x => isPoint(x)).concat(ViewState.Point__tempPoints);
+
+    const upper_latin_letters = upperLatinLetters;
+    const idxes = points.map(x => upper_latin_letters.indexOf(x.name));
+
+    let name : string;
+    if(idxes.length == 0){
+        name = upper_latin_letters[0];
+    }
+    else{
+        const max_idx = Math.max(...idxes);
+        if(max_idx == -1){
+            name = upper_latin_letters[0];
+        }
+        else if(max_idx + 1 < upper_latin_letters.length){
+            name = upper_latin_letters[max_idx + 1];
+        }
+        else{
+            throw new MyError();
+        }
+    }
+}
+
+export function Point__zero() : Point {
+    return Point__fromArgs(Vec2.zero());
+}
+
+export function Arc__getAngles(center : Point | Vec2, pointA : Point | Vec2, pointB : Point | Vec2) : [number, number] {
+    const center_pos = ( isPoint(center) ? center.position : center);
+    const pointA_pos = ( isPoint(pointA) ? pointA.position : pointA);
+    const pointB_pos = ( isPoint(pointB) ? pointB.position : pointB);
+
+    return [pointA_pos, pointB_pos].map(p => p.sub(center_pos)).map(v => Math.atan2(v.y, v.x)) as [number, number];
+}
 
 export abstract class Shape extends MathEntity {
     name      : string = "";
@@ -79,7 +146,7 @@ export abstract class Shape extends MathEntity {
             this.caption!.updateTextDiv();
         }
 
-        GlobalState.View__current!.dirty = true;
+        ViewState.View__current!.dirty = true;
     }
 
     getProperties(){
@@ -88,13 +155,13 @@ export abstract class Shape extends MathEntity {
         ]);
     }
 
-    isNear(position : Vec2) : boolean {        
+    isNear(position : Vec2) : boolean {
         return false;
     }
 
     modeColor() : string {
         if(this.mode == ShapeMode.none){
-            return this.color;            
+            return this.color;
         }
         else{
             return getModeColor(this.mode);
@@ -105,11 +172,11 @@ export abstract class Shape extends MathEntity {
         return (this.isOver ? OverLineWidth : this.lineWidth);
     }
 
-    calc(){      
+    calc(){
         this.constraints.forEach(x => x.applyConstraint(this));
     }
 
-    updateCaption(){ 
+    updateCaption(){
     }
 
     shapePointerdown(position : Vec2){
@@ -126,19 +193,19 @@ export abstract class Shape extends MathEntity {
         return new Reading(this, token(name), []);
     }
 
-    show(){        
+    show(){
         if(this.caption != undefined){
             this.caption.show()
         }
     }
 
-    hide(){        
+    hide(){
         if(this.caption != undefined){
             this.caption.hide()
         }
     }
 
-    delete(deleted : Set<string>){        
+    delete(deleted : Set<string>){
         if(deleted.has(this.id)){
             return;
         }
@@ -180,11 +247,11 @@ export class Point extends Shape {
             this.setPosition(obj.position);
         }
 
-        GlobalState.Point__tempPoints.push(this);
+        ViewState.Point__tempPoints.push(this);
     }
 
     copy() : Point {
-        return AppServices.Point__fromArgs(this.position.copy());
+        return Point__fromArgs(this.position.copy());
     }
 
 
@@ -193,8 +260,8 @@ export class Point extends Shape {
 
         this.updateCaption();
 
-        GlobalState.View__current!.changed.add(this);
-        GlobalState.View__current!.dirty = true;
+        ViewState.View__current!.changed.add(this);
+        ViewState.View__current!.dirty = true;
     }
 
     getBounds() : (AbstractLine | CircleArc)[] {
@@ -226,7 +293,7 @@ export class Point extends Shape {
     }
 
     isNear(position : Vec2) : boolean {
-        return GlobalState.View__current!.isNear(position.distance(this.position));
+        return ViewState.View__current!.isNear(position.distance(this.position));
     }
 
     draw() : void {
@@ -235,16 +302,16 @@ export class Point extends Shape {
         const radius = modePointRadius(this.mode);
         if(this.visible){
 
-            GlobalState.View__current!.drawCircleRaw(this.position, radius, color);
+            ViewState.View__current!.drawCircleRaw(this.position, radius, color);
         }
         else{
 
-            GlobalState.View__current!.drawCircleRaw(this.position, radius, color, defaultLineWidth);
+            ViewState.View__current!.drawCircleRaw(this.position, radius, color, defaultLineWidth);
         }
-        
+
         if(this.isOver){
 
-            GlobalState.View__current!.drawCircleRaw(this.position, 3 * GlobalState.Point__radius!, "gray", defaultLineWidth);
+            ViewState.View__current!.drawCircleRaw(this.position, 3 * ViewState.Point__radius!, "gray", defaultLineWidth);
         }
     }
 
@@ -320,7 +387,7 @@ export class Point extends Shape {
             return this.textReading(TT("Draw a point on the circle."));
         }
         else if(this.bound instanceof Arc){
-            return this.textReading(TT("Draw a point on the arc."));            
+            return this.textReading(TT("Draw a point on the arc."));
         }
         else{
             return this.textReading(TT("Draw a point."));
@@ -342,8 +409,6 @@ export class Point extends Shape {
     }
 }
 
-
-
 export abstract class AbstractLine extends Shape {
     lineKind : number;
     pointA : Point;
@@ -357,7 +422,6 @@ export abstract class AbstractLine extends Shape {
         this.lineKind = obj.lineKind;
         this.pointA = obj.pointA;
     }
-
 
 
     dependencies() : MathEntity[] {
@@ -381,26 +445,26 @@ export abstract class AbstractLine extends Shape {
 
     isNear(position : Vec2) : boolean {
         const distance = distanceFromLine(this.normal(), this.pointA.position, position);
-        return GlobalState.View__current!.isNear(distance);
+        return ViewState.View__current!.isNear(distance);
     }
 
     draw() : void {
-        const l = GlobalState.View__current!.max.distance(GlobalState.View__current!.min);
+        const l = ViewState.View__current!.max.distance(ViewState.View__current!.min);
         const p_minus = this.pointA.position.add(this.e.mul(-l));
         const p_plus  = this.pointA.position.add(this.e.mul( l));
-        
+
         switch(this.lineKind){
         case LineKind.line_segment:
         case LineKind.line:
-            GlobalState.View__current!.drawLine(this, p_minus, p_plus); 
+            ViewState.View__current!.drawLine(this, p_minus, p_plus);
             break;
 
         case LineKind.ray:
-            GlobalState.View__current!.drawLine(this, this.pointA.position, p_plus); 
+            ViewState.View__current!.drawLine(this, this.pointA.position, p_plus);
             break;
 
         case LineKind.ray_reverse:
-            GlobalState.View__current!.drawLine(this, this.pointA.position, p_minus); 
+            ViewState.View__current!.drawLine(this, this.pointA.position, p_minus);
             break;
         }
     }
@@ -491,7 +555,7 @@ export class LineByPoints extends AbstractLine {
     }
 
     draw() : void {
-        GlobalState.View__current!.drawLineWith2Points(this, this.pointB);
+        ViewState.View__current!.drawLineWith2Points(this, this.pointB);
     }
 
     reading(): Reading {
@@ -518,10 +582,7 @@ export class LineByPoints extends AbstractLine {
     }
 }
 
-
-
-
-export class ParallelLine extends AbstractLine {   
+export class ParallelLine extends AbstractLine {
     line : AbstractLine;
 
     constructor(obj : { lineKind : number, pointA: Point, line: AbstractLine }){
@@ -556,7 +617,6 @@ export class ParallelLine extends AbstractLine {
     }
 }
 
-
 export abstract class CircleArcEllipse extends Shape {
     center : Point;
 
@@ -584,7 +644,7 @@ export abstract class CircleArc extends CircleArcEllipse {
         const theta = Math.atan2(v.y, v.x);
         const x = this.radius() * Math.cos(theta);
         const y = this.radius() * Math.sin(theta);
-        
+
         const new_pos = this.center.position.add( new Vec2(x, y) );
         point.setPosition(new_pos);
     }
@@ -613,13 +673,13 @@ export abstract class Circle extends CircleArc {
 
     isNear(position : Vec2) : boolean {
         const r = position.distance(this.center.position);
-        return GlobalState.View__current!.isNear( Math.abs(r - this.radius()) );
+        return ViewState.View__current!.isNear( Math.abs(r - this.radius()) );
     }
 
     draw() : void {
         const stroke_color = this.modeColor();
         const line_width = this.modeLineWidth();
-        GlobalState.View__current!.drawCircle(this, this.center.position, this.radius());
+        ViewState.View__current!.drawCircle(this, this.center.position, this.radius());
     }
 }
 
@@ -641,7 +701,7 @@ export class CircleByPoint extends Circle {
         return super.dependencies().concat([ this.point ]);
     }
 
-    calc(){        
+    calc(){
     }
 
     radius() : number {
@@ -658,7 +718,6 @@ export class CircleByPoint extends Circle {
         addPointOnCircleArcs(this.point, this);
     }
 }
-
 
 export class CircleByRadius extends Circle {
     lengthSymbol : LengthSymbol;
@@ -691,7 +750,6 @@ export class CircleByRadius extends Circle {
     }
 }
 
-
 export class Ellipse extends CircleArcEllipse {
     xPoint  : Point;
     radiusY : number;
@@ -705,7 +763,7 @@ export class Ellipse extends CircleArcEllipse {
 
     setRadiusY(radiusY : number){
         this.radiusY = radiusY;
-        GlobalState.View__current!.dirty = true;
+        ViewState.View__current!.dirty = true;
     }
 
     getAllShapes(shapes : MathEntity[]){
@@ -726,10 +784,9 @@ export class Ellipse extends CircleArcEllipse {
         const color = this.modeColor();
         const line_width = (this.isOver || this.mode != ShapeMode.none ? 3 : 1);
 
-        GlobalState.View__current!.drawEllipse(this.center.position, radius_x, this.radiusY, rotation, color, line_width);
+        ViewState.View__current!.drawEllipse(this.center.position, radius_x, this.radiusY, rotation, color, line_width);
     }
 }
-
 
 export abstract class Arc extends CircleArc {
 }
@@ -754,13 +811,13 @@ export class ArcByPoint extends Arc {
         return super.dependencies().concat([ this.pointA, this.pointB ]);
     }
 
-    calc(){        
+    calc(){
         this.adjustPosition(this.pointB, this.pointB.position);
     }
 
     isNear(position : Vec2) : boolean {
         const r = position.distance(this.center.position);
-        if(GlobalState.View__current!.isNear( Math.abs(r - this.radius()) )){
+        if(ViewState.View__current!.isNear( Math.abs(r - this.radius()) )){
 
             const v = position.sub(this.center.position);
             let theta = Math.atan2(v.y, v.x);
@@ -775,7 +832,7 @@ export class ArcByPoint extends Arc {
 
     draw(): void {
         const [startAngle, endAngle] = Arc__getAngles(this.center, this.pointA, this.pointB);
-        GlobalState.View__current!.drawArc(this, this.center.position, this.radius(), startAngle, endAngle);
+        ViewState.View__current!.drawArc(this, this.center.position, this.radius(), startAngle, endAngle);
     }
 
     radius() : number {
@@ -793,8 +850,6 @@ export class ArcByPoint extends Arc {
         addPointOnCircleArcs(this.pointB, this);
     }
 }
-
-
 
 export abstract class ArcByRadius extends Arc {
     startAngle : number;
@@ -822,12 +877,12 @@ export abstract class ArcByRadius extends Arc {
 
 
     setOrder(){
-        if(GlobalState.MathEntity__orderSet.has(this)){
+        if(EntityState.MathEntity__orderSet.has(this)){
             return;
         }
 
-        this.order = GlobalState.MathEntity__orderSet.size;
-        GlobalState.MathEntity__orderSet.add(this);
+        this.order = EntityState.MathEntity__orderSet.size;
+        EntityState.MathEntity__orderSet.add(this);
 
         this.pointA.setOrder();
         this.pointB.setOrder();
@@ -839,7 +894,7 @@ export abstract class ArcByRadius extends Arc {
 
         const x = this.center.position.x + length * Math.cos(theta);
         const y = this.center.position.y + length * Math.sin(theta);
-        
+
         return new Vec2(x, y);
     }
 
@@ -853,19 +908,19 @@ export abstract class ArcByRadius extends Arc {
         else{
             this.endAngle   = theta;
         }
-        
+
         const new_pos = this.positionFromAngle(theta);
         point.setPosition(new_pos);
     }
 
-    calc(){        
+    calc(){
         this.pointA.setPosition( this.positionFromAngle(this.startAngle) )
         this.pointB.setPosition( this.positionFromAngle(this.endAngle) )
     }
 
     isNear(position : Vec2) : boolean {
         const r = position.distance(this.center.position);
-        if(GlobalState.View__current!.isNear( Math.abs(r - this.radius()) )){
+        if(ViewState.View__current!.isNear( Math.abs(r - this.radius()) )){
 
             const v = position.sub(this.center.position);
             const th = Math.atan2(v.y, v.x);
@@ -887,7 +942,7 @@ export abstract class ArcByRadius extends Arc {
     }
 
     draw(): void {
-        GlobalState.View__current!.drawArc(this, this.center.position, this.radius(), this.startAngle, this.endAngle);
+        ViewState.View__current!.drawArc(this, this.center.position, this.radius(), this.startAngle, this.endAngle);
     }
 
     reading(): Reading {
@@ -898,10 +953,9 @@ export abstract class ArcByRadius extends Arc {
         super.setRelations();
 
         addPointOnCircleArcs(this.pointA, this);
-        addPointOnCircleArcs(this.pointB, this);        
+        addPointOnCircleArcs(this.pointB, this);
     }
 }
-
 
 export class ArcByLengthSymbol extends ArcByRadius {
     lengthSymbol : LengthSymbol;
@@ -936,8 +990,6 @@ export class ArcByLengthSymbol extends ArcByRadius {
     }
 }
 
-
-
 export class ArcByCircle extends ArcByRadius {
     circle : CircleArc;
 
@@ -968,8 +1020,6 @@ export class ArcByCircle extends ArcByRadius {
     }
 }
 
-
-
 export class Polygon extends Shape {
     points : Point[];
     lines  : AbstractLine[];
@@ -987,7 +1037,7 @@ export class Polygon extends Shape {
 
     shrinkPoints() : Vec2[] {
         const positions = this.points.map(x => x.position);
-        
+
         let center = positions[0];
         positions.slice(1).forEach(x => center = center.add(x));
 
@@ -997,7 +1047,7 @@ export class Polygon extends Shape {
         for(const position of positions){
             const v = position.sub(center);
             const len = v.len();
-            const diff = GlobalState.View__current!.fromXPixScale(1 * OverLineWidth);
+            const diff = ViewState.View__current!.fromXPixScale(1 * OverLineWidth);
             const shrinked_v = v.unit().mul(len - diff);
             const new_position = center.add(shrinked_v);
             shrinked_positions.push(new_position);
@@ -1011,12 +1061,12 @@ export class Polygon extends Shape {
 
         if([ShapeMode.target1, ShapeMode.target2].includes(this.mode)){
             const positions = this.points.map(x => x.position);
-            GlobalState.View__current!.drawPolygonRaw(positions, color, NaN, true);
+            ViewState.View__current!.drawPolygonRaw(positions, color, NaN, true);
 
             return;
         }
 
-        const radius = (this.mode == ShapeMode.none ? 1 : 2) * GlobalState.Point__radius!;
+        const radius = (this.mode == ShapeMode.none ? 1 : 2) * ViewState.Point__radius!;
 
         let positions : Vec2[];
         if(this.mode == ShapeMode.none){
@@ -1027,11 +1077,11 @@ export class Polygon extends Shape {
         }
 
         for(const position of positions){
-            GlobalState.View__current!.drawCircleRaw(position, radius, color);
+            ViewState.View__current!.drawCircleRaw(position, radius, color);
         }
 
         const line_width = (this.mode == ShapeMode.none ? defaultLineWidth : OverLineWidth);
-        GlobalState.View__current!.drawPolygonRaw(positions, color, line_width, false);
+        ViewState.View__current!.drawPolygonRaw(positions, color, line_width, false);
     }
 
     getAllShapes(shapes : MathEntity[]){
@@ -1044,7 +1094,7 @@ export class Polygon extends Shape {
         case 3:
             return new Reading(this, TT('Draw a triangle.'), []);
         case 4:
-            return new Reading(this, TT('Draw a quadrilateral.'), []);        
+            return new Reading(this, TT('Draw a quadrilateral.'), []);
         }
 
         throw new MyError();
@@ -1074,14 +1124,12 @@ export class Polygon extends Shape {
     }
 }
 
-
-
-export class Triangle extends Polygon {  
+export class Triangle extends Polygon {
 
     angleIndex(angle : Angle) : number {
         const idx = this.points.indexOf(angle.intersection);
         if(idx != -1){
-        
+
             const other_points = [0, 1, 2].filter(i => i != idx).map(i => this.points[i]);
             assert(other_points.length == 2);
             for(const [p1, p2] of permutation<Point>(other_points)){
@@ -1111,7 +1159,7 @@ export class Triangle extends Polygon {
     }
 
     isCongruent(triangle : Triangle) : boolean {
-        for(const triangles of congruentTriangles){   
+        for(const triangles of congruentTriangles){
             if(triangles.some(x => x.isEqual(this))){
                 return triangles.some(x => x.isEqual(triangle));
             }
@@ -1125,7 +1173,7 @@ export class Triangle extends Polygon {
             return true;
         }
 
-        for(const triangles of similarTriangles){   
+        for(const triangles of similarTriangles){
             if(triangles.some(x => x.isEqual(this))){
                 return triangles.some(x => x.isEqual(triangle));
             }
@@ -1135,7 +1183,6 @@ export class Triangle extends Polygon {
     }
 
 }
-
 
 export class Quadrilateral extends Polygon {
     isParallelogram() : boolean {
@@ -1153,6 +1200,26 @@ export class Quadrilateral extends Polygon {
     }
 }
 
-
-
 console.log(`Loaded: shape`);
+
+export function makeLineSegment(pointA: Point, pointB: Point) : LineByPoints {
+    return new LineByPoints({ lineKind : LineKind.line_segment, pointA, pointB });
+}
+
+export function makeRay(pointA: Point, pointB: Point) : LineByPoints{
+    return new LineByPoints({ lineKind : LineKind.ray, pointA, pointB });
+}
+
+export function Point__fromArgs(position : Vec2) : Point {
+    return new Point( { position } );
+}
+
+export function Triangle__fromPoints(points : Point[]) : Triangle {
+    const lines = range(3).map(i => getCommonLineOfPoints(points[i], points[(i + 1) % 3])) as AbstractLine[];
+    if(lines.some(x => x == undefined)){
+        throw new MyError();
+    }
+
+    const triangle = new Triangle({points, lines});
+    return triangle;
+}

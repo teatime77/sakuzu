@@ -1,16 +1,14 @@
-///<reference path="shape.ts" />
-///<reference path="statement.ts" />
-
-import { MyError, Reading, TT, assert, Vec2 } from "@i18n";
-import { App, parseMath } from "@parser";
-
-import { AppServices } from "./inference";
-import { MathEntity, TextBlock } from "./json"
-import { Angle__setEqualAngleMarks, lastShape, LengthSymbol__setEqualLengthKinds, sortShape } from "./all_functions";
+import type { Vec2 } from "@i18n";
+import { MyError, Reading, TT, assert } from "@i18n";
+import type { App } from "@parser";
+import { parseMath } from "@parser";
+import type { LengthSymbol } from "./dimension_symbol";
+import { Angle, Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
+import { makeEquationTextBlock } from "./equation_text";
+import type { MathEntity, TextBlock } from "./json";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
-
-import { Shape, Point, AbstractLine, LineByPoints } from "./shape";
-import { LengthSymbol, Angle } from "./dimension_symbol";
+import type { AbstractLine, LineByPoints, Point, Shape } from "./shape";
+import { lastShape, sortShape } from "./shape_order";
 import { Statement } from "./statement";
 
 export abstract class Constraint extends Statement {
@@ -27,10 +25,10 @@ export abstract class Constraint extends Statement {
         }
     }
 
-    applyConstraint(shape : Shape){        
+    applyConstraint(shape : Shape){
     }
-    
-    draw(): void {        
+
+    draw(): void {
     }
 }
 
@@ -105,7 +103,6 @@ export class LengthEqualityConstraint extends Constraint {
     }
 }
 
-
 export class AngleEqualityConstraint extends Constraint {
     equation : App | undefined;
 
@@ -117,8 +114,8 @@ export class AngleEqualityConstraint extends Constraint {
             assert(angles.length == 2);
             const text = `${angles[0].name} == ${angles[1].name}`;
             this.equation = parseMath(text) as App;
-            
-            this.textBlock = AppServices.makeEquationTextBlock(this, this.equation);
+
+            this.textBlock = makeEquationTextBlock(this, this.equation);
         }
         else{
 
@@ -139,7 +136,6 @@ export class AngleEqualityConstraint extends Constraint {
         return new Reading(this, "", []);
     }
 }
-
 
 abstract class LineConstraint extends Constraint {
     lineA : AbstractLine;
@@ -169,10 +165,10 @@ export abstract class ParallelPerpendicularConstraint extends LineConstraint {
     }
 
     calc(): void {
-        this.lineB.pointB.calc();        
+        this.lineB.pointB.calc();
     }
 
-    applyConstraint(shape : Shape){  
+    applyConstraint(shape : Shape){
         assert(shape == this.lineB.pointB);
         const AB = this.lineB.pointB.sub(this.lineB.pointA);
         let newAB : Vec2;
@@ -195,7 +191,6 @@ export class ParallelConstraint extends ParallelPerpendicularConstraint {
     }
 }
 
-
 export class PerpendicularConstraint extends ParallelPerpendicularConstraint {
     setRelations(){
         super.setRelations();
@@ -203,5 +198,8 @@ export class PerpendicularConstraint extends ParallelPerpendicularConstraint {
     }
 }
 
-
 console.log(`Loaded: constraint`);
+
+export function isAngleEqualityConstraint(obj : any) : obj is AngleEqualityConstraint {
+    return obj instanceof AngleEqualityConstraint;
+}

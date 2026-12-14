@@ -1,34 +1,40 @@
-import { assert, msg, MyError, getPlayMode, PlayMode, sleep, setPlayMode, Speech, unique } from "@i18n";
+import { assert, getPlayMode, msg, MyError, PlayMode, setPlayMode, sleep, Speech, unique } from "@i18n";
+import { idMap } from "./entity_state";
 import { ShapeMode } from "./enums";
-import { AppServices, GlobalState, idMap } from "./inference";
-import { ClickShape, ClickTerm, ToolSelection, ToolFinish, EnumSelection, PropertySetting } from "./operation";
-import type { Operation } from "./operation";
 import type { MathEntity } from "./json";
-import type { Shape } from "./shape";
-import type { View } from "./view";
-import { isExprTransformBuilder, isShape, isTextBlock } from "./type_guards";
+import { isTextBlock } from "./json";
+import type { Operation } from "./operation";
+import { ClickShape, ClickTerm, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_pointer";
-// Existing presentation and property helpers remain until their separate refactor.
-import { playShape, setProperty } from "./all_functions";
+import { playShape } from "./playback_presentation";
+import { PlaybackState } from "./playback_state";
+import { setProperty } from "./property_access";
+import { showPropertyDlg } from "./property_panel";
+import type { Shape } from "./shape";
+import { isShape } from "./shape";
+import { Builder__setToolByName, isExprTransformBuilder } from "./tool";
+import { ToolState } from "./tool_state";
+import type { View } from "./view";
+import { ViewState } from "./view_state";
 
 export async function playBack(play_mode : PlayMode){
-    const view : View = GlobalState.View__current!;
+    const view : View = ViewState.View__current!;
 
     const operations_copy = view.operations.slice();
     view.restoreView();
     view.clearCanvas();
 
-    if(!isNaN(GlobalState.PlayBack__startIndex)){
+    if(!isNaN(PlaybackState.PlayBack__startIndex)){
         play_mode = PlayMode.fastForward;
     }
-    
+
     setPlayMode(play_mode);
 
-    GlobalState.playBackOperations = new PlayBack(view, operations_copy);
+    PlaybackState.playBackOperations = new PlayBack(view, operations_copy);
 
     assert(view.shapes.length == 0);
 
-    await GlobalState.playBackOperations.play();
+    await PlaybackState.playBackOperations.play();
 
     view.restoreView();
 
@@ -57,8 +63,8 @@ export class PlayBack {
     }
 
     next() : Operation {
-        if(this.index == GlobalState.PlayBack__startIndex && getPlayMode() == PlayMode.fastForward){
-            GlobalState.PlayBack__startIndex = NaN;
+        if(this.index == PlaybackState.PlayBack__startIndex && getPlayMode() == PlayMode.fastForward){
+            PlaybackState.PlayBack__startIndex = NaN;
             setPlayMode(PlayMode.normal);
         }
 
@@ -77,9 +83,9 @@ export class PlayBack {
     }
 
     async play(){
-        GlobalState.View__isPlayBack = true;
+        PlaybackState.View__isPlayBack = true;
 
-        const view : View = GlobalState.View__current!;
+        const view : View = ViewState.View__current!;
         let start_shape_idx = view.shapes.length;
 
         const speech = new Speech();
@@ -89,16 +95,16 @@ export class PlayBack {
 
         while(!this.done()){
             if(getPlayMode() == PlayMode.stop){
-    
+
                 // view.operations = operations_copy;
                 break;
             }
-    
+
             while(this.peek() instanceof EnumSelection){
                 msg(`wait for show menu`);
                 await sleep(100);
             }
-    
+
             const operation = this.next();
             view.addOperation(operation);
             if(operation instanceof ClickShape){
@@ -121,12 +127,12 @@ export class PlayBack {
                         throw new MyError();
                     }
                 }
-                await GlobalState.Builder__tool!.click(view, operation.position, shape);
+                await ToolState.Builder__tool!.click(view, operation.position, shape);
             }
             else if(operation instanceof ClickTerm){
-                if( isExprTransformBuilder(GlobalState.Builder__tool)){
+                if( isExprTransformBuilder(ToolState.Builder__tool)){
                     const [textBlock, term] = operation.getTextBlockTerm();
-                    await GlobalState.Builder__tool.termClick(term, textBlock);
+                    await ToolState.Builder__tool.termClick(term, textBlock);
                 }
                 else{
                     throw new MyError();
@@ -134,11 +140,11 @@ export class PlayBack {
             }
             else if(operation instanceof ToolSelection){
                 await moveToolSelectionPointer(operation);
-                await AppServices.Builder__setToolByName(operation.toolName, false);
+                await Builder__setToolByName(operation.toolName, false);
             }
             else if(operation instanceof ToolFinish){
-                assert(GlobalState.Builder__toolName == operation.toolName);
-                await GlobalState.Builder__tool!.finish(view);
+                assert(ToolState.Builder__toolName == operation.toolName);
+                await ToolState.Builder__tool!.finish(view);
             }
             else if(operation instanceof PropertySetting){
                 const shape = view.allShapes().find(x => x.id == operation.id)!;
@@ -148,7 +154,7 @@ export class PlayBack {
                 }
 
                 if([ "name", "lineKind", "angleMark" ].includes(operation.name)){
-                    await AppServices.showPropertyDlg(shape, operation);
+                    await showPropertyDlg(shape, operation);
                 }
                 else{
                     setProperty(shape, operation.name, operation.value);
@@ -157,45 +163,45 @@ export class PlayBack {
             else{
                 throw new MyError();
             }
-    
-            if(GlobalState.Builder__tool!.done){
-                GlobalState.Builder__tool!.done = false;
-    
+
+            if(ToolState.Builder__tool!.done){
+                ToolState.Builder__tool!.done = false;
+
                 const shapes = view.shapes.slice(start_shape_idx);
                 for(const shape of shapes){
                     let sub_shapes : Shape[] = [];
                     shape.getAllShapes(sub_shapes);
                     sub_shapes = unique(sub_shapes);
-    
+
                     sub_shapes.forEach(x => x.show());
                     new_shapes = unique(new_shapes.concat(sub_shapes));
-    
+
                     const named_sub_shapes = sub_shapes.filter(x => isShape(x) && x.name != "") as Shape[];
                     named_sub_shapes.forEach(x => named_all_shape_map.set(x.name, x));
-            
+
                     // shape.allShapes().forEach(x => x.show());
-    
+
                     shape.setRelations();
-            
+
                     if(shape.mute){
                         continue;
                     }
-    
+
                     await playShape(speech, new_shapes, named_all_shape_map, shape);
                 }
-    
+
                 start_shape_idx = view.shapes.length;
                 await speech.waitEnd();
             }
-    
+
             view.dirty = true;
         }
-    
+
         new_shapes.forEach(x => {x.show(); x.setMode(ShapeMode.none); });
 
-        GlobalState.View__isPlayBack = false;
+        PlaybackState.View__isPlayBack = false;
 
         setPlayMode(PlayMode.stop);
-        GlobalState.PlayBack__startIndex = NaN;    
+        PlaybackState.PlayBack__startIndex = NaN;
     }
 }
