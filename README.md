@@ -24,6 +24,18 @@ npm run preview
 
 `dist/`が静的配信用の成果物です。独立起動と画面接続は`app/main.ts`、ローカル教材とグラフは`app/lessons.ts`、再生の排他と停止は`app/playback-control.ts`が担当します。クラウド教材管理・認証・他アプリの起動は含みません。
 
+開発サーバー起動中は、`app/local-files.ts`の関数でサーバーPCのファイルを操作できます。
+
+```ts
+import { listFiles, readTextFile, writeTextFile } from "./local-files";
+
+const names = await listFiles("tmp");
+const text = await readTextFile("tmp/メモ.txt");
+await writeTextFile("tmp/保存.txt", text);
+```
+
+パスはプロジェクトルート基準の相対パス、またはルート内の絶対パスです。`listFiles`は直下の通常ファイル名だけを名前順で返し、サブフォルダーやシンボリックリンクは含めません。読書きはUTF-8で、保存は新規作成・上書きに対応します。親フォルダーは事前に作成してください。失敗時はPromiseが例外で終了します。`tools/local-files-plugin.ts`がAPIを提供し、ルート外へのアクセスと別オリジンからの要求を拒否します。このAPIは`npm run dev`専用で、ビルド成果物や`npm run preview`では利用できません。
+
 作図の関数・状態は機能ごとに配置しています。推論の判定・生成は`plane/ts/deduction/`の対応するファイル、座標計算は`geometry_math.ts`、属性編集は`property.ts`、履歴表示は`shape_history.ts`、再生制御と再生時の表示は`playback.ts`、操作記録の入力・読込・保存は`operation.ts`にあります。再生・属性・文字表示・ツールは、本体と、下位のクラスからも使う状態・接続・補助処理の`*_context.ts`にまとめています。`bootstrap.ts`の`initializePlaneServices()`で文字表示・属性画面・ツール・関係検索を接続してから、`Plane`を生成します。作図内部のimportは機能のファイルを直接参照し、`index.ts`はアプリ向けの公開APIをまとめます。配置と依存関係は[plane/docs/modules.md](plane/docs/modules.md)を参照してください。
 
 `npm run check:cycles`は、型だけの依存を除いた実行時のimport/exportを解析し、`plane/ts`が関わる循環参照を確認します。`npm run check:cycles -- .`ではプロジェクト全体を対象にします。これはソースの依存解析であり、画面や教材再生の動作確認ではありません。

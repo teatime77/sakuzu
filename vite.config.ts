@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { localFilesPlugin } from "./tools/local-files-plugin";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
@@ -9,6 +10,7 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
     root,
     base: "./",
+    plugins: [localFilesPlugin()],
     resolve: {
         alias: {
             "@plane": path.resolve(root, "plane/ts"),
