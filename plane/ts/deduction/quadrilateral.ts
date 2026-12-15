@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { assert, msg, MyError, range, TT } from "@i18n";
@@ -66,12 +67,36 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
 }
 
 export class ParallelogramClassifier extends QuadrilateralClassifier {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ParallelogramClassifier"),
+            className: "ParallelogramClassifier",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+            ...(Number.isFinite(this.shapeClass) ? {shapeClass: this.shapeClass} : {}),
+        };
+    }
+
     reading(): Reading {
         return this.textReading(TT("this is a parallelogram."));
     }
 }
 
 export class RhombusClassifier extends ParallelogramClassifier {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("RhombusClassifier"),
+            className: "RhombusClassifier",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+            ...(Number.isFinite(this.shapeClass) ? {shapeClass: this.shapeClass} : {}),
+        };
+    }
+
     reading(): Reading {
         return this.textReading(TT("this is a rhombus."));
     }

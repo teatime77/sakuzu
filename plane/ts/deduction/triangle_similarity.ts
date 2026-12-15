@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { TT, range } from "@i18n";
@@ -9,6 +10,17 @@ import type { Triangle } from "../shape";
 import { Statement } from "../statement";
 
 export class TriangleSimilarity extends Statement {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("TriangleSimilarity"),
+            className: "TriangleSimilarity",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+        };
+    }
+
     constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[] }){
         super(env, obj);
     }

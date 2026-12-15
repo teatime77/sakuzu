@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
 import { MyError, Reading, TT, Vec2, areSetsEqual, assert, permutation, range } from "@i18n";
 import { drawLine, fromXPixScale, fromYPixScale } from "./canvas_coordinates";
@@ -9,6 +10,20 @@ import { Mylist, addEqualLengths, angleKey, getCommonLineOfPoints, getCommonPoin
 import type { AbstractLine, ArcByRadius, CircleByRadius, Point } from "./shape";
 import { Shape, pairKey } from "./shape";
 export class Angle extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Angle"),
+            className: "Angle",
+            lineA: this.lineA.id,
+            directionA: this.directionA,
+            lineB: this.lineB.id,
+            directionB: this.directionB,
+            intersection: this.intersection.id,
+            angleMark: this.angleMark,
+            outerAngle: this.outerAngle,
+        };
+    }
+
     angleMark!  : number;
     lineA       : AbstractLine;
     directionA  : number;
@@ -293,6 +308,16 @@ export class DimensionLine extends Shape {
 }
 
 export class LengthSymbol extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("LengthSymbol"),
+            className: "LengthSymbol",
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+            lengthKind: this.lengthKind,
+        };
+    }
+
 
     pointA : Point;
     pointB : Point;

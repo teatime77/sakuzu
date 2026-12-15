@@ -6,8 +6,8 @@
  * 相対画像・翻訳URLのため画面はplane/index.htmlで開く。mode未指定は編集とする。
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
-import { $button, $flex, $grid, Layout } from "@layout";
-import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { $anchor, $button, $flex, $grid, Layout, saveBlob } from "@layout";
+import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, getShapesText, loadShapesJSON } from "@plane";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
@@ -36,6 +36,7 @@ async function start(): Promise<void> {
     const plane = new Plane(env);
     const lessons = new LessonBrowser(env, reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
+    const shapesAnchor = $anchor({});
     const controls = $flex({
         children: [
             $button({
@@ -52,6 +53,17 @@ async function start(): Promise<void> {
                     }
                 }
             }),
+            $button({
+                text: "図形JSON保存",
+                click: async () => {
+                    if (isPlaying()) return;
+                    try {
+                        saveBlob(shapesAnchor, "shapes", new Blob([getShapesText(env)], {type: "application/json"}));
+                    }
+                    catch (error) { reportError(error); }
+                }
+            }),
+            shapesAnchor,
             $button({
                 text: "Play",
                 click: async () => {
@@ -122,6 +134,10 @@ async function start(): Promise<void> {
             await runPlayback(env, async shouldStop => {
                 const data = JSON.parse(await file.text());
                 if (shouldStop()) {
+                    return;
+                }
+                if (data?.type === "sakuzu-shapes") {
+                    await loadShapesJSON(env, data);
                     return;
                 }
                 const operations = await loadOperationsJSON(env, data);

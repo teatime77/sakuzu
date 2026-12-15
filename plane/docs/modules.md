@@ -28,6 +28,8 @@
 | ツールの状態・検索・選択ボタン・履歴からの接続 | `tool_context.ts` |
 | 推論理由の選択 | `selection_dialog.ts` |
 | 操作記録の形式・文字入力・JSON読込・保存 | `operation.ts` |
+| 図形のプロパティJSON型 | `shape_json.ts` |
+| プロパティJSONの保存・constructorによる復元 | `shape_storage.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
 | 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
@@ -97,7 +99,9 @@ await initPlane(drawing.env, drawing.plane, drawing.root);
 await initPlane(theorem.env, theorem.plane, theorem.root);
 ```
 
-図形の生成は`new Point(env, {position: new Vec2(x, y)})`のように行う。操作履歴のAPIも`loadOperationsJSON(env, data)`、`getOperationsText(env)`、`playBack(env, mode)`のように対象Envを明示する。JSONにEnvやDOMの接頭辞は含めず、操作履歴のversion 3形式は維持する。図形のプロパティJSONによる復元はまだ追加していない。
+図形の生成は`new Point(env, {position: new Vec2(x, y)})`のように行う。操作履歴のAPIも`loadOperationsJSON(env, data)`、`getOperationsText(env)`、`playBack(env, mode)`のように対象Envを明示する。JSONにEnvやDOMの接頭辞は含めず、操作履歴のversion 3形式は維持する。
+
+プロパティJSONは`getShapeDocument(env)`または`getShapesText(env)`で保存し、`loadShapesJSON(env, data)`で復元する。constructorは変更せず、読込側で参照解決・生成順序・所有要素のID・関係登録を扱う。対応範囲は[shape-json.md](shape-json.md)を参照する。読込後は`Env.operationHistoryComplete`をfalseにし、不完全な操作履歴の保存・再生を拒否する。
 
 DOMのIDは`env.domId()`で作図ごとの接頭辞を付ける。ラベル削除・属性画面の検索はその画面内に限定する。各Envはダイアログの表示先、案内表示、再生ポインターを持つ。音声の字幕出力先と再生速度も生成時にEnvへ固定する。音声を伴う操作再生は一度に一つとし、他のEnvでの再生開始は拒否する。
 

@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { TT, assert, isSubSet, permutation } from "@i18n";
@@ -8,6 +9,17 @@ import { AbstractLine } from "../shape";
 import { Statement } from "../statement";
 
 export class ParallelDetector extends Statement {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ParallelDetector"),
+            className: "ParallelDetector",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+        };
+    }
+
     reading(): Reading {
         return this.textReading(TT("these two lines are parallel."));
     }

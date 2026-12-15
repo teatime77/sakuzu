@@ -344,6 +344,10 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
 }
 
 export function saveJson(env: Env, anchor : Anchor){
+    if (!env.operationHistoryComplete) {
+        alert("この作図には全操作の履歴がありません。図形JSON保存を使用してください。");
+        return;
+    }
     const text = getOperationsText(env);
 
     const blob = new Blob([text], { type: 'application/json' });
@@ -352,6 +356,7 @@ export function saveJson(env: Env, anchor : Anchor){
 }
 
 export function getOperationsText(env: Env){
+    if (!env.operationHistoryComplete) throw new MyError("プロパティJSONから読み込んだ作図には、保存可能な全操作の履歴がありません。");
     const data = {
         version : 3,
         operations : env.view!.operations.map(x => x.toJson())

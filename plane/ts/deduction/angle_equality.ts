@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { MyError, TT, areSetsEqual, assert, msg, permutation, unique } from "@i18n";
@@ -13,6 +14,17 @@ import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
 export class AngleEquality extends Statement {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("AngleEquality"),
+            className: "AngleEquality",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+        };
+    }
+
     constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
         super(env, obj);
 

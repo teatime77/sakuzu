@@ -128,6 +128,7 @@ export class View extends AbstractCanvas {
         this.env.idMap.clear();
 
         this.operations = [];
+        this.env.operationHistoryComplete = true;
         this.shapes = [];
         this.undoStack = [];
         this.changed.clear();

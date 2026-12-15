@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import type { MathEntityJSON } from "../shape_json";
 import type { Reading } from "@i18n";
 import { areSetsEqual, assert, check, intersection, msg, MyError, permutation, range, TT, unique } from "@i18n";
 import type { App } from "@parser";
@@ -16,6 +17,19 @@ import { isPoint } from "../shape";
 import { Statement } from "../statement";
 
 export class ShapeEquation extends Statement implements EquationTextBlock {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ShapeEquation"),
+            className: "ShapeEquation",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+            equation: this.equation.str(),
+            textBlock: this.textBlock.id,
+        };
+    }
+
     equation : App;
     textBlock : TextBlock;
 

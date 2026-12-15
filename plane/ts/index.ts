@@ -5,6 +5,8 @@ export { Env, Sys } from "./env";
 export { ShapeMode } from "./enums";
 export { MathEntity, Widget } from "./json";
 export { getOperationsText, loadOperationsJSON } from "./operation";
+export { getShapeDocument, getShapesText, loadShapesJSON, parseShapeDocument, unsupportedShapeJSONClasses } from "./shape_storage";
+export type { MathEntityJSON, ShapeDocumentJSON } from "./shape_json";
 export { Plane } from "./plane_ui";
 export { playBack } from "./playback";
 export { getPlayMode, setPlayMode } from "./play_mode";

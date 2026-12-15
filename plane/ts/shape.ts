@@ -8,6 +8,7 @@ import { defaultLineWidth, getModeColor, modePointRadius, OverLineWidth } from "
 import { LineKind, ShapeMode } from "./enums";
 import { calcFootOfPerpendicular, distanceFromLine, isBetweenAngles } from "./geometry_math";
 import type { Widget } from "./json";
+import type { EntityJSONProperties, MathEntityJSON } from "./shape_json";
 import { MathEntity, TextBlock } from "./json";
 import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints } from "./relations";
 export function isTriangle(obj : any) : obj is Triangle {
@@ -62,6 +63,16 @@ export abstract class Shape extends MathEntity {
     constraints : Constraint[] = [];
 
     abstract draw() : void;
+
+    protected override jsonProperties(className: string): EntityJSONProperties {
+        return {
+            ...super.jsonProperties(className),
+            ...(this.name !== "" ? {name: this.name} : {}),
+            ...(this.color !== fgColor ? {color: this.color} : {}),
+            ...(this.lineWidth !== defaultLineWidth ? {lineWidth: this.lineWidth} : {}),
+            ...(this.caption ? {caption: this.caption.id} : {}),
+        };
+    }
 
     constructor(env: Env, obj : any){
         super(env, obj);
@@ -193,6 +204,15 @@ export abstract class Shape extends MathEntity {
 }
 
 export class Point extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Point"),
+            className: "Point",
+            position: {x: this.position.x, y: this.position.y},
+            ...(this.bound ? {bound: this.bound.id} : {}),
+        };
+    }
+
 
     position! : Vec2;
     positionSave : Vec2 | undefined;
@@ -458,6 +478,16 @@ export abstract class AbstractLine extends Shape {
 }
 
 export class LineByPoints extends AbstractLine {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("LineByPoints"),
+            className: "LineByPoints",
+            lineKind: this.lineKind,
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+        };
+    }
+
     pointB   : Point;
 
     constructor(env: Env, obj : { lineKind : number, pointA: Point, pointB: Point }){
@@ -548,6 +578,16 @@ export class LineByPoints extends AbstractLine {
 }
 
 export class ParallelLine extends AbstractLine {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ParallelLine"),
+            className: "ParallelLine",
+            lineKind: this.lineKind,
+            pointA: this.pointA.id,
+            line: this.line.id,
+        };
+    }
+
     line : AbstractLine;
 
     constructor(env: Env, obj : { lineKind : number, pointA: Point, line: AbstractLine }){
@@ -647,6 +687,15 @@ export abstract class Circle extends CircleArc {
 }
 
 export class CircleByPoint extends Circle {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("CircleByPoint"),
+            className: "CircleByPoint",
+            center: this.center.id,
+            point: this.point.id,
+        };
+    }
+
     point : Point;
 
     constructor(env: Env, obj : { center : Point, point : Point }){
@@ -683,6 +732,15 @@ export class CircleByPoint extends Circle {
 }
 
 export class CircleByRadius extends Circle {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("CircleByRadius"),
+            className: "CircleByRadius",
+            center: this.center.id,
+            lengthSymbol: this.lengthSymbol.id,
+        };
+    }
+
     lengthSymbol : LengthSymbol;
 
     constructor(env: Env, obj : { center : Point, lengthSymbol : LengthSymbol }){
@@ -714,6 +772,16 @@ export class CircleByRadius extends Circle {
 }
 
 export class Ellipse extends CircleArcEllipse {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Ellipse"),
+            className: "Ellipse",
+            center: this.center.id,
+            xPoint: this.xPoint.id,
+            radiusY: this.radiusY,
+        };
+    }
+
     xPoint  : Point;
     radiusY : number;
 
@@ -755,6 +823,16 @@ export abstract class Arc extends CircleArc {
 }
 
 export class ArcByPoint extends Arc {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ArcByPoint"),
+            className: "ArcByPoint",
+            center: this.center.id,
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+        };
+    }
+
     pointA : Point;
     pointB : Point;
 
@@ -820,16 +898,21 @@ export abstract class ArcByRadius extends Arc {
     pointA : Point;
     pointB : Point;
 
-    constructor(env: Env, obj : { center : Point, startAngle : number, endAngle : number  }){
+    constructor(env: Env, obj : { center : Point, startAngle : number, endAngle : number, pointA? : Point, pointB? : Point }){
         super(env, obj);
         this.startAngle   = obj.startAngle;
         this.endAngle     = obj.endAngle;
 
-        this.pointA = Point__zero(env);
-        this.pointB = Point__zero(env);
+        this.pointA = obj.pointA ?? Point__zero(env);
+        this.pointB = obj.pointB ?? Point__zero(env);
 
-        this.pointA.visible = false;
-        this.pointB.visible = false;
+        // 指定された端点の表示属性は維持し、自動生成した端点だけを非表示にする。
+        if(obj.pointA == undefined){
+            this.pointA.visible = false;
+        }
+        if(obj.pointB == undefined){
+            this.pointB.visible = false;
+        }
     }
 
 
@@ -921,9 +1004,22 @@ export abstract class ArcByRadius extends Arc {
 }
 
 export class ArcByLengthSymbol extends ArcByRadius {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ArcByLengthSymbol"),
+            className: "ArcByLengthSymbol",
+            center: this.center.id,
+            lengthSymbol: this.lengthSymbol.id,
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+            startAngle: this.startAngle,
+            endAngle: this.endAngle,
+        };
+    }
+
     lengthSymbol : LengthSymbol;
 
-    constructor(env: Env, obj : { center : Point, lengthSymbol : LengthSymbol, startAngle : number, endAngle : number  }){
+    constructor(env: Env, obj : { center : Point, lengthSymbol : LengthSymbol, startAngle : number, endAngle : number, pointA? : Point, pointB? : Point }){
         super(env, obj);
         this.lengthSymbol = obj.lengthSymbol;
 
@@ -954,9 +1050,22 @@ export class ArcByLengthSymbol extends ArcByRadius {
 }
 
 export class ArcByCircle extends ArcByRadius {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ArcByCircle"),
+            className: "ArcByCircle",
+            center: this.center.id,
+            circle: this.circle.id,
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+            startAngle: this.startAngle,
+            endAngle: this.endAngle,
+        };
+    }
+
     circle : CircleArc;
 
-    constructor(env: Env, obj : { center : Point, circle : CircleArc, startAngle : number, endAngle : number  }){
+    constructor(env: Env, obj : { center : Point, circle : CircleArc, startAngle : number, endAngle : number, pointA? : Point, pointB? : Point }){
         super(env, obj);
         this.circle = obj.circle;
 
@@ -984,6 +1093,15 @@ export class ArcByCircle extends ArcByRadius {
 }
 
 export class Polygon extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Polygon"),
+            className: "Polygon",
+            points: this.points.map(x => x.id),
+            lines: this.lines.map(x => x.id),
+        };
+    }
+
     points : Point[];
     lines  : AbstractLine[];
 
@@ -1088,6 +1206,15 @@ export class Polygon extends Shape {
 }
 
 export class Triangle extends Polygon {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Triangle"),
+            className: "Triangle",
+            points: this.points.map(x => x.id),
+            lines: this.lines.map(x => x.id),
+        };
+    }
+
 
     key() : string {
         return this.points.map(x => `${x.id}`).join(":");
@@ -1096,6 +1223,15 @@ export class Triangle extends Polygon {
 }
 
 export class Quadrilateral extends Polygon {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Quadrilateral"),
+            className: "Quadrilateral",
+            points: this.points.map(x => x.id),
+            lines: this.lines.map(x => x.id),
+        };
+    }
+
     isParallelogram() : boolean {
         return isParallelogramPoints(this.env, this.points);
     }

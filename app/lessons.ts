@@ -9,8 +9,8 @@
  * 再生完了後はthis.env.usedReasonsから、その教材への辺だけを実使用の関係に置き換える。
  * 全教材はJSONの並び順で再生する。Stopは次の教材への進行も止める。
  */
-import { PlayMode, TT } from "@i18n";
-import { loadOperationsJSON, playBack, reasonToDoc, type Env } from "@plane";
+import { msg, PlayMode, TT } from "@i18n";
+import { getShapesText, loadOperationsJSON, loadShapesJSON, playBack, reasonToDoc, type Env } from "@plane";
 import { isPlaying, runPlayback, stop } from "./playback-control";
 import { makeLanguageButtons } from "./language-settings";
 
@@ -274,7 +274,7 @@ export class LessonBrowser {
         await this.makeViz();
     }
 
-    /** JSONの配列順に全教材を再生し、完了または停止後に関連図を表示する。 */
+    /** 各教材の再生後にプロパティJSONへ保存・復元して描画し、完了または停止後に関連図を表示する。 */
     private async playAllGraph(mode: PlayMode): Promise<void> {
         if (isPlaying() || this.docs.length === 0) {
             return;
@@ -289,6 +289,28 @@ export class LessonBrowser {
                         return;
                     }
                     await this.loadOperationsAndPlay(doc, mode, shouldStop);
+                    if (shouldStop()) {
+                        return;
+                    }
+                    this.progress.textContent = `図形JSONの保存・復元中：${TT(doc.name)}`;
+                    try {
+                        const shapesJSON = getShapesText(this.env);
+                        await loadShapesJSON(this.env, JSON.parse(shapesJSON));
+                    }
+                    catch (error) {
+                        // throw new Error(`教材 ${doc.id}「${TT(doc.name)}」の図形JSON保存・復元に失敗しました。${error instanceof Error ? error.message : String(error)}`, {cause: error});
+                        msg(`教材 ${doc.id}「${TT(doc.name)}」の図形JSON保存・復元に失敗しました。${error instanceof Error ? error.message : String(error)} cause: ${error}`);
+                        continue;
+                    }
+                    if (shouldStop()) {
+                        return;
+                    }
+                    this.env.view.dirty = true;
+                    this.progress.textContent = `図形JSONから復元：${TT(doc.name)}`;
+                    // drawShapes()は呼ばず既存の描画ループを使う。描画したフレームの表示後に次へ進む。
+                    await new Promise<void>(resolve => {
+                        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+                    });
                     if (shouldStop()) {
                         return;
                     }

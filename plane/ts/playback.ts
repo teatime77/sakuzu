@@ -23,6 +23,7 @@ import { isStatement } from "./statement";
 import { Builder__setToolByName, isExprTransformBuilder } from "./tool";
 import type { View } from "./view";
 export async function playBack(env: Env, play_mode : PlayMode){
+    if (!env.operationHistoryComplete) throw new MyError("プロパティJSONから読み込んだ作図は操作再生できません。");
     if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
         throw new MyError("Another playback is running, or this environment is closed.");
     }

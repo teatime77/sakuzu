@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
@@ -25,6 +26,15 @@ export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityR
 typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason;
 
 export class Assumption extends MathEntity implements EquationTextBlock {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Assumption"),
+            className: "Assumption",
+            equation: this.equation.str(),
+            textBlock: this.textBlock.id,
+        };
+    }
+
     equation  : App;
     textBlock : TextBlock;
 
@@ -49,6 +59,17 @@ export class Assumption extends MathEntity implements EquationTextBlock {
 }
 
 export class Statement extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Statement"),
+            className: "Statement",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+        };
+    }
+
 
     reason : number = 0;
     mathText : string = "";

@@ -45,6 +45,8 @@ export class Env {
         playBackOperations: undefined as PlayBack | undefined,
     };
     playMode = PlayMode.stop;
+    /** プロパティJSONから読み込んだ作図には、再生可能な操作履歴がない。 */
+    operationHistoryComplete = true;
     playbackGeneration = 0;
     modalHost!: HTMLDivElement;
     linesSelector_2!: LinesSelector;

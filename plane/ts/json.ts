@@ -7,6 +7,7 @@ import { App, isGreek, operator, RefVar, renderKatexSub } from "@parser";
 import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
 import { ShapeMode } from "./enums";
 import { textBlockServices } from "./text_block_context";
+import type { EntityJSONProperties, MathEntityJSON } from "./shape_json";
 function getTermFromPointerEvent(ev : PointerEvent, app : App) : Term | undefined {
     const terms = app.allTerms();
 
@@ -89,6 +90,22 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         return super.getProperties().concat([
             "mute", "visible", "interval"
         ]);
+    }
+
+    /** 対応していない派生クラスを、基底クラスの図形として保存しない。 */
+    protected jsonProperties(className: string): EntityJSONProperties {
+        if (this.constructor.name !== className) {
+            throw new MyError(`図形JSONは未対応です: ${this.constructor.name} (id=${this.id})`);
+        }
+        return {
+            id: this.id,
+            ...(Number.isFinite(this.order) ? {order: this.order} : {}),
+            ...(!this.visible ? {visible: false} : {}),
+        };
+    }
+
+    toJson(): MathEntityJSON {
+        throw new MyError(`図形JSONは未対応です: ${this.constructor.name} (id=${this.id})`);
     }
 
     abstract reading() : Reading;
@@ -320,6 +337,27 @@ export class TextBlockEvent {
 }
 
 export class TextBlock extends MathEntity {
+    override toJson(): MathEntityJSON {
+        const view = this.env.view;
+        const equation = this.getEquation();
+        if (equation && this.text !== equation.tex()) {
+            throw new MyError(`数式表示を変更したTextBlockのJSON保存は未対応です (id=${this.id})`);
+        }
+        const left = Number.parseFloat(this.div.style.left) - view.canvas.offsetLeft;
+        const top = Number.parseFloat(this.div.style.top) - view.canvas.offsetTop;
+        const rotation = /^rotate\(([-+\d.eE]+)deg\)$/.exec(this.div.style.transform);
+        return {
+            ...this.jsonProperties("TextBlock"),
+            className: "TextBlock",
+            text: equation ? "" : this.text,
+            isTex: this.isTex,
+            offset: {x: this.offset.x, y: this.offset.y},
+            position: {x: view.min.x + view.fromXPixScale(left) - this.offset.x, y: view.max.y - view.fromYPixScale(top) - this.offset.y},
+            ...(this.parent ? {parent: this.parent.id} : {}),
+            ...(rotation ? {rotation: Number(rotation[1])} : {}),
+        };
+    }
+
     parent : MathEntity | undefined;
     text  : string;
     isTex : boolean;

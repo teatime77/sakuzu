@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { assert, MyError, range, TT } from "@i18n";
@@ -8,6 +9,18 @@ import { Triangle, Triangle__fromPoints } from "../shape";
 import { TriangleQuadrilateralDetector } from "./quadrilateral";
 
 export class TriangleDetector extends TriangleQuadrilateralDetector {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("TriangleDetector"),
+            className: "TriangleDetector",
+            reason: this.reason,
+            shapes: this.selectedShapes.map(x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            ...(this.mathText ? {mathText: this.mathText} : {}),
+            ...(Number.isFinite(this.shapeClass) ? {shapeClass: this.shapeClass} : {}),
+        };
+    }
+
     constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[], mathText? : string }){
         super(env, obj);
         const triangle = this.selectedShapes[0] as Triangle;

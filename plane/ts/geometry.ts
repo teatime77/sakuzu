@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "./shape_json";
 import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
@@ -11,6 +12,17 @@ import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines, getCommon
 import type { CircleArc, LineByPoints } from "./shape";
 import { AbstractLine, Arc, Circle, Point, Point__zero, Shape, makeLineSegment } from "./shape";
 export class Midpoint extends Point {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Midpoint"),
+            className: "Midpoint",
+            position: {x: this.position.x, y: this.position.y},
+            ...(this.bound ? {bound: this.bound.id} : {}),
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+        };
+    }
+
     pointA   : Point;
     pointB   : Point;
 
@@ -68,6 +80,17 @@ abstract class AbstractPerpendicularLine extends AbstractLine {
 }
 
 export class FootOfPerpendicular extends AbstractPerpendicularLine {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("FootOfPerpendicular"),
+            className: "FootOfPerpendicular",
+            lineKind: this.lineKind,
+            pointA: this.pointA.id,
+            line: this.line.id,
+            foot: this.foot.id,
+        };
+    }
+
     foot : Point;
 
     constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine, foot : Point }){
@@ -115,6 +138,16 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
 }
 
 export class PerpendicularLine extends AbstractPerpendicularLine {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("PerpendicularLine"),
+            className: "PerpendicularLine",
+            lineKind: this.lineKind,
+            pointA: this.pointA.id,
+            line: this.line.id,
+        };
+    }
+
 
     constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine }){
         super(env, obj);
@@ -133,6 +166,17 @@ export class PerpendicularLine extends AbstractPerpendicularLine {
 }
 
 export class LineLineIntersection extends Point {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("LineLineIntersection"),
+            className: "LineLineIntersection",
+            position: {x: this.position.x, y: this.position.y},
+            ...(this.bound ? {bound: this.bound.id} : {}),
+            lineA: this.lineA.id,
+            lineB: this.lineB.id,
+        };
+    }
+
     lineA : AbstractLine;
     lineB : AbstractLine;
 
@@ -167,6 +211,17 @@ export class LineLineIntersection extends Point {
 }
 
 export class LineArcIntersection extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("LineArcIntersection"),
+            className: "LineArcIntersection",
+            line: this.line.id,
+            arc: this.arc.id,
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+        };
+    }
+
     line : AbstractLine;
     arc  : CircleArc;
     pointA : Point;
@@ -262,6 +317,17 @@ export class LineArcIntersection extends Shape {
 }
 
 export class ArcArcIntersection extends Shape {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ArcArcIntersection"),
+            className: "ArcArcIntersection",
+            arc1: this.arc1.id,
+            arc2: this.arc2.id,
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+        };
+    }
+
     arc1 : CircleArc;
     arc2 : CircleArc;
     pointA : Point;
@@ -527,6 +593,19 @@ export class CirclePointTangent extends Tangent {
 }
 
 export class AngleBisector extends AbstractLine {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("AngleBisector"),
+            className: "AngleBisector",
+            lineKind: this.lineKind,
+            pointA: this.pointA.id,
+            lineA: this.lineA.id,
+            directionA: this.directionA,
+            lineB: this.lineB.id,
+            directionB: this.directionB,
+        };
+    }
+
     lineA       : AbstractLine;
     directionA  : number;
 

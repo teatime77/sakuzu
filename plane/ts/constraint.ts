@@ -1,3 +1,4 @@
+import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
 import type { Vec2 } from "@i18n";
 import { MyError, Reading, TT, assert } from "@i18n";
@@ -34,6 +35,15 @@ export abstract class Constraint extends Statement {
 }
 
 export class LengthEqualityConstraint extends Constraint {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("LengthEqualityConstraint"),
+            className: "LengthEqualityConstraint",
+            lengthSymbolA: this.lengthSymbolA.id,
+            lengthSymbolB: this.lengthSymbolB.id,
+        };
+    }
+
     point : Point;
     lengthSymbolA : LengthSymbol;
     lengthSymbolB : LengthSymbol;
@@ -103,6 +113,18 @@ export class LengthEqualityConstraint extends Constraint {
 }
 
 export class AngleEqualityConstraint extends Constraint {
+    override toJson(): MathEntityJSON {
+        if (this.equation && (this.equation.args.length !== 2 || this.equation.args.some((x, i) => x.str() !== (this.selectedShapes[i] as Angle).name))) {
+            throw new MyError(`生成後に角の名前を変更した等角拘束はJSON保存未対応です (id=${this.id})`);
+        }
+        return {
+            ...this.jsonProperties("AngleEqualityConstraint"),
+            className: "AngleEqualityConstraint",
+            shapes: this.selectedShapes.map(x => x.id),
+            ...(this.textBlock ? {textBlock: this.textBlock.id} : {}),
+        };
+    }
+
     equation : App | undefined;
 
     constructor(env: Env, obj : {shapes : MathEntity[]}){
@@ -184,6 +206,15 @@ export abstract class ParallelPerpendicularConstraint extends LineConstraint {
 }
 
 export class ParallelConstraint extends ParallelPerpendicularConstraint {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("ParallelConstraint"),
+            className: "ParallelConstraint",
+            lineA: this.lineA.id,
+            lineB: this.lineB.id,
+        };
+    }
+
     setRelations(){
         super.setRelations();
         addParallelLines(this.env, this.lineA, this.lineB);
@@ -191,6 +222,15 @@ export class ParallelConstraint extends ParallelPerpendicularConstraint {
 }
 
 export class PerpendicularConstraint extends ParallelPerpendicularConstraint {
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("PerpendicularConstraint"),
+            className: "PerpendicularConstraint",
+            lineA: this.lineA.id,
+            lineB: this.lineB.id,
+        };
+    }
+
     setRelations(){
         super.setRelations();
         addPerpendicularPairs(this.env, this.lineA, this.lineB);
