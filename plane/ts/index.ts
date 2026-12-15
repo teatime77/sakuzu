@@ -21,4 +21,7 @@ export type { TheoremClaimCheckResult, TheoremClaimStatus, TheoremDocumentJSON, 
 export { TheoremBrowserController, TheoremListDialog, TheoremPreviewPane, TheoremPreviewTransform, TheoremRepository, TheoremCorrespondenceBuilder, createTheoremListButton, isTheoremCorrespondenceTarget, parseTheoremDocument } from "./theorem/theorem_browser";
 export type { TheoremLibraryFiles, TheoremListEntry, TheoremCorrespondence, TheoremCorrespondenceSide, TheoremCorrespondenceTarget } from "./theorem/theorem_browser";
 export type { TheoremMatchingDisplaySnapshot } from "./theorem/theorem_browser";
-export { TheoremMatchingGraph, createTheoremMatchingGraph } from "./theorem/theorem_graph_matching";
+export { TheoremMatchingGraph, TheoremMatchingOrder, TheoremMatchState, TheoremMatchPropagator, TheoremGraphMatcher, TheoremMatchingPresenter,
+    createTheoremMatchingGraph, createTheoremMatchSeeds, validateTheoremMatchingInput, validateTheoremMatchSolution, createTheoremAdditionalPointRequest } from "./theorem/theorem_graph_matching";
+export type { TheoremMatchingInput, TheoremMatchingResult, TheoremMatchSolution, TheoremPointPair, TheoremLinePair, TheoremRayPair,
+    TheoremAdditionalPointRequest, PointPairs, LinePairs } from "./theorem/theorem_graph_matching";

@@ -1,6 +1,6 @@
 /**
  * ユーザーが表示の向きを確定した後の、GAからGBへの結合グラフ対応探索。
- * 登録済み図形の読取用グラフだけを実装し、順序判定・探索・画面接続・定理適用は宣言に留める。
+ * 登録済み図形だけを使い、順序の照合・制約伝播・完全解の探索を行う。定理の証明条件の照合・適用は別処理。
  *
  * アルゴリズム上の補足:
  * - 既存の反転・回転はCSSの表示変換なので、その確定済み変換を順序判定へ渡す。
@@ -13,11 +13,13 @@
  * - 最初の完全対応で全探索を終了せず、最終検査を通った相異なる完全解を集めて解の数を判定する。
  *   未完了の枝は解とは数えない。点の対応が全解で同じなら、点の追加指定だけでは曖昧さを解消できない。
  */
-import type { Vec2 } from "@i18n";
+import { Vec2 } from "@i18n";
 import { Angle, LengthSymbol } from "../dimension_symbol";
 import type { CanvasDisplayTransform } from "../canvas_coordinates";
 import type { Env } from "../env";
+import { ShapeMode } from "../enums";
 import { AbstractLine, Point } from "../shape";
+import type { Shape } from "../shape";
 import type { TheoremCorrespondence } from "./theorem_correspondence";
 
 /** 一つの線の基準方向に対する半直線の向き。異なる線の符号をそのまま比較しない。 */
@@ -118,13 +120,38 @@ export interface TheoremMatchSeedAlternative {
     readonly pointPairs: readonly TheoremPointPair[];
     readonly linePairs: readonly TheoremLinePair[];
     readonly rayPairs: readonly TheoremRayPair[];
+    readonly anglePair?: TheoremAnglePair;
+    readonly lengthPair?: TheoremLengthPair;
+}
+
+// 長さの一致は検査しない。丸め誤差で向きが反転しないための、無次元の許容値。
+const orderTolerance = 1e-9;
+function sign(value: number, scale = 1): -1 | 0 | 1 {
+    return Math.abs(value) <= orderTolerance * scale ? 0 : value > 0 ? 1 : -1;
+}
+function vector(matrix: TheoremMatchDisplayTransform, value: Vec2): Vec2 {
+    return new Vec2(matrix[0] * value.x + matrix[2] * value.y, matrix[1] * value.x + matrix[3] * value.y);
+}
+function determinant(matrix: TheoremMatchDisplayTransform): number { return matrix[0] * matrix[3] - matrix[1] * matrix[2]; }
+function validTransform(matrix: TheoremMatchDisplayTransform): boolean {
+    return matrix.length === 6 && matrix.every(Number.isFinite) && Number.isFinite(determinant(matrix)) && determinant(matrix) !== 0;
+}
+function crossSign(a: Vec2, b: Vec2): -1 | 0 | 1 { return sign(a.cross(b), a.len() * b.len()); }
+function projectionSign(delta: Vec2, direction: Vec2): -1 | 0 | 1 { return sign(delta.dot(direction), delta.len() * direction.len()); }
+function sameRayTurn(a: Vec2, b: Vec2, x: Vec2, y: Vec2): boolean {
+    const turn = crossSign(a, b);
+    return turn === crossSign(x, y) && (turn !== 0 || projectionSign(a, b) === projectionSign(x, y));
+}
+function angleRays(angle: Angle): readonly TheoremMatchRay[] {
+    return [{vertex: angle.intersection, line: angle.lineA, direction: angle.directionA as TheoremMatchDirection},
+        {vertex: angle.intersection, line: angle.lineB, direction: angle.directionB as TheoremMatchDirection}];
 }
 
 /**
  * 確定済みの表示向きに基づく順序規則。変換は探索開始時のコピーを保持する。
  * 大域的な反転の候補は生成しない。構成要素の順が未指定の場合だけ局所候補を残す。
  */
-export declare class TheoremMatchingOrder {
+export class TheoremMatchingOrder {
     /** GAの確定済み表示変換。CSSだけの反転もこの値へ反映する。 */
     readonly theoremTransform: TheoremMatchDisplayTransform;
     /** GBの表示変換。線の内部の基準方向とは区別する。 */
@@ -132,24 +159,108 @@ export declare class TheoremMatchingOrder {
     /** 2つの変換から一意に決まる向きの符号。探索中に符号を選び直さない。 */
     readonly orientationSign: TheoremMatchDirection;
     /** 有限で非退化な表示変換をコピーする。 */
-    constructor(theoremTransform: TheoremMatchDisplayTransform, drawingTransform: TheoremMatchDisplayTransform);
+    constructor(theoremTransform: TheoremMatchDisplayTransform, drawingTransform: TheoremMatchDisplayTransform) {
+        if (!validTransform(theoremTransform) || !validTransform(drawingTransform)) throw new Error("有限で非退化な表示変換が必要です。");
+        this.theoremTransform = Object.freeze([...theoremTransform]) as TheoremMatchDisplayTransform;
+        this.drawingTransform = Object.freeze([...drawingTransform]) as TheoremMatchDisplayTransform;
+        this.orientationSign = Math.sign(determinant(theoremTransform)) === Math.sign(determinant(drawingTransform)) ? 1 : -1;
+    }
     /** GAの位置を固定済みの表示座標へ移す。 */
-    theoremPosition(position: Vec2): Vec2;
+    theoremPosition(position: Vec2): Vec2 {
+        return vector(this.theoremTransform, position).add(new Vec2(this.theoremTransform[4], this.theoremTransform[5]));
+    }
     /** GBの位置を表示座標へ移す。 */
-    drawingPosition(position: Vec2): Vec2;
+    drawingPosition(position: Vec2): Vec2 {
+        return vector(this.drawingTransform, position).add(new Vec2(this.drawingTransform[4], this.drawingTransform[5]));
+    }
+    /** 合わせ済みの表示で正方向を比較する。直交に近く決められない場合は未確定にする。 */
+    displayLineDirection(a: AbstractLine, b: AbstractLine): TheoremMatchDirection | undefined {
+        const x = vector(this.theoremTransform, a.e), y = vector(this.drawingTransform, b.e);
+        return projectionSign(x, y) || undefined;
+    }
     /**
      * 角の交点・2本の支持線・2本の半直線を同時に対応付ける候補。
-     * 腕の対応が表示順と既知対応で決まれば1件。未指定なら同順・逆順を整合する範囲で保持する。
+     * Angleが保持する弧の向きと表示の鏡映から腕の順を決め、既知対応と両立する場合だけ返す。
      */
-    angleSeeds(pair: TheoremAnglePair, state: TheoremMatchState): readonly TheoremMatchSeedAlternative[];
+    angleSeeds(pair: TheoremAnglePair, state: TheoremMatchState): readonly TheoremMatchSeedAlternative[] {
+        const a = angleRays(pair.theorem), b = [...angleRays(pair.drawing)];
+        // Angleはモデルの反時計回りの弧を表す。鏡映済みの画面では腕の順も反転する。
+        if (this.orientationSign === -1) b.reverse();
+        if (!sameRayTurn(vector(this.theoremTransform, a[0].line.e.mul(a[0].direction)), vector(this.theoremTransform, a[1].line.e.mul(a[1].direction)),
+            vector(this.drawingTransform, b[0].line.e.mul(b[0].direction)), vector(this.drawingTransform, b[1].line.e.mul(b[1].direction)))) return [];
+        const seed: TheoremMatchSeedAlternative = {pointPairs: [{theorem: pair.theorem.intersection, drawing: pair.drawing.intersection}],
+            linePairs: [], rayPairs: a.map((ray, i) => ({theorem: ray, drawing: b[i]})), anglePair: pair};
+        const trial = state.clone();
+        return trial.bindSeed(seed) !== "conflict" && compatibleState(trial) ? [seed] : [];
+    }
     /** 端点の対応が決まれば1件。未指定なら2端点を同時に入れ替えた候補を保持する。 */
-    lengthSeeds(pair: TheoremLengthPair, state: TheoremMatchState): readonly TheoremMatchSeedAlternative[];
+    lengthSeeds(pair: TheoremLengthPair, state: TheoremMatchState): readonly TheoremMatchSeedAlternative[] {
+        const a = [pair.theorem.pointA, pair.theorem.pointB];
+        const targets = [pair.drawing.pointA, pair.drawing.pointB];
+        const result: TheoremMatchSeedAlternative[] = [];
+        for (const b of [targets, [...targets].reverse()]) {
+            const seed: TheoremMatchSeedAlternative = {pointPairs: a.map((point, i) => ({theorem: point, drawing: b[i]})),
+                linePairs: [], rayPairs: [], lengthPair: pair};
+            const trial = state.clone();
+            if (trial.bindSeed(seed) !== "conflict" && compatibleState(trial)) result.push(seed);
+        }
+        return result;
+    }
     /** 線の対応方向と既知の点対応で、GBの余分な点を許した順序保存を確認する。 */
-    pointOrderCompatible(pair: TheoremLinePair, state: TheoremMatchState): boolean;
+    pointOrderCompatible(pair: TheoremLinePair, state: TheoremMatchState): boolean {
+        const {graphA} = state.input;
+        const mapped = graphA.pointsOnLine(pair.theorem).filter(point => state.pointPairs.has(point));
+        const direction = pair.direction ?? state.lineDirections.get(pair.theorem);
+        return (direction ? [direction] : [1, -1]).some(dir => {
+            for (let i = 0; i < mapped.length; i++) for (let j = i + 1; j < mapped.length; j++) {
+                const a = projectionSign(mapped[j].position.sub(mapped[i].position), pair.theorem.e);
+                const b = projectionSign(state.pointPairs.get(mapped[j])!.position.sub(state.pointPairs.get(mapped[i])!.position), pair.drawing.e);
+                if (a !== b * dir) return false;
+            }
+            return true;
+        });
+    }
     /** 線の巡回順序を確認する。開始位置の巡回シフトとGB側の余分な線を許す。 */
-    lineOrderCompatible(pair: TheoremPointPair, state: TheoremMatchState): boolean;
+    lineOrderCompatible(pair: TheoremPointPair, state: TheoremMatchState): boolean {
+        const {graphA} = state.input;
+        const lines = graphA.linesThroughPoint(pair.theorem).filter(line => state.linePairs.has(line));
+        // 支持線はπ周期。同じ支持線上の別オブジェクトは同じ角度の群として扱う。
+        const angle = (v: Vec2): number => (Math.atan2(v.y, v.x) % Math.PI + Math.PI) % Math.PI;
+        const ordered = lines.map(line => ({a: angle(vector(this.theoremTransform, line.e)),
+            b: angle(vector(this.drawingTransform, state.linePairs.get(line)!.e))})).sort((x, y) => x.a - y.a);
+        let turns = 0;
+        for (let i = 0; i < ordered.length; i++) {
+            const x = ordered[i], y = ordered[(i + 1) % ordered.length];
+            if (ordered.length < 2) break;
+            const sameA = Math.abs(x.a - y.a) <= orderTolerance || Math.PI - Math.abs(x.a - y.a) <= orderTolerance;
+            const sameB = Math.abs(x.b - y.b) <= orderTolerance || Math.PI - Math.abs(x.b - y.b) <= orderTolerance;
+            if (sameA !== sameB) return false;
+            if (!sameB && y.b < x.b) turns++;
+        }
+        if (turns > 1) return false;
+        // 点へ向かう半直線の左右も確認する。2本しかない頂点でも鏡映を取り違えない。
+        const neighbours = [...state.pointPairs.keys()].filter(point => point !== pair.theorem
+            && graphA.linesThroughPoints(point, pair.theorem).length > 0);
+        for (let i = 0; i < neighbours.length; i++) for (let j = i + 1; j < neighbours.length; j++) {
+            const a = crossSign(vector(this.theoremTransform, neighbours[i].position.sub(pair.theorem.position)),
+                vector(this.theoremTransform, neighbours[j].position.sub(pair.theorem.position)));
+            if (a === 0) continue;
+            const b = crossSign(vector(this.drawingTransform, state.pointPairs.get(neighbours[i])!.position.sub(pair.drawing.position)),
+                vector(this.drawingTransform, state.pointPairs.get(neighbours[j])!.position.sub(pair.drawing.position)));
+            if (a !== b) return false;
+        }
+        return true;
+    }
     /** 角の腕に対する同じ側・反対側の関係を、既知の点対応について確認する。 */
-    rayOrderCompatible(pair: TheoremRayPair, state: TheoremMatchState): boolean;
+    rayOrderCompatible(pair: TheoremRayPair, state: TheoremMatchState): boolean {
+        const {graphA, graphB} = state.input;
+        if (state.pointPairs.get(pair.theorem.vertex) !== pair.drawing.vertex || state.linePairs.get(pair.theorem.line) !== pair.drawing.line) return false;
+        for (const point of graphA.pointsOnLine(pair.theorem.line)) {
+            const target = state.pointPairs.get(point);
+            if (target && graphA.isPointOnRay(point, pair.theorem) !== graphB.isPointOnRay(target, pair.drawing)) return false;
+        }
+        return true;
+    }
 }
 
 /** 事前指定のID対応は既存の定理ブラウザーと共通の形式で受け取る。 */
@@ -164,47 +275,164 @@ export interface TheoremMatchingInput {
 export type TheoremMatchChange = "unchanged" | "changed" | "conflict";
 
 /** 枝ごとの対応集合と候補集合。図形・Envの関係集合は書き換えない。 */
-export declare class TheoremMatchState {
-    /** 読取専用の探索入力。 */
-    readonly input: TheoremMatchingInput;
-    /** 現在確定している点の単射。 */
-    readonly pointPairs: PointPairs;
-    /** 現在確定している線の単射。 */
-    readonly linePairs: LinePairs;
-    /** 既知の線の対応方向。未確定の線には値を置かない。 */
-    readonly lineDirections: ReadonlyMap<AbstractLine, TheoremMatchDirection>;
-    /** 角度の対応から確定・仮定した半直線の対応。 */
-    readonly rayPairs: readonly TheoremRayPair[];
-    /** GB側の点が複数のGA側の点に使われることを防ぐ逆引き。 */
-    private reversePoints: Map<Point, Point>;
-    /** GB側の線の重複使用を防ぐ逆引き。 */
-    private reverseLines: Map<AbstractLine, AbstractLine>;
-    /** 制約で削除していく点候補。 */
-    private pointDomains: Map<Point, Set<Point>>;
-    /** 制約で削除していく線候補。 */
-    private lineDomains: Map<AbstractLine, Set<AbstractLine>>;
-    /** 同じ種類の登録済み図形から候補を作り、点の事前対応を反映する。 */
-    constructor(input: TheoremMatchingInput);
-    /** 枝の対応・候補集合を独立してコピーする。図形オブジェクト自体は複製しない。 */
-    clone(): TheoremMatchState;
-    /** 既存対応との一致・逆方向の重複使用も検査して点を確定する。 */
-    bindPoint(pair: TheoremPointPair): TheoremMatchChange;
-    /** 既存対応との一致・単射・既知の方向の整合を検査して線を確定する。 */
-    bindLine(pair: TheoremLinePair): TheoremMatchChange;
-    /** 交点・支持線の対応と半直線の向きの整合を検査して追加する。 */
-    bindRay(pair: TheoremRayPair): TheoremMatchChange;
-    /** コピーした枝へ構成要素を同時に反映する。失敗した枝は破棄し、親の枝は変更しない。 */
-    bindSeed(seed: TheoremMatchSeedAlternative): TheoremMatchChange;
-    /** 既知の全対応と両立する点候補を返す。 */
-    pointCandidates(point: Point): readonly Point[];
-    /** 既知の全対応と両立する線候補を返す。 */
-    lineCandidates(line: AbstractLine): readonly AbstractLine[];
-    /** 点の候補を制限し、空集合はconflict、一候補は対応確定へつなげる。 */
-    restrictPoints(point: Point, allowed: readonly Point[]): TheoremMatchChange;
-    /** 線の候補を制限する。候補数とGB上の未対応要素の総数を混同しない。 */
-    restrictLines(line: AbstractLine, allowed: readonly AbstractLine[]): TheoremMatchChange;
-    /** GAの全点・全線が対応済みかを返す。これだけでは最終検査の成功を意味しない。 */
-    isComplete(): boolean;
+export class TheoremMatchState {
+    private points = new Map<Point, Point>();
+    private lines = new Map<AbstractLine, AbstractLine>();
+    private directions = new Map<AbstractLine, TheoremMatchDirection>();
+    private rays: TheoremRayPair[] = [];
+    private angles = new Map<Angle, Angle>();
+    private lengths = new Map<LengthSymbol, LengthSymbol>();
+    private reversePoints = new Map<Point, Point>();
+    private reverseLines = new Map<AbstractLine, AbstractLine>();
+    private pointDomains = new Map<Point, Set<Point>>();
+    private lineDomains = new Map<AbstractLine, Set<AbstractLine>>();
+    private failed = false;
+    get pointPairs(): PointPairs { return this.points; }
+    get linePairs(): LinePairs { return this.lines; }
+    get lineDirections(): ReadonlyMap<AbstractLine, TheoremMatchDirection> { return this.directions; }
+    get rayPairs(): readonly TheoremRayPair[] { return this.rays; }
+    get anglePairs(): ReadonlyMap<Angle, Angle> { return this.angles; }
+    get lengthPairs(): ReadonlyMap<LengthSymbol, LengthSymbol> { return this.lengths; }
+    get hasConflict(): boolean { return this.failed; }
+
+    /** 度数はGBの余分な図形を許す下限として使う。点の事前対応もここで反映する。 */
+    constructor(readonly input: TheoremMatchingInput) {
+        const {graphA: a, graphB: b} = input;
+        for (const point of a.points) this.pointDomains.set(point, new Set(b.points.filter(candidate => b.linesThroughPoint(candidate).length >= a.linesThroughPoint(point).length)));
+        for (const line of a.lines) this.lineDomains.set(line, new Set(b.lines.filter(candidate => b.pointsOnLine(candidate).length >= a.pointsOnLine(line).length)));
+        for (const anchor of input.anchors) if (anchor.kind === "point") {
+            const theorem = a.points.find(point => point.id === anchor.theoremId), drawing = b.points.find(point => point.id === anchor.drawingId);
+            if (!theorem || !drawing || this.bindPoint({theorem, drawing}) === "conflict") this.failed = true;
+        }
+    }
+
+    /** 対応・候補・逆引きはすべて枝ごとにコピーする。図形オブジェクトは共有する。 */
+    clone(): TheoremMatchState {
+        const copy = Object.create(TheoremMatchState.prototype) as TheoremMatchState;
+        Object.assign(copy, {input: this.input, points: new Map(this.points), lines: new Map(this.lines), directions: new Map(this.directions),
+            rays: [...this.rays], angles: new Map(this.angles), lengths: new Map(this.lengths), reversePoints: new Map(this.reversePoints), reverseLines: new Map(this.reverseLines),
+            pointDomains: new Map([...this.pointDomains].map(([point, domain]) => [point, new Set(domain)])),
+            lineDomains: new Map([...this.lineDomains].map(([line, domain]) => [line, new Set(domain)])), failed: this.failed});
+        return copy;
+    }
+
+    bindPoint({theorem, drawing}: TheoremPointPair): TheoremMatchChange {
+        if (this.failed || !this.pointDomains.get(theorem)?.has(drawing) || this.reversePoints.has(drawing) && this.reversePoints.get(drawing) !== theorem) return this.conflict();
+        const previous = this.points.get(theorem);
+        if (previous) return previous === drawing ? "unchanged" : this.conflict();
+        this.points.set(theorem, drawing); this.reversePoints.set(drawing, theorem); this.pointDomains.set(theorem, new Set([drawing]));
+        return "changed";
+    }
+
+    bindLine({theorem, drawing, direction}: TheoremLinePair): TheoremMatchChange {
+        if (this.failed || !this.lineDomains.get(theorem)?.has(drawing) || this.reverseLines.has(drawing) && this.reverseLines.get(drawing) !== theorem) return this.conflict();
+        if (this.lines.has(theorem) && this.lines.get(theorem) !== drawing) return this.conflict();
+        if (direction !== undefined && direction !== 1 && direction !== -1) return this.conflict();
+        const previous = this.directions.get(theorem);
+        if (direction !== undefined && previous !== undefined && previous !== direction) return this.conflict();
+        const changed = !this.lines.has(theorem) || direction !== undefined && previous === undefined;
+        this.lines.set(theorem, drawing); this.reverseLines.set(drawing, theorem); this.lineDomains.set(theorem, new Set([drawing]));
+        if (direction !== undefined) this.directions.set(theorem, direction);
+        return changed ? "changed" : "unchanged";
+    }
+
+    bindRay(pair: TheoremRayPair): TheoremMatchChange {
+        const {theorem: a, drawing: b} = pair;
+        if (!this.input.graphA.pointsOnLine(a.line).includes(a.vertex) || !this.input.graphB.pointsOnLine(b.line).includes(b.vertex)
+            || ![1, -1].includes(a.direction) || ![1, -1].includes(b.direction)) return this.conflict();
+        const p = this.bindPoint({theorem: a.vertex, drawing: b.vertex});
+        const l = this.bindLine({theorem: a.line, drawing: b.line, direction: a.direction * b.direction as TheoremMatchDirection});
+        if (p === "conflict" || l === "conflict") return this.conflict();
+        const old = this.rays.find(ray => ray.theorem.vertex === a.vertex && ray.theorem.line === a.line && ray.theorem.direction === a.direction);
+        if (old) return old.drawing.vertex === b.vertex && old.drawing.line === b.line && old.drawing.direction === b.direction ? mergeChanges(p, l) : this.conflict();
+        this.rays.push(Object.freeze({theorem: Object.freeze({...a}), drawing: Object.freeze({...b})}));
+        return "changed";
+    }
+
+    /** 失敗したseedを親の状態に残さないよう、コピーへ一括して適用する。 */
+    bindSeed(seed: TheoremMatchSeedAlternative): TheoremMatchChange {
+        const trial = this.clone();
+        let result: TheoremMatchChange = "unchanged";
+        for (const pair of seed.pointPairs) result = mergeChanges(result, trial.bindPoint(pair));
+        for (const pair of seed.linePairs) result = mergeChanges(result, trial.bindLine(pair));
+        for (const pair of seed.rayPairs) result = mergeChanges(result, trial.bindRay(pair));
+        if (result === "conflict") return "conflict";
+        for (const [pair, map, sources, targets] of [
+            [seed.anglePair, trial.angles, this.input.graphA.angles, this.input.graphB.angles],
+            [seed.lengthPair, trial.lengths, this.input.graphA.lengthSymbols, this.input.graphB.lengthSymbols],
+        ] as const) {
+            if (!pair) continue;
+            // 種類ごとのMapは異なるが、共通なのはオブジェクトの単射だけ。
+            const pairs = map as Map<Angle | LengthSymbol, Angle | LengthSymbol>;
+            if (!(sources as readonly (Angle | LengthSymbol)[]).includes(pair.theorem) || !(targets as readonly (Angle | LengthSymbol)[]).includes(pair.drawing)
+                || pairs.has(pair.theorem) && pairs.get(pair.theorem) !== pair.drawing
+                || [...pairs].some(([source, target]) => target === pair.drawing && source !== pair.theorem)) return "conflict";
+            if (!pairs.has(pair.theorem)) result = "changed";
+            pairs.set(pair.theorem, pair.drawing);
+        }
+        Object.assign(this, trial);
+        return result;
+    }
+
+    pointCandidates(point: Point): readonly Point[] {
+        if (this.failed) return [];
+        return [...this.pointDomains.get(point) ?? []].filter(drawing => {
+            const trial = this.clone();
+            return trial.bindPoint({theorem: point, drawing}) !== "conflict" && compatibleState(trial);
+        });
+    }
+    lineCandidates(line: AbstractLine): readonly AbstractLine[] {
+        if (this.failed) return [];
+        return [...this.lineDomains.get(line) ?? []].filter(drawing => {
+            const trial = this.clone();
+            return trial.bindLine({theorem: line, drawing}) !== "conflict" && compatibleState(trial);
+        });
+    }
+
+    restrictPoints(point: Point, allowed: readonly Point[]): TheoremMatchChange {
+        const previous = this.pointDomains.get(point);
+        if (this.failed || !previous) return this.conflict();
+        const permitted = new Set(allowed), next = new Set([...previous].filter(candidate => permitted.has(candidate)));
+        if (next.size === 0) return this.conflict();
+        this.pointDomains.set(point, next);
+        const binding = next.size === 1 ? this.bindPoint({theorem: point, drawing: next.values().next().value!}) : "unchanged";
+        return mergeChanges(next.size === previous.size ? "unchanged" : "changed", binding);
+    }
+    restrictLines(line: AbstractLine, allowed: readonly AbstractLine[]): TheoremMatchChange {
+        const previous = this.lineDomains.get(line);
+        if (this.failed || !previous) return this.conflict();
+        const permitted = new Set(allowed), next = new Set([...previous].filter(candidate => permitted.has(candidate)));
+        if (next.size === 0) return this.conflict();
+        this.lineDomains.set(line, next);
+        const binding = next.size === 1 ? this.bindLine({theorem: line, drawing: next.values().next().value!}) : "unchanged";
+        return mergeChanges(next.size === previous.size ? "unchanged" : "changed", binding);
+    }
+    /** 点・線だけでなく、角度・寸法記号も単射で対応済みであることを確認する。 */
+    isComplete(): boolean {
+        const a = this.input.graphA;
+        return !this.failed && this.points.size === a.points.length && this.lines.size === a.lines.length
+            && this.angles.size === a.angles.length && this.lengths.size === a.lengthSymbols.length;
+    }
+    private conflict(): "conflict" { this.failed = true; return "conflict"; }
+}
+
+function mergeChanges(a: TheoremMatchChange, b: TheoremMatchChange): TheoremMatchChange {
+    return a === "conflict" || b === "conflict" ? "conflict" : a === "changed" || b === "changed" ? "changed" : "unchanged";
+}
+
+/** 部分対応の検査。GBだけに存在する結合は許し、GAの結合と順序を必ず保存する。 */
+function compatibleState(state: TheoremMatchState): boolean {
+    if (state.hasConflict) return false;
+    const {graphA: a, graphB: b, order} = state.input;
+    for (const [line, drawing] of state.linePairs) {
+        for (const point of a.pointsOnLine(line)) {
+            const target = state.pointPairs.get(point);
+            if (target && !b.pointsOnLine(drawing).includes(target)) return false;
+        }
+        if (!order.pointOrderCompatible({theorem: line, drawing}, state)) return false;
+    }
+    for (const [point, drawing] of state.pointPairs) if (!order.lineOrderCompatible({theorem: point, drawing}, state)) return false;
+    return state.rayPairs.every(pair => order.rayOrderCompatible(pair, state));
 }
 
 /** 候補が複数のときに分岐する対象。孤立・非連結成分の対象も選べる。 */
@@ -213,23 +441,84 @@ export type TheoremMatchBranch =
     | { readonly kind: "line"; readonly theorem: AbstractLine; readonly candidates: readonly AbstractLine[] };
 
 /** 対応の追加・候補削除がなくなるまで、結合と順序の制約を伝播する。 */
-export declare class TheoremMatchPropagator {
-    /** 判定する2つのグラフと、確定済み向き・事前対応。 */
-    readonly input: TheoremMatchingInput;
-    /** 数値的な図形生成をせず、既存の逆引きだけを使う。 */
-    constructor(input: TheoremMatchingInput);
+export class TheoremMatchPropagator {
+    constructor(readonly input: TheoremMatchingInput) {}
     /** 固定点まで反復する。conflictの場合はその枝を破棄する。 */
-    propagate(state: TheoremMatchState): "stable" | "conflict";
+    propagate(state: TheoremMatchState): "stable" | "conflict" {
+        if (state.input !== this.input) throw new Error("異なる探索入力の状態は使えません。");
+        for (;;) {
+            if (!compatibleState(state)) return "conflict";
+            let result: TheoremMatchChange = "unchanged";
+            for (const step of [this.propagateIntersections, this.propagateJoiningLines, this.propagatePointsOnLines, this.propagateLinesThroughPoints, this.bindSingletons]) {
+                result = mergeChanges(result, step.call(this, state));
+                if (result === "conflict") return "conflict";
+            }
+            if (result === "unchanged") return compatibleState(state) ? "stable" : "conflict";
+        }
+    }
     /** 対応済み2線のGA交点について、GBの登録済み交点を候補にする。既対応の交点も照合する。 */
-    propagateIntersections(state: TheoremMatchState): TheoremMatchChange;
+    propagateIntersections(state: TheoremMatchState): TheoremMatchChange {
+        const lines = [...state.linePairs], {graphA: a, graphB: b} = this.input;
+        let result: TheoremMatchChange = "unchanged";
+        for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+            const targets = b.intersections(lines[i][1], lines[j][1]);
+            for (const point of a.intersections(lines[i][0], lines[j][0])) {
+                result = mergeChanges(result, state.restrictPoints(point, targets));
+                if (result === "conflict") return result;
+            }
+        }
+        return result;
+    }
     /** 対応済み2点のGA結線について、GBの登録済み結線を候補にする。複数線は候補として残す。 */
-    propagateJoiningLines(state: TheoremMatchState): TheoremMatchChange;
+    propagateJoiningLines(state: TheoremMatchState): TheoremMatchChange {
+        const points = [...state.pointPairs], {graphA: a, graphB: b} = this.input;
+        let result: TheoremMatchChange = "unchanged";
+        for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
+            const targets = b.linesThroughPoints(points[i][1], points[j][1]);
+            for (const line of a.linesThroughPoints(points[i][0], points[j][0])) {
+                result = mergeChanges(result, state.restrictLines(line, targets));
+                if (result === "conflict") return result;
+            }
+        }
+        return result;
+    }
     /** 対応する線上の点候補を、単射・他の所属線・点順序・半直線関係で絞る。 */
-    propagatePointsOnLines(state: TheoremMatchState): TheoremMatchChange;
+    propagatePointsOnLines(state: TheoremMatchState): TheoremMatchChange {
+        const {graphA: a, graphB: b} = this.input;
+        let result: TheoremMatchChange = "unchanged";
+        for (const point of a.points) {
+            const candidates = state.pointCandidates(point).filter(target => a.linesThroughPoint(point).every(line =>
+                state.lineCandidates(line).some(candidate => b.pointsOnLine(candidate).includes(target))));
+            result = mergeChanges(result, state.restrictPoints(point, candidates));
+            if (result === "conflict") return result;
+        }
+        return result;
+    }
     /** 対応する点を通る線候補を、単射・他の所属点・巡回順序で絞る。 */
-    propagateLinesThroughPoints(state: TheoremMatchState): TheoremMatchChange;
+    propagateLinesThroughPoints(state: TheoremMatchState): TheoremMatchChange {
+        const {graphA: a, graphB: b} = this.input;
+        let result: TheoremMatchChange = "unchanged";
+        for (const line of a.lines) {
+            const candidates = state.lineCandidates(line).filter(target => a.pointsOnLine(line).every(point =>
+                state.pointCandidates(point).some(candidate => b.pointsOnLine(target).includes(candidate))));
+            result = mergeChanges(result, state.restrictLines(line, candidates));
+            if (result === "conflict") return result;
+        }
+        return result;
+    }
     /** 候補1個の対応を追加し、候補0個の矛盾を検出する。 */
-    bindSingletons(state: TheoremMatchState): TheoremMatchChange;
+    bindSingletons(state: TheoremMatchState): TheoremMatchChange {
+        let result: TheoremMatchChange = "unchanged";
+        for (const point of this.input.graphA.points) {
+            result = mergeChanges(result, state.restrictPoints(point, state.pointCandidates(point)));
+            if (result === "conflict") return result;
+        }
+        for (const line of this.input.graphA.lines) {
+            result = mergeChanges(result, state.restrictLines(line, state.lineCandidates(line)));
+            if (result === "conflict") return result;
+        }
+        return result;
+    }
 }
 
 /** 最終検査を通った完全な対応。返却時にMapや配列の内容を固定・コピーする。 */
@@ -238,6 +527,8 @@ export interface TheoremMatchSolution {
     readonly linePairs: LinePairs;
     readonly lineDirections: ReadonlyMap<AbstractLine, TheoremMatchDirection>;
     readonly rayPairs: readonly TheoremRayPair[];
+    readonly anglePairs: ReadonlyMap<Angle, Angle>;
+    readonly lengthPairs: ReadonlyMap<LengthSymbol, LengthSymbol>;
 }
 
 /** 完全解ごとに対応先が異なる点について、追加指定を依頼する。 */
@@ -254,33 +545,154 @@ export type TheoremMatchingResult =
     | { readonly status: "ambiguous"; readonly solutions: readonly TheoremMatchSolution[]; readonly pointRequest?: TheoremAdditionalPointRequest };
 
 /** 制約伝播とバックトラックを組み合わせ、相異なる完全解を探索する。 */
-export declare class TheoremGraphMatcher {
+export class TheoremGraphMatcher {
     /** 全探索・最終検査を終えて、失敗・一意・複数解を判定する。最初の解で打ち切らない。 */
-    search(input: TheoremMatchingInput): TheoremMatchingResult;
+    search(input: TheoremMatchingInput): TheoremMatchingResult {
+        const errors = validateTheoremMatchingInput(input);
+        if (errors.length) return {status: "invalid_input", errors};
+        const solutions: TheoremMatchSolution[] = [];
+        const seen = new Set<string>();
+        for (const state of createTheoremMatchSeeds(input)) this.searchBranch(state, solutions, seen);
+        if (solutions.length === 0) return {status: "no_match"};
+        if (solutions.length === 1) return {status: "unique", solution: solutions[0]};
+        return {status: "ambiguous", solutions: Object.freeze(solutions), pointRequest: createTheoremAdditionalPointRequest(input, solutions)};
+    }
     /** 追加された点対応を事前対応へ加え、入力を変更せずに探索し直す。 */
-    resume(input: TheoremMatchingInput, additional: TheoremPointPair): TheoremMatchingResult;
+    resume(input: TheoremMatchingInput, additional: TheoremPointPair): TheoremMatchingResult {
+        if (!input.graphA.points.includes(additional.theorem) || !input.graphB.points.includes(additional.drawing)) {
+            return {status: "invalid_input", errors: ["追加対応には両グラフに含まれる点を指定してください。"]};
+        }
+        return this.search({...input, anchors: [...input.anchors, {kind: "point", theoremId: additional.theorem.id, drawingId: additional.drawing.id}]});
+    }
     /** 対応済み部分の近傍を優先し、残れば非連結成分も含めて候補数最少の対象を選ぶ。 */
-    selectBranch(state: TheoremMatchState): TheoremMatchBranch | undefined;
+    selectBranch(state: TheoremMatchState): TheoremMatchBranch | undefined {
+        const branches: {branch: TheoremMatchBranch; nearby: boolean}[] = [];
+        const a = state.input.graphA;
+        for (const point of a.points) if (!state.pointPairs.has(point)) branches.push({branch: {kind: "point", theorem: point, candidates: state.pointCandidates(point)},
+            nearby: a.linesThroughPoint(point).some(line => state.linePairs.has(line))});
+        for (const line of a.lines) if (!state.linePairs.has(line)) branches.push({branch: {kind: "line", theorem: line, candidates: state.lineCandidates(line)},
+            nearby: a.pointsOnLine(line).some(point => state.pointPairs.has(point))});
+        branches.sort((x, y) => x.branch.candidates.length - y.branch.candidates.length || Number(y.nearby) - Number(x.nearby));
+        return branches[0]?.branch;
+    }
     /** 状態をコピーして仮定し、矛盾した枝を捨てる。完全対応だけを検査・重複除去して集める。 */
-    private searchBranch(state: TheoremMatchState, solutions: TheoremMatchSolution[]): void;
+    private searchBranch(state: TheoremMatchState, solutions: TheoremMatchSolution[], seen: Set<string>): void {
+        if (new TheoremMatchPropagator(state.input).propagate(state) === "conflict") return;
+        if (state.isComplete()) {
+            const solution = captureSolution(state);
+            const key = solutionKey(solution);
+            if (!seen.has(key) && validateTheoremMatchSolution(state.input, solution).length === 0) { seen.add(key); solutions.push(solution); }
+            return;
+        }
+        const branch = this.selectBranch(state);
+        if (!branch) return;
+        for (const candidate of branch.candidates) {
+            const child = state.clone();
+            const bound = branch.kind === "point" ? child.bindPoint({theorem: branch.theorem, drawing: candidate as Point})
+                : child.bindLine({theorem: branch.theorem, drawing: candidate as AbstractLine});
+            if (bound !== "conflict") this.searchBranch(child, solutions, seen);
+        }
+    }
+}
+
+/** Object.freeze(Map)ではsetを禁止できないため、変更メソッドを持たないコピーを返す。 */
+class ImmutableMap<K, V> implements ReadonlyMap<K, V> {
+    readonly #data: Map<K, V>;
+    constructor(entries: Iterable<readonly [K, V]>) { this.#data = new Map(entries); Object.freeze(this); }
+    get size(): number { return this.#data.size; }
+    get(key: K): V | undefined { return this.#data.get(key); }
+    has(key: K): boolean { return this.#data.has(key); }
+    entries(): MapIterator<[K, V]> { return this.#data.entries(); }
+    keys(): MapIterator<K> { return this.#data.keys(); }
+    values(): MapIterator<V> { return this.#data.values(); }
+    [Symbol.iterator](): MapIterator<[K, V]> { return this.entries(); }
+    forEach(callback: (value: V, key: K, map: ReadonlyMap<K, V>) => void, thisArg?: unknown): void {
+        this.#data.forEach((value, key) => callback.call(thisArg, value, key, this));
+    }
+}
+
+function captureSolution(state: TheoremMatchState): TheoremMatchSolution {
+    const directions = new Map(state.lineDirections);
+    for (const [line, target] of state.linePairs) if (!directions.has(line)) {
+        const points = state.input.graphA.pointsOnLine(line);
+        let direction: TheoremMatchDirection | undefined;
+        for (let i = 0; i < points.length && direction === undefined; i++) for (let j = i + 1; j < points.length; j++) {
+            const a = projectionSign(points[j].position.sub(points[i].position), line.e);
+            const b = projectionSign(state.pointPairs.get(points[j])!.position.sub(state.pointPairs.get(points[i])!.position), target.e);
+            if (a && b) { direction = a * b as TheoremMatchDirection; break; }
+        }
+        directions.set(line, direction ?? state.input.order.displayLineDirection(line, target) ?? 1);
+    }
+    return Object.freeze({pointPairs: new ImmutableMap(state.pointPairs), linePairs: new ImmutableMap(state.linePairs), lineDirections: new ImmutableMap(directions),
+        rayPairs: Object.freeze([...state.rayPairs]), anglePairs: new ImmutableMap(state.anglePairs), lengthPairs: new ImmutableMap(state.lengthPairs)});
+}
+
+function solutionKey(solution: TheoremMatchSolution): string {
+    return JSON.stringify([solution.pointPairs, solution.linePairs, solution.anglePairs, solution.lengthPairs].map(pairs =>
+        [...pairs].map(([a, b]) => [a.id, b.id]).sort((x, y) => x[0].localeCompare(y[0]))));
 }
 
 /** 複数解の点・線を色で示し、追加の点対応を受け取る表示接続。 */
-export declare class TheoremMatchingPresenter {
-    /** プレビューのEnv。通常作図のEnvとは別にする。 */
-    readonly theoremEnv: Env;
-    /** 現在の作図のEnv。 */
-    readonly drawingEnv: Env;
-    /** ハイライトとクリックイベントを接続する。図形や操作履歴は変更しない。 */
-    constructor(theoremEnv: Env, drawingEnv: Env);
+export class TheoremMatchingPresenter {
+    private readonly savedModes = new Map<Shape, ShapeMode>();
+    private readonly lifetime = new AbortController();
+    private cancelRequest?: () => void;
+    private disposed = false;
+    /** 選択モードだけを一時変更する。図形の色プロパティ・関係・操作履歴は変更しない。 */
+    constructor(readonly theoremEnv: Env, readonly drawingEnv: Env) {
+        if (theoremEnv === drawingEnv) throw new Error("定理と作図には別のEnvが必要です。");
+        for (const env of [theoremEnv, drawingEnv]) env.lifetime.signal.addEventListener("abort", () => this.dispose(), {signal: this.lifetime.signal});
+    }
     /** 完全解の点・線の対応を色で示す。未完了の探索枝は表示対象の解に含めない。 */
-    showSolutions(solutions: readonly TheoremMatchSolution[]): void;
+    showSolutions(solutions: readonly TheoremMatchSolution[]): void {
+        this.clear();
+        if (this.disposed || !solutions.length) return;
+        const colors = [ShapeMode.depend, ShapeMode.depend1, ShapeMode.depend2, ShapeMode.target1, ShapeMode.target2];
+        let index = 0;
+        for (const pairs of [solutions[0].pointPairs, solutions[0].linePairs]) for (const [source, target] of pairs) {
+            const common = solutions.every(solution => source instanceof Point ? solution.pointPairs.get(source) === target : solution.linePairs.get(source) === target);
+            if (common) { const mode = colors[index++ % colors.length]; this.highlight(source, mode); this.highlight(target, mode); }
+        }
+    }
     /** GAの対象点とGB候補を強調し、クリックで追加の点対応を受け取る。取消はundefined。 */
-    requestPointPair(request: TheoremAdditionalPointRequest): Promise<TheoremPointPair | undefined>;
+    requestPointPair(request: TheoremAdditionalPointRequest): Promise<TheoremPointPair | undefined> {
+        this.cancelRequest?.();
+        if (this.disposed || this.theoremEnv.disposed || this.drawingEnv.disposed) return Promise.resolve(undefined);
+        this.highlight(request.theorem, ShapeMode.target);
+        request.drawingCandidates.forEach(point => this.highlight(point, ShapeMode.target1));
+        return new Promise(resolve => {
+            const events = new AbortController(), canvas = this.drawingEnv.view.canvas;
+            const finish = (drawing?: Point): void => {
+                events.abort(); this.cancelRequest = undefined;
+                resolve(drawing ? {theorem: request.theorem, drawing} : undefined);
+            };
+            this.cancelRequest = () => finish();
+            canvas.addEventListener("pointerdown", event => { event.stopImmediatePropagation(); }, {capture: true, signal: events.signal});
+            canvas.addEventListener("pointerup", event => {
+                event.preventDefault(); event.stopImmediatePropagation();
+                if (event.button !== 0 || !event.isPrimary) return;
+                const position = this.drawingEnv.view.getPositionInCanvas(event);
+                const drawing = request.drawingCandidates.find(point => this.drawingEnv.view.allShapes().includes(point) && point.isNear(position));
+                if (drawing) finish(drawing);
+            }, {capture: true, signal: events.signal});
+            window.addEventListener("keydown", event => {
+                if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); finish(); }
+            }, {capture: true, signal: events.signal});
+        });
+    }
     /** 色と一時的なクリック選択を元に戻す。 */
-    clear(): void;
+    clear(): void {
+        this.cancelRequest?.();
+        for (const [shape, mode] of this.savedModes) if (shape.env.idMap.get(shape.id) === shape) shape.setMode(mode);
+        this.savedModes.clear();
+        for (const env of [this.theoremEnv, this.drawingEnv]) if (env.view) env.view.dirty = true;
+    }
     /** 表示用イベント接続を破棄する。両Env自体は破棄しない。 */
-    dispose(): void;
+    dispose(): void { this.clear(); this.disposed = true; this.lifetime.abort(); }
+    private highlight(shape: Shape, mode: ShapeMode): void {
+        if (!this.savedModes.has(shape)) this.savedModes.set(shape, shape.mode);
+        shape.setMode(mode); shape.env.view.dirty = true;
+    }
 }
 
 /** Env内の既存図形から、対象となる点・線・角度・寸法記号と逆引きを取り出す。 */
@@ -292,14 +704,146 @@ export function createTheoremMatchingGraph(env: Env): TheoremMatchingGraph {
         shapes.filter((shape): shape is LengthSymbol => shape instanceof LengthSymbol));
 }
 
-/** 所属・事前対応の種類と単射・表示変換、GAの角度・寸法の事前対応の不足を、探索失敗と区別して検査する。 */
-export declare function validateTheoremMatchingInput(input: TheoremMatchingInput): readonly string[];
+/** 所属・事前対応の種類と単射・表示変換・構成要素を、探索失敗と区別して検査する。 */
+export function validateTheoremMatchingInput(input: TheoremMatchingInput): readonly string[] {
+    const errors: string[] = [], {graphA: a, graphB: b, order} = input;
+    if (a.env === b.env) errors.push("定理と作図には別のEnvが必要です。");
+    if (!validTransform(order.theoremTransform) || !validTransform(order.drawingTransform)) errors.push("表示変換が不正です。");
+    for (const graph of [a, b]) {
+        if (graph.env.disposed || !graph.env.view) { errors.push("閉じた作図は探索できません。"); continue; }
+        const live = new Set(graph.env.view.allShapes());
+        for (const shape of [...graph.points, ...graph.lines, ...graph.angles, ...graph.lengthSymbols]) {
+            if (shape.env !== graph.env || graph.env.idMap.get(shape.id) !== shape || !live.has(shape)) errors.push(`図形[${shape.id}]は現在の作図にありません。`);
+        }
+        for (const point of graph.points) {
+            if (![point.position.x, point.position.y].every(Number.isFinite)) errors.push(`点[${point.id}]の位置が不正です。`);
+            const current = [...graph.env.relations.pointOnLines.get(point) ?? []].filter(line => graph.lines.includes(line));
+            const saved = graph.linesThroughPoint(point);
+            if (current.length !== saved.length || current.some(line => !saved.includes(line))) errors.push("点と線の結合が変更されています。グラフを取得し直してください。");
+        }
+        for (const line of graph.lines) if (![line.e.x, line.e.y].every(Number.isFinite) || line.e.len2() === 0) errors.push(`線[${line.id}]の方向が不正です。`);
+        for (const angle of graph.angles) {
+            if (!graph.points.includes(angle.intersection) || !graph.lines.includes(angle.lineA) || !graph.lines.includes(angle.lineB)
+                || !graph.pointsOnLine(angle.lineA).includes(angle.intersection) || !graph.pointsOnLine(angle.lineB).includes(angle.intersection)
+                || ![1, -1].includes(angle.directionA) || ![1, -1].includes(angle.directionB)) errors.push(`角度[${angle.id}]の構成要素がグラフにありません。`);
+        }
+        for (const length of graph.lengthSymbols) if (!graph.points.includes(length.pointA) || !graph.points.includes(length.pointB) || length.pointA === length.pointB) errors.push(`寸法記号[${length.id}]の端点が不正です。`);
+    }
+    const forward = new Map<string, string>(), reverse = new Map<string, string>();
+    for (const anchor of input.anchors) {
+        const sources = anchor.kind === "point" ? a.points : anchor.kind === "angle" ? a.angles : anchor.kind === "length_symbol" ? a.lengthSymbols : [];
+        const targets = anchor.kind === "point" ? b.points : anchor.kind === "angle" ? b.angles : anchor.kind === "length_symbol" ? b.lengthSymbols : [];
+        if (!sources.some(shape => shape.id === anchor.theoremId) || !targets.some(shape => shape.id === anchor.drawingId)) errors.push("事前対応の図形の種類または所属が不正です。");
+        if (forward.has(anchor.theoremId) && forward.get(anchor.theoremId) !== anchor.drawingId
+            || reverse.has(anchor.drawingId) && reverse.get(anchor.drawingId) !== anchor.theoremId) errors.push("事前対応が単射になっていません。");
+        forward.set(anchor.theoremId, anchor.drawingId); reverse.set(anchor.drawingId, anchor.theoremId);
+    }
+    return Object.freeze([...new Set(errors)]);
+}
 
 /** 角度と寸法の構成要素を展開した初期枝を作る。確定済みの大域的向きは分岐しない。 */
-export declare function createTheoremMatchSeeds(input: TheoremMatchingInput): readonly TheoremMatchState[];
+export function createTheoremMatchSeeds(input: TheoremMatchingInput): readonly TheoremMatchState[] {
+    if (validateTheoremMatchingInput(input).length) return [];
+    const propagator = new TheoremMatchPropagator(input), initial = new TheoremMatchState(input);
+    if (propagator.propagate(initial) === "conflict") return [];
+    let states = [initial];
+    // 未指定の角度・寸法も同じ種類の候補から選ぶ。構成要素の候補は一組として枝に保存する。
+    for (const source of [...input.graphA.angles, ...input.graphA.lengthSymbols]) {
+        const next: TheoremMatchState[] = [];
+        const isAngle = input.graphA.angles.includes(source as Angle);
+        const anchor = input.anchors.find(pair => pair.theoremId === source.id);
+        const targets = isAngle ? input.graphB.angles : input.graphB.lengthSymbols;
+        for (const state of states) for (const target of targets) {
+            if (anchor && anchor.drawingId !== target.id) continue;
+            const seeds = isAngle ? input.order.angleSeeds({theorem: source as Angle, drawing: target as Angle}, state)
+                : input.order.lengthSeeds({theorem: source as LengthSymbol, drawing: target as LengthSymbol}, state);
+            for (const seed of seeds) {
+                const child = state.clone();
+                if (child.bindSeed(seed) !== "conflict" && propagator.propagate(child) !== "conflict") next.push(child);
+            }
+        }
+        states = next;
+        if (states.length === 0) break;
+    }
+    return states;
+}
 
 /** 単射・全GA対象の対応・結合・順序・角の腕・寸法端点・事前対応を探索とは独立に検査する。 */
-export declare function validateTheoremMatchSolution(input: TheoremMatchingInput, solution: TheoremMatchSolution): readonly string[];
+export function validateTheoremMatchSolution(input: TheoremMatchingInput, solution: TheoremMatchSolution): readonly string[] {
+    const errors = [...validateTheoremMatchingInput(input)];
+    if (errors.length) return errors;
+    const {graphA: a, graphB: b, order} = input;
+    const checkPairs = <T>(pairs: ReadonlyMap<T, T>, sources: readonly T[], targets: readonly T[]): void => {
+        if (pairs.size !== sources.length || sources.some(source => !pairs.has(source)) || [...pairs.keys()].some(source => !sources.includes(source))
+            || [...pairs.values()].some(target => !targets.includes(target)) || new Set(pairs.values()).size !== pairs.size) errors.push("全図形の単射対応が成立していません。");
+    };
+    checkPairs(solution.pointPairs, a.points, b.points); checkPairs(solution.linePairs, a.lines, b.lines);
+    checkPairs(solution.anglePairs, a.angles, b.angles); checkPairs(solution.lengthPairs, a.lengthSymbols, b.lengthSymbols);
+    if (errors.length) return errors;
+    if (solution.lineDirections.size !== a.lines.length || [...solution.lineDirections].some(([line, direction]) => !a.lines.includes(line) || ![1, -1].includes(direction))) errors.push("線の対応方向が不正です。");
+    const state = new TheoremMatchState(input);
+    for (const [theorem, drawing] of solution.pointPairs) if (state.bindPoint({theorem, drawing}) === "conflict") errors.push("点の対応が矛盾しています。");
+    for (const [theorem, drawing] of solution.linePairs) if (state.bindLine({theorem, drawing, direction: solution.lineDirections.get(theorem)}) === "conflict") errors.push("線の対応が矛盾しています。");
+    for (const [line, target] of solution.linePairs) {
+        for (const point of a.pointsOnLine(line)) if (!b.pointsOnLine(target).includes(solution.pointPairs.get(point)!)) errors.push("点と線の結合が保存されていません。");
+        if (!order.pointOrderCompatible({theorem: line, drawing: target, direction: solution.lineDirections.get(line)}, state)) errors.push("直線上の点の順序が保存されていません。");
+    }
+    for (const [theorem, drawing] of solution.pointPairs) if (!order.lineOrderCompatible({theorem, drawing}, state)) errors.push("点を通る線の順序が保存されていません。");
+    for (const ray of solution.rayPairs) if (state.bindRay(ray) === "conflict" || !order.rayOrderCompatible(ray, state)) errors.push("半直線の対応が矛盾しています。");
+    for (const [theorem, drawing] of solution.anglePairs) {
+        const x = angleRays(theorem), y = [...angleRays(drawing)];
+        if (order.orientationSign === -1) y.reverse();
+        if (solution.pointPairs.get(theorem.intersection) !== drawing.intersection) errors.push("角度の交点が対応していません。");
+        for (let i = 0; i < 2; i++) {
+            if (solution.linePairs.get(x[i].line) !== y[i].line || solution.lineDirections.get(x[i].line)! * x[i].direction !== y[i].direction
+                || !solution.rayPairs.some(pair => pair.theorem.vertex === x[i].vertex && pair.theorem.line === x[i].line && pair.theorem.direction === x[i].direction
+                    && pair.drawing.vertex === y[i].vertex && pair.drawing.line === y[i].line && pair.drawing.direction === y[i].direction)) errors.push("角度の腕が対応していません。");
+        }
+        if (!sameRayTurn(vector(order.theoremTransform, x[0].line.e.mul(x[0].direction)), vector(order.theoremTransform, x[1].line.e.mul(x[1].direction)),
+            vector(order.drawingTransform, y[0].line.e.mul(y[0].direction)), vector(order.drawingTransform, y[1].line.e.mul(y[1].direction)))) errors.push("角度の内側が保存されていません。");
+    }
+    for (const [theorem, drawing] of solution.lengthPairs) {
+        const p = solution.pointPairs.get(theorem.pointA)!, q = solution.pointPairs.get(theorem.pointB)!;
+        if (!(p === drawing.pointA && q === drawing.pointB || p === drawing.pointB && q === drawing.pointA)) errors.push("寸法記号の両端点が対応していません。");
+    }
+    for (const anchor of input.anchors) {
+        const pairs = anchor.kind === "point" ? solution.pointPairs : anchor.kind === "angle" ? solution.anglePairs : solution.lengthPairs;
+        if (![...pairs].some(([source, target]) => source.id === anchor.theoremId && target.id === anchor.drawingId)) errors.push("事前対応が保存されていません。");
+    }
+    return Object.freeze([...new Set(errors)]);
+}
 
 /** 相異なる完全解で対応先が変わる点を選ぶ。点の追加指定で区別できるものがなければundefined。 */
-export declare function createTheoremAdditionalPointRequest(input: TheoremMatchingInput, solutions: readonly TheoremMatchSolution[]): TheoremAdditionalPointRequest | undefined;
+export function createTheoremAdditionalPointRequest(input: TheoremMatchingInput, solutions: readonly TheoremMatchSolution[]): TheoremAdditionalPointRequest | undefined {
+    if (solutions.length < 2) return undefined;
+    const seeds = createTheoremMatchSeeds(input), propagator = new TheoremMatchPropagator(input);
+    const before = commonBindingCount(seeds);
+    let best: TheoremAdditionalPointRequest | undefined, bestScore = -1;
+    for (const theorem of input.graphA.points) {
+        const drawingCandidates = [...new Set(solutions.map(solution => solution.pointPairs.get(theorem)!))];
+        if (drawingCandidates.length < 2) continue;
+        let score = 0;
+        for (const drawing of drawingCandidates) {
+            const survivors: TheoremMatchState[] = [];
+            for (const seed of seeds) {
+                const trial = seed.clone();
+                if (trial.bindPoint({theorem, drawing}) === "conflict" || propagator.propagate(trial) === "conflict") continue;
+                survivors.push(trial);
+            }
+            if (survivors.length) score += commonBindingCount(survivors) - before;
+        }
+        score /= drawingCandidates.length;
+        if (score > bestScore || score === bestScore && drawingCandidates.length < (best?.drawingCandidates.length ?? Infinity)) {
+            best = Object.freeze({theorem, drawingCandidates: Object.freeze(drawingCandidates)}); bestScore = score;
+        }
+    }
+    return best;
+}
+
+/** 構成要素の候補枝をまたいで同じ対応だけを、確定した図形として数える。 */
+function commonBindingCount(states: readonly TheoremMatchState[]): number {
+    if (!states.length) return 0;
+    const count = <T>(maps: readonly ReadonlyMap<T, T>[]): number => [...maps[0]].filter(([a, b]) => maps.every(map => map.get(a) === b)).length;
+    return count(states.map(state => state.pointPairs)) + count(states.map(state => state.linePairs))
+        + count(states.map(state => state.anglePairs)) + count(states.map(state => state.lengthPairs));
+}

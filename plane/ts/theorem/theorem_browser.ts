@@ -1,4 +1,4 @@
-/** 定理一覧、別画面の表示、両画面でのクリックによる対応指定。条件の照合・適用は行わない。 */
+/** 定理一覧、図形表示、クリック対応と結合グラフの探索。定理の証明条件の照合・適用は別処理。 */
 import { PlayMode } from "@i18n";
 import { $button } from "@layout";
 import type { Button } from "@layout";
@@ -15,6 +15,8 @@ import type { TheoremListEntry } from "./theorem_library";
 import { isTheoremCorrespondenceTarget, TheoremCorrespondenceBuilder, TheoremCorrespondenceState } from "./theorem_correspondence";
 import type { TheoremCorrespondence, TheoremCorrespondenceTarget } from "./theorem_correspondence";
 import { TheoremPreviewPane } from "./theorem_preview";
+import { createTheoremMatchingGraph, TheoremGraphMatcher, TheoremMatchingOrder, TheoremMatchingPresenter } from "./theorem_graph_matching";
+import type { TheoremMatchingResult } from "./theorem_graph_matching";
 
 export { TheoremRepository, parseTheoremDocument } from "./theorem_library";
 export type { TheoremListEntry, TheoremLibraryFiles } from "./theorem_library";
@@ -80,15 +82,22 @@ export class TheoremBrowserController {
     private readonly modes = new Map<MathEntity, ShapeMode>();
     private readonly labelPointerEvents = new Map<HTMLElement, string>();
     private panels: { element: HTMLElement; inert: boolean }[] = [];
+    private selectionEvents?: AbortController;
     private loading = false;
     private loadGeneration = 0;
     private error?: string;
     private disposed = false;
+    private readonly matchingPresenter: TheoremMatchingPresenter;
+    private matchingGeneration = 0;
+    private matchingSnapshot?: TheoremMatchingDisplaySnapshot;
+    private result?: TheoremMatchingResult;
+    private matchingStatus?: string;
 
     constructor(readonly drawingEnv: Env, readonly repository: TheoremRepository, previewHost: HTMLElement) {
         this.preview = new TheoremPreviewPane(previewHost);
         this.preview.connect(this);
         this.state = new TheoremCorrespondenceState(drawingEnv, this.preview.env);
+        this.matchingPresenter = new TheoremMatchingPresenter(this.preview.env, drawingEnv);
         this.listDialog = new TheoremListDialog(this);
     }
     get listEntries(): readonly TheoremListEntry[] { return this.entries; }
@@ -98,6 +107,61 @@ export class TheoremBrowserController {
     get pendingTheoremTarget(): TheoremCorrespondenceTarget | undefined { return this.state.pendingTarget; }
     get correspondences(): readonly TheoremCorrespondence[] { return this.state.correspondences; }
     get isSelecting(): boolean { return this.selectors.length > 0; }
+    get matchingResult(): TheoremMatchingResult | undefined { return this.matchingSnapshot?.isCurrent() ? this.result : undefined; }
+    get matchingMessage(): string | undefined { return this.matchingStatus; }
+
+    /** 表示や事前対応の変更時に、結果と追加指定の待機を取り消す。 */
+    invalidateMatching(): void {
+        this.matchingGeneration++;
+        this.matchingPresenter.clear(); this.result = undefined; this.matchingSnapshot = undefined; this.matchingStatus = undefined;
+        this.preview.update();
+    }
+
+    /** 完全な対応を探索する。複数解なら点を追加指定し、現在の図形から探索し直す。 */
+    async searchGraph(): Promise<void> {
+        if (!this.isSelecting || this.disposed) return;
+        this.invalidateMatching(); this.state.clearPending(); this.error = undefined;
+        const generation = this.matchingGeneration;
+        try {
+            const display = this.captureMatchingDisplay();
+            const input = {graphA: createTheoremMatchingGraph(this.preview.env), graphB: createTheoremMatchingGraph(this.drawingEnv),
+                anchors: display.anchors, order: new TheoremMatchingOrder(display.theoremTransform, display.drawingTransform)};
+            const result = new TheoremGraphMatcher().search(input);
+            if (generation !== this.matchingGeneration || !display.isCurrent()) return;
+            this.result = result; this.matchingSnapshot = display;
+            if (result.status === "invalid_input") this.matchingStatus = result.errors.join("\n");
+            else if (result.status === "no_match") this.matchingStatus = "図形の対応が見つかりません。向きや指定した対応を確認してください。";
+            else if (result.status === "unique") {
+                this.matchingPresenter.showSolutions([result.solution]);
+                this.matchingStatus = "図形の対応が一意に決まりました。対応する点と線を同じ色で表示しています。";
+            }
+            else {
+                this.matchingPresenter.showSolutions(result.solutions);
+                const request = result.pointRequest;
+                this.matchingStatus = request ? `${result.solutions.length}通りの対応があります。定理側の赤い点 [${request.theorem.id}] に対応する、作図側のオレンジ色の点をクリックしてください（Escで取消）。`
+                    : `${result.solutions.length}通りの対応があります。点の対応は共通のため、追加の点指定では区別できません。角度・寸法記号の対応も確認してください。`;
+                this.preview.update();
+                if (request) {
+                    const pair = await this.matchingPresenter.requestPointPair(request);
+                    if (generation !== this.matchingGeneration || !display.isCurrent()) return;
+                    if (pair) {
+                        if (!this.state.selectTheorem(pair.theorem) || !this.state.selectDrawing(pair.drawing)) throw new Error(this.state.error);
+                        this.updateSelection();
+                        await this.searchGraph();
+                        return;
+                    }
+                    this.matchingPresenter.showSolutions(result.solutions);
+                    this.matchingStatus = `${result.solutions.length}通りの対応があります。追加指定を取り消しました。「対応を探索」で再開できます。`;
+                }
+            }
+        }
+        catch (error) {
+            if (generation !== this.matchingGeneration) return;
+            this.matchingPresenter.clear(); this.result = undefined;
+            this.error = error instanceof Error ? error.message : String(error);
+        }
+        this.preview.update();
+    }
 
     /** ユーザーが合わせた向きをコピーし、後の反転・回転・対応変更から分離する。 */
     captureMatchingDisplay(): TheoremMatchingDisplaySnapshot {
@@ -140,6 +204,7 @@ export class TheoremBrowserController {
     }
 
     async selectTheorem(entry: TheoremListEntry): Promise<void> {
+        this.invalidateMatching();
         const generation = ++this.loadGeneration;
         try {
             this.checkDrawing();
@@ -164,7 +229,10 @@ export class TheoremBrowserController {
     }
 
     private attachSelection(): void {
+        this.selectionEvents = new AbortController();
+        const signal = this.selectionEvents.signal;
         for (const [env, side] of [[this.drawingEnv, "drawing"], [this.preview.env, "theorem"]] as const) {
+            env.view.canvas.addEventListener("wheel", () => this.invalidateMatching(), {capture: true, signal});
             this.previousTools.set(env, env.tool.Builder__tool);
             for (const shape of env.view.allShapes()) this.modes.set(shape, shape.mode);
             const selector = new TheoremCorrespondenceBuilder(env, side, this);
@@ -179,6 +247,7 @@ export class TheoremBrowserController {
         this.panels = [plane.menu_block, plane.tool_block, plane.shapes_block, plane.property_block, plane.text_block]
             .map(panel => ({ element: panel.div, inert: panel.div.inert }));
         for (const { element } of this.panels) element.inert = true;
+        window.addEventListener("resize", () => this.invalidateMatching(), {signal});
     }
 
     private restoreModes(): void {
@@ -187,6 +256,7 @@ export class TheoremBrowserController {
     }
 
     private detachSelection(): void {
+        this.selectionEvents?.abort(); this.selectionEvents = undefined;
         this.restoreModes(); this.modes.clear();
         for (const selector of this.selectors) {
             if (selector.env.theoremCorrespondence === selector) selector.env.theoremCorrespondence = undefined;
@@ -217,18 +287,21 @@ export class TheoremBrowserController {
 
     selectTheoremTarget(target: TheoremCorrespondenceTarget): boolean {
         if (!this.isSelecting) return false;
+        this.invalidateMatching();
         this.error = undefined;
         const accepted = this.state.selectTheorem(target); this.updateSelection(); return accepted;
     }
     selectDrawingTarget(target: TheoremCorrespondenceTarget): boolean {
         if (!this.isSelecting) return false;
+        this.invalidateMatching();
         this.error = undefined;
         const accepted = this.state.selectDrawing(target); this.updateSelection(); return accepted;
     }
-    removeCorrespondence(theoremId: string): void { this.state.remove(theoremId); this.updateSelection(); }
-    clearCorrespondences(): void { this.state.clear(); this.updateSelection(); }
+    removeCorrespondence(theoremId: string): void { this.invalidateMatching(); this.state.remove(theoremId); this.updateSelection(); }
+    clearCorrespondences(): void { this.invalidateMatching(); this.state.clear(); this.updateSelection(); }
     closeList(): void { this.closePreview(); this.listDialog.close(); }
     closePreview(): void {
+        this.invalidateMatching();
         this.loadGeneration++; this.loading = false;
         this.detachSelection(); this.state.clearPending(); this.preview.hide();
         if (!this.drawingEnv.disposed) this.drawingEnv.activate();
@@ -237,7 +310,7 @@ export class TheoremBrowserController {
     reset(): void { this.closeList(); this.state.clear(); this.document = undefined; this.error = undefined; }
     dispose(): void {
         if (this.disposed) return;
-        this.disposed = true; this.reset(); this.listDialog.dispose(); this.preview.dispose();
+        this.disposed = true; this.reset(); this.matchingPresenter.dispose(); this.listDialog.dispose(); this.preview.dispose();
     }
 }
 

@@ -99,6 +99,8 @@ export class TheoremPreviewPane {
         controls.append(this.button("上下反転", () => { this.transform.flipVertical(); this.updateTransform(); }),
             this.button("左右反転", () => { this.transform.flipHorizontal(); this.updateTransform(); }),
             this.button("表示をリセット", () => { this.transform.reset(); this.updateTransform(); }),
+            this.button("対応を探索", () => { void this.controller?.searchGraph(); }),
+            this.button("探索結果を解除", () => this.controller?.invalidateMatching()),
             this.button("作図画面へ", () => this.controller?.drawingEnv.root?.div.scrollIntoView({ block: "start", inline: "nearest" })),
             this.button("対応指定を終了", () => this.controller?.closePreview()));
         const help = document.createElement("p");
@@ -204,6 +206,7 @@ export class TheoremPreviewPane {
     }
 
     private updateTransform(): void {
+        this.controller?.invalidateMatching();
         this.plane.canvas_block.div.style.transform = this.transform.css(this.root.div.clientWidth, this.root.div.clientHeight);
     }
 
@@ -246,7 +249,7 @@ export class TheoremPreviewPane {
     update(): void {
         if (!this.controller) return;
         const pending = this.controller.pendingTheoremTarget;
-        this.status.textContent = this.controller.errorMessage ?? (pending ? `定理側 [${pending.id}] を選択中です。作図側をクリックしてください。` : "定理側の対象を選んでください。");
+        this.status.textContent = this.controller.errorMessage ?? this.controller.matchingMessage ?? (pending ? `定理側 [${pending.id}] を選択中です。作図側をクリックしてください。` : "定理側の対象を選んでください。対応の指定後、「対応を探索」を押してください。");
         this.pairs.replaceChildren(...this.controller.correspondences.map(pair => {
             const item = document.createElement("li");
             item.append(`${pair.kind === "point" ? "点" : pair.kind === "angle" ? "角度" : "寸法記号"}: 定理 [${pair.theoremId}] → 作図 [${pair.drawingId}] `,
