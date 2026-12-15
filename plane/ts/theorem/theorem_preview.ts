@@ -40,7 +40,7 @@ export class TheoremPreviewTransform {
     }
 }
 
-/** プレビューはモーダルで覆わず、作図の右側、幅が足りなければ下側に配置する。 */
+/** 作図を操作できる、画面右下に固定したプレビューポップアップ。 */
 export class TheoremPreviewPane {
     readonly env = new Env();
     readonly plane: Plane;
@@ -49,6 +49,8 @@ export class TheoremPreviewPane {
     private readonly description = document.createElement("div");
     private readonly status = document.createElement("p");
     private readonly pairs = document.createElement("ol");
+    private readonly content = document.createElement("div");
+    private readonly resizeHandle = document.createElement("button");
     private readonly events = new AbortController();
     private controller?: TheoremBrowserController;
     private ready?: Promise<void>;
@@ -57,6 +59,8 @@ export class TheoremPreviewPane {
     private disposed = false;
     private drag?: { id: number; x: number; y: number; lastX: number; lastY: number; moved: boolean };
     private suppressClick = false;
+    private popupSize?: { width: number; height: number };
+    private resizing?: { id: number; x: number; y: number; width: number; height: number };
 
     constructor(readonly host: HTMLElement) {
         this.env.readOnly = true;
@@ -64,7 +68,22 @@ export class TheoremPreviewPane {
         this.root = $grid({ columns: "720px", rows: "360px", children: [this.plane.canvas_block] });
         this.host.hidden = true;
         this.host.classList.add("theorem-preview");
-        Object.assign(this.host.style, { position: "absolute", background: "#003000", color: "white", padding: "12px", border: "1px solid #9db59d", boxSizing: "content-box" });
+        Object.assign(this.host.style, {
+            position: "fixed", right: "12px", bottom: "12px", zIndex: "50",
+            maxHeight: "calc(100vh - 50px)", overflow: "hidden",
+            background: "#003000", color: "white", padding: "12px",
+            border: "1px solid #9db59d", boxSizing: "content-box", boxShadow: "0 8px 24px #0008",
+        });
+        Object.assign(this.content.style, { overflow: "auto", maxHeight: "inherit", scrollbarGutter: "stable" });
+        this.resizeHandle.type = "button";
+        this.resizeHandle.textContent = "◤";
+        this.resizeHandle.title = "左上をドラッグしてサイズを変更";
+        this.resizeHandle.setAttribute("aria-label", this.resizeHandle.title);
+        Object.assign(this.resizeHandle.style, {
+            position: "absolute", top: "0", left: "0", width: "20px", height: "20px",
+            padding: "0", border: "0", background: "transparent", color: "white",
+            cursor: "nwse-resize", touchAction: "none", zIndex: "2",
+        });
         const controls = document.createElement("div");
         controls.append(this.button("上下反転", () => { this.transform.flipVertical(); this.updateTransform(); }),
             this.button("左右反転", () => { this.transform.flipHorizontal(); this.updateTransform(); }),
@@ -74,7 +93,8 @@ export class TheoremPreviewPane {
         const help = document.createElement("p");
         help.textContent = "定理側の寸法記号・角度・点をクリックし、作図側の同じ種類をクリックしてください。画面のドラッグで中央を軸に回転します。";
         this.status.setAttribute("role", "status");
-        this.host.append(this.description, controls, help, this.root.div, this.status, this.pairs);
+        this.content.append(this.description, controls, help, this.root.div, this.status, this.pairs);
+        this.host.append(this.content, this.resizeHandle);
         Object.assign(this.root.div.style, { position: "relative", overflow: "hidden", border: "0", padding: "0", touchAction: "none" });
         Object.assign(this.plane.canvas_block.div.style, { position: "absolute", left: "0", top: "0", border: "0", padding: "0", transformOrigin: "50% 50%" });
         this.env.canvasPixelFromEvent = event => {
@@ -82,6 +102,30 @@ export class TheoremPreviewPane {
             return this.transform.fromScreen(new Vec2(event.clientX - rect.left, event.clientY - rect.top), this.root.div.clientWidth, this.root.div.clientHeight);
         };
         const signal = this.events.signal;
+        this.resizeHandle.addEventListener("pointerdown", event => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            this.cancelDrag();
+            const style = getComputedStyle(this.host);
+            this.resizing = { id: event.pointerId, x: event.clientX, y: event.clientY, width: parseFloat(style.width), height: parseFloat(style.height) };
+            this.resizeHandle.setPointerCapture(event.pointerId);
+            event.preventDefault(); event.stopPropagation();
+        }, { signal });
+        this.resizeHandle.addEventListener("pointermove", event => {
+            const resizing = this.resizing;
+            if (!resizing || resizing.id !== event.pointerId) return;
+            this.popupSize = {
+                width: Math.max(240, resizing.width + resizing.x - event.clientX),
+                height: Math.max(160, resizing.height + resizing.y - event.clientY),
+            };
+            this.layout();
+            event.preventDefault(); event.stopPropagation();
+        }, { signal });
+        const endResize = (event: PointerEvent): void => {
+            if (this.resizing?.id === event.pointerId) this.cancelResize();
+        };
+        window.addEventListener("pointerup", endResize, { capture: true, signal });
+        window.addEventListener("pointercancel", endResize, { capture: true, signal });
+        this.resizeHandle.addEventListener("lostpointercapture", () => { this.resizing = undefined; }, { signal });
         this.root.div.addEventListener("pointerdown", event => {
             if (event.button !== 0 || !event.isPrimary) return;
             this.suppressClick = false;
@@ -96,7 +140,7 @@ export class TheoremPreviewPane {
         };
         window.addEventListener("pointerup", endDrag, { capture: true, signal });
         window.addEventListener("pointercancel", endDrag, { capture: true, signal });
-        window.addEventListener("blur", () => this.cancelDrag(), { signal });
+        window.addEventListener("blur", () => { this.cancelDrag(); this.cancelResize(); }, { signal });
         this.root.div.addEventListener("click", event => {
             if (!this.suppressClick) return;
             this.suppressClick = false;
@@ -136,13 +180,12 @@ export class TheoremPreviewPane {
     }
 
     private layout(): void {
-        const width = Math.min(720, Math.max(280, window.innerWidth - 48)), height = width / 2;
+        const width = Math.max(1, Math.min(this.popupSize?.width ?? 720, window.innerWidth - 50));
         this.host.style.width = `${width}px`;
-        for (const element of [this.root.div, this.plane.canvas_block.div]) { element.style.width = `${width}px`; element.style.height = `${height}px`; }
-        const source = this.controller?.drawingEnv.root?.div.getBoundingClientRect();
-        const fitsRight = source && window.innerWidth - source.right >= width + 40;
-        this.host.style.left = `${window.scrollX + (fitsRight ? source.right + 16 : Math.max(12, source?.left ?? 12))}px`;
-        this.host.style.top = `${window.scrollY + (fitsRight ? source.top : (source?.bottom ?? 0) + 16)}px`;
+        this.host.style.height = this.popupSize ? `${Math.max(1, Math.min(this.popupSize.height, window.innerHeight - 50))}px` : "auto";
+        this.content.style.height = this.popupSize ? "100%" : "auto";
+        const canvasWidth = Math.max(1, this.content.clientWidth), height = canvasWidth / 2;
+        for (const element of [this.root.div, this.plane.canvas_block.div]) { element.style.width = `${canvasWidth}px`; element.style.height = `${height}px`; }
         this.env.view?.resizeCanvas();
         this.updateTransform();
     }
@@ -189,7 +232,12 @@ export class TheoremPreviewPane {
         this.drag = undefined;
         if (drag && this.root.div.hasPointerCapture(drag.id)) this.root.div.releasePointerCapture(drag.id);
     }
-    hide(): void { this.generation++; this.cancelDrag(); this.host.hidden = true; }
+    private cancelResize(): void {
+        const resizing = this.resizing;
+        this.resizing = undefined;
+        if (resizing && this.resizeHandle.hasPointerCapture(resizing.id)) this.resizeHandle.releasePointerCapture(resizing.id);
+    }
+    hide(): void { this.generation++; this.cancelDrag(); this.cancelResize(); this.host.hidden = true; }
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true; this.hide(); this.events.abort();

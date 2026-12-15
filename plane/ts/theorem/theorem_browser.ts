@@ -123,7 +123,6 @@ export class TheoremBrowserController {
             this.document = theorem;
             this.attachSelection();
             this.preview.update();
-            this.preview.host.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
         catch (error) {
             if (generation !== this.loadGeneration || this.disposed) return;
