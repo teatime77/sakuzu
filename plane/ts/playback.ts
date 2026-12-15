@@ -27,6 +27,7 @@ export async function playBack(env: Env, play_mode : PlayMode){
     if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
         throw new MyError("Another playback is running, or this environment is closed.");
     }
+    env.theoremStart?.cancel();
     const ownsPlayback = Sys.playbackEnv === undefined;
     Sys.playbackEnv = env;
     try {

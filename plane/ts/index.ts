@@ -14,3 +14,5 @@ export { initRelations } from "./relations";
 export { Statement } from "./statement";
 export { removeDiv } from "./text_block_context";
 export { AbstractCanvas } from "./view";
+export { TheoremStartData, TheoremStartDialog, TheoremStartBuilder, TheoremStartController, createTheoremStartButton, captureTheoremStart, parseTheoremClaimFormula } from "./theorem/theorem_start";
+export type { TheoremClaim, TheoremClaimInputKind } from "./theorem/theorem_start";

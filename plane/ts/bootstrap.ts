@@ -77,6 +77,7 @@ export function viewEvent(env: Env, view : View){
         msg("contextmenu");
         ev.stopPropagation();
         ev.preventDefault();
+        if (env.theoremStart?.isEditing) return;
 
         const position = view.getPositionInCanvas(ev);
         const shape = view.getShape(position);
@@ -87,6 +88,15 @@ export function viewEvent(env: Env, view : View){
 
     document.addEventListener('keydown', async (ev : KeyboardEvent) => {
         if(Sys.activeEnv !== env || env.playback.View__isPlayBack){
+            return;
+        }
+
+        // 定理の数式入力を通常の数式編集・ツール完了処理へ渡さない。
+        if (env.theoremStart?.isEditing) {
+            if (ev.key === "Escape") {
+                ev.preventDefault();
+                env.theoremStart.cancel();
+            }
             return;
         }
 

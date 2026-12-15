@@ -30,6 +30,8 @@
 | 操作記録の形式・文字入力・JSON読込・保存 | `operation.ts` |
 | 図形のプロパティJSON型 | `shape_json.ts` |
 | プロパティJSONの保存・constructorによる復元 | `shape_storage.ts` |
+| 定理開始の入力・作図と主張のメモリ内保存 | `theorem/theorem_start.ts` |
+| 定理の主張の論理式と[id]参照の解釈 | `theorem/theorem_formula.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
 | 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
@@ -51,6 +53,7 @@
 | 文字・属性編集・ドラッグ中の対象 | `Env.textBlockEvent`、`Env.property`、`Env.usedPropertyNames`、`Env.capturedShape` |
 | 幾何関係の集合と対応表 | `Env.relations`（`Relations`のインスタンス） |
 | 理由の使用記録 | `Env.usedReasons` |
+| 定理開始の入力と確定データ | `Env.theoremStart` |
 | 入力対象・音声を伴う再生の対象 | `Sys.activeEnv`、`Sys.playbackEnv` |
 | 共通の線幅・色・記号の初期設定 | `display_settings.ts` |
 

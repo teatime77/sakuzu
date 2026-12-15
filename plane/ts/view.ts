@@ -119,6 +119,7 @@ export class View extends AbstractCanvas {
     }
 
     clearCanvas() : void {
+        this.env.theoremStart?.cancel();
         const all_shapes = this.allShapes();
         all_shapes.forEach(x => x.hide());
 
@@ -270,9 +271,14 @@ export class View extends AbstractCanvas {
             position = this.grid.snap(position);
         }
 
-        this.env.tempPoints = [];
+        if (!this.env.theoremStart?.isEditing) this.env.tempPoints = [];
         const shape = this.getShape(position);
-
+        // 主張の対象選択は、作図の操作履歴や前のツールの途中状態を変更しない。
+        if (this.env.theoremStart?.isEditing) {
+            await this.env.tool.Builder__tool!.click(this, position, shape);
+            this.dirty = true;
+            return;
+        }
 
         if(this.env.tool.Builder__tool instanceof SelectionTool){
             if(shape instanceof Point){

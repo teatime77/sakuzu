@@ -4,6 +4,7 @@ import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } 
 import { saveJson } from "./operation";
 import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
 import { makeToolButtons } from "./tool_context";
+import { createTheoremStartButton, TheoremStartController } from "./theorem/theorem_start";
 export class Plane {
     menu_block : Block;
     tool_block : Block;
@@ -46,6 +47,8 @@ export class Plane {
 
         const save_anchor = $anchor({
         });
+        const theoremStart = new TheoremStartController(env);
+        env.theoremStart = theoremStart;
 
         this.menu_block = $flex({
             children : [
@@ -80,7 +83,8 @@ export class Plane {
                     }
                 })
                 ,
-                save_anchor
+                save_anchor,
+                createTheoremStartButton(theoremStart)
             ],
         });
 

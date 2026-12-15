@@ -12,6 +12,7 @@ import type { menuDialogType } from "./statement";
 import type { Point } from "./shape";
 import type { Builder, CircleArcsSelector, LinesSelector, QuadrilateralSelector } from "./tool";
 import type { IShapesSelector } from "./tool_context";
+import type { TheoremStartController } from "./theorem/theorem_start";
 import type { View } from "./view";
 
 export class Env {
@@ -24,6 +25,8 @@ export class Env {
     readonly menuDialogs = new Map<menuDialogType, Dialog>();
     readonly propertyDialogs = new Set<Dialog>();
     readonly lifetime = new AbortController();
+    /** この作図の定理開始入力と、最後に確定した開始データ。 */
+    theoremStart?: TheoremStartController;
     view!: View;
     plane!: Plane;
     root?: Grid;
@@ -82,6 +85,7 @@ export class Env {
     }
 
     closeDialog(): boolean {
+        if (this.theoremStart?.isEditing) { this.theoremStart.cancel(); return true; }
         for (const dialog of [...this.propertyDialogs, ...this.menuDialogs.values()]) {
             if (dialog.open()) { dialog.close(); return true; }
         }
@@ -91,6 +95,7 @@ export class Env {
 
     dispose(): void {
         if (this.disposed) return;
+        this.theoremStart?.dispose();
         this.disposed = true;
         this.lifetime.abort();
         this.playMode = PlayMode.stop;
