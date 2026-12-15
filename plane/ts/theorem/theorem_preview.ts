@@ -235,9 +235,9 @@ export class TheoremPreviewPane {
             await loadShapesJSON(this.env, theorem.start.drawing);
             if (this.disposed || generation !== this.generation) return;
             const title = document.createElement("h2"), explanation = document.createElement("p"), formula = document.createElement("pre");
-            title.textContent = theorem.name; explanation.textContent = theorem.description; formula.textContent = theorem.start.claim.formula;
+            title.textContent = theorem.name; explanation.textContent = theorem.description ?? ""; formula.textContent = theorem.start.claim.formula;
             formula.style.whiteSpace = "pre-wrap";
-            this.description.replaceChildren(title, explanation, formula);
+            this.description.replaceChildren(title, ...(theorem.description ? [explanation] : []), formula);
             // ラベル自体の編集イベントを通さず、下のcanvasで図形を選択する。
             for (const label of this.plane.canvas_block.div.querySelectorAll<HTMLElement>(".tex_div, .selectable_tex")) label.style.pointerEvents = "none";
             this.layout();

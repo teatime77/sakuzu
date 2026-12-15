@@ -120,6 +120,7 @@ export class View extends AbstractCanvas {
     }
 
     clearCanvas() : void {
+        this.env.drawingName = "";
         this.env.theoremBrowser?.reset();
         this.env.theoremStart?.reset();
         this.env.theoremSave?.reset();

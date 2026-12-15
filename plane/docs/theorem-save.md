@@ -1,6 +1,6 @@
 # 定理の判定と保存
 
-「定理開始」のOKで確定した主張を、等長・等角・図形から得た数式・数式変形の完了時に確認する。主張を満たした場合、自動的に名前と説明、OKとCancelのある保存画面を表示する。
+「定理開始」のOKで確定した主張を、等長・等角・図形から得た数式・数式変形の完了時に確認する。主張を満たした場合、自動的に名前、OKとCancelのある保存画面を表示する。説明の入力は不要で、新しく保存するJSONに `description` は出力しない。説明付きの既存ファイルも引き続き読み込める。
 
 OKで `public/theorems/定理名.json` にUTF-8のJSONを保存する。`app/main.ts` が既存の `app/local-files.ts` の `writeTextFile` を渡すため、保存にはVite開発サーバーが必要になる。既存の同名ファイルはこのAPIの仕様どおり上書きする。保存先フォルダーはあらかじめ存在させる。
 
@@ -16,8 +16,7 @@ OKで `public/theorems/定理名.json` にUTF-8のJSONを保存する。`app/mai
         "drawing": { "type": "sakuzu-shapes", "version": 1, "roots": [], "entities": [], "view": { "min": { "x": 0, "y": 0 }, "max": { "x": 10, "y": 10 } } },
         "claim": { "formula": "([12] = [34]) && ([56] = [78])" }
     },
-    "name": "定理名",
-    "description": "定理の説明"
+    "name": "定理名"
 }
 ```
 

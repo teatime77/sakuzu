@@ -62,6 +62,7 @@
 | 幾何関係の集合と対応表 | `Env.relations`（`Relations`のインスタンス） |
 | 理由の使用記録 | `Env.usedReasons` |
 | 定理開始の入力と確定データ | `Env.theoremStart` |
+| 名前付き作図の次回保存名 | `Env.drawingName` |
 | 定理の成立判定と保存画面 | `Env.theoremSave` |
 | 定理一覧と現在の対応指定 | `Env.theoremBrowser`、`Env.theoremCorrespondence` |
 | 読取専用画面とポインターの逆変換 | `Env.readOnly`、`Env.canvasPixelFromEvent` |

@@ -36,7 +36,8 @@ export interface TheoremProofSnapshot {
 /** 一つの定理の保存データ。ファイル名はnameに.jsonを付けたもの。 */
 export interface TheoremDocumentJSON extends TheoremProofSnapshot {
     readonly name: string;
-    readonly description: string;
+    /** 旧ファイルの説明。新規保存では入力・出力しない。 */
+    readonly description?: string;
 }
 
 export type TheoremNameValidation = { readonly valid: true } | { readonly valid: false; readonly message: string };
@@ -76,10 +77,10 @@ export function captureTheoremProof(env: Env, start: TheoremStartData): TheoremP
     };
 }
 
-/** 証明完了時点のコピーに、検証済みの名前と説明を加える。 */
-export function createTheoremDocument(snapshot: TheoremProofSnapshot, name: string, description: string): TheoremDocumentJSON {
+/** 証明完了時点のコピーに、検証済みの名前を加える。 */
+export function createTheoremDocument(snapshot: TheoremProofSnapshot, name: string): TheoremDocumentJSON {
     getTheoremFileName(name);
-    return { ...structuredClone(snapshot), name, description };
+    return { ...structuredClone(snapshot), name };
 }
 
 /** UTF-8で「定理名.json」を保存し、成功したパスを返す。上書き・失敗の扱いは既存APIに従う。 */

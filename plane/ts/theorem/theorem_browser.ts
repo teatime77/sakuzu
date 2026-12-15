@@ -58,11 +58,15 @@ export class TheoremListDialog {
         const controller = this.controller;
         this.status.textContent = controller.errorMessage ?? (controller.isLoading ? "読込中…" : controller.listEntries.length ? "表示する定理を選んでください。" : "保存済みの定理はありません。");
         this.list.replaceChildren(...controller.listEntries.map(entry => {
-            const row = document.createElement("div"), button = document.createElement("button"), description = document.createElement("p");
+            const row = document.createElement("div"), button = document.createElement("button");
             button.type = "button"; button.textContent = entry.name; button.disabled = controller.isLoading;
             button.onclick = () => { void controller.selectTheorem(entry); };
-            description.textContent = entry.description;
-            row.append(button, description);
+            row.append(button);
+            if (entry.description) {
+                const description = document.createElement("p");
+                description.textContent = entry.description;
+                row.append(description);
+            }
             return row;
         }));
     }

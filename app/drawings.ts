@@ -1,0 +1,207 @@
+/** 名前付き作図の保存と一覧読込。図形JSONを利用し、操作履歴や定理の主張は保存しない。 */
+import { getShapeDocument, loadShapesJSON, parseShapeDocument, validateTheoremName } from "@plane";
+import type { Env, ShapeDocumentJSON } from "@plane";
+import { listFiles, readTextFile, writeTextFile } from "./local-files";
+import { isPlaying, runPlayback } from "./playback-control";
+
+/** 既存の図形JSONに保存名を追加する。Open JSONでも読み込める。 */
+interface NamedDrawingDocument extends ShapeDocumentJSON {
+    readonly name: string;
+}
+
+/** 名前・図形・参照を作図の置換前に検証する。 */
+function parseNamedDrawing(value: unknown): NamedDrawingDocument {
+    const drawing = parseShapeDocument(value);
+    const name = (value as Record<string, unknown>).name;
+    if (typeof name !== "string") throw new Error("作図JSONに名前がありません。");
+    const validation = validateTheoremName(name);
+    if (!validation.valid) throw new Error(validation.message);
+    return { ...drawing, name };
+}
+
+/** 保存失敗時は入力を残す。一覧からの読込は現在の作図を置き換える。 */
+export class DrawingLibrary {
+    private readonly folderPath = "public/drawings";
+    private readonly saveDialog = document.createElement("dialog");
+    private readonly nameInput = document.createElement("input");
+    private readonly saveStatus = document.createElement("p");
+    private readonly saveButton = document.createElement("button");
+    private readonly cancelSave = document.createElement("button");
+    private readonly listDialog = document.createElement("dialog");
+    private readonly list = document.createElement("div");
+    private readonly listStatus = document.createElement("p");
+    private readonly closeList = document.createElement("button");
+    private snapshot?: ShapeDocumentJSON;
+    private saving = false;
+    private loading = false;
+
+    constructor(private readonly env: Env) {
+        const signal = env.lifetime.signal;
+        for (const [dialog, id, text] of [
+            [this.saveDialog, "drawing-save-title", "作図の保存"],
+            [this.listDialog, "drawing-list-title", "作図一覧"],
+        ] as const) {
+            const title = document.createElement("h2");
+            title.id = env.domId(id);
+            title.textContent = text;
+            dialog.setAttribute("aria-labelledby", title.id);
+            Object.assign(dialog.style, { width: "480px", maxWidth: "calc(100vw - 64px)", maxHeight: "80vh", overflow: "auto", padding: "20px" });
+            dialog.append(title);
+            dialog.addEventListener("focusin", () => env.activate(), { signal });
+            document.body.append(dialog);
+        }
+        const label = document.createElement("label");
+        label.textContent = "名前";
+        this.nameInput.type = "text";
+        this.nameInput.autocomplete = "off";
+        this.nameInput.id = env.domId("drawing-save-name");
+        label.htmlFor = this.nameInput.id;
+        this.nameInput.style.width = "100%";
+        this.nameInput.style.boxSizing = "border-box";
+        const destination = document.createElement("p");
+        destination.textContent = `保存先: ${this.folderPath}/作図名.json（同名は上書き）`;
+        this.saveStatus.setAttribute("role", "status");
+        this.listStatus.setAttribute("role", "status");
+        for (const [button, text] of [[this.saveButton, "保存"], [this.cancelSave, "キャンセル"], [this.closeList, "閉じる"]] as const) {
+            button.type = "button";
+            button.textContent = text;
+        }
+        this.cancelSave.style.marginLeft = "8px";
+        this.saveDialog.append(label, this.nameInput, destination, this.saveStatus, this.saveButton, this.cancelSave);
+        this.listDialog.append(this.listStatus, this.list, this.closeList);
+        this.nameInput.addEventListener("input", () => this.updateSave(), { signal });
+        this.saveButton.addEventListener("click", () => { void this.save(); }, { signal });
+        this.cancelSave.addEventListener("click", () => this.closeSave(), { signal });
+        this.saveDialog.addEventListener("cancel", event => { event.preventDefault(); this.closeSave(); }, { signal });
+        this.closeList.addEventListener("click", () => this.closeListing(), { signal });
+        this.listDialog.addEventListener("cancel", event => { event.preventDefault(); this.closeListing(); }, { signal });
+        signal.addEventListener("abort", () => {
+            this.saveDialog.close(); this.listDialog.close();
+            this.saveDialog.remove(); this.listDialog.remove();
+            this.snapshot = undefined;
+        }, { once: true });
+    }
+
+    /** 図形をコピーしてから名前を入力する。保存のたびに名前を変更できる。 */
+    openSave(): void {
+        if (this.env.disposed || isPlaying() || this.saving || this.loading) return;
+        this.snapshot = structuredClone(getShapeDocument(this.env));
+        this.nameInput.value = this.env.drawingName;
+        this.updateSave();
+        this.env.activate();
+        if (!this.saveDialog.open) this.saveDialog.showModal();
+        this.nameInput.focus();
+        this.nameInput.select();
+    }
+
+    private updateSave(): void {
+        const validation = validateTheoremName(this.nameInput.value);
+        this.nameInput.disabled = this.cancelSave.disabled = this.saving;
+        this.saveButton.disabled = this.saving || !validation.valid || !this.snapshot;
+        this.nameInput.setAttribute("aria-invalid", String(!validation.valid && this.nameInput.value !== ""));
+        this.saveStatus.textContent = this.saving ? "保存中…" : validation.valid ? "" : validation.message;
+    }
+
+    private async save(): Promise<void> {
+        if (this.env.disposed || this.saving || !this.snapshot || !validateTheoremName(this.nameInput.value).valid) return;
+        const name = this.nameInput.value;
+        const drawing: NamedDrawingDocument = { ...this.snapshot, name };
+        this.saving = true;
+        this.updateSave();
+        try {
+            await writeTextFile(`${this.folderPath}/${name}.json`, JSON.stringify(drawing, null, 4));
+            if (this.env.disposed) return;
+            this.env.drawingName = name;
+            this.saveDialog.close();
+            this.snapshot = undefined;
+        }
+        catch (error) {
+            if (!this.env.disposed) this.saveStatus.textContent = this.errorText(error);
+        }
+        finally {
+            this.saving = false;
+            this.nameInput.disabled = this.cancelSave.disabled = false;
+            this.saveButton.disabled = !this.snapshot || !validateTheoremName(this.nameInput.value).valid;
+        }
+    }
+
+    private closeSave(): void {
+        if (this.saving) return;
+        this.saveDialog.close();
+        this.snapshot = undefined;
+    }
+
+    async openList(): Promise<void> {
+        if (this.env.disposed || isPlaying() || this.saving || this.loading) return;
+        this.loading = true;
+        this.list.replaceChildren();
+        this.listStatus.textContent = "読込中…";
+        this.closeList.disabled = true;
+        this.env.activate();
+        if (!this.listDialog.open) this.listDialog.showModal();
+        try {
+            const names = (await listFiles(this.folderPath)).filter(name => /\.json$/i.test(name));
+            const entries = await Promise.all(names.map(async fileName => {
+                const drawing = await this.read(fileName);
+                return { fileName, name: drawing.name };
+            }));
+            if (this.env.disposed) return;
+            for (const entry of entries) {
+                const row = document.createElement("div"), button = document.createElement("button");
+                button.type = "button";
+                button.textContent = entry.name;
+                button.addEventListener("click", () => { void this.load(entry.fileName); });
+                row.append(button);
+                this.list.append(row);
+            }
+            this.listStatus.textContent = entries.length ? "読み込む作図を選んでください。現在の作図を置き換えます。" : "保存済みの作図はありません。";
+        }
+        catch (error) {
+            if (!this.env.disposed) this.listStatus.textContent = this.errorText(error);
+        }
+        finally { this.loading = false; this.closeList.disabled = false; }
+    }
+
+    /** NamedDrawingDocumentは既存のOpen JSONからも、この一覧からも復元する。 */
+    async loadDocument(value: unknown): Promise<void> {
+        const drawing = parseNamedDrawing(value);
+        await loadShapesJSON(this.env, drawing);
+        this.env.drawingName = drawing.name;
+    }
+
+    private async load(fileName: string): Promise<void> {
+        if (this.env.disposed || this.loading || isPlaying()) return;
+        this.loading = true;
+        this.closeList.disabled = true;
+        for (const button of this.list.querySelectorAll("button")) button.disabled = true;
+        this.listStatus.textContent = "読込中…";
+        try {
+            const drawing = await this.read(fileName);
+            if (this.env.disposed) return;
+            const loaded = await runPlayback(this.env, async shouldStop => {
+                if (!shouldStop()) await this.loadDocument(drawing);
+            });
+            if (loaded) this.listDialog.close();
+            else if (!this.env.disposed) this.listStatus.textContent = "作図の読込を中止しました。再度選んでください。";
+        }
+        catch (error) {
+            if (!this.env.disposed) this.listStatus.textContent = this.errorText(error);
+        }
+        finally {
+            this.loading = false;
+            this.closeList.disabled = false;
+            for (const button of this.list.querySelectorAll("button")) button.disabled = false;
+        }
+    }
+
+    private async read(fileName: string): Promise<NamedDrawingDocument> {
+        try {
+            if (!/\.json$/i.test(fileName) || /[\\/]/.test(fileName)) throw new Error("作図フォルダー直下のJSONファイルを指定してください。");
+            return parseNamedDrawing(JSON.parse(await readTextFile(`${this.folderPath}/${fileName}`)));
+        }
+        catch (error) { throw new Error(`${fileName}: ${this.errorText(error)}`); }
+    }
+
+    private closeListing(): void { if (!this.loading) this.listDialog.close(); }
+    private errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
+}

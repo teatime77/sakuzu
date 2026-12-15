@@ -3,3 +3,5 @@ dist/
 *.tsbuildinfo
 tmp
 public/theorems
+public/drawings/*
+!public/drawings/.gitkeep

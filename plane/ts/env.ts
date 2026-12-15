@@ -63,6 +63,8 @@ export class Env {
     playMode = PlayMode.stop;
     /** プロパティJSONから読み込んだ作図には、再生可能な操作履歴がない。 */
     operationHistoryComplete = true;
+    /** 名前付き作図の読込・保存で設定する、次回の保存名の初期値。 */
+    drawingName = "";
     playbackGeneration = 0;
     modalHost!: HTMLDivElement;
     linesSelector_2!: LinesSelector;

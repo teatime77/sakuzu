@@ -12,6 +12,7 @@ import { writeTextFile, listFiles, readTextFile } from "./local-files";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
+import { DrawingLibrary } from "./drawings";
 import "katex/dist/katex.min.css";
 import "./plane.css";
 
@@ -35,6 +36,7 @@ async function start(): Promise<void> {
     initializePlaneServices();
     const env = new Env();
     const plane = new Plane(env);
+    const drawings = new DrawingLibrary(env);
     const lessons = new LessonBrowser(env, reportError);
     const previewHost = document.createElement("section");
     document.body.append(previewHost);
@@ -59,6 +61,17 @@ async function start(): Promise<void> {
                 }
             }),
             createTheoremListButton(theoremBrowser),
+            $button({
+                text: "作図を保存",
+                click: async () => {
+                    try { drawings.openSave(); }
+                    catch (error) { reportError(error); }
+                }
+            }),
+            $button({
+                text: "作図一覧",
+                click: async () => { await drawings.openList(); }
+            }),
             $button({
                 text: "図形JSON保存",
                 click: async () => {
@@ -144,7 +157,8 @@ async function start(): Promise<void> {
                     return;
                 }
                 if (data?.type === "sakuzu-shapes") {
-                    await loadShapesJSON(env, data);
+                    if (data.name !== undefined) await drawings.loadDocument(data);
+                    else await loadShapesJSON(env, data);
                     return;
                 }
                 const operations = await loadOperationsJSON(env, data);

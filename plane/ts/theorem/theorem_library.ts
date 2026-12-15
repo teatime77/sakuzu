@@ -13,7 +13,7 @@ export interface TheoremLibraryFiles {
 export interface TheoremListEntry {
     readonly filePath: string;
     readonly name: string;
-    readonly description: string;
+    readonly description?: string;
 }
 
 function record(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -36,10 +36,10 @@ function operation(value: unknown): boolean {
 
 /** 保存形式・図形の参照・主張の[id]を検証し、独立したコピーを返す。 */
 export function parseTheoremDocument(value: unknown): TheoremDocumentJSON {
-    if (!record(value) || value.version !== 3 || typeof value.name !== "string" || typeof value.description !== "string"
+    if (!record(value) || value.version !== 3 || typeof value.name !== "string" || (value.description !== undefined && typeof value.description !== "string")
         || !Array.isArray(value.operations) || !value.operations.every(operation)
         || !record(value.start) || !record(value.start.claim) || typeof value.start.claim.formula !== "string") {
-        throw new Error("定理JSONの名前・説明・操作履歴・開始データが不正です。");
+        throw new Error("定理JSONの名前・操作履歴・開始データ、または旧形式の説明が不正です。");
     }
     const validation = validateTheoremName(value.name);
     if (!validation.valid) throw new Error(validation.message);
