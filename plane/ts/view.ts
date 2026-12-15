@@ -119,7 +119,8 @@ export class View extends AbstractCanvas {
     }
 
     clearCanvas() : void {
-        this.env.theoremStart?.cancel();
+        this.env.theoremStart?.reset();
+        this.env.theoremSave?.reset();
         const all_shapes = this.allShapes();
         all_shapes.forEach(x => x.hide());
 

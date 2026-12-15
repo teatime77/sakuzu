@@ -32,6 +32,9 @@
 | プロパティJSONの保存・constructorによる復元 | `shape_storage.ts` |
 | 定理開始の入力・作図と主張のメモリ内保存 | `theorem/theorem_start.ts` |
 | 定理の主張の論理式と[id]参照の解釈 | `theorem/theorem_formula.ts` |
+| 定理の成立判定・根拠の照合 | `theorem/theorem_checker.ts` |
+| 定理JSONの形式・ファイル名検証・保存 | `theorem/theorem_document.ts` |
+| 定理保存画面・自動表示・保存の制御 | `theorem/theorem_save.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
 | 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
@@ -54,6 +57,7 @@
 | 幾何関係の集合と対応表 | `Env.relations`（`Relations`のインスタンス） |
 | 理由の使用記録 | `Env.usedReasons` |
 | 定理開始の入力と確定データ | `Env.theoremStart` |
+| 定理の成立判定と保存画面 | `Env.theoremSave` |
 | 入力対象・音声を伴う再生の対象 | `Sys.activeEnv`、`Sys.playbackEnv` |
 | 共通の線幅・色・記号の初期設定 | `display_settings.ts` |
 

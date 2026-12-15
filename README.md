@@ -26,6 +26,8 @@ npm run preview
 
 開発サーバー起動中は、`app/local-files.ts`の関数でサーバーPCのファイルを操作できます。
 
+「定理開始」で指定した主張が証明されると、名前・説明を入力する保存画面を自動表示します。OKで`public/theorems/定理名.json`に保存します。保存には開発サーバーが必要です。形式と判定範囲は[定理の判定と保存](plane/docs/theorem-save.md)を参照してください。
+
 ```ts
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 

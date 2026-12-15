@@ -286,6 +286,7 @@ export class TheoremStartController {
         const data = captureTheoremStart(this.env, { formula });
         this.savedStart = data;
         this.cancel();
+        this.env.theoremSave?.begin(data);
         return data;
     }
 
@@ -320,11 +321,16 @@ export class TheoremStartController {
         if (this.env.view) this.env.view.dirty = true;
     }
 
+    /** 作図の読込・消去では開始データも無効にし、同じIDの別図形へ持ち越さない。 */
+    reset(): void {
+        this.cancel();
+        this.savedStart = undefined;
+    }
+
     dispose(): void {
         if (this.disposed) return;
-        this.cancel();
+        this.reset();
         this.dialog.dispose();
-        this.savedStart = undefined;
         this.disposed = true;
     }
 }

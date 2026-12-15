@@ -91,6 +91,12 @@ export function viewEvent(env: Env, view : View){
             return;
         }
 
+        // 保存画面の文字入力を、作図側の数式編集・ツール完了処理へ渡さない。
+        if (env.theoremSave?.isOpen) {
+            if (ev.key === "Escape") { ev.preventDefault(); env.theoremSave.cancel(); }
+            return;
+        }
+
         // 定理の数式入力を通常の数式編集・ツール完了処理へ渡さない。
         if (env.theoremStart?.isEditing) {
             if (ev.key === "Escape") {

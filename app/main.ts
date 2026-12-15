@@ -7,7 +7,8 @@
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $anchor, $button, $flex, $grid, Layout, saveBlob } from "@layout";
-import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, getShapesText, loadShapesJSON } from "@plane";
+import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, getShapesText, loadShapesJSON, TheoremSaveController } from "@plane";
+import { writeTextFile } from "./local-files";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
@@ -124,6 +125,7 @@ async function start(): Promise<void> {
     await initPlane(env, plane, root);
     initSpeech();
     initRelations(env);
+    env.theoremSave = new TheoremSaveController(env, "public/theorems", writeTextFile);
 
     openFile.addEventListener("change", async () => {
         const file = openFile.files?.[0];

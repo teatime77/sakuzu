@@ -270,6 +270,10 @@ export class Builder {
         }
 
         this.done = true;
+        // 導出結果・関係・最後の操作の登録がそろった時点で、定理の主張を確認する。
+        if (shape instanceof LengthEquality || shape instanceof AngleEquality) {
+            this.env.theoremSave?.onProofCompleted(shape);
+        }
     }
 
     pendingShapes() : Shape[] {
@@ -1873,6 +1877,7 @@ export class ShapeEquationBuilder extends Builder {
             this.resetTool(shapeEquation);
 
             await simplifyEquationTextBlock(this.env, shapeEquation);
+            this.env.theoremSave?.onProofCompleted(shapeEquation);
         }
 
         this.shapes = [];
@@ -2050,6 +2055,7 @@ export class ExprTransformBuilder extends Builder {
             this.resetTool(exprTransform);
 
             await simplifyEquationTextBlock(this.env, exprTransform);
+            this.env.theoremSave?.onProofCompleted(exprTransform);
         }
     }
 }
