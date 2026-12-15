@@ -3,6 +3,8 @@ import { Vec2 } from "@i18n";
 import { $grid } from "@layout";
 import type { Grid } from "@layout";
 import { initPlane } from "../bootstrap";
+import { composeDisplayTransforms, getCanvasDisplayTransform } from "../canvas_coordinates";
+import type { CanvasDisplayTransform } from "../canvas_coordinates";
 import { Env } from "../env";
 import { Plane } from "../plane_ui";
 import { loadShapesJSON } from "../shape_storage";
@@ -33,6 +35,15 @@ export class TheoremPreviewTransform {
         const scale = this.scale(width, height), x = (point.x - width / 2) / scale, y = (point.y - height / 2) / scale;
         const determinant = this.a * this.d - this.b * this.c;
         return new Vec2(width / 2 + (this.d * x - this.c * y) / determinant, height / 2 + (-this.b * x + this.a * y) / determinant);
+    }
+    /** 中央を軸にした反転・回転・枠に収める倍率を、平行移動を含む行列として固定する。 */
+    snapshot(width: number, height: number): CanvasDisplayTransform {
+        if (![width, height].every(Number.isFinite) || width <= 0 || height <= 0) throw new Error("表示枠には正の大きさが必要です。");
+        const scale = this.scale(width, height);
+        const a = scale * this.a, b = scale * this.b, c = scale * this.c, d = scale * this.d;
+        const matrix: CanvasDisplayTransform = [a, b, c, d, (width - a * width - c * height) / 2, (height - b * width - d * height) / 2];
+        if (!matrix.every(Number.isFinite) || a * d - b * c === 0) throw new Error("表示変換が退化しています。");
+        return Object.freeze(matrix);
     }
     css(width: number, height: number): string {
         const scale = this.scale(width, height);
@@ -150,6 +161,23 @@ export class TheoremPreviewPane {
     }
 
     connect(controller: TheoremBrowserController): void { this.controller = controller; }
+
+    /** モデルから表示枠内への変換。探索はこのコピーを使い、CSSの文字列を解釈しない。 */
+    captureDisplayTransform(): CanvasDisplayTransform {
+        if (this.disposed || this.host.hidden) throw new Error("定理の図形を表示してください。");
+        return composeDisplayTransforms(this.transform.snapshot(this.root.div.clientWidth, this.root.div.clientHeight),
+            getCanvasDisplayTransform(this.env));
+    }
+
+    /** 反転・回転・リサイズ・表示範囲の変更後に、古い探索結果を使わないための照合。 */
+    isDisplayTransformCurrent(snapshot: CanvasDisplayTransform): boolean {
+        if (this.disposed || this.host.hidden || !this.env.view) return false;
+        try {
+            const current = this.captureDisplayTransform();
+            return current.every((value, index) => value === snapshot[index]);
+        }
+        catch { return false; }
+    }
 
     private button(text: string, action: () => void): HTMLButtonElement {
         const button = document.createElement("button");

@@ -47,6 +47,27 @@ export class T4 {
 
 export type RelationLog = T1|T2|T3|T4;
 
+/** 生のコレクションへ逆順に適用し、復元操作自体はログへ追加しない。 */
+export function undoRelationLogs(logs: readonly RelationLog[]): void {
+    for (let i = logs.length - 1; i >= 0; i--) {
+        const log = logs[i];
+        if (log instanceof T1) log.set.delete(log.value);
+        else if (log instanceof T2) log.array.pop();
+        else if (log instanceof T3) log.array.splice(log.index, 0, log.value);
+        else log.map.delete(log.key);
+    }
+}
+
+/** Undo時と同じコレクションへ正順に適用する。入れ子の集合も元の参照を保つ。 */
+export function redoRelationLogs(logs: readonly RelationLog[]): void {
+    for (const log of logs) {
+        if (log instanceof T1) log.set.add(log.value);
+        else if (log instanceof T2) log.array.push(log.value);
+        else if (log instanceof T3) log.array.splice(log.index, 1);
+        else log.map.set(log.key, log.value);
+    }
+}
+
 export class MySet<T> {
     protected data: Set<T> = new Set<T>();
 
@@ -146,9 +167,9 @@ export class MyArray<T> {
             throw new MyError();
         }
         else{
+            const value = this.data[index];
             this.data.splice(index, 1);
 
-            const value = this.data[index];
             this.env.view!.relationLogs.push(new T3(this.data, value, index));
         }
     }

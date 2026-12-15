@@ -20,3 +20,5 @@ export { TheoremClaimChecker, TheoremSaveController, TheoremSaveDialog, captureT
 export type { TheoremClaimCheckResult, TheoremClaimStatus, TheoremDocumentJSON, TheoremNameValidation, TheoremOperationJSON, TheoremProofResult, TheoremProofSnapshot, TheoremTextFileWriter } from "./theorem/theorem_save";
 export { TheoremBrowserController, TheoremListDialog, TheoremPreviewPane, TheoremPreviewTransform, TheoremRepository, TheoremCorrespondenceBuilder, createTheoremListButton, isTheoremCorrespondenceTarget, parseTheoremDocument } from "./theorem/theorem_browser";
 export type { TheoremLibraryFiles, TheoremListEntry, TheoremCorrespondence, TheoremCorrespondenceSide, TheoremCorrespondenceTarget } from "./theorem/theorem_browser";
+export type { TheoremMatchingDisplaySnapshot } from "./theorem/theorem_browser";
+export { TheoremMatchingGraph, createTheoremMatchingGraph } from "./theorem/theorem_graph_matching";

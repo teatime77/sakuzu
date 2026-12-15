@@ -3,6 +3,8 @@ import { PlayMode } from "@i18n";
 import { $button } from "@layout";
 import type { Button } from "@layout";
 import type { Env } from "../env";
+import { getCanvasDisplayTransform } from "../canvas_coordinates";
+import type { CanvasDisplayTransform } from "../canvas_coordinates";
 import { ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
 import type { Shape } from "../shape";
@@ -19,6 +21,15 @@ export type { TheoremListEntry, TheoremLibraryFiles } from "./theorem_library";
 export { TheoremCorrespondenceBuilder, isTheoremCorrespondenceTarget } from "./theorem_correspondence";
 export type { TheoremCorrespondence, TheoremCorrespondenceSide, TheoremCorrespondenceTarget } from "./theorem_correspondence";
 export { TheoremPreviewPane, TheoremPreviewTransform } from "./theorem_preview";
+
+/** 探索開始時の表示と事前対応。図形の結合関係はTheoremMatchingGraphで別途固定する。 */
+export interface TheoremMatchingDisplaySnapshot {
+    readonly theoremTransform: CanvasDisplayTransform;
+    readonly drawingTransform: CanvasDisplayTransform;
+    readonly anchors: readonly TheoremCorrespondence[];
+    /** 表示・事前対応・選択中の定理が変わったらfalse。結果の表示前に照合する。 */
+    isCurrent(): boolean;
+}
 
 export class TheoremListDialog {
     private readonly dialog = document.createElement("dialog");
@@ -87,6 +98,25 @@ export class TheoremBrowserController {
     get pendingTheoremTarget(): TheoremCorrespondenceTarget | undefined { return this.state.pendingTarget; }
     get correspondences(): readonly TheoremCorrespondence[] { return this.state.correspondences; }
     get isSelecting(): boolean { return this.selectors.length > 0; }
+
+    /** ユーザーが合わせた向きをコピーし、後の反転・回転・対応変更から分離する。 */
+    captureMatchingDisplay(): TheoremMatchingDisplaySnapshot {
+        if (!this.isSelecting || !this.document) throw new Error("定理の対応指定を開始してください。");
+        const theorem = this.document, generation = this.loadGeneration;
+        const theoremTransform = this.preview.captureDisplayTransform();
+        const drawingTransform = getCanvasDisplayTransform(this.drawingEnv);
+        const anchors = Object.freeze(this.correspondences.map(pair => Object.freeze(pair)));
+        return Object.freeze({ theoremTransform, drawingTransform, anchors, isCurrent: (): boolean => {
+            if (this.disposed || this.drawingEnv.disposed || !this.isSelecting || this.document !== theorem || this.loadGeneration !== generation) return false;
+            if (!this.preview.isDisplayTransformCurrent(theoremTransform)) return false;
+            try {
+                const current = getCanvasDisplayTransform(this.drawingEnv), pairs = this.correspondences;
+                return current.every((value, index) => value === drawingTransform[index]) && pairs.length === anchors.length
+                    && pairs.every((pair, index) => pair.kind === anchors[index].kind && pair.theoremId === anchors[index].theoremId && pair.drawingId === anchors[index].drawingId);
+            }
+            catch { return false; }
+        } });
+    }
 
     private checkDrawing(): void {
         const env = this.drawingEnv;

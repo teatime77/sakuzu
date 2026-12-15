@@ -13,6 +13,7 @@ import type { Operation } from "./operation";
 import { ClickShape } from "./operation";
 import type { UndoData } from "./plane_util";
 import type { RelationLog } from "./relation_history";
+import { redoRelationLogs, undoRelationLogs } from "./relation_history";
 import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
 import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
@@ -475,11 +476,13 @@ export class View extends AbstractCanvas {
 
     addOperation(operation : Operation){
         if (operation.env !== this.env) throw new Error("Operation belongs to another environment.");
+        this.undoStack = [];
         this.operations.push(operation);
     }
 
     addShape(shape : MathEntity){
         if (shape.env !== this.env) throw new Error("Shape belongs to another environment.");
+        this.undoStack = [];
         this.shapes.push(shape);
         shape.setOrder();
         addToShapeHistory(this.env, shape);
@@ -580,10 +583,10 @@ export class View extends AbstractCanvas {
             this.operations   = [];
             this.shapes       = [];
             this.relationLogs = [];
-
-            initRelations(this.env);
         }
 
+        // 全Undoでも集合を初期化しない。Redoのログが参照する集合を維持する。
+        undoRelationLogs(undoData.relationLogs);
         undoData.shapes.forEach(x => x.hide());
 
         while(this.env.view!.shapes.length < this.env.plane!.shapes_block.children.length){
@@ -605,6 +608,7 @@ export class View extends AbstractCanvas {
 
         const undoData = this.undoStack.pop()!;
 
+        redoRelationLogs(undoData.relationLogs);
         this.operations.push(... undoData.operations);
         this.shapes.push(... undoData.shapes);
         this.relationLogs.push(... undoData.relationLogs);
