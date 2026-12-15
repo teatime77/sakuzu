@@ -119,6 +119,7 @@ export class View extends AbstractCanvas {
     }
 
     clearCanvas() : void {
+        this.env.theoremBrowser?.reset();
         this.env.theoremStart?.reset();
         this.env.theoremSave?.reset();
         const all_shapes = this.allShapes();
@@ -160,9 +161,10 @@ export class View extends AbstractCanvas {
     }
 
     getPositionInCanvas(event : MouseEvent) : Vec2 {
-        const flipped_y = this.canvas.clientHeight - event.offsetY;
+        const pixel = this.env.canvasPixelFromEvent?.(event);
+        const flipped_y = this.canvas.clientHeight - (pixel?.y ?? event.offsetY);
 
-        const x = linear(0, event.offsetX, this.canvas.clientWidth , this.min.x, this.max.x);
+        const x = linear(0, pixel?.x ?? event.offsetX, this.canvas.clientWidth , this.min.x, this.max.x);
         const y = linear(0, flipped_y , this.canvas.clientHeight, this.min.y, this.max.y);
 
         return new Vec2(x, y);
@@ -268,9 +270,17 @@ export class View extends AbstractCanvas {
     async click(event : MouseEvent){
         msg("click");
         let position = this.getPositionInCanvas(event);
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked() && !this.env.theoremCorrespondence && !this.env.readOnly){
             position = this.grid.snap(position);
         }
+
+        const correspondence = this.env.theoremCorrespondence;
+        if (correspondence && this.env.tool.Builder__tool === correspondence) {
+            await correspondence.click(this, position, this.getShape(position));
+            this.dirty = true;
+            return;
+        }
+        if (this.env.readOnly) return;
 
         if (!this.env.theoremStart?.isEditing) this.env.tempPoints = [];
         const shape = this.getShape(position);
@@ -310,6 +320,7 @@ export class View extends AbstractCanvas {
     }
 
     async dblclick(event : MouseEvent){
+        if (this.env.readOnly || this.env.theoremCorrespondence) return;
         let position = this.getPositionInCanvas(event);
         const shape = this.getShape(position);
         if(shape == undefined){
@@ -357,6 +368,7 @@ export class View extends AbstractCanvas {
 
 
     pointerdown(event : PointerEvent) : void {
+        if (this.env.readOnly || this.env.theoremCorrespondence) return;
         if(event.button != 0){
             msg(`pointerdown:${event.button.toString(2)}`);
             return;
@@ -377,7 +389,7 @@ export class View extends AbstractCanvas {
         event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked() && !this.env.theoremCorrespondence && !this.env.readOnly){
             position = this.grid.snap(position);
         }
 
@@ -414,6 +426,7 @@ export class View extends AbstractCanvas {
     }
 
     async pointerup(event : PointerEvent) : Promise<void> {
+        if (this.env.readOnly || this.env.theoremCorrespondence) return;
         if(event.button != 0){
             msg(`pointerup:${event.button.toString(2)}`);
             return;
@@ -627,9 +640,9 @@ export class View extends AbstractCanvas {
     }
 
     repaint() : void {
-        const rc = this.canvas.getBoundingClientRect();
         this.ctx.fillStyle = bgColor;
-        this.ctx.fillRect(0, 0, rc.width, rc.height);
+        // CSSの画面回転後の外接矩形ではなく、canvas自体の寸法で消去する。
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
     drawLineRaw(p1 : Vec2, p2 : Vec2, color : string, line_width : number){

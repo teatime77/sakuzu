@@ -37,12 +37,20 @@ function isFormula(term: Term): boolean {
  */
 export function parseTheoremClaimFormula(env: Env, formula: string): Term {
     if (env.disposed) throw new Error("この作図は閉じられています。");
+    return parseTheoremFormulaReferences(formula, id => {
+        const target = env.idMap.get(id);
+        return (target instanceof Angle || target instanceof LengthSymbol) && target.env === env;
+    });
+}
+
+/** JSON検証でも同じ構文を使えるよう、図形IDの存在確認だけを呼出元から受け取る。 */
+export function parseTheoremFormulaReferences(formula: string, hasReference: (id: string) => boolean): Term {
     if (!formula.trim()) throw new Error("主張の論理式を入力してください。");
     const parser = new TheoremFormulaParser(formula.replace(/\s/g, " "));
     // 入力中の通常の変数名と衝突しない一時名で既存パーサーへ渡す。
     let prefix = "__theorem_id_";
     while (formula.includes(prefix)) prefix += "_";
-    const references = new Map<string, Angle | LengthSymbol>();
+    const references = new Map<string, string>();
     const tokens: Token[] = [];
     const source = parser.tokens_cp;
     for (let i = 0; i < source.length; i++) {
@@ -56,12 +64,11 @@ export function parseTheoremClaimFormula(env: Env, formula: string): Term {
         if (!id || !/^(0|[1-9]\d*)$/.test(id) || source[i + 2]?.text !== "]") {
             throw new Error("図形の参照は[id]で指定してください。");
         }
-        const target = env.idMap.get(id);
-        if (!(target instanceof Angle || target instanceof LengthSymbol) || target.env !== env) {
+        if (!hasReference(id)) {
             throw new Error(`[${id}]に対応する角または寸法記号がありません。`);
         }
         const name = prefix + id;
-        references.set(name, target);
+        references.set(name, id);
         tokens.push(new Token(TokenType.identifier, TokenSubType.unknown, name, token.charPos));
         i += 2;
     }
@@ -79,12 +86,12 @@ export function parseTheoremClaimFormula(env: Env, formula: string): Term {
     term.setParent(null);
     for (const item of term.allTerms()) {
         if (!(item instanceof RefVar)) continue;
-        const target = references.get(item.name);
-        if (!target) continue;
+        const id = references.get(item.name);
+        if (id === undefined) continue;
         if (item.parent instanceof App && item.parent.fnc === item) {
             throw new Error("[id]は関数名には使えません。");
         }
-        item.name = target.id;
+        item.name = id;
     }
     term.setString();
     return term;

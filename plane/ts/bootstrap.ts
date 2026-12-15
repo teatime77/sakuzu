@@ -77,7 +77,7 @@ export function viewEvent(env: Env, view : View){
         msg("contextmenu");
         ev.stopPropagation();
         ev.preventDefault();
-        if (env.theoremStart?.isEditing) return;
+        if (env.theoremStart?.isEditing || env.readOnly || env.theoremCorrespondence) return;
 
         const position = view.getPositionInCanvas(ev);
         const shape = view.getShape(position);
@@ -90,6 +90,16 @@ export function viewEvent(env: Env, view : View){
         if(Sys.activeEnv !== env || env.playback.View__isPlayBack){
             return;
         }
+
+        if (env.theoremBrowser?.listDialog.isOpen) {
+            if (ev.key === "Escape") { ev.preventDefault(); env.theoremBrowser.closeList(); }
+            return;
+        }
+        if (env.theoremCorrespondence) {
+            if (ev.key === "Escape") { ev.preventDefault(); env.theoremCorrespondence.controller.closePreview(); }
+            return;
+        }
+        if (env.readOnly) return;
 
         // 保存画面の文字入力を、作図側の数式編集・ツール完了処理へ渡さない。
         if (env.theoremSave?.isOpen) {

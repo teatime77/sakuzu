@@ -2158,6 +2158,7 @@ export function Builder__cancelTool(env: Env){
 }
 
 export async function Builder__setToolByName(env: Env, tool_name : string, record_operation : boolean){
+    env.theoremCorrespondence?.controller.closePreview();
     env.theoremStart?.cancel();
     env.tool.Builder__toolName = tool_name;
     env.tool.Builder__tool = makeToolByType(env, tool_name);
@@ -2175,6 +2176,7 @@ export async function Builder__setToolByName(env: Env, tool_name : string, recor
 }
 
 export function Builder__setToolByShape(env: Env, shape : Statement) : void {
+    env.theoremCorrespondence?.controller.closePreview();
     env.theoremStart?.cancel();
     if( isTriangleCongruence(shape)){
 

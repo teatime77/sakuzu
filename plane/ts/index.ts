@@ -18,3 +18,5 @@ export { TheoremStartData, TheoremStartDialog, TheoremStartBuilder, TheoremStart
 export type { TheoremClaim, TheoremClaimInputKind } from "./theorem/theorem_start";
 export { TheoremClaimChecker, TheoremSaveController, TheoremSaveDialog, captureTheoremProof, createTheoremDocument, getTheoremFileName, isTheoremNameInputAllowed, saveTheoremFile, validateTheoremName } from "./theorem/theorem_save";
 export type { TheoremClaimCheckResult, TheoremClaimStatus, TheoremDocumentJSON, TheoremNameValidation, TheoremOperationJSON, TheoremProofResult, TheoremProofSnapshot, TheoremTextFileWriter } from "./theorem/theorem_save";
+export { TheoremBrowserController, TheoremListDialog, TheoremPreviewPane, TheoremPreviewTransform, TheoremRepository, TheoremCorrespondenceBuilder, createTheoremListButton, isTheoremCorrespondenceTarget, parseTheoremDocument } from "./theorem/theorem_browser";
+export type { TheoremLibraryFiles, TheoremListEntry, TheoremCorrespondence, TheoremCorrespondenceSide, TheoremCorrespondenceTarget } from "./theorem/theorem_browser";

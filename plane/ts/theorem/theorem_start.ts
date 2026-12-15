@@ -196,9 +196,10 @@ export class TheoremStartController {
     /** 作図モデルを変えず、一時的に主張選択ツールへ切り替える。 */
     start(): void {
         if (this.editing) return;
-        if (this.disposed || this.env.disposed || !this.env.view || this.env.playback.View__isPlayBack || this.env.playMode !== PlayMode.stop) {
+        if (this.disposed || this.env.disposed || this.env.readOnly || !this.env.view || this.env.playback.View__isPlayBack || this.env.playMode !== PlayMode.stop) {
             throw new Error("作図の準備ができてから定理を開始してください。");
         }
+        this.env.theoremBrowser?.closePreview();
         this.claimKind = undefined;
         this.claimFormulas = [];
         this.clearInput();

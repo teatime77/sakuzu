@@ -7,8 +7,8 @@
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $anchor, $button, $flex, $grid, Layout, saveBlob } from "@layout";
-import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, getShapesText, loadShapesJSON, TheoremSaveController } from "@plane";
-import { writeTextFile } from "./local-files";
+import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, getShapesText, loadShapesJSON, TheoremSaveController, TheoremBrowserController, TheoremRepository, createTheoremListButton } from "@plane";
+import { writeTextFile, listFiles, readTextFile } from "./local-files";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
@@ -36,6 +36,10 @@ async function start(): Promise<void> {
     const env = new Env();
     const plane = new Plane(env);
     const lessons = new LessonBrowser(env, reportError);
+    const previewHost = document.createElement("section");
+    document.body.append(previewHost);
+    const theoremBrowser = new TheoremBrowserController(env, new TheoremRepository("public/theorems", { listFiles, readTextFile }), previewHost);
+    env.theoremBrowser = theoremBrowser;
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const shapesAnchor = $anchor({});
     const controls = $flex({
@@ -54,6 +58,7 @@ async function start(): Promise<void> {
                     }
                 }
             }),
+            createTheoremListButton(theoremBrowser),
             $button({
                 text: "図形JSON保存",
                 click: async () => {

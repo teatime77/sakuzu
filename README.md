@@ -28,6 +28,8 @@ npm run preview
 
 「定理開始」で指定した主張が証明されると、名前・説明を入力する保存画面を自動表示します。OKで`public/theorems/定理名.json`に保存します。保存には開発サーバーが必要です。形式と判定範囲は[定理の判定と保存](plane/docs/theorem-save.md)を参照してください。
 
+「定理一覧」では保存済みの定理を選び、別画面の開始図形と作図中の寸法記号・角度・点をクリックで対応指定できます。定理の画面には上下反転・左右反転と、中央を軸にしたドラッグ回転があります。[定理一覧と対応指定](plane/docs/theorem-browser.md)に操作と対応データを記載しています。
+
 ```ts
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 

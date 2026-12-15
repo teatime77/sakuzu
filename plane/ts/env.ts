@@ -14,6 +14,8 @@ import type { Builder, CircleArcsSelector, LinesSelector, QuadrilateralSelector 
 import type { IShapesSelector } from "./tool_context";
 import type { TheoremStartController } from "./theorem/theorem_start";
 import type { TheoremSaveController } from "./theorem/theorem_save";
+import type { TheoremBrowserController } from "./theorem/theorem_browser";
+import type { TheoremCorrespondenceBuilder } from "./theorem/theorem_correspondence";
 import type { View } from "./view";
 
 export class Env {
@@ -30,6 +32,14 @@ export class Env {
     theoremStart?: TheoremStartController;
     /** この作図の証明完了判定と、定理の保存画面。 */
     theoremSave?: TheoremSaveController;
+    /** 通常作図側に置く定理一覧と、両画面の対応指定。 */
+    theoremBrowser?: TheoremBrowserController;
+    /** 現在この画面へ一時的に取り付けている対応選択ツール。 */
+    theoremCorrespondence?: TheoremCorrespondenceBuilder;
+    /** プレビューでは通常の作図・属性編集を無効にする。 */
+    readOnly = false;
+    /** 表示だけを変換した画面用の、ポインターからcanvas内ピクセルへの逆変換。 */
+    canvasPixelFromEvent?: (event: MouseEvent) => Vec2;
     view!: View;
     plane!: Plane;
     root?: Grid;
@@ -88,8 +98,10 @@ export class Env {
     }
 
     closeDialog(): boolean {
+        if (this.theoremBrowser?.listDialog.isOpen) { this.theoremBrowser.closeList(); return true; }
         if (this.theoremSave?.isOpen) { this.theoremSave.cancel(); return true; }
         if (this.theoremStart?.isEditing) { this.theoremStart.cancel(); return true; }
+        if (this.theoremCorrespondence) { this.theoremCorrespondence.controller.closePreview(); return true; }
         for (const dialog of [...this.propertyDialogs, ...this.menuDialogs.values()]) {
             if (dialog.open()) { dialog.close(); return true; }
         }
@@ -99,6 +111,8 @@ export class Env {
 
     dispose(): void {
         if (this.disposed) return;
+        this.theoremBrowser?.dispose();
+        this.theoremCorrespondence?.controller.closePreview();
         this.theoremSave?.dispose();
         this.theoremStart?.dispose();
         this.disposed = true;

@@ -35,6 +35,10 @@
 | 定理の成立判定・根拠の照合 | `theorem/theorem_checker.ts` |
 | 定理JSONの形式・ファイル名検証・保存 | `theorem/theorem_document.ts` |
 | 定理保存画面・自動表示・保存の制御 | `theorem/theorem_save.ts` |
+| 定理一覧と保存済みJSONの検証・読込 | `theorem/theorem_library.ts` |
+| 定理側と作図側のクリック対応・選択ツール | `theorem/theorem_correspondence.ts` |
+| 定理の別画面表示・反転・回転 | `theorem/theorem_preview.ts` |
+| 定理一覧画面と対応指定の制御 | `theorem/theorem_browser.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
 | 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
@@ -58,6 +62,8 @@
 | 理由の使用記録 | `Env.usedReasons` |
 | 定理開始の入力と確定データ | `Env.theoremStart` |
 | 定理の成立判定と保存画面 | `Env.theoremSave` |
+| 定理一覧と現在の対応指定 | `Env.theoremBrowser`、`Env.theoremCorrespondence` |
+| 読取専用画面とポインターの逆変換 | `Env.readOnly`、`Env.canvasPixelFromEvent` |
 | 入力対象・音声を伴う再生の対象 | `Sys.activeEnv`、`Sys.playbackEnv` |
 | 共通の線幅・色・記号の初期設定 | `display_settings.ts` |
 
