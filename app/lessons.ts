@@ -13,6 +13,7 @@ import { msg, PlayMode, TT } from "@i18n";
 import { getShapesText, loadOperationsJSON, loadShapesJSON, playBack, reasonToDoc, type Env } from "@plane";
 import { isPlaying, runPlayback, stop } from "./playback-control";
 import { makeLanguageButtons } from "./language-settings";
+import { setButtonIcon } from "@layout";
 
 interface RecordedOperation {
     op: string;
@@ -63,21 +64,6 @@ async function fetchAllData(): Promise<LessonCollection> {
     return data;
 }
 
-/** Graphvizへ渡すラベルを単語の境界で折り返す。引用符等はDOT生成時にエスケープする。 */
-function wrapTitle(title: string): string {
-    const lines: string[] = [];
-    let line = "";
-    for (const word of title.split(/\s+/)) {
-        if (line.length > 0 && line.length + word.length > 34) {
-            lines.push(line);
-            line = "";
-        }
-        line += (line.length > 0 ? " " : "") + word;
-    }
-    lines.push(line);
-    return lines.join("\n");
-}
-
 export class LessonBrowser {
     private docs: Lesson[] = [];
     private edges = new Map<string, LessonEdge>();
@@ -98,16 +84,16 @@ export class LessonBrowser {
         const heading = document.createElement("h1");
         heading.textContent = "教材の関連図";
         toolbar.append(heading,
-            this.button("全教材を再生", async () => {
+            this.button(18, "全教材を通常モードで順に再生する", async () => {
                 await this.playAllGraph(PlayMode.normal);
             }),
-            this.button("全教材を早送り", async () => {
+            this.button(19, "全教材を早送りモードで順に再生する", async () => {
                 await this.playAllGraph(PlayMode.fastForward);
             }),
-            this.button("停止", async () => {
+            this.button(20, "教材の再生・読み上げと次の教材への進行を停止する", async () => {
                 stop(this.env);
             }),
-            this.button("作図画面へ", async () => {
+            this.button(21, "教材グラフを閉じて作図画面を表示する", async () => {
                 this.hide();
             }),
             ...makeLanguageButtons(false).map(button => button.button));
@@ -122,20 +108,20 @@ export class LessonBrowser {
         this.playbackBar.hidden = true;
         this.progress.setAttribute("role", "status");
         this.playbackBar.append(this.progress,
-            this.button("停止", async () => {
+            this.button(20, "教材の再生・読み上げと次の教材への進行を停止する", async () => {
                 stop(this.env);
             }),
-            this.button("教材グラフへ戻る", async () => {
+            this.button(22, "再生を停止して教材グラフへ戻る", async () => {
                 this.show();
             }),
             ...makeLanguageButtons(false).map(button => button.button));
         document.body.append(this.playbackBar);
     }
 
-    private button(text: string, action: () => Promise<void>): HTMLButtonElement {
+    private button(icon: number, description: string, action: () => Promise<void>): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = text;
+        setButtonIcon(button, icon, description);
         button.addEventListener("click", () => {
             void action().catch(error => {
                 this.show();
@@ -199,19 +185,21 @@ export class LessonBrowser {
     private async makeViz(): Promise<void> {
         const generation = ++this.renderGeneration;
         const nodes = this.docs.map(doc => {
-            const label = JSON.stringify(`${doc.id}: ${wrapTitle(TT(doc.name))}`);
-            return `b${doc.id} [id="lesson-${doc.id}", label=${label}, tooltip=${JSON.stringify(TT(doc.name))}];`;
+            return `b${doc.id} [id="lesson-${doc.id}", label="", tooltip=${JSON.stringify(TT(doc.name))}];`;
         });
         const edges = Array.from(this.edges.values()).map(edge => `b${edge.src} -> b${edge.dst};`);
         const dot = `digraph lessons {
-            graph [rankdir="TB", charset="UTF-8", bgcolor="white"];
-            node [shape="box", style="rounded", fontname="sans-serif", fontsize=12];
+            graph [rankdir="TB", charset="UTF-8", bgcolor="white", nodesep=0.055556, ranksep=0.055556];
+            node [shape="box", fixedsize=true, width=0.777778, height=0.777778, margin=0];
             ${nodes.join("\n")}
             ${edges.join("\n")}
         }`;
         this.renderer ??= Viz.instance();
         const renderer = await this.renderer;
         const svg = renderer.renderSVGElement(dot);
+        // Graphvizのpt指定をpxに揃え、SVG内の56単位を画面の56pxにする。
+        svg.setAttribute("width", `${svg.viewBox.baseVal.width}px`);
+        svg.setAttribute("height", `${svg.viewBox.baseVal.height}px`);
         if (generation !== this.renderGeneration) {
             return;
         }
@@ -224,6 +212,22 @@ export class LessonBrowser {
             node.setAttribute("tabindex", "0");
             node.setAttribute("aria-label", TT(doc.name));
             node.style.cursor = "pointer";
+            // ノードの配置とイベントは維持し、描画部分だけを56pxのアイコンにする。
+            const outline = node.querySelector("polygon")!;
+            const coordinates = outline.getAttribute("points")!.trim().split(/[\s,]+/).map(Number);
+            const x = Math.min(...coordinates.filter((_, index) => index % 2 === 0));
+            const y = Math.min(...coordinates.filter((_, index) => index % 2 === 1));
+            const foreignObject = document.createElementNS("http://www.w3.org/2000/svg", "foreignObject");
+            foreignObject.setAttribute("x", String(x));
+            foreignObject.setAttribute("y", String(y));
+            foreignObject.setAttribute("width", "56");
+            foreignObject.setAttribute("height", "56");
+            const icon = document.createElement("div");
+            setButtonIcon(icon, 23, `教材「${TT(doc.name)}」を再生する`);
+            foreignObject.append(icon);
+            const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+            title.textContent = icon.title;
+            node.replaceChildren(title, foreignObject);
             const play = () => {
                 void this.playDoc(doc).catch(error => {
                     this.show();

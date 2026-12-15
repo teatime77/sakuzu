@@ -1,6 +1,6 @@
 /** 定理一覧、図形表示、クリック対応と結合グラフの探索。定理の証明条件の照合・適用は別処理。 */
 import { PlayMode } from "@i18n";
-import { $button } from "@layout";
+import { $button, setButtonIcon } from "@layout";
 import type { Button } from "@layout";
 import type { Env } from "../env";
 import { getCanvasDisplayTransform } from "../canvas_coordinates";
@@ -45,7 +45,8 @@ export class TheoremListDialog {
         this.dialog.setAttribute("aria-labelledby", title.id);
         Object.assign(this.dialog.style, { width: "560px", maxWidth: "calc(100vw - 64px)", maxHeight: "80vh", overflow: "auto", padding: "20px" });
         this.status.setAttribute("role", "status");
-        close.type = "button"; close.textContent = "閉じる";
+        close.type = "button";
+        setButtonIcon(close, 33, "定理一覧を閉じる");
         close.addEventListener("click", () => controller.closeList(), { signal: this.events.signal });
         this.dialog.addEventListener("cancel", event => { event.preventDefault(); controller.closeList(); }, { signal: this.events.signal });
         this.dialog.addEventListener("focusin", () => controller.drawingEnv.activate(), { signal: this.events.signal });
@@ -59,9 +60,13 @@ export class TheoremListDialog {
         this.status.textContent = controller.errorMessage ?? (controller.isLoading ? "読込中…" : controller.listEntries.length ? "表示する定理を選んでください。" : "保存済みの定理はありません。");
         this.list.replaceChildren(...controller.listEntries.map(entry => {
             const row = document.createElement("div"), button = document.createElement("button");
-            button.type = "button"; button.textContent = entry.name; button.disabled = controller.isLoading;
+            button.type = "button"; button.disabled = controller.isLoading;
+            setButtonIcon(button, 32, `定理「${entry.name}」を表示し、作図との対応指定を始める`);
             button.onclick = () => { void controller.selectTheorem(entry); };
-            row.append(button);
+            row.className = "icon-list-entry";
+            const name = document.createElement("span");
+            name.textContent = entry.name;
+            row.append(button, name);
             if (entry.description) {
                 const description = document.createElement("p");
                 description.textContent = entry.description;
@@ -319,7 +324,7 @@ export class TheoremBrowserController {
 }
 
 export function createTheoremListButton(controller: TheoremBrowserController): Button {
-    return $button({ text: "定理一覧", click: async () => {
+    return $button({ text: "定理一覧", icon: 8, title: "保存済み定理の一覧を開く", click: async () => {
         try { await controller.openList(); }
         catch (error) { alert(error instanceof Error ? error.message : String(error)); }
     } });

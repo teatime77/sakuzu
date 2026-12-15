@@ -29,6 +29,8 @@ export class Plane {
 
         env.plane.show_axis = $checkbox({
             text : "Axis",
+            icon : 1,
+            title : "Axis：方眼の表示を切り替える",
             change : async (ev : Event)=>{
                 env.view!.dirty = true;
             }
@@ -36,6 +38,8 @@ export class Plane {
 
         env.plane.show_grid = $checkbox({
             text : "Grid",
+            icon : 2,
+            title : "Grid：座標軸の表示を切り替える",
             change : async (ev : Event)=>{
                 env.view!.dirty = true;
             }
@@ -43,6 +47,8 @@ export class Plane {
 
         env.plane.snap_to_grid = $checkbox({
             text : "Snap to Grid",
+            icon : 3,
+            title : "作図位置を格子点に合わせる",
         });
 
         const save_anchor = $anchor({
@@ -51,6 +57,7 @@ export class Plane {
         env.theoremStart = theoremStart;
 
         this.menu_block = $flex({
+            className : "icon-toolbar icon-toolbar-layout",
             children : [
                 env.plane.show_axis
                 ,
@@ -78,6 +85,8 @@ export class Plane {
                 ,
                 $button({
                     text : "Save",
+                    icon : 4,
+                    title : "作図操作の履歴をJSONファイルとして保存する",
                     click : async(ev : MouseEvent)=>{
                         saveJson(env, save_anchor);
                     }

@@ -1,5 +1,6 @@
 /** 証明完了時の自動表示、定理名の入力、JSONファイルへの保存。 */
 import type { Env } from "../env";
+import { setButtonIcon } from "@layout";
 import type { TheoremStartData } from "./theorem_start";
 import { TheoremClaimChecker } from "./theorem_checker";
 import { captureTheoremProof, createTheoremDocument, isTheoremNameInputAllowed, saveTheoremFile, validateTheoremName } from "./theorem_document";
@@ -42,9 +43,8 @@ export class TheoremSaveDialog {
         destination.textContent = `保存先: ${controller.folderPath}/定理名.json`;
         this.message.setAttribute("role", "status");
         this.okButton.type = this.cancelButton.type = "button";
-        this.okButton.textContent = "OK";
-        this.cancelButton.textContent = "Cancel";
-        this.cancelButton.style.marginLeft = "8px";
+        setButtonIcon(this.okButton, 30, "OK：証明済みの定理を入力した名前で保存する");
+        setButtonIcon(this.cancelButton, 31, "Cancel：定理の保存を取り消す");
         const signal = this.events.signal;
         this.nameInput.addEventListener("beforeinput", event => this.onNameBeforeInput(event), { signal });
         this.nameInput.addEventListener("input", event => { if (!(event as InputEvent).isComposing) this.onNameInput(); }, { signal });
@@ -60,7 +60,10 @@ export class TheoremSaveDialog {
         this.cancelButton.addEventListener("click", () => controller.cancel(), { signal });
         this.dialog.addEventListener("cancel", event => { event.preventDefault(); controller.cancel(); }, { signal });
         this.dialog.addEventListener("focusin", () => env.activate(), { signal });
-        this.dialog.append(title, nameLabel, this.nameInput, destination, this.message, this.okButton, this.cancelButton);
+        const actions = document.createElement("div");
+        actions.className = "icon-toolbar";
+        actions.append(this.okButton, this.cancelButton);
+        this.dialog.append(title, nameLabel, this.nameInput, destination, this.message, actions);
         document.body.append(this.dialog);
     }
 

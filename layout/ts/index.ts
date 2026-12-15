@@ -9,3 +9,4 @@ export { closeDlg } from "./misc.js";
 
 export { linear } from "./layout_util.js";
 
+export { makeControlIcon, setButtonIcon } from "./icon_button";

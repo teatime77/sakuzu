@@ -2,7 +2,7 @@
 import type { Vec2 } from "@i18n";
 import { PlayMode } from "@i18n";
 import type { Button } from "@layout";
-import { $button, bgColor, fgColor } from "@layout";
+import { $button, bgColor, fgColor, setButtonIcon } from "@layout";
 import { RefVar } from "@parser";
 import { Angle, LengthSymbol } from "../dimension_symbol";
 import type { Env } from "../env";
@@ -66,11 +66,16 @@ export class TheoremStartDialog {
             border: "1px solid", padding: "16px",
         });
         const choices = document.createElement("div");
-        for (const [kind, text] of [["equal_length", "等長"], ["equal_angle", "等角"], ["equation", "数式"]] as const) {
+        choices.className = "icon-toolbar";
+        for (const [kind, text, icon, description] of [
+            ["equal_length", "等長", 24, "二つの寸法記号を選び、長さが等しいことを証明目標にする"],
+            ["equal_angle", "等角", 25, "二つの角を選び、角度が等しいことを証明目標にする"],
+            ["equation", "数式", 26, "証明目標を論理式で入力する"],
+        ] as const) {
             const button = this.button(text, () => {
                 controller.selectClaimKind(kind);
                 if (kind === "equation") this.equation.focus();
-            });
+            }, icon, description);
             this.kindButtons.set(kind, button);
             choices.append(button);
         }
@@ -82,10 +87,13 @@ export class TheoremStartDialog {
         this.equation.addEventListener("input", () => controller.setEquation(this.equation.value), { signal: this.events.signal });
         this.error.setAttribute("role", "alert");
         this.error.style.color = "#ffb0b0";
-        this.addButton = this.button("主張を追加", () => controller.addClaim());
-        this.okButton = this.button("OK", () => { controller.confirm(); });
-        const cancel = this.button("キャンセル", () => controller.cancel());
-        this.dialog.append(title, choices, this.status, this.equation, this.claims, this.error, this.addButton, this.okButton, cancel);
+        this.addButton = this.button("主張を追加", () => controller.addClaim(), 27, "入力中の主張を証明目標の一覧に追加する");
+        this.okButton = this.button("OK", () => { controller.confirm(); }, 28, "現在の作図と証明目標を定理の開始状態として確定する");
+        const cancel = this.button("キャンセル", () => controller.cancel(), 29, "定理開始の入力を取り消す");
+        const actions = document.createElement("div");
+        actions.className = "icon-toolbar";
+        actions.append(this.addButton, this.okButton, cancel);
+        this.dialog.append(title, choices, this.status, this.equation, this.claims, this.error, actions);
         this.dialog.addEventListener("pointerdown", () => env.activate(), { signal: this.events.signal });
         this.dialog.addEventListener("focusin", () => env.activate(), { signal: this.events.signal });
         this.dialog.addEventListener("cancel", event => {
@@ -96,11 +104,10 @@ export class TheoremStartDialog {
         document.body.append(this.dialog);
     }
 
-    private button(text: string, action: () => void): HTMLButtonElement {
+    private button(text: string, action: () => void, icon: number, description: string): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = text;
-        button.style.margin = "4px";
+        setButtonIcon(button, icon, `${text}：${description}`);
         button.addEventListener("click", () => {
             try { action(); }
             catch (error) { this.error.textContent = error instanceof Error ? error.message : String(error); }
@@ -340,6 +347,8 @@ export class TheoremStartController {
 export function createTheoremStartButton(controller: TheoremStartController): Button {
     return $button({
         text: "定理開始",
+        icon: 5,
+        title: "現在の作図から、証明する主張の入力を始める",
         click: async () => {
             try { controller.start(); }
             catch (error) { alert(error instanceof Error ? error.message : String(error)); }

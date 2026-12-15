@@ -3,6 +3,7 @@ import { getShapeDocument, loadShapesJSON, parseShapeDocument, validateTheoremNa
 import type { Env, ShapeDocumentJSON } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
+import { setButtonIcon } from "@layout";
 
 /** 既存の図形JSONに保存名を追加する。Open JSONでも読み込める。 */
 interface NamedDrawingDocument extends ShapeDocumentJSON {
@@ -62,12 +63,18 @@ export class DrawingLibrary {
         destination.textContent = `保存先: ${this.folderPath}/作図名.json（同名は上書き）`;
         this.saveStatus.setAttribute("role", "status");
         this.listStatus.setAttribute("role", "status");
-        for (const [button, text] of [[this.saveButton, "保存"], [this.cancelSave, "キャンセル"], [this.closeList, "閉じる"]] as const) {
+        for (const [button, icon, description] of [
+            [this.saveButton, 43, "入力した名前で作図を保存する（同名は上書き）"],
+            [this.cancelSave, 44, "作図の保存を取り消す"],
+            [this.closeList, 46, "作図一覧を閉じる"],
+        ] as const) {
             button.type = "button";
-            button.textContent = text;
+            setButtonIcon(button, icon, description);
         }
-        this.cancelSave.style.marginLeft = "8px";
-        this.saveDialog.append(label, this.nameInput, destination, this.saveStatus, this.saveButton, this.cancelSave);
+        const actions = document.createElement("div");
+        actions.className = "icon-toolbar";
+        actions.append(this.saveButton, this.cancelSave);
+        this.saveDialog.append(label, this.nameInput, destination, this.saveStatus, actions);
         this.listDialog.append(this.listStatus, this.list, this.closeList);
         this.nameInput.addEventListener("input", () => this.updateSave(), { signal });
         this.saveButton.addEventListener("click", () => { void this.save(); }, { signal });
@@ -149,9 +156,12 @@ export class DrawingLibrary {
             for (const entry of entries) {
                 const row = document.createElement("div"), button = document.createElement("button");
                 button.type = "button";
-                button.textContent = entry.name;
+                setButtonIcon(button, 45, `作図「${entry.name}」を読み込む（現在の作図を置き換える）`);
                 button.addEventListener("click", () => { void this.load(entry.fileName); });
-                row.append(button);
+                row.className = "icon-list-entry";
+                const name = document.createElement("span");
+                name.textContent = entry.name;
+                row.append(button, name);
                 this.list.append(row);
             }
             this.listStatus.textContent = entries.length ? "読み込む作図を選んでください。現在の作図を置き換えます。" : "保存済みの作図はありません。";

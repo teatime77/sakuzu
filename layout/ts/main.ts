@@ -6,6 +6,7 @@ import type { AbstractUIAttr, IGrid } from "@i18n";
 import { renderKatexSub } from "@parser";
 
 import { setImgFile } from "./layout_util";
+import { makeControlIcon, setButtonIcon } from "./icon_button";
 
 
 type MouseEventCallback = (ev : MouseEvent)=>Promise<void>;
@@ -26,6 +27,8 @@ enum Orientation {
 }
 
 export interface Attr extends AbstractUIAttr {
+    icon? : number;
+    title? : string;
     id? : string;
     className? : string;
     parent? : Block;
@@ -514,7 +517,8 @@ export class CheckBox extends AbstractInput {
     span  : HTMLSpanElement;
 
     constructor(data : Attr & { text : string, change? : EventCallback }){
-        super(data);
+        // 56pxのボタンと次の部品までの4pxを、既存Layoutの一枠に収める。
+        super(data.icon === undefined ? data : { ...data, width: "60px", height: "60px" });
 
         this.input.type = "checkbox";
         this.input.id = `layout.ts-checkbox-${this.idx}`;
@@ -527,6 +531,14 @@ export class CheckBox extends AbstractInput {
         this.span = document.createElement("span");
         this.span.append(this.input);
         this.span.append(label);
+        if (data.icon !== undefined) {
+            this.span.classList.add("icon-checkbox");
+            label.classList.add("icon-button");
+            label.title = data.title ?? data.text;
+            this.span.title = label.title;
+            label.replaceChildren(makeControlIcon(data.icon));
+            this.input.setAttribute("aria-label", label.title);
+        }
     }
 
     html() : HTMLElement {
@@ -634,7 +646,7 @@ abstract class AbstractButton extends UI {
     img? : HTMLImageElement;
 
     constructor(data : Attr & { id? : string, value? : string, text? : string, url? : string }){
-        super(data);
+        super(data.icon === undefined ? data : { ...data, width: "60px", height: "60px" });
         this.value = data.value;
         this.button = document.createElement("button");
         this.button.style.padding = "1px";
@@ -658,6 +670,9 @@ abstract class AbstractButton extends UI {
             this.img.style.objectFit = "contain";
         
             this.button.append(this.img);    
+        }
+        if (data.icon !== undefined) {
+            this.img = setButtonIcon(this.button, data.icon, data.title ?? data.text ?? "");
         }
     }
 

@@ -1,6 +1,6 @@
 /** 専用Envによる定理の表示と、図形・ラベルをまとめた画面変換。 */
 import { Vec2 } from "@i18n";
-import { $grid } from "@layout";
+import { $grid, setButtonIcon } from "@layout";
 import type { Grid } from "@layout";
 import { initPlane } from "../bootstrap";
 import { composeDisplayTransforms, getCanvasDisplayTransform } from "../canvas_coordinates";
@@ -83,26 +83,24 @@ export class TheoremPreviewPane {
             position: "fixed", right: "12px", bottom: "12px", zIndex: "50",
             maxHeight: "calc(100vh - 50px)", overflow: "hidden",
             background: "#003000", color: "white", padding: "12px",
-            border: "1px solid #9db59d", boxSizing: "content-box", boxShadow: "0 8px 24px #0008",
+            border: "1px solid #9db59d", boxSizing: "content-box",
         });
-        Object.assign(this.content.style, { overflow: "auto", maxHeight: "inherit", scrollbarGutter: "stable" });
+        Object.assign(this.content.style, { overflow: "auto", maxHeight: "inherit", scrollbarGutter: "stable", paddingTop: "48px", boxSizing: "border-box" });
         this.resizeHandle.type = "button";
-        this.resizeHandle.textContent = "◤";
-        this.resizeHandle.title = "左上をドラッグしてサイズを変更";
-        this.resizeHandle.setAttribute("aria-label", this.resizeHandle.title);
+        setButtonIcon(this.resizeHandle, 42, "左上をドラッグしてサイズを変更");
         Object.assign(this.resizeHandle.style, {
-            position: "absolute", top: "0", left: "0", width: "20px", height: "20px",
-            padding: "0", border: "0", background: "transparent", color: "white",
+            position: "absolute", top: "0", left: "0",
             cursor: "nwse-resize", touchAction: "none", zIndex: "2",
         });
         const controls = document.createElement("div");
-        controls.append(this.button("上下反転", () => { this.transform.flipVertical(); this.updateTransform(); }),
-            this.button("左右反転", () => { this.transform.flipHorizontal(); this.updateTransform(); }),
-            this.button("表示をリセット", () => { this.transform.reset(); this.updateTransform(); }),
-            this.button("対応を探索", () => { void this.controller?.searchGraph(); }),
-            this.button("探索結果を解除", () => this.controller?.invalidateMatching()),
-            this.button("作図画面へ", () => this.controller?.drawingEnv.root?.div.scrollIntoView({ block: "start", inline: "nearest" })),
-            this.button("対応指定を終了", () => this.controller?.closePreview()));
+        controls.className = "icon-toolbar";
+        controls.append(this.button("上下反転", () => { this.transform.flipVertical(); this.updateTransform(); }, 34, "定理の図を上下に反転する"),
+            this.button("左右反転", () => { this.transform.flipHorizontal(); this.updateTransform(); }, 35, "定理の図を左右に反転する"),
+            this.button("表示をリセット", () => { this.transform.reset(); this.updateTransform(); }, 36, "定理の図の回転・反転を元に戻す"),
+            this.button("対応を探索", () => { void this.controller?.searchGraph(); }, 37, "定理と作図の図形の対応を探索する"),
+            this.button("探索結果を解除", () => this.controller?.invalidateMatching(), 38, "探索結果の表示と追加指定の待機を取り消す"),
+            this.button("作図画面へ", () => this.controller?.drawingEnv.root?.div.scrollIntoView({ block: "start", inline: "nearest" }), 39, "作図画面の位置へ移動する"),
+            this.button("対応指定を終了", () => this.controller?.closePreview(), 40, "プレビューを閉じて対応指定を終了する"));
         const help = document.createElement("p");
         help.textContent = "定理側の寸法記号・角度・点をクリックし、作図側の同じ種類をクリックしてください。画面のドラッグで中央を軸に回転します。";
         this.status.setAttribute("role", "status");
@@ -181,9 +179,10 @@ export class TheoremPreviewPane {
         catch { return false; }
     }
 
-    private button(text: string, action: () => void): HTMLButtonElement {
+    private button(text: string, action: () => void, icon: number, description: string): HTMLButtonElement {
         const button = document.createElement("button");
-        button.type = "button"; button.textContent = text; button.style.margin = "4px";
+        button.type = "button";
+        setButtonIcon(button, icon, `${text}：${description}`);
         button.addEventListener("click", action, { signal: this.events.signal });
         return button;
     }
@@ -252,8 +251,9 @@ export class TheoremPreviewPane {
         this.status.textContent = this.controller.errorMessage ?? this.controller.matchingMessage ?? (pending ? `定理側 [${pending.id}] を選択中です。作図側をクリックしてください。` : "定理側の対象を選んでください。対応の指定後、「対応を探索」を押してください。");
         this.pairs.replaceChildren(...this.controller.correspondences.map(pair => {
             const item = document.createElement("li");
+            item.className = "icon-correspondence";
             item.append(`${pair.kind === "point" ? "点" : pair.kind === "angle" ? "角度" : "寸法記号"}: 定理 [${pair.theoremId}] → 作図 [${pair.drawingId}] `,
-                this.button("解除", () => this.controller?.removeCorrespondence(pair.theoremId)));
+                this.button("解除", () => this.controller?.removeCorrespondence(pair.theoremId), 41, "この一組の対応を削除する"));
             return item;
         }));
     }

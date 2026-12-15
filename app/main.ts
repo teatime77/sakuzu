@@ -45,15 +45,20 @@ async function start(): Promise<void> {
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const shapesAnchor = $anchor({});
     const controls = $flex({
+        className: "icon-toolbar icon-toolbar-layout",
         children: [
             $button({
                 text: "教材グラフ",
+                icon: 6,
+                title: "教材の関連図を開く",
                 click: async () => {
                     lessons.show();
                 }
             }),
             $button({
                 text: "Open JSON",
+                icon: 7,
+                title: "図形または作図操作のJSONファイルを読み込む",
                 click: async () => {
                     if (!isPlaying()) {
                         openFile.click();
@@ -63,6 +68,8 @@ async function start(): Promise<void> {
             createTheoremListButton(theoremBrowser),
             $button({
                 text: "作図を保存",
+                icon: 9,
+                title: "現在の作図に名前を付けて保存する",
                 click: async () => {
                     try { drawings.openSave(); }
                     catch (error) { reportError(error); }
@@ -70,10 +77,14 @@ async function start(): Promise<void> {
             }),
             $button({
                 text: "作図一覧",
+                icon: 10,
+                title: "保存済みの作図を一覧から選んで読み込む",
                 click: async () => { await drawings.openList(); }
             }),
             $button({
                 text: "図形JSON保存",
+                icon: 11,
+                title: "現在の図形の状態をJSONファイルとして保存する",
                 click: async () => {
                     if (isPlaying()) return;
                     try {
@@ -85,6 +96,8 @@ async function start(): Promise<void> {
             shapesAnchor,
             $button({
                 text: "Play",
+                icon: 12,
+                title: "作図操作を通常モードで再生する",
                 click: async () => {
                     try {
                         await replay(env, PlayMode.normal);
@@ -96,6 +109,8 @@ async function start(): Promise<void> {
             }),
             $button({
                 text: "Fast forward",
+                icon: 13,
+                title: "作図操作を早送りで再生する",
                 click: async () => {
                     if (Sys.playbackEnv === env) {
                         setPlayMode(env, PlayMode.fastForward);
@@ -112,6 +127,8 @@ async function start(): Promise<void> {
             }),
             $button({
                 text: "Stop",
+                icon: 14,
+                title: "作図操作の再生と読み上げを停止する",
                 click: async () => {
                     stop(env);
                 }
@@ -120,7 +137,7 @@ async function start(): Promise<void> {
         ]
     });
     const root = $grid({
-        rows: "36px 720px 96px 40px",
+        rows: "auto 720px 96px auto",
         children: [
             plane.menu_block,
             $grid({

@@ -191,6 +191,11 @@ export class BooleanProperty extends InputProperty {
         super(widgets, name, "checkbox");
         this.input = $checkbox({
             text : name,
+            ...({
+                mute: { icon: 15, title: "この対象の再生時の説明・読み上げを省略する" },
+                visible: { icon: 16, title: "この対象の表示を切り替える" },
+                isTex: { icon: 17, title: "文字を数式として表示する" },
+            } as Record<string, { icon: number; title: string }>)[name],
             change : async (ev : Event)=>{
                 this.BooleanValueChanged();
             }
