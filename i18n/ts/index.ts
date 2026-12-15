@@ -1,3 +1,6 @@
+/**
+ * 翻訳・読み上げ・座標・レイアウト計算の公開APIをまとめる。
+ */
 
 export { AbstractSpeech, getIdFromText, initI18n, AppMode, appMode, Reading, token, TT, upperLatinLetters, isEdge, EngTextToId, textLanguageCode, setTextLanguageCode, loadTranslationMap } from "./reading.js";
 

@@ -13,9 +13,15 @@ export function restoreLanguages(url: URL): void {
         const [name, value] = cookie.trim().split("=");
         return [name, value] as const;
     }));
+    /**
+     * アプリが提供する3文字の言語コードかを判定する。
+     */
     const supported = (code: string | null | undefined): code is string => {
         return langCodeList.some(([language]) => language === code);
     };
+    /**
+     * URLの指定を優先し、次にCookie、どちらも有効でなければ日本語を選ぶ。
+     */
     const read = (parameter: string, cookie: string): string => {
         const requested = url.searchParams.get(parameter);
         const saved = cookies.get(cookie);

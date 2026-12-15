@@ -7,6 +7,9 @@ import { setButtonIcon } from "@layout";
 
 /** 既存の図形JSONに保存名を追加する。Open JSONでも読み込める。 */
 interface NamedDrawingDocument extends ShapeDocumentJSON {
+    /**
+     * 対象を識別・表示する名前。
+     */
     readonly name: string;
 }
 
@@ -22,21 +25,63 @@ function parseNamedDrawing(value: unknown): NamedDrawingDocument {
 
 /** 保存失敗時は入力を残す。一覧からの読込は現在の作図を置き換える。 */
 export class DrawingLibrary {
+    /**
+     * 一覧取得・読込・保存の対象フォルダー。
+     */
     private readonly folderPath = "public/drawings";
+    /**
+     * 保存名を指定するダイアログ。
+     */
     private readonly saveDialog = document.createElement("dialog");
+    /**
+     * 保存に用いる名前の入力欄。
+     */
     private readonly nameInput = document.createElement("input");
+    /**
+     * 保存の進行と入力エラーの表示先。
+     */
     private readonly saveStatus = document.createElement("p");
+    /**
+     * 保存を確定するボタン。
+     */
     private readonly saveButton = document.createElement("button");
+    /**
+     * 保存を取り消すボタン。
+     */
     private readonly cancelSave = document.createElement("button");
+    /**
+     * 保存済み文書の一覧画面。
+     */
     private readonly listDialog = document.createElement("dialog");
+    /**
+     * 保存済み文書の行を並べる表示先。
+     */
     private readonly list = document.createElement("div");
+    /**
+     * 一覧読込の進行・失敗・操作案内の表示先。
+     */
     private readonly listStatus = document.createElement("p");
+    /**
+     * 一覧を閉じるボタン。
+     */
     private readonly closeList = document.createElement("button");
+    /**
+     * 後続の編集から独立した保存用のコピー。
+     */
     private snapshot?: ShapeDocumentJSON;
+    /**
+     * ファイルへの保存中かどうか。
+     */
     private saving = false;
+    /**
+     * 一覧または文書の読込中かどうか。
+     */
     private loading = false;
 
-    constructor(private readonly env: Env) {
+    /**
+     * DrawingLibraryの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ private readonly env: Env) {
         const signal = env.lifetime.signal;
         for (const [dialog, id, text] of [
             [this.saveDialog, "drawing-save-title", "作図の保存"],
@@ -101,6 +146,9 @@ export class DrawingLibrary {
         this.nameInput.select();
     }
 
+    /**
+     * 保存名の検証結果と保存中の状態を入力欄・ボタン・説明へ反映する。
+     */
     private updateSave(): void {
         const validation = validateTheoremName(this.nameInput.value);
         this.nameInput.disabled = this.cancelSave.disabled = this.saving;
@@ -109,6 +157,9 @@ export class DrawingLibrary {
         this.saveStatus.textContent = this.saving ? "保存中…" : validation.valid ? "" : validation.message;
     }
 
+    /**
+     * 取得済みの図形コピーを指定名のJSONへ保存する。失敗時は入力とコピーを保持する。
+     */
     private async save(): Promise<void> {
         if (this.env.disposed || this.saving || !this.snapshot || !validateTheoremName(this.nameInput.value).valid) return;
         const name = this.nameInput.value;
@@ -132,12 +183,18 @@ export class DrawingLibrary {
         }
     }
 
+    /**
+     * 保存中でなければ画面を閉じ、保存用の図形コピーを解除する。
+     */
     private closeSave(): void {
         if (this.saving) return;
         this.saveDialog.close();
         this.snapshot = undefined;
     }
 
+    /**
+     * 再生・保存と競合しないときに直下の作図JSONを読み、選択ボタンを一覧表示する。
+     */
     async openList(): Promise<void> {
         if (this.env.disposed || isPlaying() || this.saving || this.loading) return;
         this.loading = true;
@@ -179,6 +236,9 @@ export class DrawingLibrary {
         this.env.drawingName = drawing.name;
     }
 
+    /**
+     * 読込操作の重複を防ぎ、再生の排他を取得して現在の作図を選択文書へ置き換える。
+     */
     private async load(fileName: string): Promise<void> {
         if (this.env.disposed || this.loading || isPlaying()) return;
         this.loading = true;
@@ -204,6 +264,9 @@ export class DrawingLibrary {
         }
     }
 
+    /**
+     * 直下のJSONファイル名を検証し、名前付き作図を読む。失敗にはファイル名を添える。
+     */
     private async read(fileName: string): Promise<NamedDrawingDocument> {
         try {
             if (!/\.json$/i.test(fileName) || /[\\/]/.test(fileName)) throw new Error("作図フォルダー直下のJSONファイルを指定してください。");
@@ -212,6 +275,12 @@ export class DrawingLibrary {
         catch (error) { throw new Error(`${fileName}: ${this.errorText(error)}`); }
     }
 
+    /**
+     * 読込中でなければ一覧を閉じる。
+     */
     private closeListing(): void { if (!this.loading) this.listDialog.close(); }
+    /**
+     * 例外を画面に表示できる文字列へ変換する。
+     */
     private errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 }

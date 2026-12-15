@@ -1,3 +1,6 @@
+/**
+ * 等式の移項・加算・代入・除算を、数式表示と読み上げに合わせて実行する。
+ */
 
 import { makeAdd, makeEq, initHashTerm, setHashTerm, makeMul, makeDiv } from "./algebra_util.js";
 
@@ -6,6 +9,9 @@ import { App, Term, renderKatexSub, ConstNum, RefVar } from '@parser';
 import { MyError, check, assert, range, sleep, Speech } from '@i18n';
 
 
+/**
+ * 等式の項を反対辺へ移し、必要に応じて変形過程を表示・読み上げする。
+ */
 export async function transpose(root : App, term : Term, div : HTMLDivElement, speech : Speech, add_to_end : boolean = true, show_progress : boolean = true){
     assert(root.isEq() && root.args.length == 2);
 
@@ -13,7 +19,7 @@ export async function transpose(root : App, term : Term, div : HTMLDivElement, s
     assert(origin_idx != undefined);
 
     const destination_idx = 1 - origin_idx;
-    
+
     const [origin, destination] = [origin_idx, destination_idx].map(i => root.args[i]);
 
     if(show_progress){
@@ -35,7 +41,7 @@ export async function transpose(root : App, term : Term, div : HTMLDivElement, s
     }
 
     term.changeSign();
-    
+
     if(destination.isAdd()){
         const add = destination as App;
         if(add_to_end){
@@ -53,6 +59,9 @@ export async function transpose(root : App, term : Term, div : HTMLDivElement, s
     }
 }
 
+/**
+ * 選択した等式の辺を複製し、左右の辺をそれぞれ加えた新しい等式を作る。
+ */
 export async function addEquations(sides_arg : Term[], divs : HTMLDivElement[], speech : Speech) {
     const sides : Term[] = [];
     for(const [idx, side] of sides_arg.entries()){
@@ -92,15 +101,21 @@ export async function addEquations(sides_arg : Term[], divs : HTMLDivElement[], 
     assert(eq.parent == null);
     eq.setParent(null);
     eq.verifyParent(null);
-    
+
     return eq;
 }
 
+/**
+ * 対象の項を青にして式全体を描画し直す。
+ */
 function highlightTex(term : Term, ele : HTMLElement){
     term.colorName = "blue";
     renderKatexSub(ele, term.getRoot().tex());
 }
 
+/**
+ * 等式の選択側を反対辺の式へ置き換え、変形後の代入先の式を返す。
+ */
 export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLDivElement, dst_div : HTMLDivElement, speech : Speech) : Promise<App> {
     const [dstRoot, dst] = dst_arg.cloneRoot();
     const srcEq = src_arg.getRoot();
@@ -144,7 +159,7 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
                 initHashTerm();
                 setHashTerm([], src);
                 setHashTerm([], dst_app);
-    
+
                 const hashes = dst_app.args.map(x => x.hash);
                 const strids = dst_app.args.map(x => x.strid());
                 const arg_idxs : number[] = [];
@@ -159,12 +174,12 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
                     const idx2 = hashes.indexOf(hash);
                     assert(idx2 == idx);
                     // msg(`hash idx ok:[${strid}] ${hash.toString(2)}`);
-                    
+
                     arg_idxs.push(idx);
                     strids[idx] = "";
                     hashes[idx] = -1n;
                 }
-    
+
                 await highlightTex(src_arg, src_div);
 
                 const dst_arg_app = dst_arg.parent as App;
@@ -175,7 +190,7 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
                 for(const idx of arg_idxs){
                     dst_app.args[idx].remArg();
                 }
-    
+
                 dst_app.addArg(expr);
 
                 return dstRoot;
@@ -187,7 +202,7 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
         await highlightTex(src_arg, src_div);
         await highlightTex(dst_arg, dst_div);
         await sleep(1000);
-        
+
         expr.value.setmul(dst.value);
         dst.replaceTerm(expr);
 
@@ -197,6 +212,9 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
     throw new MyError();
 }
 
+/**
+ * 既存の積へ因子を加えるか、対象を新しい積に置き換えて返す。
+ */
 export function mulTerm(multiplicand : Term, multiplier : Term) : App {
     let mul : App;
 
@@ -213,6 +231,9 @@ export function mulTerm(multiplicand : Term, multiplier : Term) : App {
     return mul;
 }
 
+/**
+ * 等式を複製して両辺を指定項で割り、変形後の等式を返す。
+ */
 export async function divideEquation(eq_arg : App, term : Term, div : HTMLDivElement, speech : Speech) : Promise<App> {
     const eq = eq_arg.clone();
     assert(eq.isRootEq());

@@ -5,6 +5,9 @@ import type { AbstractLine } from "./shape";
 
 // Coordinate calculations only. Shape state, registration and UI belong to callers.
 // The projection formulas assume unit vectors for e and normal.
+/**
+ * 基準点と単位方向ベクトルへ指定位置を射影し、垂線の足の座標を返す。
+ */
 export function calcFootFrom2Pos(position : Vec2, pos1 : Vec2, e : Vec2) : Vec2 {
     const v = position.sub(pos1);
     const h = e.dot(v);
@@ -14,10 +17,16 @@ export function calcFootFrom2Pos(position : Vec2, pos1 : Vec2, e : Vec2) : Vec2 
     return foot;
 }
 
+/**
+ * 法線と基準点から直線までの垂直距離を返す。法線の長さは呼出側が定める。
+ */
 export function distanceFromLine(normal : Vec2, pointA : Vec2, position : Vec2) : number {
     return Math.abs( normal.dot(position.sub(pointA)) );
 }
 
+/**
+ * 中心・半径・円外の点から、二つの接点の座標を計算する。
+ */
 export function calcCirclePointTangent(center : Vec2, radius : number, position : Vec2) : [Vec2, Vec2] {
     const center_point_distance = center.distance(position);
     const tangent_point_distance = Math.sqrt(center_point_distance * center_point_distance - radius * radius);
@@ -38,10 +47,16 @@ export function calcCirclePointTangent(center : Vec2, radius : number, position 
     return tangent_positions as [Vec2, Vec2];
 }
 
+/**
+ * 指定位置から直線へ下ろした垂線の足を計算する。
+ */
 export function calcFootOfPerpendicular(position:Vec2, line: AbstractLine) : Vec2 {
     return calcFootFrom2Pos(position, line.pointA.position, line.e);
 }
 
+/**
+ * 二直線を再計算し、方向ベクトルの連立方程式から交点を求める。
+ */
 export function calcLineLineIntersection(l1 : AbstractLine, l2 : AbstractLine) : Vec2 {
     l1.calc();
     l2.calc();
@@ -70,16 +85,28 @@ export function calcLineLineIntersection(l1 : AbstractLine, l2 : AbstractLine) :
     return position;
 }
 
+/**
+ * ラジアンを度へ変換する。
+ */
 export function toDegree(radian : number) : number {
     return radian * 180 / Math.PI;
 }
 
+/**
+ * 角度を相対位置へ変換し、開始角から終了角までの範囲内かを判定する。
+ */
 export function inRange(start : number, theta : number, end : number) : boolean {
+    /**
+     * 負の角度へ180を加えて範囲判定用の値にそろえる。
+     */
     const f = (x:number)=>{ return 0 <= x ? x : 180 + x };
 
     [start , theta, end] = [ f(start), f(theta), f(end)];
     [ theta, end ] = [ theta - start, end - start ];
 
+    /**
+     * 負の相対角度へ360を加えて一周分の範囲へそろえる。
+     */
     const g = (x:number)=>{ return 0 <= x ? x : 360 + x };
     [theta, end] = [ g(theta), g(end)];
 
@@ -87,6 +114,9 @@ export function inRange(start : number, theta : number, end : number) : boolean 
     return theta <= end;
 }
 
+/**
+ * 元の区間内の比率を、変換先の区間の数値へ写す。
+ */
 export function linear(src_min : number, src_val : number, src_max : number, dst_min : number, dst_max : number) : number {
     const ratio = (src_val - src_min) / (src_max - src_min);
     const dst_val = dst_min + ratio * (dst_max - dst_min);
@@ -94,6 +124,9 @@ export function linear(src_min : number, src_val : number, src_max : number, dst
     return dst_val;
 }
 
+/**
+ * 二点を含む矩形の最小x・最小y・最大x・最大yを返す。
+ */
 export function MinMaxXY(p1 : Vec2, p2 : Vec2) : [number,number,number,number] {
     const min_x = Math.min(p1.x, p2.x);
     const min_y = Math.min(p1.y, p2.y);
@@ -104,10 +137,16 @@ export function MinMaxXY(p1 : Vec2, p2 : Vec2) : [number,number,number,number] {
     return [ min_x, min_y, max_x, max_y ];
 }
 
+/**
+ * 負の角度へ一周分を加える。繰り返しの剰余処理は行わない。
+ */
 function normalizeAngle(theta : number) : number {
     return 0 <= theta ? theta : theta + 2 * Math.PI;
 }
 
+/**
+ * 開始角からの相対角を使い、円弧の角度範囲内かを判定する。
+ */
 export function isBetweenAngles(start : number, theta : number, end : number ){
     theta  = normalizeAngle(theta - start);
     end    = normalizeAngle(end - start);

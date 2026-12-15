@@ -1,3 +1,6 @@
+/**
+ * 数式変形の公開APIをアプリ向けに再公開する。
+ */
 
 export { transpose, addEquations, divideEquation, substitute } from "./algebra.js";
 

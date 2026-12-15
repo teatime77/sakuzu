@@ -22,6 +22,9 @@ import { clearShapeList, makeShapeButton, pushShapeList } from "./shape_history"
 import { Assumption, Statement } from "./statement";
 import { Builder__setToolByName, SelectionTool } from "./tool";
 
+/**
+ * 保存できないクラスと、その構成に対応していない理由。
+ */
 export const unsupportedShapeJSONClasses: Readonly<Record<string, string>> = {
     CirclePointTangent: "自動生成される接点・線・端点の対応付けは未対応です。",
     CircleCircleTangent: "自動生成される点・線・ラベルの対応付けは未対応です。",
@@ -32,13 +35,22 @@ export const unsupportedShapeJSONClasses: Readonly<Record<string, string>> = {
     Motion: "変更前後の値とオブジェクト参照の復元は未対応です。",
 };
 
+/**
+ * 命題共通の属性で保存・復元するクラス名の集合。
+ */
 const statementClasses = new Set(["Statement", "LengthEquality", "AngleEquality", "TriangleCongruence", "TriangleSimilarity", "ParallelDetector", "TriangleDetector", "ParallelogramClassifier", "RhombusClassifier"]);
+/**
+ * 命題クラスごとに受け付ける対象図形のクラス名。
+ */
 const statementTargetClasses: Readonly<Record<string, readonly string[]>> = {
     LengthEquality: ["LengthSymbol"], AngleEquality: ["Angle"],
     TriangleCongruence: ["Triangle"], TriangleSimilarity: ["Triangle"],
     ParallelDetector: ["LineByPoints", "ParallelLine", "PerpendicularLine", "FootOfPerpendicular", "AngleBisector"],
     TriangleDetector: ["Triangle"], ParallelogramClassifier: ["Quadrilateral"], RhombusClassifier: ["Quadrilateral"],
 };
+/**
+ * 図形JSONの検証と復元で受け付けるクラス名。
+ */
 const supportedClasses = new Set([
     "Point", "Midpoint", "LineLineIntersection", "LineByPoints", "ParallelLine", "PerpendicularLine", "FootOfPerpendicular",
     "CircleByPoint", "CircleByRadius", "Ellipse", "ArcByPoint", "ArcByCircle", "ArcByLengthSymbol", "Polygon", "Triangle", "Quadrilateral", "Angle", "AngleBisector", "LengthSymbol",
@@ -46,13 +58,31 @@ const supportedClasses = new Set([
     ...statementClasses,
 ]);
 
+/**
+ * 図形JSONの入力・復元エラーとして共通の接頭辞付きで例外を送出する。
+ */
 function fail(message: string): never { throw new MyError(`図形JSON: ${message}`); }
+/**
+ * 配列とnullを除いたオブジェクトかを判定する。
+ */
 function record(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }
+/**
+ * 先行ゼロのない非負の安全な整数を表すID文字列かを判定する。
+ */
 function numericId(value: unknown): value is string {
     return typeof value === "string" && /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value));
 }
+/**
+ * 有限の数値かを判定する。
+ */
 function finite(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
+/**
+ * x・yが有限の数値であるオブジェクトかを判定する。
+ */
 function vector(value: unknown): value is VectorJSON { return record(value) && finite(value.x) && finite(value.y); }
+/**
+ * 検証済みのJSON座標からVec2を生成する。
+ */
 function vec(value: VectorJSON): Vec2 { return new Vec2(value.x, value.y); }
 
 /** 図形の入力参照と、ラベルなどの所有要素を列挙する。再計算用dependenciesとは別。 */
@@ -79,6 +109,9 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
         if (!supportedClasses.has(item.className)) fail(`${item.className} (id=${item.id}) は未対応です。${unsupportedShapeJSONClasses[item.className] ?? ""}`);
         if (entities.has(item.id)) fail(`idが重複しています: ${item.id}`);
         entities.set(item.id, item);
+        /**
+         * 指定属性を検査し、不正ならクラス名・ID・属性名を付けて拒否する。
+         */
         const require = (name: string, check: (x: unknown) => boolean) => { if (!check(item[name])) fail(`${item.className} (id=${item.id}) の ${name} が不正です。`); };
         for (const field of ["order", "lineWidth", "radiusY", "rotation"] as const) if (field in item) require(field, x => finite(x) && (field !== "order" || Number.isInteger(x) && x >= 0));
         if (typeof item.order === "number") {
@@ -88,8 +121,17 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
         for (const field of ["visible", "outerAngle"] as const) if (field in item) require(field, x => typeof x === "boolean");
         for (const field of ["name", "color", "mathText"] as const) if (field in item) require(field, x => typeof x === "string");
         for (const field of ["caption", "bound", "parent", "textBlock"] as const) if (field in item) require(field, numericId);
+        /**
+         * 指定属性が有効な図形ID文字列かを検査する。
+         */
         const id = (name: string) => require(name, numericId);
+        /**
+         * 指定属性が有効な図形ID文字列の配列かを検査する。
+         */
         const ids = (name: string) => require(name, x => Array.isArray(x) && x.every(numericId));
+        /**
+         * 指定属性が有限の数値かを検査する。
+         */
         const number = (name: string) => require(name, finite);
         switch (item.className) {
         case "Point": require("position", vector); break;
@@ -160,9 +202,15 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
     return value as unknown as ShapeDocumentJSON;
 }
 
+/**
+ * 停止中の作図から依存先も含めて各要素を一度ずつ収集し、ID参照の図形文書を返す。
+ */
 export function getShapeDocument(env: Env): ShapeDocumentJSON {
     if (!env.view || env.disposed || env.playback.View__isPlayBack) fail("保存元の画面が未初期化・破棄済み、または再生中です。");
     const saved = new Map<string, MathEntityJSON>();
+    /**
+     * 所属環境とIDを確認し、参照先も含めて要素を一度ずつ保存候補へ収集する。
+     */
     const visit = (entity: MathEntity) => {
         if (entity.env !== env || env.idMap.get(entity.id) !== entity) fail(`図形の所有先またはIDが不正です: ${entity.id}`);
         if (saved.has(entity.id)) return;
@@ -179,18 +227,56 @@ export function getShapeDocument(env: Env): ShapeDocumentJSON {
     return parseShapeDocument({type: "sakuzu-shapes", version: 1, roots: env.view.shapes.map(x => x.id), entities: [...saved.values()], view: {min: {x: env.view.min.x, y: env.view.min.y}, max: {x: env.view.max.x, y: env.view.max.y}}});
 }
 
+/**
+ * 収集した図形文書をインデント付きJSON文字列として返す。
+ */
 export function getShapesText(env: Env): string { return JSON.stringify(getShapeDocument(env), null, 2); }
 
+/**
+ * 図形JSONのIDを解決し、依存先からconstructorで図形を復元する。
+ */
 class ShapeReader {
+    /**
+     * 保存IDから検証済みJSON属性への対応表。
+     */
     private readonly records: Map<string, MathEntityJSON>;
+    /**
+     * 保存IDから復元済みインスタンスへの対応表。
+     */
     private readonly instances = new Map<string, MathEntity>();
+    /**
+     * 復元中のID。依存先の循環を検出する。
+     */
     private readonly visiting = new Set<string>();
-    private readonly owners = new Map<string, {parent: string; field: "caption" | "textBlock"}>();
+    /**
+     * 自動生成される文字要素の所有元IDと属性名。
+     */
+    private readonly owners = new Map<string, {
+        /**
+         * この対象を含む親への参照。
+         */
+        parent: string;
+        /**
+         * 所有元から文字要素を参照する属性名。
+         */
+        field: "caption" | "textBlock"}>();
+    /**
+     * ビュー直下へ置く要素の保存ID集合。
+     */
     private readonly roots: Set<string>;
+    /**
+     * 保存された順序番号を復元先の順序へ対応付ける表。
+     */
     private readonly orderRanks: Map<number, number>;
+    /**
+     * 復元に使う解析済みの数式。
+     */
     private readonly equations = new Map<string, App>();
 
-    constructor(private readonly env: Env, private readonly document: ShapeDocumentJSON) {
+    /**
+     * ShapeReaderの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ private readonly env: Env, /** 復元する図形JSONの文書。 */ private readonly document: ShapeDocumentJSON) {
         this.records = new Map(document.entities.map(x => [x.id, x]));
         this.roots = new Set(document.roots);
         // Undoなどで元の番号に欠番があっても、次のsetOrder()が既存番号と衝突しない。
@@ -212,18 +298,42 @@ class ShapeReader {
         }
     }
 
+    /**
+     * チェックボックスがオンかどうかを返す。
+     */
     private checked<T extends MathEntity>(id: string, type: abstract new (...args: never[]) => T): T {
         const entity = this.get(id);
         if (!(entity instanceof type)) fail(`${id} は ${type.name} ではありません。`);
         return entity;
     }
+    /**
+     * IDを解決し、Point型であることを確認して返す。
+     */
     private point(id: string): Point { return this.checked(id, Point); }
+    /**
+     * IDを解決し、直線の基底型であることを確認して返す。
+     */
     private line(id: string): AbstractLine { return this.checked(id, AbstractLine); }
+    /**
+     * IDを解決し、円・円弧の型であることを確認して返す。
+     */
     private arc(id: string): CircleArc { return this.checked(id, CircleArc); }
+    /**
+     * IDを解決し、LengthSymbol型であることを確認して返す。
+     */
     private symbol(id: string): LengthSymbol { return this.checked(id, LengthSymbol); }
+    /**
+     * IDを解決し、Angle型であることを確認して返す。
+     */
     private angle(id: string): Angle { return this.checked(id, Angle); }
+    /**
+     * ID列を順番どおりに数学的要素の配列へ解決する。
+     */
     private list(ids: string[]): MathEntity[] { return ids.map(id => this.get(id)); }
 
+    /**
+     * 生成した要素へ保存IDを対応付け、重複やID衝突を検出する。
+     */
     private bind(data: MathEntityJSON, entity: MathEntity): void {
         if (this.instances.has(data.id)) fail(`二重に生成されました: ${data.id}`);
         if (entity.id !== data.id) {
@@ -240,6 +350,9 @@ class ShapeReader {
         if (this.roots.has(data.id)) this.env.view.shapes.push(entity);
     }
 
+    /**
+     * 保存した文字属性と親から文字ブロックを生成する。
+     */
     private text(data: TextBlockJSON, parent?: MathEntity): TextBlock {
         const input = {id: data.id, text: data.text, isTex: data.isTex, offset: vec(data.offset), visible: data.visible, parent};
         const entity = new TextBlock(this.env, input);
@@ -247,6 +360,9 @@ class ShapeReader {
         return entity;
     }
 
+    /**
+     * 保存済みの基本属性と所有する名前表示をconstructor用の値へ変換する。
+     */
     private common(data: MathEntityJSON) {
         let caption: TextBlock | undefined;
         if (data.caption) {
@@ -257,6 +373,9 @@ class ShapeReader {
         return {id: data.id, name: data.name, color: data.color, lineWidth: data.lineWidth, visible: data.visible, caption};
     }
 
+    /**
+     * 復元済み要素を再利用し、所有元と依存先を解決してから指定IDの要素を生成する。
+     */
     private get(id: string): MathEntity {
         const cached = this.instances.get(id);
         if (cached) return cached;
@@ -380,6 +499,9 @@ class ShapeReader {
         }
     }
 
+    /**
+     * 全要素と移動拘束を復元し、ルート図形・順序・幾何関係を作図へ設定する。
+     */
     read(): MathEntity[] {
         for (const id of this.document.roots) this.get(id);
         // boundだけから参照される図形や、所有するラベルも生成する。

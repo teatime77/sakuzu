@@ -1,3 +1,6 @@
+/**
+ * Vite開発サーバーにプロジェクト内のファイル操作APIを提供する。ブラウザー側の呼出しはapp/local-files.tsに置く。
+ */
 import { lstat, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Plugin } from "vite";
@@ -7,6 +10,9 @@ export function localFilesPlugin(): Plugin {
     return {
         name: "local-files",
         apply: "serve",
+        /**
+         * 開発サーバーへローカルファイルAPIを取り付け、ルート内のUTF-8操作へ限定する。
+         */
         async configureServer(server) {
             const root = await realpath(server.config.root);
 
@@ -87,7 +93,11 @@ export function localFilesPlugin(): Plugin {
                     }
                 }
                 catch (error) {
-                    const failure = error as NodeJS.ErrnoException & {status?: number};
+                    const failure = error as NodeJS.ErrnoException & {
+                        /**
+                         * ファイルAPIの失敗応答に使うHTTPステータス番号。
+                         */
+                        status?: number};
                     res.statusCode = failure.status ?? ({ENOENT: 404, ENOTDIR: 400, EISDIR: 400, EACCES: 403, EPERM: 403}[failure.code ?? ""] ?? 500);
                     res.end(failure.message ?? "ファイル操作に失敗しました。");
                 }

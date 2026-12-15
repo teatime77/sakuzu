@@ -1,3 +1,6 @@
+/**
+ * 再生開始位置と、操作を示す画面上のポインター移動を扱う。
+ */
 import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 /** 再生状態・ポインター・待機。モデルや属性画面からも利用するため、再生制御には依存しない。 */
@@ -5,6 +8,9 @@ import { assert, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
 import { linear } from "@layout";
 import type { MathEntity } from "./json";
 import type { ToolSelection } from "./operation";
+/**
+ * 図形に対応する操作位置を、通常速度へ戻る再生開始位置として記録する。
+ */
 export function PlayBack__setStartIndex(env: Env, shape : MathEntity){
     if(env.playback.playBackOperations != undefined){
         const index = env.playback.playBackOperations.shapeToIndex.get(shape);
@@ -15,7 +21,13 @@ export function PlayBack__setStartIndex(env: Env, shape : MathEntity){
     }
 }
 
+/**
+ * 所属環境の再生ポインター画像を生成して画面へ取り付ける。
+ */
 export function initPlay(env: Env){
+    /**
+     * 環境固有IDの再生ポインター画像を生成し、入力を妨げない表示要素として取り付ける。
+     */
     const makePointer = (name: string, image: string) => {
         const element = document.createElement("img");
         element.id = env.domId(name);
@@ -30,6 +42,9 @@ export function initPlay(env: Env){
     env.pointer = makePointer("pointer", "pointer");
 }
 
+/**
+ * 再生ポインターを画面上の指定ピクセル位置まで移動する。早送りでは補間を省く。
+ */
 export async function movePointerPix(env: Env, pix : Vec2){
     if(getPlayMode(env) != PlayMode.fastForward){
         env.pointerMove.style.visibility = "visible";
@@ -56,6 +71,9 @@ export async function movePointerPix(env: Env, pix : Vec2){
     env.pointerPix = pix;
 }
 
+/**
+ * 作図座標を画面座標へ変換し、再生ポインターを移動する。
+ */
 export async function movePointer(env: Env, pos : Vec2){
     const pix = env.view!.toPixPosition(pos);
     const rect = env.view!.canvas.getBoundingClientRect();
@@ -64,6 +82,9 @@ export async function movePointer(env: Env, pos : Vec2){
     await movePointerPix(env, new_pix);
 }
 
+/**
+ * 指定要素の表示矩形の中央へ再生ポインターを移動する。
+ */
 export async function movePointerToElement(env: Env, ele : HTMLElement){
     const rect = ele.getBoundingClientRect();
     const x = rect.x + 0.5 * rect.width;
@@ -72,6 +93,9 @@ export async function movePointerToElement(env: Env, ele : HTMLElement){
     await movePointerPix(env, new Vec2(x, y));
 }
 
+/**
+ * 記録されたツールの選択ボタンへ再生ポインターを移動する。
+ */
 export async function moveToolSelectionPointer(env: Env, operation : ToolSelection){
     const id = env.domId(`${operation.toolName}-radio`);
     const radio = env.plane.tool_block.div.querySelector<HTMLElement>(`[id="${id}"]`)!;
@@ -80,6 +104,9 @@ export async function moveToolSelectionPointer(env: Env, operation : ToolSelecti
     await movePointerToElement(env, radio);
 }
 
+/**
+ * 文字を一文字ずつ指定の間隔で入力要素へ追記する。
+ */
 export async function typeIntoInput(element: HTMLInputElement, text: string, delay = 100) {
     for (let i = 0; i < text.length; i++) {
         element.value += text[i];
@@ -87,6 +114,9 @@ export async function typeIntoInput(element: HTMLInputElement, text: string, del
     }
 }
 
+/**
+ * 再生ポインターを対象要素へ移動し、枠線を一時的に強調する。
+ */
 export async function movePointerAndHighlight(env: Env, item : HTMLElement){
     const borderColor = item.style.borderColor;
 
@@ -96,6 +126,9 @@ export async function movePointerAndHighlight(env: Env, item : HTMLElement){
     item.style.borderColor = borderColor;
 }
 
+/**
+ * 再生モードに関係なく、指定したミリ秒だけ待機する。
+ */
 export async function sleepInFastForward(milliseconds : number) : Promise<void> {
     return new Promise((resolve) => {
         setTimeout(()=>{

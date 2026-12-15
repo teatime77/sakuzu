@@ -1,3 +1,6 @@
+/**
+ * 作図をアプリへ組み込むための公開API。内部の機能間参照は各モジュールを使う。
+ */
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
 export { reasonToDoc } from "./deduction/reasons";

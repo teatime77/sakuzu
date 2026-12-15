@@ -1,3 +1,6 @@
+/**
+ * 作図ごとの幾何関係を登録・検索する。関係の変更はrelation_history.tsの履歴対応コレクションへ記録する。
+ */
 import type { Env } from "./env";
 import type { Vec2 } from "@i18n";
 import { MyError, TT, areSetsEqual, assert, intersection, msg, range } from "@i18n";
@@ -12,14 +15,29 @@ import type { AbstractLine, CircleArc, Point, Quadrilateral, Shape, Triangle } f
 import type { View } from "./view";
 /** 関係の検索に必要な型判定。派生クラスへの実行時依存を起動側で接続する。 */
 interface RelationTypes {
+    /**
+     * 対象が三角形かを判定する、起動時に接続する型判定。
+     */
     isTriangle(obj: unknown): obj is Triangle;
+    /**
+     * 対象が角記号かを判定する、起動時に接続する型判定。
+     */
     isAngle(obj: unknown): obj is Angle;
 }
+/**
+ * 循環参照を避けるため起動時に接続する図形の型判定。
+ */
 let relationTypes: RelationTypes;
+/**
+ * 三角形・角の型判定関数を接続する。
+ */
 export function setRelationTypes(types: RelationTypes): void {
     relationTypes = types;
 }
 
+/**
+ * 二角を補角の組として登録し、既存の等角集合と統合する。
+ */
 export function addSupplementaryAngles(env: Env, angle1 : Angle, angle2 : Angle) : void {
     if(env.relations.supplementaryAngles.some(x => x[0].has(angle1) && x[1].has(angle2) || x[0].has(angle2) && x[1].has(angle1)) ){
         return;
@@ -41,6 +59,9 @@ export function addSupplementaryAngles(env: Env, angle1 : Angle, angle2 : Angle)
 }
 
 // Registration, initialization and queries for points, lines, circles and triangles.
+/**
+ * 対応表へキーの集合を必要時に作り、値の追加を関係履歴へ記録する。
+ */
 function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
     let set = map.get(a);
     if(set == undefined){
@@ -50,6 +71,9 @@ function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
     set.add(b);
 }
 
+/**
+ * 現在の作図の幾何関係と、その変更履歴を初期化する。
+ */
 export function initRelations(env: Env){
     env.relations.perpendicularPairs.clear();
     env.relations.supplementaryAngles.clear();
@@ -74,22 +98,34 @@ export function initRelations(env: Env){
     env.view!.relationLogs = [];
 }
 
+/**
+ * 点を円弧の中心として履歴付き対応表へ登録する。
+ */
 export function addCenterOfCircleArcs(env: Env, point : Point, circle : CircleArc){
     addMySetMap<Point,CircleArc>(env, point, circle, env.relations.centerOfCircleArcs);
     assert(env.relations.centerOfCircleArcs.get(point) != undefined);
 }
 
+/**
+ * 点が円弧上にあることを履歴付き対応表へ登録する。
+ */
 export function addPointOnCircleArcs(env: Env, point : Point, circle : CircleArc){
     addMySetMap<Point,CircleArc>(env, point, circle, env.relations.pointOnCircleArcs);
     assert(env.relations.pointOnCircleArcs.get(point) != undefined);
 }
 
+/**
+ * 点が直線上にあることを履歴付き対応表へ登録する。
+ */
 export function addPointOnLines(env: Env, point : Point, line : AbstractLine){
     addMySetMap<Point,AbstractLine>(env, point, line, env.relations.pointOnLines);
     // msg(`add-Point-On-Lines point${point.id} line:${line.id}`);
     assert(env.relations.pointOnLines.get(point) != undefined);
 }
 
+/**
+ * 指定点が所属する登録済み直線を返す。未登録なら空配列。
+ */
 export function getLinesByPoint(env: Env, point : Point) : AbstractLine[] {
     const lines = env.relations.pointOnLines.get(point);
     if(lines == undefined){
@@ -100,6 +136,9 @@ export function getLinesByPoint(env: Env, point : Point) : AbstractLine[] {
     }
 }
 
+/**
+ * 指定点が所属する登録済み円弧を返す。未登録なら空配列。
+ */
 export function getCircleArcsByPoint(env: Env, point : Point) : CircleArc[] {
     const circles = env.relations.pointOnCircleArcs.get(point);
     if(circles == undefined){
@@ -111,6 +150,9 @@ export function getCircleArcsByPoint(env: Env, point : Point) : CircleArc[] {
 }
 
 // Parallel and perpendicular groups share the same relation store.
+/**
+ * 二直線を垂直な集合の組へ登録し、既存の平行集合との対応を統合する。
+ */
 export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : AbstractLine){
     if(env.relations.perpendicularPairs.some(x => x[0].has(line1) && x[1].has(line2) || x[0].has(line2) && x[1].has(line1)) ){
         return;
@@ -131,6 +173,9 @@ export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : Ab
     env.relations.perpendicularPairs.push([ new MySet<AbstractLine>(env, [line1]), new MySet<AbstractLine>(env, [line2])  ])
 }
 
+/**
+ * 二直線を同じ平行集合へ登録し、垂直関係の組と統合する。
+ */
 export function addParallelLines(env: Env, line1 : AbstractLine, line2 : AbstractLine){
     const line_sets = env.relations.perpendicularPairs.flat().filter(x => x.has(line1) || x.has(line2));
 
@@ -153,6 +198,9 @@ export function addParallelLines(env: Env, line1 : AbstractLine, line2 : Abstrac
     line_set.add(line2);
 }
 
+/**
+ * 指定直線の平行集合と対になる垂直な直線集合を返す。
+ */
 export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
     for(const [lines1, lines2] of env.relations.perpendicularPairs){
         if(lines1.has(line)){
@@ -166,15 +214,24 @@ export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<Abs
     return undefined;
 }
 
+/**
+ * 指定直線を含む平行集合を返す。
+ */
 export function getParallelLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
     return env.relations.perpendicularPairs.flat().find(x => x.has(line));
 }
 
+/**
+ * 二直線が同じ平行集合へ登録されているかを返す。
+ */
 export function isParallel(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
     const line_set = getParallelLines(env, lineA);
     return line_set != undefined && line_set.has(lineB);
 }
 
+/**
+ * 二直線が垂直な集合の組へ登録されているかを返す。
+ */
 export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
     const perpendicular_lines = getPerpendicularLines(env, lineA);
 
@@ -186,6 +243,9 @@ export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : Abstract
     }
 }
 
+/**
+ * 同じ円弧、または同じ半径の集合に登録された円弧かを判定する。
+ */
 export function areEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : CircleArc) : boolean {
     if(circle1 == circle2){
         return true;
@@ -197,6 +257,9 @@ export function areEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : Circ
     return circle_set1 != undefined && circle_set1 == circle_set2;
 }
 
+/**
+ * 二つの円弧を同じ半径の集合へ登録し、既存集合を統合する。
+ */
 export function addEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : CircleArc){
     const circle_set1 = env.relations.equalCircleArcs.find(x => x.has(circle1));
     const circle_set2 = env.relations.equalCircleArcs.find(x => x.has(circle2));
@@ -224,6 +287,9 @@ export function addEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : Circ
     }
 }
 
+/**
+ * 二点が共通に所属する登録済み直線を探す。
+ */
 export function getCommonLineOfPoints(env: Env, pointA : Point, pointB : Point) : AbstractLine | undefined {
     const linesA = env.relations.pointOnLines.get(pointA);
     const linesB = env.relations.pointOnLines.get(pointB);
@@ -239,11 +305,17 @@ export function getCommonLineOfPoints(env: Env, pointA : Point, pointB : Point) 
     }
 }
 
+/**
+ * 指定直線への所属が登録された点の集合を返す。
+ */
 export function getPointsFromLine(env: Env, line : AbstractLine) : Set<Point>{
     const points = Array.from(env.relations.pointOnLines.entries()).filter(x => x[1].has(line)).map(x => x[0]);
     return new Set<Point>(points);
 }
 
+/**
+ * 二直線の登録済み共通点が一つなら返す。
+ */
 export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : AbstractLine) : Point | undefined {
     const pointsA = getPointsFromLine(env, lineA);
     const pointsB = getPointsFromLine(env, lineB);
@@ -255,6 +327,9 @@ export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : Ab
     return undefined;
 }
 
+/**
+ * 三角形の頂点対応を保って合同または相似のグループへ登録する。
+ */
 export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, triangle1 : Triangle, triangle2 : Triangle){
     if(!(relationTypes.isTriangle(triangle1) &&  relationTypes.isTriangle(triangle2))){
         msg("old Congruent Triangles")
@@ -311,14 +386,23 @@ export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, t
     triangles_list.push(new MyArray<Triangle>(env, [triangle1, triangle2]));
 }
 
+/**
+ * 二つの三角形を合同のグループへ登録する。
+ */
 export function addCongruentTriangles(env: Env, triangle1 : Triangle, triangle2 : Triangle){
     return addCongruentSimilarTriangles(env, true, triangle1, triangle2);
 }
 
+/**
+ * 二つの三角形を相似のグループへ登録する。
+ */
 export function addSimilarTriangles(env: Env, triangle1 : Triangle, triangle2 : Triangle){
     return addCongruentSimilarTriangles(env, false, triangle1, triangle2);
 }
 
+/**
+ * 二組の端点に対応する寸法記号が同じ等長集合にあるかを調べる。
+ */
 export function findEqualLengthsByPointsPair(env: Env, As : [Point, Point], Bs : [Point, Point]) : [LengthSymbol, LengthSymbol] | undefined {
     for(const length_symbol_set of env.relations.equalLengths){
         const length_symbols = Array.from(length_symbol_set);
@@ -339,10 +423,16 @@ export function findEqualLengthsByPointsPair(env: Env, As : [Point, Point], Bs :
     return undefined;
 }
 
+/**
+ * 頂点集合が一致する登録済みの平行四辺形判定を探す。
+ */
 export function getParallelogramClassifier(env: Env, points : Point[]) : ParallelogramClassifier | undefined {
     return Mylist(env.relations.parallelogramClassifiers).find(x => areSetsEqual(x.quadrilateral().points, points) );
 }
 
+/**
+ * 同一直線上で端点を共有する二寸法から、対応する平行四辺形を探す。
+ */
 export function getParallelogramsByDiagonalLengthSymbols(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : Quadrilateral[]{
     if(lengthSymbolA.line == undefined || lengthSymbolA.line != lengthSymbolB.line){
         msg(TT("length symbols are not on the same line."));
@@ -370,10 +460,16 @@ export function getParallelogramsByDiagonalLengthSymbols(env: Env, lengthSymbolA
     return parallelograms;
 }
 
+/**
+ * 頂点集合に一致する平行四辺形判定が登録済みかを返す。
+ */
 export function isParallelogramPoints(env: Env, points : Point[]) : boolean {
     return getParallelogramClassifier(env, points) != undefined;
 }
 
+/**
+ * 指定角を内角として含む三角形を候補列から返す。
+ */
 export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>) : Triangle[] {
     const triangles_with_inner_angle : Triangle[] = [];
 
@@ -406,6 +502,9 @@ export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>
     return triangles_with_inner_angle;
 }
 
+/**
+ * 指定寸法の端点を一辺として持つ三角形を候補列から返す。
+ */
 export function getTrianglesByLengthSymbol(length_symbol : LengthSymbol, triangles : MyArray<Triangle>) : Triangle[] {
     const triangles_with_length_symbol : Triangle[] = [];
 
@@ -422,6 +521,9 @@ export function getTrianglesByLengthSymbol(length_symbol : LengthSymbol, triangl
 }
 
 // Helpers for the relation collections and their change history.
+/**
+ * 履歴対応集合・配列の内容を通常の配列で返す。未定義なら空配列。
+ */
 export function Mylist<T>(set : MySet<T> | undefined) : T[] {
     if(set == undefined){
         return [];
@@ -432,6 +534,9 @@ export function Mylist<T>(set : MySet<T> | undefined) : T[] {
     }
 }
 
+/**
+ * 二つの履歴対応集合の共通要素を返す。未定義なら空配列。
+ */
 export function MyIntersection<T>(set1 : MySet<T> | undefined, set2 : MySet<T> | undefined) : T[] {
     if(set1 == undefined || set2 == undefined){
         return [];
@@ -440,11 +545,17 @@ export function MyIntersection<T>(set1 : MySet<T> | undefined, set2 : MySet<T> |
     return Array.from(set1.values()).filter(x => set2.has(x));
 }
 
+/**
+ * 図形をビューへ追加してから、その幾何関係を登録する。
+ */
 export function addShapeSetRelations(view : View, shape : MathEntity){
     view.addShape(shape);
     shape.setRelations();
 }
 
+/**
+ * 同じ寸法記号か、同じ等長集合へ登録済みかを返す。
+ */
 export function isEqualLength(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : boolean {
     if(lengthSymbolA == lengthSymbolB){
         return true;
@@ -454,10 +565,16 @@ export function isEqualLength(env: Env, lengthSymbolA : LengthSymbol, lengthSymb
 }
 
 // Angle registration and lookup using line directions and point ordering.
+/**
+ * 二直線・向き・交点のIDを連結し、角の登録キーを返す。
+ */
 export function angleKey(lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number, intersection : Point) : string {
     return `${lineA.id}:${directionA}:${lineB.id}:${directionB}:${intersection.id}`;
 }
 
+/**
+ * 頂点・両辺の所属と向きが指定した三点の角に一致するかを判定する。
+ */
 export function angleMatches3points(angle : Angle, points : Point[]) : boolean {
     if(angle.intersection == points[1] && angle.lineA.includesPoint(points[2]) && angle.lineB.includesPoint(points[0])){
 
@@ -472,6 +589,9 @@ export function angleMatches3points(angle : Angle, points : Point[]) : boolean {
     return false;
 }
 
+/**
+ * 三点に一致する角を候補列から探す。複数の一致は前提違反とする。
+ */
 export function findAngleBy3points(angles : Angle[], points : Point[]) : Angle | undefined {
     const matched_angles = angles.filter(x => angleMatches3points(x, points));
     if(matched_angles.length == 0){
@@ -481,6 +601,9 @@ export function findAngleBy3points(angles : Angle[], points : Point[]) : Angle |
     return matched_angles[0];
 }
 
+/**
+ * 二組の三点に対応する角が、等角または直角の集合にあるかを調べる。
+ */
 export function findEqualAnglesBy3pointsPair(env: Env, points1 : Point[], points2 : Point[]) : [Angle, Angle] | undefined {
     assert(isClockwise(points1));
     assert(isClockwise(points2));
@@ -505,6 +628,9 @@ export function findEqualAnglesBy3pointsPair(env: Env, points1 : Point[], points
     return undefined;
 }
 
+/**
+ * 頂点を時計回りにそろえ、多角形の各内角を登録済みの角から探す。
+ */
 export function findAnglesInPolygon(env: Env, points_arg: Point[]) : Angle[] {
     const all_angles = Array.from(env.relations.angleMap.values());
     const points = toClockwisePoints(points_arg);
@@ -521,6 +647,9 @@ export function findAnglesInPolygon(env: Env, points_arg: Point[]) : Angle[] {
     return angles;
 }
 
+/**
+ * 三点の向きを整え、直線と方向の組から登録済みの角を探す。
+ */
 export function findAngle(env: Env, angle_points_arg : Point[]) : Angle | undefined {
     let angle_points =angle_points_arg.slice();
     if(! isClockwise(angle_points)){
@@ -542,6 +671,9 @@ export function findAngle(env: Env, angle_points_arg : Point[]) : Angle | undefi
     return env.relations.angleMap.get(key);
 }
 
+/**
+ * 二角を同じ等角集合へ登録し、既存の補角の組と統合する。
+ */
 export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
     const angle_sets = env.relations.supplementaryAngles.flat().filter(x => x.has(angle1) || x.has(angle2));
 
@@ -564,6 +696,9 @@ export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
     angle_set.add(angle2);
 }
 
+/**
+ * 両角が直角、または同じ等角集合へ登録されているかを返す。
+ */
 export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean {
     if(angleA.isRightAngle() && angleB.isRightAngle()){
         return true;
@@ -578,6 +713,9 @@ export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean
     return false;
 }
 
+/**
+ * 角に対応する頂点位置を照合し、同一グループ内の三角形の組を探す。
+ */
 export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {
     for(const triangles of triangles_list){
         const trianglesA = getTrianglesByAngle(angleA, triangles);
@@ -612,6 +750,9 @@ export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangl
 
 }
 
+/**
+ * 二つの角を構成する四方向のベクトルを返す。
+ */
 export function getAngleUnitVectors(angleA : Angle, angleB : Angle) : [Vec2, Vec2, Vec2, Vec2]{
     const e_AA = angleA.lineA.e.mul(angleA.directionA);
     const e_AB = angleA.lineB.e.mul(angleA.directionB);
@@ -621,6 +762,9 @@ export function getAngleUnitVectors(angleA : Angle, angleB : Angle) : [Vec2, Vec
     return [ e_AA, e_AB, e_BA, e_BB ];
 }
 
+/**
+ * 式の変数名を図形名へ解決し、対象の型に応じて等角・等長を登録する。
+ */
 export function setEqualShapes(env: Env, refvars : RefVar[]){
     const map = new Map<string, Shape>();
     env.view!.allRealShapes().filter(x => x.name != "").forEach(x => map.set(x.name, x));
@@ -636,6 +780,9 @@ export function setEqualShapes(env: Env, refvars : RefVar[]){
 }
 
 // Equal lengths and corresponding sides of parallel/congruent/similar shapes.
+/**
+ * 二つの寸法記号を同じ等長集合へ登録し、既存集合を統合する。
+ */
 export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol){
     let set = env.relations.equalLengths.find(x => x.has(lengthSymbolA) || x.has(lengthSymbolB));
     if(set == undefined){
@@ -648,6 +795,9 @@ export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSy
     }
 }
 
+/**
+ * 二つの寸法が共有する端点と、それぞれの反対側の端点を返す。
+ */
 export function getCommonPoint(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : [Point, Point, Point] | undefined {
     const [AA, AB] = [ lengthSymbolA.pointA, lengthSymbolA.pointB ];
     const [BA, BB] = [ lengthSymbolB.pointA, lengthSymbolB.pointB ];
@@ -669,6 +819,9 @@ export function getCommonPoint(lengthSymbolA : LengthSymbol, lengthSymbolB : Len
     }
 }
 
+/**
+ * 二組の端点の所属直線を取得し、登録済みの平行な組なら返す。
+ */
 export function getParallelLinesByPointsPair(env: Env, As : [Point, Point], Bs : [Point, Point]) : [AbstractLine, AbstractLine] | undefined {
     const lineA = getCommonLineOfPoints(env, As[0], As[1]);
     const lineB = getCommonLineOfPoints(env, Bs[0], Bs[1]);
@@ -684,6 +837,9 @@ export function getParallelLinesByPointsPair(env: Env, As : [Point, Point], Bs :
     }
 }
 
+/**
+ * 寸法に対応する辺の位置を照合し、同一グループ内の三角形の組を探す。
+ */
 export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {
     for(const triangles of triangles_list){
         const trianglesA = getTrianglesByLengthSymbol(lengthSymbolA, triangles);
@@ -721,23 +877,71 @@ export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, le
 
 /** この作図の幾何関係。内部の変更記録も同じEnvへ書き込む。 */
 export class Relations {
+    /**
+     * 平行な直線集合を、互いに垂直な組として保持する。
+     */
     readonly perpendicularPairs: MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>;
+    /**
+     * 同じ半径として登録された円・円弧の集合群。
+     */
     readonly equalCircleArcs: MyArray<MySet<CircleArc>>;
+    /**
+     * 等角の集合を、互いに補角となる組として保持する。
+     */
     readonly supplementaryAngles: MyArray<[MySet<Angle>, MySet<Angle>]>;
+    /**
+     * 直角として登録された角の集合。
+     */
     readonly rightAngles: MySet<Angle>;
+    /**
+     * 順序に依存しない端点の組から寸法記号への対応。
+     */
     readonly pointsToLengthSymbol: MyMap<string, LengthSymbol>;
+    /**
+     * 中心点からその点を中心とする円弧への対応。
+     */
     readonly centerOfCircleArcs: MyMap<Point, MySet<CircleArc>>;
+    /**
+     * 点からその点が所属する円弧への対応。
+     */
     readonly pointOnCircleArcs: MyMap<Point, MySet<CircleArc>>;
+    /**
+     * 点からその点が所属する直線への対応。
+     */
     readonly pointOnLines: MyMap<Point, MySet<AbstractLine>>;
+    /**
+     * 直線と向きの組から角記号への対応。
+     */
     readonly angleMap: MyMap<string, Angle>;
+    /**
+     * 平行四辺形としての判定が登録された命題。
+     */
     readonly parallelogramClassifiers: MySet<ParallelogramClassifier>;
+    /**
+     * 同じ長さとして登録された寸法記号の集合群。
+     */
     readonly equalLengths: MyArray<MySet<LengthSymbol>>;
+    /**
+     * 対応する頂点順を持つ合同三角形のグループ。
+     */
     readonly congruentTriangles: MyArray<MyArray<Triangle>>;
+    /**
+     * 対応する頂点順を持つ相似三角形のグループ。
+     */
     readonly similarTriangles: MyArray<MyArray<Triangle>>;
+    /**
+     * 二等辺三角形。
+     */
     readonly isoscelesTriangle: MyArray<Triangle>;
+    /**
+     * 作図内で登録された主張の一覧。
+     */
     readonly propositions: MyArray<Proposition>;
 
-    constructor(readonly env: Env) {
+    /**
+     * Relationsの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env) {
         this.perpendicularPairs = new MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>(env);
         this.equalCircleArcs = new MyArray<MySet<CircleArc>>(env);
         this.supplementaryAngles = new MyArray<[MySet<Angle>, MySet<Angle>]>(env);

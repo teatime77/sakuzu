@@ -1,3 +1,6 @@
+/**
+ * 三角形の合同を扱う。登録済みの幾何関係と選択された対象を使う。
+ */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
@@ -9,7 +12,13 @@ import type { Shape } from "../shape";
 import { Triangle, pairKey } from "../shape";
 import { Statement } from "../statement";
 
+/**
+ * 頂点順による対応を持つ二つの三角形の合同。
+ */
 export class TriangleCongruence extends Statement {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("TriangleCongruence"),
@@ -21,20 +30,44 @@ export class TriangleCongruence extends Statement {
         };
     }
 
-    constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[] }){
+    /**
+     * TriangleCongruenceの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 成立根拠を表す理由番号。
+         */
+        reason? : number,
+        /**
+         * 処理・関係の対象となる図形の並び。
+         */
+        shapes : MathEntity[],
+        /**
+         * 理由や補助条件を示す図形の並び。
+         */
+        auxiliaryShapes? : MathEntity[] }){
         super(env, obj);
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         return this.textReading(TT("the two triangles are congruent."));
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(): void {
         super.setRelations();
         const triangles = this.selectedShapes as Triangle[];
         addCongruentTriangles(this.env, triangles[0], triangles[1]);
     }
 
+    /**
+     * 二つの三角形を別々の対象モードで順に強調する。
+     */
     async showSelectedShapes(){
         assert( this.selectedShapes.every(x => x instanceof Triangle) );
 
@@ -47,10 +80,16 @@ export class TriangleCongruence extends Statement {
 
 console.log(`Loaded: triangle-congruence`);
 
+/**
+ * 対象がTriangleCongruenceのインスタンスかを判定する。
+ */
 export function isTriangleCongruence(obj : any) : obj is TriangleCongruence {
     return obj instanceof TriangleCongruence;
 }
 
+/**
+ * 頂点順に対応する辺と角の登録を調べ、適合する合同条件の命題を生成する。
+ */
 export function makeTriangleCongruence(env: Env, A : Triangle, B : Triangle) : TriangleCongruence | undefined {
     const sidesA = range(3).map(i => [ A.points[i], A.points[(i+1) % 3]]);
     const sidesB = range(3).map(i => [ B.points[i], B.points[(i+1) % 3]]);

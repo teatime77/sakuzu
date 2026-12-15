@@ -20,7 +20,13 @@ export function isTheoremProofResult(shape: MathEntity): shape is TheoremProofRe
 
 /** 等式の向きと推移律を扱う。図形の座標や現在の拘束集合は参照しない。 */
 class EqualityFacts {
+    /**
+     * 等値集合のキーから代表キーをたどる親の対応表。
+     */
     private readonly parents = new Map<string, string>();
+    /**
+     * 親キーをたどって等値集合の代表キーを返し、経路を短縮する。
+     */
     private root(key: string): string {
         const parent = this.parents.get(key);
         if (parent === undefined || parent === key) return key;
@@ -28,7 +34,13 @@ class EqualityFacts {
         this.parents.set(key, root);
         return root;
     }
+    /**
+     * 二つのキーを同じ等値集合へ統合する。
+     */
     add(a: string, b: string): void { this.parents.set(this.root(a), this.root(b)); }
+    /**
+     * 二つのキーが同じ等値集合に属するかを返す。
+     */
     equal(a: string, b: string): boolean { return this.root(a) === this.root(b); }
 }
 
@@ -54,7 +66,15 @@ function formulaText(term: Term): string {
 }
 
 /** 名前が重複する角・寸法記号は、名前からidへ推測して結び付けない。 */
-function nameMap(shapes: readonly { id: string; name?: string }[]): Map<string, string | undefined> {
+function nameMap(shapes: readonly {
+    /**
+     * 参照や識別に用いるID。
+     */
+    id: string;
+    /**
+     * 対象を識別・表示する名前。
+     */
+    name?: string }[]): Map<string, string | undefined> {
     const names = new Map<string, string | undefined>();
     for (const shape of shapes) {
         if (shape.name) names.set(shape.name, names.has(shape.name) ? undefined : shape.id);
@@ -67,16 +87,31 @@ function nameMap(shapes: readonly { id: string; name?: string }[]): Map<string, 
  * 開始後の拘束を含むenv.relations全体を根拠にはせず、開始データと正式な導出結果だけを使う。
  */
 export class TheoremClaimChecker {
+    /**
+     * 数式をパーサーへ渡す文字列表現。
+     */
     private readonly formula: Term;
     /** 名前変更や後の数式編集から独立した、通知時点の根拠。Undo時は作図への所属で除外する。 */
     private readonly proofResults = new Map<TheoremProofResult, readonly Term[]>();
+    /**
+     * 証明結果から収集した項の等値関係。
+     */
     private equalities = new EqualityFacts();
+    /**
+     * 既知の事実として登録した数式の構造キー。
+     */
     private readonly knownFormulas = new Set<string>();
 
-    constructor(readonly env: Env, readonly start: TheoremStartData) {
+    /**
+     * TheoremClaimCheckerの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, /** 証明目標の判定対象となる定理の開始条件。 */ readonly start: TheoremStartData) {
         this.formula = parseTheoremClaimFormula(env, start.claim.formula);
     }
 
+    /**
+     * 同じ作図と関係に登録済みの対応する証明結果だけを事実へ追加する。
+     */
     addProof(proof: TheoremProofResult): void {
         if (proof.env !== this.env || this.env.idMap.get(proof.id) !== proof || !this.env.view.shapes.includes(proof) || proof.setRelationsCount === 0) {
             throw new Error("作図と関係に登録済みの証明結果を指定してください。");
@@ -117,6 +152,9 @@ export class TheoremClaimChecker {
         }
         const unprovedFormulas: string[] = [];
         const unsupportedFormulas: string[] = [];
+        /**
+         * 論理積を分解し、各主張の未成立・未対応の判定を結果一覧へ振り分ける。
+         */
         const collect = (formula: Term): void => {
             if (formula instanceof App && formula.fncName === "&&") { formula.args.forEach(collect); return; }
             const status = this.checkFormula(formula);
@@ -127,6 +165,9 @@ export class TheoremClaimChecker {
         return { status: this.checkFormula(this.formula), unprovedFormulas, unsupportedFormulas };
     }
 
+    /**
+     * 同じ関係に属するID列を等値集合へ統合する。
+     */
     private addIds(ids: readonly string[]): void {
         for (let i = 1; i < ids.length; i++) this.equalities.add(termKey(new RefVar(ids[0]))!, termKey(new RefVar(ids[i]))!);
     }
@@ -136,6 +177,9 @@ export class TheoremClaimChecker {
         this.equationFacts(equation, names).forEach(fact => this.addFact(fact));
     }
 
+    /**
+     * 元の式と、名前を図形ID参照へ置き換えた式を事実の候補として返す。
+     */
     private equationFacts(equation: Term, names: Map<string, string | undefined>): Term[] {
         const facts = [equation.clone()];
         const copy = equation.clone();
@@ -151,6 +195,9 @@ export class TheoremClaimChecker {
         return facts;
     }
 
+    /**
+     * 論理積を展開し、対応する式と等式の項を既知の事実へ登録する。
+     */
     private addFact(formula: Term): void {
         if (!(formula instanceof App)) return;
         if (formula.fncName === "&&") { formula.args.forEach(arg => this.addFact(arg)); return; }
@@ -162,6 +209,9 @@ export class TheoremClaimChecker {
         for (let i = 1; i < keys.length; i++) this.equalities.add(keys[0]!, keys[i]!);
     }
 
+    /**
+     * 既知の事実と論理演算の構造から主張を判定する。対応しない式はunsupported。
+     */
     private checkFormula(formula: Term): TheoremClaimStatus {
         if (!(formula instanceof App)) return "unsupported";
         const key = termKey(formula);

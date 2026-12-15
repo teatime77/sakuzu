@@ -1,3 +1,6 @@
+/**
+ * 図形から得られる等式を扱う。登録済みの幾何関係と選択された対象を使う。
+ */
 import type { Env } from "../env";
 import type { MathEntityJSON } from "../shape_json";
 import type { Reading } from "@i18n";
@@ -16,7 +19,13 @@ import type { Point, Shape } from "../shape";
 import { isPoint } from "../shape";
 import { Statement } from "../statement";
 
+/**
+ * 選択した図形と理由から導いた等式と、その文字表示。
+ */
 export class ShapeEquation extends Statement implements EquationTextBlock {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("ShapeEquation"),
@@ -30,10 +39,35 @@ export class ShapeEquation extends Statement implements EquationTextBlock {
         };
     }
 
+    /**
+     * 対象の関係を表す数式。
+     */
     equation : App;
+    /**
+     * 説明や数式を表示する文字ブロック。
+     */
     textBlock : TextBlock;
 
-    constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], equation : App }){
+    /**
+     * ShapeEquationの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 成立根拠を表す理由番号。
+         */
+        reason? : number,
+        /**
+         * 理由や補助条件を示す図形の並び。
+         */
+        auxiliaryShapes? : MathEntity[],
+        /**
+         * 処理・関係の対象となる図形の並び。
+         */
+        shapes : MathEntity[],
+        /**
+         * 対象の関係を表す数式。
+         */
+        equation : App }){
         super(env, obj);
         this.equation = obj.equation;
 
@@ -49,15 +83,24 @@ export class ShapeEquation extends Statement implements EquationTextBlock {
     }
 
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return this.textReading(TT(""));
     }
 
+    /**
+     * 対象を画面に表示する。
+     */
     show(){
         this.textBlock.show();
     }
 
+    /**
+     * 対象を画面から非表示にする。
+     */
     hide(){
         this.textBlock.hide();
     }
@@ -65,10 +108,16 @@ export class ShapeEquation extends Statement implements EquationTextBlock {
 
 console.log(`Loaded: shape-equation`);
 
+/**
+ * 対象がShapeEquationのインスタンスかを判定する。
+ */
 export function isShapeEquation(obj : any) : obj is ShapeEquation {
     return obj instanceof ShapeEquation;
 }
 
+/**
+ * 角を並べ替えて隣接方向を確認し、和が平角となる等式を生成する。
+ */
 export async function makeSumOfAnglesIsPi(env: Env, angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
     const angles_list = permutation(angles_arg);
     for(const angles of angles_list){
@@ -85,6 +134,9 @@ export async function makeSumOfAnglesIsPi(env: Env, angles_arg: Angle[]) : Promi
     return undefined;
 }
 
+/**
+ * 外側の角とそれを分ける隣接角を照合し、角の和の等式を生成する。
+ */
 export async function makeSumOfAnglesIsEqual(env: Env, angles_arg: Angle[]) : Promise<ShapeEquation | undefined>  {
     check(3 <= angles_arg.length);
     const angles_list = permutation(angles_arg);
@@ -102,6 +154,9 @@ export async function makeSumOfAnglesIsEqual(env: Env, angles_arg: Angle[]) : Pr
     return undefined;
 }
 
+/**
+ * 選択した三角の向きと交点を照合し、外角の定理の等式を生成する。
+ */
 export async function makeShapeEquationByExteriorAngleTheorem(env: Env, angles: Angle[]) : Promise<ShapeEquation | undefined>  {
     for(const [angle1, angle2, angle3] of permutation(angles)){
         if(angle1.lineA == angle2.lineB && angle1.directionA == - angle2.directionB){
@@ -119,6 +174,9 @@ export async function makeShapeEquationByExteriorAngleTheorem(env: Env, angles: 
     return undefined;
 }
 
+/**
+ * 三角形・四角形の頂点に対応する角を確認し、内角和の等式を生成する。
+ */
 export async function makeSumOfTriangleQuadrilateralAngles(env: Env, angles: Angle[], reason : ShapeEquationReason) : Promise<ShapeEquation | undefined>  {
     let num_vertices : number;
     let sum_angles : string;
@@ -138,6 +196,9 @@ export async function makeSumOfTriangleQuadrilateralAngles(env: Env, angles: Ang
     return await makeShapeEquationByEquationText(env, reason, angles, text);
 }
 
+/**
+ * 理由に応じて角・寸法などの入力条件を確認し、図形の関係式を生成する。
+ */
 export async function makeShapeEquation(env: Env, reason : ShapeEquationReason, shapes: Shape[]) : Promise<ShapeEquation | undefined>  {
     switch(reason){
     case ShapeEquationReason.sum_of_angles_is_pi:
@@ -180,6 +241,9 @@ export async function makeShapeEquation(env: Env, reason : ShapeEquationReason, 
     }
 }
 
+/**
+ * 文字列を等式として解析し、再生時の説明を経て関係式を生成する。
+ */
 export async function makeShapeEquationByEquationText(env: Env, reason : ShapeEquationReason, auxiliaryShapes : MathEntity[], text : string) : Promise<ShapeEquation | undefined> {
     // msg(`angles eq: ${text}`);
 

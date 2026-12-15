@@ -1,9 +1,15 @@
+/**
+ * 表示部品に依存しない余白・最小寸法・グリッドの配置計算を行う。
+ */
 
 import { assert, last, msg, sum } from "./util";
 
 import { Vec2 } from "./vector";
 
 
+/**
+ * 文書の表示領域の幅と高さをピクセルで返す。
+ */
 export function getDocumentSize() : Vec2 {
     const document_width  = document.documentElement.clientWidth;
     const document_height = document.documentElement.clientHeight;
@@ -11,21 +17,33 @@ export function getDocumentSize() : Vec2 {
     return Vec2.fromXY(document_width, document_height);
 }
 
+/**
+ * pxで終わる寸法文字列を数値へ変換する。
+ */
 export function pixUI(s : string) : number {
     assert(s.endsWith("px"));
     return parseFloat(s.slice(0, -2));
 }
 
+/**
+ * %で終わる比率文字列を0〜1を基準とする数値へ変換する。
+ */
 function ratioUI(s: string) : number {
     assert(s.endsWith("%"));
     return parseFloat(s.slice(0, -1)) / 100;
 }
 
+/**
+ * パーセント指定の列・行の比率を合計する。
+ */
 function ratioSum(ratioes : string[]) : number {
     const pix_nums = ratioes.map(x => ratioUI(x));
     return sum(pix_nums);
 }
 
+/**
+ * 固定幅を除いた領域へ比率指定の最小寸法を収めるための全体寸法を求める。
+ */
 function minTotalSize(columns : string[], pix_sum : number, min_size : number) : number {
     const ratio_columns = columns.filter(x => x.endsWith("%"));
     if(ratio_columns.length == 0){
@@ -44,21 +62,57 @@ function minTotalSize(columns : string[], pix_sum : number, min_size : number) :
     return ratio_pix / ratio_sum;
 }
 
+/**
+ * 余白・罫線・占有行列数などの共通レイアウト属性。
+ */
 export interface AbstractUIAttr {
+    /**
+     * 内容と外枠の間の余白。
+     */
     padding? : number | [number, number] | [number, number, number, number];
+    /**
+     * 子要素が占める列数。
+     */
     colSpan? : number;
+    /**
+     * 子要素が占める行数。
+     */
     rowSpan? : number;
+    /**
+     * 外枠の太さ。
+     */
     borderWidth? : number;
+    /**
+     * 描画に用いる色。
+     */
     color? : string;
 }
 
 
+/**
+ * 上下左右の余白を保持する。
+ */
 export class Padding {
+    /**
+     * 左側の余白または位置。
+     */
     left   : number;
+    /**
+     * 右側の余白または位置。
+     */
     right  : number;
+    /**
+     * 上側の余白または位置。
+     */
     top    : number;
+    /**
+     * 下側の余白または位置。
+     */
     bottom : number;
 
+    /**
+     * Paddingの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(left : number, right : number, top : number, bottom : number){
         this.left  = left;
         this.right  = right;
@@ -66,52 +120,124 @@ export class Padding {
         this.bottom = bottom;
     }
 
+    /**
+     * 左右の余白の合計を返す。
+     */
     width() : number {
         return this.left + this.right;
     }
 
+    /**
+     * 上下の余白の合計を返す。
+     */
     height() : number {
         return this.top + this.bottom;
     }
 }
 
+/**
+ * 共通UI部品の既定の上下左右余白。
+ */
 const UI_padding : Padding = new Padding(5, 5, 5, 5);
+/**
+ * 共通UI部品の既定の枠幅。
+ */
 const UI_borderWidth : number = 5;
 
+/**
+ * 表示位置・寸法とレイアウト計算の共通インターフェース。
+ */
 export abstract class AbstractUI {
+    /**
+     * 子要素が占める列数。
+     */
     colSpan? : number;
+    /**
+     * 子要素が占める行数。
+     */
     rowSpan? : number;
+    /**
+     * 配置先の列番号。
+     */
     colIdx!  : number;
+    /**
+     * 配置先の行番号。
+     */
     rowIdx!  : number;
+    /**
+     * 明示的に指定した固定寸法。
+     */
     fixedSize? : Vec2;
+    /**
+     * 内容を収めるための最小寸法。
+     */
     minSize  : Vec2 = Vec2.zero();
+    /**
+     * レイアウトで割り当てた実際の寸法。
+     */
     netSize  : Vec2 = Vec2.zero();
+    /**
+     * 親からの配置計算で求めた位置。
+     */
     absPos?  : Vec2;
+    /**
+     * 外枠の太さ。
+     */
     borderWidth? : number;
+    /**
+     * 内容と外枠の間の余白。
+     */
     padding? : Padding;
+    /**
+     * 描画に用いる色。
+     */
     color? : string;
 
+    /**
+     * 枠の近傍と判定する距離。
+     */
     static nearMargin = 10;
+    /**
+     * 対象の現在位置を返す。
+     */
     abstract getPosition() : Vec2;
 
-    setMinSize() : void {        
+    /**
+     * 最小寸法計算の拡張点。基底では処理しない。
+     */
+    setMinSize() : void {
     }
 
+    /**
+     * 指定した位置を対象へ反映する。
+     */
     setPosition(position : Vec2) : void {
         this.absPos = position.copy();
     }
 
-    layout(position : Vec2, size : Vec2, nest : number = 0) : void {        
+    /**
+     * 配置処理の拡張点。基底では処理しない。
+     */
+    layout(position : Vec2, size : Vec2, nest : number = 0) : void {
     }
 
+    /**
+     * 占有列数を返す。指定がなければ1列。
+     */
     getColSpan() : number {
         return this.colSpan ?? 1;
     }
 
+    /**
+     * 占有行数を返す。指定がなければ1行。
+     */
     getRowSpan() : number {
         return this.rowSpan ?? 1;
     }
 
+    /**
+     * 余白・罫線・占有行列数などの共通属性を取り込む。
+     */
     copyFromUIAttr(data : AbstractUIAttr){
         if(data.padding !== undefined){
             if(typeof data.padding == "number"){
@@ -126,14 +252,23 @@ export abstract class AbstractUI {
         }
     }
 
+    /**
+     * 指定した余白を返す。未指定なら共通の余白を使う。
+     */
     getPadding() : Padding {
         return this.padding ?? UI_padding;
     }
 
+    /**
+     * 指定した枠幅を返す。未指定なら共通の枠幅を使う。
+     */
     getBorderWidth() : number {
         return this.borderWidth !== undefined ? this.borderWidth : UI_borderWidth;
     }
 
+    /**
+     * 左右・上下の余白と枠幅を合計した寸法を返す。
+     */
     getPaddingBorderSize() : Vec2 {
         const padding = this.getPadding();
         const borderWidth = this.getBorderWidth();
@@ -143,16 +278,25 @@ export abstract class AbstractUI {
         return Vec2.fromXY(width, height);
     }
 
+    /**
+     * 割当寸法から枠と余白を除いた内容領域の寸法を返す。
+     */
     getContentSize() : Vec2 {
         const padding_border_size = this.getPaddingBorderSize();
         return this.netSize.sub(padding_border_size);
     }
 
+    /**
+     * この部品の右端の横座標を返す。
+     */
     getRightUI() : number {
         assert(this.absPos != undefined);
         return this.absPos!.x + this.netSize.x;
     }
 
+    /**
+     * 指定位置が部品の矩形内にあるかを判定する。
+     */
     includePos(pos:Vec2) : boolean {
         if(this.absPos != undefined){
             return this.absPos.x <= pos.x && pos.x < this.absPos.x + this.netSize.x
@@ -162,6 +306,9 @@ export abstract class AbstractUI {
         return false;
     }
 
+    /**
+     * 指定位置が部品の縦方向の範囲内にあるかを判定する。
+     */
     inY(pos:Vec2) : boolean {
         if(this.absPos != undefined){
             return this.absPos.y <= pos.y && pos.y < this.absPos.y + this.netSize.y;
@@ -170,6 +317,9 @@ export abstract class AbstractUI {
         return false;
     }
 
+    /**
+     * 指定位置が左端の近傍にあるかを判定する。
+     */
     nearLeft(pos:Vec2) : boolean {
         if(this.inY(pos)){
             return Math.abs(this.absPos!.x - pos.x) < AbstractUI.nearMargin;
@@ -178,6 +328,9 @@ export abstract class AbstractUI {
         return false;
     }
 
+    /**
+     * 指定位置が右端の近傍にあるかを判定する。
+     */
     nearRight(pos:Vec2) : boolean {
         if(this.inY(pos)){
             return Math.abs(this.absPos!.x + this.netSize.x - pos.x) < AbstractUI.nearMargin;
@@ -186,6 +339,9 @@ export abstract class AbstractUI {
         return false;
     }
 
+    /**
+     * 指定位置が左右いずれかの端の近傍にあるかを判定する。
+     */
     nearLeftRight(pos:Vec2) : boolean {
         if(this.inY(pos)){
             return Math.abs(this.absPos!.x - pos.x) < 10 || Math.abs(this.absPos!.x + this.netSize.x - pos.x) < AbstractUI.nearMargin;
@@ -195,19 +351,49 @@ export abstract class AbstractUI {
     }
 }
 
+/**
+ * 行列ごとの寸法と子要素を使うグリッドの契約。
+ */
 export interface IGrid {
+    /**
+     * 各列の幅指定。px・%・内容に応じる*を使う。
+     */
     columns : string[];
+    /**
+     * 各行の高さ指定。px・%・内容に応じる*を使う。
+     */
     rows    : string[];
+    /**
+     * グリッドの列数。
+     */
     numCols : number;
+    /**
+     * グリッドの行数。
+     */
     numRows : number;
+    /**
+     * 各列へ割り当てる固定幅。
+     */
     columnsPix : number[];
+    /**
+     * 各行へ割り当てる固定高さ。
+     */
     rowsPix    : number[];
 
+    /**
+     * レイアウト計算の対象となる子部品を返す。
+     */
     absChildren() : AbstractUI[];
 }
 
+/**
+ * 共通UI状態とグリッド配置機能を併せ持つ対象。
+ */
 type AbstractGrid = AbstractUI & IGrid;
 
+/**
+ * 行列の指定と子要素数からグリッドの初期構成を設定する。
+ */
 export function initGrid(grid : AbstractGrid, columns? : string, rows? : string){
     if(columns !== undefined){
 
@@ -248,6 +434,9 @@ export function initGrid(grid : AbstractGrid, columns? : string, rows? : string)
     }
 }
 
+/**
+ * 子部品の占有列数を使い、各部品へ行・列番号を割り当てる。
+ */
 export function setRowColIdxOfChildren(grid : AbstractGrid){
     let col_idx = 0;
     let row_idx = 0;
@@ -273,6 +462,9 @@ export function setRowColIdxOfChildren(grid : AbstractGrid){
 }
 
 
+/**
+ * 固定幅と内容の最小寸法から各列の必要幅を求める。
+ */
 function getColumnsPix(grid : AbstractGrid){
     const pix_columns = new Array(grid.numCols).fill(0) as number[];
 
@@ -292,6 +484,9 @@ function getColumnsPix(grid : AbstractGrid){
     return pix_columns;
 }
 
+/**
+ * 固定高さと内容の最小寸法から各行の必要高さを求める。
+ */
 function getRowsPix(grid : AbstractGrid){
     const pix_rows = new Array(grid.numRows).fill(0) as number[];
 
@@ -311,6 +506,9 @@ function getRowsPix(grid : AbstractGrid){
     return pix_rows;
 }
 
+/**
+ * 子部品の最小寸法と余白からグリッドの最小寸法を更新する。
+ */
 export function setMinSizeGrid(grid : AbstractGrid) : void {
     assert(!isNaN(grid.numCols) && !isNaN(grid.numRows));
 
@@ -351,6 +549,9 @@ export function setMinSizeGrid(grid : AbstractGrid) : void {
 }
 
 
+/**
+ * 割り当てた領域を行列へ配分し、子部品を配置する。
+ */
 export function layoutGrid(grid : AbstractGrid, position : Vec2, size : Vec2) : void {
     const content_size = grid.getContentSize();
     const columns_ratio_all = content_size.x - sum(grid.columnsPix);

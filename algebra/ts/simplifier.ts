@@ -1,9 +1,15 @@
+/**
+ * 係数・入れ子・同類項を整理し、変形過程を表示する。
+ */
 
 import { Speech, sleep, assert, remove } from "@i18n";
 
 import { Term, App, ConstNum, renderKatexSub } from "@parser";
 
 
+/**
+ * 変形過程を読み取れるよう、次の表示まで待機する。
+ */
 async function sleepAlgebra(){
     await sleep(200);
 }
@@ -11,6 +17,9 @@ async function sleepAlgebra(){
 /*
     x * c1 * c2 * y = (c1*c2) ・ x * y
 */
+/**
+ * 積に含まれる数値定数を係数へまとめ、過程を表示・読み上げする。
+ */
 async function simplifyConstNumMultiplier(speech : Speech, ele : HTMLElement, root : Term){
     // 引数に定数を含む乗算のリスト
     const const_muls = root.allTerms().filter(x => x.isMul() && (x as App).args.some(y => y instanceof ConstNum)) as App[];
@@ -65,7 +74,7 @@ async function simplifyNestedAdd(add_child : App){
 
 
 /**
- * 
+ *
  * @param root ルート
  * @description 加算の中の加算を、親の加算にまとめる。
  */
@@ -107,10 +116,10 @@ export async function simplifyNestedAddAll(speech : Speech, ele : HTMLElement, r
 
 
 /**
- * 
+ *
  * @param root ルート
  * @description 加算の中の引数の係数が同じならまとめる。
- * 
+ *
  * c x + c y = c (x + y)
  */
 export async function simplifyCommonConstFactorInAdd(speech : Speech, ele : HTMLElement, root : Term){
@@ -136,7 +145,7 @@ export async function simplifyCommonConstFactorInAdd(speech : Speech, ele : HTML
 }
 
 /**
- * 
+ *
  * @param root ルート
  * @description 加算の中の同類項の係数をまとめる。
  * c1 x + c2 x = (c1 + c2) x
@@ -179,7 +188,7 @@ export async function combineLikeTerms(speech : Speech, ele : HTMLElement, root 
 }
 
 /**
- * 
+ *
  * @param root ルート
  * @description 約分する。
  */
@@ -203,7 +212,7 @@ async function reduceFraction(speech : Speech, ele : HTMLElement, root : Term){
                     div.replaceTerm(add);
 
                     renderKatexSub(ele, root.tex());
-                    await sleepAlgebra();    
+                    await sleepAlgebra();
                 }
             }
             else{
@@ -223,6 +232,9 @@ async function reduceFraction(speech : Speech, ele : HTMLElement, root : Term){
 
 }
 
+/**
+ * 係数や同類項の整理を繰り返し、構造表現が変化しなくなった式を返す。
+ */
 export async function simplify(speech : Speech, ele : HTMLElement, root : Term){
     root.verifyParent2();
     while(true){

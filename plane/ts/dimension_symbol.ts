@@ -1,3 +1,6 @@
+/**
+ * 角・寸法線・寸法記号のモデルと描画。等角・等長の登録はrelations.tsと連携する。
+ */
 import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
 import { MyError, Reading, TT, Vec2, areSetsEqual, assert, permutation, range } from "@i18n";
@@ -9,7 +12,13 @@ import type { MathEntity, TextBlock } from "./json";
 import { Mylist, addEqualLengths, angleKey, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
 import type { AbstractLine, ArcByRadius, CircleByRadius, Point } from "./shape";
 import { Shape, pairKey } from "./shape";
+/**
+ * 二直線の向きと交点で定まる角の表示記号。
+ */
 export class Angle extends Shape {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("Angle"),
@@ -24,20 +33,70 @@ export class Angle extends Shape {
         };
     }
 
+    /**
+     * 等角の区別に用いる表示記号番号。
+     */
     angleMark!  : number;
+    /**
+     * 定義に用いる一つ目の直線。
+     */
     lineA       : AbstractLine;
+    /**
+     * 一つ目の直線について選択した向き。
+     */
     directionA  : number;
+    /**
+     * 一つ目の辺に対応する方向ベクトル。
+     */
     eA          : Vec2;
 
+    /**
+     * 定義に用いる二つ目の直線。
+     */
     lineB       : AbstractLine;
+    /**
+     * 二つ目の直線について選択した向き。
+     */
     directionB  : number;
+    /**
+     * 二つ目の辺に対応する方向ベクトル。
+     */
     eB          : Vec2;
 
+    /**
+     * 角の頂点となる交点。
+     */
     intersection! : Point;
 
+    /**
+     * 外角を表示するかどうか。
+     */
     outerAngle : boolean = false;
 
-    constructor(env: Env, obj : { angleMark : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
+    /**
+     * Angleの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 等角の区別に用いる表示記号番号。
+         */
+        angleMark : number,
+        /**
+         * 定義に用いる一つ目の直線。
+         */
+        lineA : AbstractLine,
+        /**
+         * 一つ目の直線について選択した向き。
+         */
+        directionA : number,
+        /**
+         * 定義に用いる二つ目の直線。
+         */
+        lineB : AbstractLine,
+        /**
+         * 二つ目の直線について選択した向き。
+         */
+        directionB : number }){
         super(env, obj);
 
         assert(obj.angleMark != undefined);
@@ -59,17 +118,26 @@ export class Angle extends Shape {
     }
 
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "angleMark"
         ]);
     }
 
+    /**
+     * 名前を更新し、名前を表示する文字ブロックへ反映する。
+     */
     setName(name : string){
         super.setName(name);
         this.setCaptionPosition();
     }
 
+    /**
+     * 角記号の番号を設定し、直角記号なら直角の関係を登録する。
+     */
     setAngleMark(angle_mark : number){
         this.angleMark = angle_mark;
         if(angle_mark == NotationState.Angle__RightAngleMark){
@@ -77,14 +145,23 @@ export class Angle extends Shape {
         }
     }
 
+    /**
+     * 直角記号を持つ角かを判定する。
+     */
     isRightAngle() : boolean {
         return this.angleMark == NotationState.Angle__RightAngleMark;
     }
 
+    /**
+     * 再計算や順序設定で先に処理する依存先を返す。
+     */
     dependencies() : MathEntity[] {
         return [ this.lineA, this.lineB ];
     }
 
+    /**
+     * 指定した二直線の向きから開始角・終了角をラジアンで返す。
+     */
     startEndAngle() : [number, number] {
         const e1 = this.lineA.e.mul(this.directionA);
         const e2 = this.lineB.e.mul(this.directionB);
@@ -95,10 +172,16 @@ export class Angle extends Shape {
         return [start, end];
     }
 
+    /**
+     * 外角の表示に加える半径の増分を返す。
+     */
     radiusPlus(){
         return this.outerAngle ? Angle__outerAngleScale * this.env.angleRadius! : 0;
     }
 
+    /**
+     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     */
     isNear(position : Vec2) : boolean {
         const distance = this.intersection.position.distance(position);
 
@@ -127,6 +210,9 @@ export class Angle extends Shape {
         return false;
     }
 
+    /**
+     * 定義元の現在値から図形の計算値を更新する。
+     */
     calc(){
         const idx = this.env.view!.shapes.indexOf(this);
         let shapes = (idx == -1 ? this.env.view!.shapes : this.env.view!.shapes.slice(0, idx));
@@ -136,6 +222,9 @@ export class Angle extends Shape {
         this.setCaptionPosition();
     }
 
+    /**
+     * この図形の表示内容を作図ビューへ描画する。
+     */
     draw() : void {
         assert(this.angleMark < Angle__numMarks);
 
@@ -164,6 +253,9 @@ export class Angle extends Shape {
         }
     }
 
+    /**
+     * 角の両辺の中間方向へ名前の表示を配置する。
+     */
     setCaptionPosition(){
         if(this.caption == undefined){
             return;
@@ -191,10 +283,16 @@ export class Angle extends Shape {
         this.caption.div.style.top  = `${y}px`;
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading() : Reading {
         return new Reading(this, TT('Draw an angle.'), []);
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
@@ -202,34 +300,89 @@ export class Angle extends Shape {
         this.env.relations.angleMap.set(key, this);
     }
 
+    /**
+     * 角を構成する二つの直線を返す。
+     */
     lines() : [AbstractLine, AbstractLine] {
         return [this.lineA, this.lineB];
     }
 
+    /**
+     * 双方の一つ目の直線と向きが一致するかを判定する。
+     */
     commonLineAA(angle : Angle) : boolean {
         return this.lineA == angle.lineA && this.directionA == angle.directionA;
     }
 
+    /**
+     * 自身の二つ目と相手の一つ目の直線・向きが一致するかを判定する。
+     */
     commonLineBA(angle : Angle) : boolean {
         return this.lineB == angle.lineA && this.directionB == angle.directionA;
     }
 
+    /**
+     * 双方の二つ目の直線と向きが一致するかを判定する。
+     */
     commonLineBB(angle : Angle) : boolean {
         return this.lineB == angle.lineB && this.directionB == angle.directionB;
     }
 }
 
+/**
+ * 二点間の寸法を、ずらした補助線と名前で表示する図形。
+ */
 export class DimensionLine extends Shape {
+    /**
+     * 定義に用いる一つ目の点。
+     */
     pointA : Point;
+    /**
+     * 定義に用いる二つ目の点。
+     */
     pointB : Point;
+    /**
+     * 基準からずらす量。
+     */
     shift  : number;
 
+    /**
+     * 二つの端点を結ぶ線分の単位法線ベクトル。
+     */
     normal! : Vec2;
+    /**
+     * 寸法線を法線方向へずらす変位。
+     */
     shiftVec! : Vec2;
+    /**
+     * ずらす量を反映した寸法線の中心位置。
+     */
     center! : Vec2;
+    /**
+     * 表示または処理の対象となる文字列。
+     */
     text : string = "";
 
-    constructor(env: Env, obj : { caption : TextBlock, pointA : Point, pointB : Point, shift : number }){
+    /**
+     * DimensionLineの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 図形に添える名前・説明の表示。
+         */
+        caption : TextBlock,
+        /**
+         * 定義に用いる一つ目の点。
+         */
+        pointA : Point,
+        /**
+         * 定義に用いる二つ目の点。
+         */
+        pointB : Point,
+        /**
+         * 基準からずらす量。
+         */
+        shift : number }){
         super(env, obj);
         this.pointA    = obj.pointA;
         this.pointB    = obj.pointB;
@@ -239,22 +392,34 @@ export class DimensionLine extends Shape {
     }
 
 
+    /**
+     * 寸法線をずらす量を更新し、位置を再計算して再描画を要求する。
+     */
     setShift(shift : number){
         this.shift = shift;
         this.calc();
         this.env.view!.dirty = true;
     }
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "text"
         ])
     }
 
+    /**
+     * 再計算や順序設定で先に処理する依存先を返す。
+     */
     dependencies() : MathEntity[] {
         return [ this.pointA, this.pointB ];
     }
 
+    /**
+     * 定義元の現在値から図形の計算値を更新する。
+     */
     calc(){
         const A = this.pointA.position;
         const B = this.pointB.position;
@@ -267,6 +432,9 @@ export class DimensionLine extends Shape {
         this.updateCaption();
     }
 
+    /**
+     * 寸法文字の大きさを測り、寸法線の中心へ名前を配置する。
+     */
     updateCaption(){
         const [text_width, text_height] = this.caption!.getSize();
         const x = this.center.x - fromXPixScale(this.env, 0.5 * text_width);
@@ -275,6 +443,9 @@ export class DimensionLine extends Shape {
         this.caption!.setTextPosition(x, y);
     }
 
+    /**
+     * この図形の表示内容を作図ビューへ描画する。
+     */
     draw() : void {
         if(this.caption == undefined){
             throw new MyError();
@@ -307,7 +478,13 @@ export class DimensionLine extends Shape {
     }
 }
 
+/**
+ * 二点間の長さと等長の表示記号を結び付ける図形。
+ */
 export class LengthSymbol extends Shape {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("LengthSymbol"),
@@ -319,13 +496,43 @@ export class LengthSymbol extends Shape {
     }
 
 
+    /**
+     * 定義に用いる一つ目の点。
+     */
     pointA : Point;
+    /**
+     * 定義に用いる二つ目の点。
+     */
     pointB : Point;
+    /**
+     * 寸法記号の表示種類。
+     */
     lengthKind : number;
+    /**
+     * 定義の参照元となる直線。
+     */
     line? : AbstractLine;
+    /**
+     * 定義の参照元となる円。
+     */
     circle? : CircleByRadius | ArcByRadius;
 
-    constructor(env: Env, obj : { pointA : Point, pointB : Point, lengthKind : number }){
+    /**
+     * LengthSymbolの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 定義に用いる一つ目の点。
+         */
+        pointA : Point,
+        /**
+         * 定義に用いる二つ目の点。
+         */
+        pointB : Point,
+        /**
+         * 寸法記号の表示種類。
+         */
+        lengthKind : number }){
         super(env, obj);
 
         if(obj.lengthKind == undefined){
@@ -338,6 +545,9 @@ export class LengthSymbol extends Shape {
     }
 
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "lengthKind",
@@ -345,15 +555,24 @@ export class LengthSymbol extends Shape {
         ])
     }
 
+    /**
+     * 再計算や順序設定で先に処理する依存先を返す。
+     */
     dependencies() : MathEntity[] {
         return [ this.pointA, this.pointB ];
     }
 
+    /**
+     * 自身と所有する数学的要素を指定配列へ追加する。
+     */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(this.pointA, this.pointB);
     }
 
+    /**
+     * 二つの端点の中間位置を返す。
+     */
     center() : Vec2 {
         const A = this.pointA.position;
         const B = this.pointB.position;
@@ -361,12 +580,18 @@ export class LengthSymbol extends Shape {
         return A.add(B).mul(0.5);
     }
 
+    /**
+     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     */
     isNear(position : Vec2) : boolean {
         const center = this.center();
         const real_distance = center.distance(position);
         return this.env.view!.isNear(real_distance);
     }
 
+    /**
+     * 二つの定義点の距離を返す。
+     */
     length() : number {
         const A = this.pointA.position;
         const B = this.pointB.position;
@@ -374,6 +599,9 @@ export class LengthSymbol extends Shape {
         return A.distance(B);
     }
 
+    /**
+     * 登録済みの等長集合に相手の寸法記号が含まれるかを判定する。
+     */
     isEqual(lengthSymbol : LengthSymbol) : boolean {
         const equal_length_set = this.env.relations.equalLengths.find(x => x.has(this));
         if(equal_length_set != undefined){
@@ -383,6 +611,9 @@ export class LengthSymbol extends Shape {
         return false;
     }
 
+    /**
+     * この図形の表示内容を作図ビューへ描画する。
+     */
     draw() : void {
         this.env.view!.drawLine(this, this.pointA.position, this.pointB.position);
 
@@ -431,6 +662,9 @@ export class LengthSymbol extends Shape {
         }
     }
 
+    /**
+     * 同一直線上の寸法記号から、中点を共有する等長の候補を探す。
+     */
     findEqualLengthByMidPoint(){
         const all_shapes = this.env.view!.allShapes();
 
@@ -458,10 +692,16 @@ export class LengthSymbol extends Shape {
         }
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         return this.textReading(TT("Draw a length symbol."));
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
@@ -489,6 +729,9 @@ export class LengthSymbol extends Shape {
         this.findEqualLengthByMidPoint();
     }
 
+    /**
+     * 寸法を定義する二つの端点を返す。
+     */
     points() : [Point, Point] {
         return [this.pointA, this.pointB];
     }
@@ -497,14 +740,23 @@ export class LengthSymbol extends Shape {
 
 console.log(`Loaded: dimension-symbol`);
 
+/**
+ * 対象がAngleのインスタンスかを判定する。
+ */
 export function isAngle(obj : any) : obj is Angle {
     return obj instanceof Angle;
 }
 
+/**
+ * 対象がLengthSymbolのインスタンスかを判定する。
+ */
 export function isLengthSymbol(obj : any) : obj is LengthSymbol {
     return obj instanceof LengthSymbol;
 }
 
+/**
+ * 既存の名前や記号に合わせて二角の等角記号を統一する。
+ */
 export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
     assert(angles.length == 2 && angles.every(x => isAngle(x)));
 
@@ -556,6 +808,9 @@ export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
     }
 }
 
+/**
+ * 既存の表示種類に合わせて寸法記号の等長表示を統一する。
+ */
 export function LengthSymbol__setEqualLengthKinds(env: Env, lengthSymbols : LengthSymbol[]){
     assert(lengthSymbols.every(x => isLengthSymbol(x)));
 

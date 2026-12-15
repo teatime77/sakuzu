@@ -8,39 +8,146 @@ import { TheoremStartData } from "./theorem_start";
 
 /** 正式に導出し、作図と関係へ登録した結果。拘束・仮定は含めない。 */
 export type TheoremProofResult = LengthEquality | AngleEquality | ShapeEquation | ExprTransform;
+/**
+ * 主張の成立・未成立・未対応を区別する判定結果。
+ */
 export type TheoremClaimStatus = "proved" | "unproved" | "unsupported";
 
 /** 未証明の式と、判定に未対応の式を区別する。[id]表記を維持する。 */
 export interface TheoremClaimCheckResult {
+    /**
+     * 主張全体の成立・未成立・未対応の判定結果。
+     */
     readonly status: TheoremClaimStatus;
+    /**
+     * 対応する構文だが、既知の事実から成立を確認できなかった主張。
+     */
     readonly unprovedFormulas: readonly string[];
+    /**
+     * 現在の判定処理で対応していない構文の主張。
+     */
     readonly unsupportedFormulas: readonly string[];
 }
 
 /** all-kyozai.jsonの各教材のoperationsと同じ操作オブジェクト形式。 */
 export type TheoremOperationJSON =
-    | { readonly op: "click"; readonly x: number; readonly y: number; readonly shapeId?: string }
-    | { readonly op: "term"; readonly textBlock_id: string; readonly indexes: readonly number[] }
-    | { readonly op: "tool" | "finish"; readonly name: string }
-    | { readonly op: "enum"; readonly value: number }
-    | { readonly op: "text"; readonly text: string }
-    | { readonly op: "property"; readonly id: string; readonly name: string; readonly value: string | number };
+    | {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
+    readonly op: "click";
+    /**
+     * 横方向の座標成分。
+     */
+    readonly x: number;
+    /**
+     * 縦方向の座標成分。
+     */
+    readonly y: number;
+    /**
+     * クリック・選択の対象となる図形ID。
+     */
+    readonly shapeId?: string }
+    | {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
+    readonly op: "term";
+    /**
+     * 数式の選択元となる文字ブロックのID。
+     */
+    readonly textBlock_id: string;
+    /**
+     * ルートから選択項へ至る引数番号の列。
+     */
+    readonly indexes: readonly number[] }
+    | {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
+    readonly op: "tool" | "finish";
+    /**
+     * 対象を識別・表示する名前。
+     */
+    readonly name: string }
+    | {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
+    readonly op: "enum";
+    /**
+     * 対象が保持する値。
+     */
+    readonly value: number }
+    | {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
+    readonly op: "text";
+    /**
+     * 表示または処理の対象となる文字列。
+     */
+    readonly text: string }
+    | {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
+    readonly op: "property";
+    /**
+     * 参照や識別に用いるID。
+     */
+    readonly id: string;
+    /**
+     * 対象を識別・表示する名前。
+     */
+    readonly name: string;
+    /**
+     * 対象が保持する値。
+     */
+    readonly value: string | number };
 
 /** 主張が満たされた時点の全操作と、定理開始時の図形・主張。 */
 export interface TheoremProofSnapshot {
+    /**
+     * 保存データの形式の版。
+     */
     readonly version: 3;
+    /**
+     * 作図の入力を順に並べた操作記録。
+     */
     readonly operations: readonly TheoremOperationJSON[];
+    /**
+     * 対象区間の開始位置。
+     */
     readonly start: TheoremStartData;
 }
 
 /** 一つの定理の保存データ。ファイル名はnameに.jsonを付けたもの。 */
 export interface TheoremDocumentJSON extends TheoremProofSnapshot {
+    /**
+     * 対象を識別・表示する名前。
+     */
     readonly name: string;
     /** 旧ファイルの説明。新規保存では入力・出力しない。 */
     readonly description?: string;
 }
 
-export type TheoremNameValidation = { readonly valid: true } | { readonly valid: false; readonly message: string };
+/**
+ * 定理名の可否と、使用できない場合の説明。
+ */
+export type TheoremNameValidation = {
+    /**
+     * 指定した名前が保存に使えるかどうか。
+     */
+    readonly valid: true } | {
+    /**
+     * 指定した名前が保存に使えるかどうか。
+     */
+    readonly valid: false;
+    /**
+     * 入力や処理の結果を説明するメッセージ。
+     */
+    readonly message: string };
 /** app/local-files.tsのwriteTextFileを渡す。親フォルダーは作成済みであること。 */
 export type TheoremTextFileWriter = (filePath: string, text: string) => Promise<void>;
 

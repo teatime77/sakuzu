@@ -5,6 +5,9 @@ import { reasonMsg } from "./deduction/reasons";
 import { ParallelogramReason, RhombusReason, ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
 
+/**
+ * 説明文の読み上げと、依存元・対象の順の強調表示を進める。
+ */
 export async function speakAndHighlight(shape : MathEntity, speech : AbstractSpeech, lines : string[]){
     await speech.speak(lines.shift()!.trim());
 
@@ -29,11 +32,17 @@ export async function speakAndHighlight(shape : MathEntity, speech : AbstractSpe
     await sleep(1000 * shape.interval);
 }
 
+/**
+ * 理由番号に対応する説明を音声へ渡す。
+ */
 export async function speakReason(speech : AbstractSpeech, reason : number) {
     const reason_msg = reasonMsg(reason);
     await speech.speak(reason_msg);
 }
 
+/**
+ * 理由に応じた補助図形を順に強調表示する。
+ */
 export async function showAuxiliaryShapes(reason : number, auxiliaryShapes : MathEntity[]){
     switch(reason){
     case ParallelogramReason.each_opposite_sides_are_equal:

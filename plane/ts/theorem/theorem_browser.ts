@@ -26,20 +26,47 @@ export { TheoremPreviewPane, TheoremPreviewTransform } from "./theorem_preview";
 
 /** 探索開始時の表示と事前対応。図形の結合関係はTheoremMatchingGraphで別途固定する。 */
 export interface TheoremMatchingDisplaySnapshot {
+    /**
+     * 照合時に使う定理側の作図座標から表示座標への変換。
+     */
     readonly theoremTransform: CanvasDisplayTransform;
+    /**
+     * 照合時に使う作図側の作図座標から表示座標への変換。
+     */
     readonly drawingTransform: CanvasDisplayTransform;
+    /**
+     * 利用者が明示的に指定した定理側と作図側の対応。
+     */
     readonly anchors: readonly TheoremCorrespondence[];
     /** 表示・事前対応・選択中の定理が変わったらfalse。結果の表示前に照合する。 */
     isCurrent(): boolean;
 }
 
+/**
+ * 保存済み定理を一覧表示し、プレビューする定理を選ぶ画面。
+ */
 export class TheoremListDialog {
+    /**
+     * 操作画面を表示するダイアログ要素。
+     */
     private readonly dialog = document.createElement("dialog");
+    /**
+     * 保存済み文書の行を並べる表示先。
+     */
     private readonly list = document.createElement("div");
+    /**
+     * 操作の進行や状態を知らせる表示要素。
+     */
     private readonly status = document.createElement("p");
+    /**
+     * この対象に登録したイベントをまとめて解除する制御器。
+     */
     private readonly events = new AbortController();
 
-    constructor(readonly controller: TheoremBrowserController) {
+    /**
+     * TheoremListDialogの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 画面とモデルの操作をまとめる制御器。 */ readonly controller: TheoremBrowserController) {
         const title = document.createElement("h2"), close = document.createElement("button");
         title.id = controller.drawingEnv.domId("theorem-list-title"); title.textContent = "定理一覧";
         this.dialog.setAttribute("aria-labelledby", title.id);
@@ -53,8 +80,17 @@ export class TheoremListDialog {
         this.dialog.append(title, this.status, this.list, close);
         document.body.append(this.dialog);
     }
+    /**
+     * 操作画面が開いているかを返す。
+     */
     get isOpen(): boolean { return this.dialog.open; }
+    /**
+     * 一覧を更新し、通常作図を入力対象にしてモーダル表示する。
+     */
     open(): void { this.update(); this.controller.drawingEnv.activate(); if (!this.dialog.open) this.dialog.showModal(); }
+    /**
+     * 読込状態・失敗・定理の行を現在の制御状態から描画し直す。
+     */
     update(): void {
         const controller = this.controller;
         this.status.textContent = controller.errorMessage ?? (controller.isLoading ? "読込中…" : controller.listEntries.length ? "表示する定理を選んでください。" : "保存済みの定理はありません。");
@@ -75,48 +111,152 @@ export class TheoremListDialog {
             return row;
         }));
     }
+    /**
+     * 一覧画面が開いていれば閉じる。
+     */
     close(): void { if (this.dialog.open) this.dialog.close(); }
+    /**
+     * 一覧画面を閉じ、イベントとDOMを取り除く。
+     */
     dispose(): void { this.close(); this.events.abort(); this.dialog.remove(); }
 }
 
 /** クリックの表示だけを変え、作図モデル・幾何関係・操作履歴は変更しない。 */
 export class TheoremBrowserController {
+    /**
+     * 保存済み文書の一覧画面。
+     */
     readonly listDialog: TheoremListDialog;
+    /**
+     * 定理の開始図形を独立したEnvで表示するプレビュー。
+     */
     readonly preview: TheoremPreviewPane;
+    /**
+     * 読み込み済みの定理一覧。
+     */
     private entries: readonly TheoremListEntry[] = [];
+    /**
+     * 現在選択・復元している定理文書。
+     */
     private document?: TheoremDocumentJSON;
+    /**
+     * 定理側の選択待ちと、作図側への対応の状態。
+     */
     private readonly state: TheoremCorrespondenceState;
+    /**
+     * 対応指定へ切り替える前に両画面で選ばれていたツール。
+     */
     private readonly previousTools = new Map<Env, Builder | undefined>();
+    /**
+     * 両画面へ一時的に取り付けた対応選択ツール。
+     */
     private selectors: TheoremCorrespondenceBuilder[] = [];
+    /**
+     * 選択操作を始める前の図形の強調モード。
+     */
     private readonly modes = new Map<MathEntity, ShapeMode>();
+    /**
+     * 対応選択の間に切り替える文字要素のポインター受付設定の退避先。
+     */
     private readonly labelPointerEvents = new Map<HTMLElement, string>();
-    private panels: { element: HTMLElement; inert: boolean }[] = [];
+    /**
+     * 対応指定中に操作を止める部品と、元のinert設定。
+     */
+    private panels: {
+        /**
+         * 操作状態の変更・復元の対象となるHTML要素。
+         */
+        element: HTMLElement;
+        /**
+         * 元の操作受付停止状態。
+         */
+        inert: boolean }[] = [];
+    /**
+     * 対応選択用に登録したイベントを一括解除する制御器。
+     */
     private selectionEvents?: AbortController;
+    /**
+     * 一覧または文書の読込中かどうか。
+     */
     private loading = false;
+    /**
+     * 古い非同期読込の完了を無効にする世代番号。
+     */
     private loadGeneration = 0;
+    /**
+     * 入力または処理を受け付けられない理由の文字列。
+     */
     private error?: string;
+    /**
+     * 終了処理が済んでいるかどうか。
+     */
     private disposed = false;
+    /**
+     * 照合結果の強調と、追加の点の選択要求を表示する処理。
+     */
     private readonly matchingPresenter: TheoremMatchingPresenter;
+    /**
+     * 古い非同期照合の結果を無効にする世代番号。
+     */
     private matchingGeneration = 0;
+    /**
+     * 照合を始めた時点の図形と表示変換の状態。
+     */
     private matchingSnapshot?: TheoremMatchingDisplaySnapshot;
+    /**
+     * 最後に取得した図形照合の結果。
+     */
     private result?: TheoremMatchingResult;
+    /**
+     * 照合の進行や結果を示すメッセージ。
+     */
     private matchingStatus?: string;
 
-    constructor(readonly drawingEnv: Env, readonly repository: TheoremRepository, previewHost: HTMLElement) {
+    /**
+     * TheoremBrowserControllerの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 対応先となる通常作図側の環境。 */ readonly drawingEnv: Env, /** 保存済みの定理JSONを列挙・読込する処理。 */ readonly repository: TheoremRepository, previewHost: HTMLElement) {
         this.preview = new TheoremPreviewPane(previewHost);
         this.preview.connect(this);
         this.state = new TheoremCorrespondenceState(drawingEnv, this.preview.env);
         this.matchingPresenter = new TheoremMatchingPresenter(this.preview.env, drawingEnv);
         this.listDialog = new TheoremListDialog(this);
     }
+    /**
+     * 読み込み済みの定理一覧を返す。
+     */
     get listEntries(): readonly TheoremListEntry[] { return this.entries; }
+    /**
+     * 一覧または定理の読込中かを返す。
+     */
     get isLoading(): boolean { return this.loading; }
+    /**
+     * 読込・操作または対応指定の失敗メッセージを返す。
+     */
     get errorMessage(): string | undefined { return this.error ?? this.state.error; }
+    /**
+     * 現在プレビューしている定理文書を返す。
+     */
     get selectedTheorem(): TheoremDocumentJSON | undefined { return this.document; }
+    /**
+     * 作図側との対応を待つ、選択中の定理側要素を返す。
+     */
     get pendingTheoremTarget(): TheoremCorrespondenceTarget | undefined { return this.state.pendingTarget; }
+    /**
+     * 現在設定した対応の組を返す。
+     */
     get correspondences(): readonly TheoremCorrespondence[] { return this.state.correspondences; }
+    /**
+     * 両画面に対応選択ツールが取り付けられているかを返す。
+     */
     get isSelecting(): boolean { return this.selectors.length > 0; }
+    /**
+     * 判定時の図形状態が現在と一致する場合だけ照合結果を返す。
+     */
     get matchingResult(): TheoremMatchingResult | undefined { return this.matchingSnapshot?.isCurrent() ? this.result : undefined; }
+    /**
+     * 図形の照合状態を示すメッセージを返す。
+     */
     get matchingMessage(): string | undefined { return this.matchingStatus; }
 
     /** 表示や事前対応の変更時に、結果と追加指定の待機を取り消す。 */
@@ -191,6 +331,9 @@ export class TheoremBrowserController {
         } });
     }
 
+    /**
+     * 再生・定理入力・保存などと競合せず、通常作図で操作できるかを確認する。
+     */
     private checkDrawing(): void {
         const env = this.drawingEnv;
         if (this.disposed || env.disposed || !env.view || env.playback.View__isPlayBack || env.playMode !== PlayMode.stop || env.theoremStart?.isEditing || env.theoremSave?.isOpen) {
@@ -198,6 +341,9 @@ export class TheoremBrowserController {
         }
     }
 
+    /**
+     * 作図状態を確認し、古い非同期読込を区別しながら定理一覧を取得する。
+     */
     async openList(): Promise<void> {
         this.checkDrawing();
         this.closePreview();
@@ -212,6 +358,9 @@ export class TheoremBrowserController {
         finally { if (generation === this.loadGeneration && !this.disposed) { this.loading = false; this.listDialog.update(); } }
     }
 
+    /**
+     * 以前の選択と判定を解除し、指定定理をプレビューへ読み込む。
+     */
     async selectTheorem(entry: TheoremListEntry): Promise<void> {
         this.invalidateMatching();
         const generation = ++this.loadGeneration;
@@ -237,6 +386,9 @@ export class TheoremBrowserController {
         finally { if (generation === this.loadGeneration && !this.disposed) { this.loading = false; this.listDialog.update(); } }
     }
 
+    /**
+     * 両画面へ対応選択のイベントとツールを取り付ける。
+     */
     private attachSelection(): void {
         this.selectionEvents = new AbortController();
         const signal = this.selectionEvents.signal;
@@ -259,11 +411,17 @@ export class TheoremBrowserController {
         window.addEventListener("resize", () => this.invalidateMatching(), {signal});
     }
 
+    /**
+     * 保持していた図形の表示モードへ戻し、両画面の再描画を要求する。
+     */
     private restoreModes(): void {
         for (const [shape, mode] of this.modes) if (shape.env.idMap.get(shape.id) === shape) shape.setMode(mode);
         for (const env of [this.drawingEnv, this.preview.env]) if (env.view) env.view.dirty = true;
     }
 
+    /**
+     * 対応選択のイベントと一時ツールを解除し、元の表示モードへ戻す。
+     */
     private detachSelection(): void {
         this.selectionEvents?.abort(); this.selectionEvents = undefined;
         this.restoreModes(); this.modes.clear();
@@ -278,8 +436,14 @@ export class TheoremBrowserController {
         this.panels = [];
     }
 
+    /**
+     * 保留中の対象と対応済みの図形を両画面で強調し、説明を更新する。
+     */
     private updateSelection(): void {
         this.restoreModes();
+        /**
+         * 所属環境のIDから対応対象の図形を探し、指定の強調モードを適用する。
+         */
         const highlight = (env: Env, id: string, mode: ShapeMode): void => {
             const shape = env.idMap.get(id) as Shape | undefined;
             if (isTheoremCorrespondenceTarget(shape)) shape.setMode(mode);
@@ -294,21 +458,39 @@ export class TheoremBrowserController {
         this.preview.update();
     }
 
+    /**
+     * 対応選択中なら照合を無効化し、定理側の選択を更新する。
+     */
     selectTheoremTarget(target: TheoremCorrespondenceTarget): boolean {
         if (!this.isSelecting) return false;
         this.invalidateMatching();
         this.error = undefined;
         const accepted = this.state.selectTheorem(target); this.updateSelection(); return accepted;
     }
+    /**
+     * 対応選択中なら照合を無効化し、作図側との組を確定する。
+     */
     selectDrawingTarget(target: TheoremCorrespondenceTarget): boolean {
         if (!this.isSelecting) return false;
         this.invalidateMatching();
         this.error = undefined;
         const accepted = this.state.selectDrawing(target); this.updateSelection(); return accepted;
     }
+    /**
+     * 指定した定理要素の対応を外し、照合結果と表示を更新する。
+     */
     removeCorrespondence(theoremId: string): void { this.invalidateMatching(); this.state.remove(theoremId); this.updateSelection(); }
+    /**
+     * 対応をすべて解除し、照合結果と表示を更新する。
+     */
     clearCorrespondences(): void { this.invalidateMatching(); this.state.clear(); this.updateSelection(); }
+    /**
+     * プレビューと対応選択を終了して一覧を閉じる。
+     */
     closeList(): void { this.closePreview(); this.listDialog.close(); }
+    /**
+     * 照合・非同期読込・選択を無効化し、プレビューを隠して通常作図へ戻る。
+     */
     closePreview(): void {
         this.invalidateMatching();
         this.loadGeneration++; this.loading = false;
@@ -317,12 +499,18 @@ export class TheoremBrowserController {
     }
     /** 作図の読込・消去では古い対応先IDを保持しない。 */
     reset(): void { this.closeList(); this.state.clear(); this.document = undefined; this.error = undefined; }
+    /**
+     * 制御状態を終了し、照合表示・一覧・プレビューの資源を解放する。
+     */
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true; this.reset(); this.matchingPresenter.dispose(); this.listDialog.dispose(); this.preview.dispose();
     }
 }
 
+/**
+ * 定理一覧を開くボタンを生成し、失敗は画面へ通知する。
+ */
 export function createTheoremListButton(controller: TheoremBrowserController): Button {
     return $button({ text: "定理一覧", icon: 8, title: "保存済み定理の一覧を開く", click: async () => {
         try { await controller.openList(); }

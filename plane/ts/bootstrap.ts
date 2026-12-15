@@ -1,3 +1,6 @@
+/**
+ * 作図の共通サービスと各Envの画面を初期化する。下位モデルとUIの接続をここへ集約する。
+ */
 import type { Env } from "./env";
 /** 作図画面の起動と、モデル・画面操作の接続。 */
 import { msg } from "@i18n";
@@ -29,6 +32,9 @@ export function initializePlaneServices(): void {
     makeCssClass();
 }
 
+/**
+ * 未初期化のEnvと対応するPlaneを接続し、作図ビュー・補助画面・イベントを準備する。
+ */
 export async function initPlane(env: Env, plane : Plane, root : Grid){
     if (env.view || env.disposed || plane.env !== env) throw new Error("Invalid plane environment.");
     env.root = root;
@@ -64,6 +70,9 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     await makeSelectionDlg(env);
 }
 
+/**
+ * canvasのクリック・ポインター・ホイール入力をViewへ接続し、ビューの寿命で解除する。
+ */
 export function viewEvent(env: Env, view : View){
     view.canvas.addEventListener("click"      , async (ev : MouseEvent)=>{
         await view.click(ev);

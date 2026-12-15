@@ -1,3 +1,6 @@
+/**
+ * 三角形の相似を扱う。登録済みの幾何関係と選択された対象を使う。
+ */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
@@ -9,7 +12,13 @@ import { addSimilarTriangles, findAngle, isEqualAngle } from "../relations";
 import type { Triangle } from "../shape";
 import { Statement } from "../statement";
 
+/**
+ * 頂点順による対応を持つ二つの三角形の相似。
+ */
 export class TriangleSimilarity extends Statement {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("TriangleSimilarity"),
@@ -21,14 +30,35 @@ export class TriangleSimilarity extends Statement {
         };
     }
 
-    constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[] }){
+    /**
+     * TriangleSimilarityの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 成立根拠を表す理由番号。
+         */
+        reason? : number,
+        /**
+         * 処理・関係の対象となる図形の並び。
+         */
+        shapes : MathEntity[],
+        /**
+         * 理由や補助条件を示す図形の並び。
+         */
+        auxiliaryShapes? : MathEntity[] }){
         super(env, obj);
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         return this.textReading(TT("the two triangles are similar."));
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(): void {
         super.setRelations();
         const triangles = this.selectedShapes as Triangle[];
@@ -38,6 +68,9 @@ export class TriangleSimilarity extends Statement {
 
 console.log(`Loaded: triangle-similarity`);
 
+/**
+ * 頂点順に対応する角の等角関係を調べ、相似の命題を生成する。
+ */
 export function makeTriangleSimilarity(env: Env, A : Triangle, B : Triangle) : TriangleSimilarity | undefined {
 
     const equal_angle_pairs : Angle[] = [];

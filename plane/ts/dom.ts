@@ -3,6 +3,9 @@ import { PlayMode } from "@i18n";
 import type { Env } from "./env";
 import { getPlayMode } from "./play_mode";
 
+/**
+ * 所属環境のヘルプ画面を必要時に生成し、指定した説明を表示する。
+ */
 export function showPrompt(env: Env, text: string): void {
     if (!env.helpDialog) {
         const dialog = document.createElement("dialog");

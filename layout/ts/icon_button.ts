@@ -1,3 +1,6 @@
+/**
+ * 番号付き画像を使うアイコンボタンの表示とアクセシビリティを設定する。
+ */
 /** 番号付き操作アイコンの表示。イベントや選択状態は呼出元で管理する。 */
 export function makeControlIcon(number: number): HTMLImageElement {
     const image = document.createElement("img");
@@ -12,6 +15,9 @@ export function makeControlIcon(number: number): HTMLImageElement {
     return image;
 }
 
+/**
+ * 番号付き画像をボタンへ設定し、操作説明をtitleとaria-labelへ反映する。
+ */
 export function setButtonIcon(button: HTMLElement, number: number, description: string): HTMLImageElement {
     button.classList.add("icon-button");
     button.title = description;

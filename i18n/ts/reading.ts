@@ -1,31 +1,85 @@
+/**
+ * 翻訳データと読み上げ句の構造を扱う。音声合成の実行はspeech.tsが担当する。
+ */
 
 import { assert, fetchText, msg, MyError, parseURL, range } from "./util.js";
 
 
+/**
+ * 起動URLのオリジン。
+ */
 let urlOrigin : string;
+/**
+ * 起動URLのクエリパラメーター。
+ */
 let urlParams : Map<string, string>;
+/**
+ * 翻訳ファイルを読む際の基準URL。
+ */
 let urlBase   : string;
 
+/**
+ * URLから選択した編集・再生モード。
+ */
 export let appMode : AppMode;
+/**
+ * ブラウザー識別情報からEdgeと判断したかどうか。
+ */
 export let isEdge : boolean = false;
 
+/**
+ * 作成画面と再生画面を区別する起動モード。
+ */
 export enum AppMode {
+    /**
+     * 教材を作成・編集するモード。
+     */
     edit,
+    /**
+     * 教材を再生するモード。
+     */
     play,
 }
 
+/**
+ * 字幕とUI翻訳に使う3文字の言語コード。
+ */
 export let textLanguageCode : string = "eng";
 
+/**
+ * 読み上げ引数の記号に使うラテン大文字列。
+ */
 export let  upperLatinLetters : string;
+/**
+ * ラテン小文字の一覧。
+ */
 export let  lowerLatinLetters : string;
+/**
+ * ラテン大文字と小文字を連結した一覧。
+ */
 export let  latinLetters : string;
 
+/**
+ * ギリシャ大文字の一覧。
+ */
 export let  upperGreekLetters : string;
+/**
+ * ギリシャ小文字の一覧。
+ */
 export let  lowerGreekLetters : string;
 
+/**
+ * 英語原文から翻訳IDへの対応。
+ */
 export let EngTextToId : Map<string, number>;
+/**
+ * 現在言語の文から翻訳IDへの対応。
+ */
 let TextToId : Map<string, number>;
 
+/**
+ * 表示名・3文字言語コード・引用符の組の一覧。
+ */
 const languages : ([string, string, [string,string]])[] = [
     [ "اَلْعَرَبِيَّةُ", "ara", ['"', '"']],
     [ "汉语", "chi", ['“', '”']],
@@ -41,6 +95,9 @@ const languages : ([string, string, [string,string]])[] = [
     [ "português", "por", ['"', '"']],
 ];
 
+/**
+ * 翻訳に見つからなかった英語原文を重複なしで記録する。
+ */
 const engTexts : string[] = [];
 
 /**
@@ -104,9 +161,18 @@ Internet users by language
 
 */
 
+/**
+ * 英語原文から現在の表示言語の翻訳文への対応表。
+ */
 let translationMap : Map<string, string> = new Map<string, string>();
+/**
+ * 読み込んだ翻訳のID上限。
+ */
 let maxTranslationId : number;
 
+/**
+ * 翻訳で参照する言語コードを設定する。
+ */
 export function setTextLanguageCode(code3 : string){
     const code3s = languages.map(x => x[1]);
     if(code3.includes(code3)){
@@ -117,6 +183,9 @@ export function setTextLanguageCode(code3 : string){
     }
 }
 
+/**
+ * 読み上げ引数や文字判定に使うラテン・ギリシャ文字列を初期化する。
+ */
 function initLetters(){
     const A = "A".charCodeAt(0);
     const a = "a".charCodeAt(0);
@@ -138,6 +207,9 @@ function initLetters(){
     // msg(lowerGreekLetters);
 }
 
+/**
+ * 英語原文から現在言語の訳を返す。英語指定や未登録文は原文を返す。
+ */
 export function TT(text : string) : string {
     text = text.trim();
 
@@ -156,11 +228,17 @@ export function TT(text : string) : string {
     return target != undefined ? target.trim() : text;
 }
 
+/**
+ * 現在言語の文字列に対応する翻訳IDを返す。
+ */
 export function getIdFromText(text : string) : number | undefined {
     return TextToId.get(text);
 }
 
 
+/**
+ * 現在言語の引用符の組を返す。未登録なら二重引用符を使う。
+ */
 function getQuotationMarks() : [string, string]{
     const marks = quotationMarks.get(textLanguageCode);
     if(marks == undefined){
@@ -171,6 +249,9 @@ function getQuotationMarks() : [string, string]{
     }
 }
 
+/**
+ * 引数記号を現在言語の引用表現へ変換する。
+ */
 export function token(text : string) : string {
     if(textLanguageCode == "ara"){
         switch("ABCDE".indexOf(text)){
@@ -188,32 +269,92 @@ export function token(text : string) : string {
     return start_mark + text + end_mark;
 }
 
-export abstract class  AbstractSpeech {    
+/**
+ * 読み上げ開始・終了待機と文字位置通知の共通契約。
+ */
+export abstract class  AbstractSpeech {
+    /**
+     * 最後に生成した読み上げインスタンス。
+     */
     static one : AbstractSpeech;
 
+    /**
+     * 最後に通知された読み上げ文字位置。
+     */
     prevCharIndex = 0;
+    /**
+     * 読み上げが進行中かどうか。
+     */
     speaking : boolean = false;
 
+    /**
+     * 読み上げ文字位置を通知するコールバック。
+     */
     callback : ((idx:number)=>void) | undefined;
+    /**
+     * 指定した文字列の読み上げを開始する。
+     */
     abstract speak(text : string) : Promise<void>;
+    /**
+     * 読み上げが終了または取り消されるまで待つ。
+     */
     abstract waitEnd() : Promise<void>;
+    /**
+     * 読み上げを開始し、終了するまで待つ。
+     */
     abstract speak_waitEnd(text : string) : Promise<void>;
 }
 
+/**
+ * 読み上げ構造の取得と強調表示に対応する対象。
+ */
 export interface Readable {
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading() : Reading;
+    /**
+     * 対象の強調表示を指定した状態へ切り替える。
+     */
     highlight(on : boolean) : void;
 }
 
+/**
+ * 入れ子の読み上げ句と、結合後の文字位置を保持する。
+ */
 export class Reading {
+    /**
+     * この読み上げ句に対応する表示対象。
+     */
     readable : Readable;
+    /**
+     * 表示または処理の対象となる文字列。
+     */
     text : string;
+    /**
+     * 処理対象となる引数の並び。
+     */
     args : Readable[];
+    /**
+     * 引数に対応する子の読み上げ構造。
+     */
     children : Reading[];
+    /**
+     * 原文を文字列片と子の読み上げ句へ分解した並び。
+     */
     phrases : (string | Reading)[] = [];
+    /**
+     * 対象区間の開始位置。
+     */
     start : number = NaN;
+    /**
+     * 対象区間の終了位置。
+     */
     end   : number = NaN;
 
+    /**
+     * Readingの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(readable : Readable, text : string, args : Readable[]){
         this.readable = readable;
 
@@ -223,6 +364,9 @@ export class Reading {
         this.children = args.map(x => x.reading());
     }
 
+    /**
+     * 引用された引数記号の位置で文を分け、子の読み上げ句を挿入する。
+     */
     setPhrases(){
         if(this.children.length == 0){
 
@@ -232,7 +376,7 @@ export class Reading {
             const quotes = range(this.children.length).map(i => token( upperLatinLetters.charAt(i) ));
             const positions = quotes.map(x => this.text.indexOf(x));
             assert(positions.every(i => i != -1));
-    
+
             const index_positions = Array.from(positions.entries());
             index_positions.sort((a, b)=> a[1] - b[1]);
 
@@ -244,16 +388,19 @@ export class Reading {
                 }
 
                 this.phrases.push(this.children[index]);
-    
+
                 pos = position + quotes[index].length;
             }
-    
+
             if(pos < this.text.length){
                 this.phrases.push(this.text.substring(pos));
             }
         }
     }
 
+    /**
+     * 結合後の文における各読み上げ句の開始・終了位置を求める。
+     */
     setStartEnd(start : number) {
         if(this.children.length == 0){
             this.start = start;
@@ -275,6 +422,9 @@ export class Reading {
         }
     }
 
+    /**
+     * 入れ子の読み上げ構造をたどり、文字列片を指定配列へ追加する。
+     */
     getAllTexts(texts: string[]){
         if(this.children.length == 0){
             texts.push(this.text);
@@ -293,6 +443,9 @@ export class Reading {
         }
     }
 
+    /**
+     * 句の構造と文字位置を設定し、全体の読み上げ文字列を返す。
+     */
     prepareReading() : string {
         this.setPhrases();
         this.setStartEnd(0);
@@ -305,11 +458,17 @@ export class Reading {
         return all_text;
     }
 
+    /**
+     * 自身と子孫の読み上げ句を指定配列へ追加する。
+     */
     getAllReadingsSub(readings: Reading[]){
         readings.push(this);
         this.children.forEach(x => x.getAllReadingsSub(readings));
     }
 
+    /**
+     * 自身と子孫の読み上げ句を配列で返す。
+     */
     getAllReadings() : Reading[] {
         const readings: Reading[] = [];
         this.getAllReadingsSub(readings);
@@ -319,6 +478,9 @@ export class Reading {
 
 }
 
+/**
+ * 翻訳ファイルを読み、IDと文字列の双方向の対応表を返す。
+ */
 async function getTranslationMap(lang_code : string) : Promise<[Map<number, string>, Map<string, number>]> {
     const url = `${urlBase}/../i18n/translation/${lang_code}.txt?ver=${Date.now()}`;
     let texts = await fetchText(url);
@@ -378,12 +540,15 @@ export async function loadTranslationMap() {
         else{
             msg(`no translation:${id} ${text2}`);
         }
-    }    
+    }
 
     maxTranslationId = Math.max(... Array.from(id_to_text1.keys()));
     msg(`translation-Map size:${translationMap.size} max:${maxTranslationId}`);
 }
 
+/**
+ * ブラウザーの識別情報を確認し、Edge判定と診断出力を行う。
+ */
 function checkBrowser(){
     if((navigator as any).userAgentData != undefined){
         const brands = (navigator as any).userAgentData.brands;
@@ -398,6 +563,9 @@ function checkBrowser(){
     msg(`userAgent:[${navigator.userAgent}]`);
 }
 
+/**
+ * URL・文字一覧・引用符・翻訳ファイルを読み、現在の表示言語を初期化する。
+ */
 export async function initI18n(){
     checkBrowser();
 
@@ -417,7 +585,7 @@ export async function initI18n(){
         appMode = AppMode.play;
         break;
     }
-    
+
     if(quotationMarks.has(textLanguageCode)){
         msg(`lang code:${textLanguageCode}`);
         await loadTranslationMap();

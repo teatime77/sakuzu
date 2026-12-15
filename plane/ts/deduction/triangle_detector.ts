@@ -1,3 +1,6 @@
+/**
+ * 二等辺三角形を扱う。登録済みの幾何関係と選択された対象を使う。
+ */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
@@ -8,7 +11,13 @@ import type { Point } from "../shape";
 import { Triangle, Triangle__fromPoints } from "../shape";
 import { TriangleQuadrilateralDetector } from "./quadrilateral";
 
+/**
+ * 選択した三角形の種類を表す命題。
+ */
 export class TriangleDetector extends TriangleQuadrilateralDetector {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("TriangleDetector"),
@@ -21,7 +30,26 @@ export class TriangleDetector extends TriangleQuadrilateralDetector {
         };
     }
 
-    constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[], mathText? : string }){
+    /**
+     * TriangleDetectorの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 成立根拠を表す理由番号。
+         */
+        reason? : number,
+        /**
+         * 処理・関係の対象となる図形の並び。
+         */
+        shapes : MathEntity[],
+        /**
+         * 理由や補助条件を示す図形の並び。
+         */
+        auxiliaryShapes? : MathEntity[],
+        /**
+         * 関係を説明する数式文字列。
+         */
+        mathText? : string }){
         super(env, obj);
         const triangle = this.selectedShapes[0] as Triangle;
         assert(triangle instanceof Triangle);
@@ -30,6 +58,9 @@ export class TriangleDetector extends TriangleQuadrilateralDetector {
         }
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         switch(this.reason){
         case IsoscelesTriangleReason.two_sides_are_equal:
@@ -43,6 +74,9 @@ export class TriangleDetector extends TriangleQuadrilateralDetector {
 
 console.log(`Loaded: triangle-detector`);
 
+/**
+ * 指定理由に応じて等辺・等角の登録を調べ、二等辺三角形の判定を生成する。
+ */
 export function makeIsoscelesTriangleDetector(env: Env, points : Point[], reason : IsoscelesTriangleReason ) : TriangleDetector | undefined {
     switch(reason){
     case IsoscelesTriangleReason.two_sides_are_equal:

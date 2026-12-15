@@ -1,3 +1,6 @@
+/**
+ * 図形の属性に応じた入力部品と属性画面を生成し、変更を操作記録へ反映する。
+ */
 import type { Env } from "./env";
 /** 属性の編集部品、属性表示、編集ダイアログ。 */
 import { appMode, AppMode, assert, msg, MyError, range, TT, unique, Vec2 } from "@i18n";
@@ -19,17 +22,35 @@ import { waitForClick } from "./selection_dialog";
 import type { AbstractLine, Shape } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { isMotionBuilder } from "./tool";
+/**
+ * 複数の対象に共通する属性を編集する部品の基底。
+ */
 export abstract class Property {
+    /**
+     * この対象が属する作図環境を返す。
+     */
     get env(): Env { return this.widgets[0].env; }
 
+    /**
+     * 共通属性の編集対象となる要素の並び。
+     */
     widgets : Widget[];
+    /**
+     * 対象を識別・表示する名前。
+     */
     name   : string;
 
+    /**
+     * Propertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string){
         this.widgets = widgets;
         this.name   = name;
     }
 
+    /**
+     * 入力部品の現在値を更新する。
+     */
     setValue(newValue : any){
         msg(`set value:${this.name} ${newValue}`);
 
@@ -47,12 +68,24 @@ export abstract class Property {
         this.env.view!.dirty = true;
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     abstract ui() : UI;
 }
 
+/**
+ * 複数行の文字列を編集する属性部品。
+ */
 export class TextAreaProperty extends Property {
+    /**
+     * 複数行文字列の表示・入力部品。
+     */
     textArea : TextArea;
 
+    /**
+     * TextAreaPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name);
         this.textArea = $textarea({
@@ -73,18 +106,33 @@ export class TextAreaProperty extends Property {
         });
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.textArea;
     }
 }
 
+/**
+ * input要素を使って属性を変更する部品の基底。
+ */
 export abstract class InputProperty extends Property {
+    /**
+     * 属性編集に使うHTMLInputElementを返す。
+     */
     abstract getInput()  : HTMLInputElement;
 
+    /**
+     * InputPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, input_type : string){
         super(widgets, name);
     }
 
+    /**
+     * 属性へ新しい値を設定し、対応する操作記録も更新する。
+     */
     valueChanged(widget_id : string, name : string, new_value : string | number) : void {
         this.setValue(new_value);
 
@@ -98,10 +146,22 @@ export abstract class InputProperty extends Property {
     }
 }
 
+/**
+ * 文字列属性を編集する部品。
+ */
 export class StringProperty extends InputProperty {
+    /**
+     * 属性値の編集に使う入力部品。
+     */
     input : InputText;
+    /**
+     * 対象が保持する値。
+     */
     value : string = "";
 
+    /**
+     * StringPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name, "text");
         this.value = value;
@@ -116,18 +176,33 @@ export class StringProperty extends InputProperty {
         });
     }
 
+    /**
+     * 属性編集に使うHTMLInputElementを返す。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * 数値属性を編集する部品。
+ */
 export class NumberProperty extends InputProperty {
+    /**
+     * 属性値の編集に使う入力部品。
+     */
     input : InputNumber;
 
+    /**
+     * NumberPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : number, step : number, min : number, max : number){
         super(widgets, name, "number");
         this.input = $input_number({
@@ -142,18 +217,33 @@ export class NumberProperty extends InputProperty {
         })
     }
 
+    /**
+     * 属性編集に使うHTMLInputElementを返す。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * 選択肢を持つ属性部品。
+ */
 export class SelectProperty extends Property {
+    /**
+     * 属性値の選択に用いるselect要素。
+     */
     select : HTMLSelectElement;
 
+    /**
+     * SelectPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : number, option_texts:string[]){
         super(widgets, name);
         this.select = document.createElement("select");
@@ -179,14 +269,26 @@ export class SelectProperty extends Property {
         });
     }
 
+    /**
+     * この選択属性の共通UI変換は未対応のため例外を送出する。
+     */
     ui() : UI {
         throw new MyError();
     }
 }
 
+/**
+ * 真偽値属性をチェックボックスで編集する部品。
+ */
 export class BooleanProperty extends InputProperty {
+    /**
+     * 属性値の編集に使う入力部品。
+     */
     input : CheckBox;
 
+    /**
+     * BooleanPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : boolean){
         super(widgets, name, "checkbox");
         this.input = $checkbox({
@@ -195,7 +297,15 @@ export class BooleanProperty extends InputProperty {
                 mute: { icon: 15, title: "この対象の再生時の説明・読み上げを省略する" },
                 visible: { icon: 16, title: "この対象の表示を切り替える" },
                 isTex: { icon: 17, title: "文字を数式として表示する" },
-            } as Record<string, { icon: number; title: string }>)[name],
+            } as Record<string, {
+                /**
+                 * ボタン画像の番号。
+                 */
+                icon: number;
+                /**
+                 * 操作や表示対象を説明する文字列。
+                 */
+                title: string }>)[name],
             change : async (ev : Event)=>{
                 this.BooleanValueChanged();
             }
@@ -204,22 +314,40 @@ export class BooleanProperty extends InputProperty {
         this.input.input.checked = value;
     }
 
+    /**
+     * 属性編集に使うHTMLInputElementを返す。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * チェック状態を対象の真偽値属性へ反映する。
+     */
     BooleanValueChanged() : void {
         this.setValue(this.input.input.checked);
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * 色属性を選択する部品。
+ */
 export class ColorProperty extends InputProperty {
+    /**
+     * 属性値の編集に使う入力部品。
+     */
     input : InputColor;
 
+    /**
+     * ColorPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name, "color");
         this.input = $input_color({
@@ -227,18 +355,33 @@ export class ColorProperty extends InputProperty {
         });
     }
 
+    /**
+     * 属性編集に使うHTMLInputElementを返す。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * 画像付きの選択肢で属性値を選ぶ部品。
+ */
 export class ImgSelectionProperty extends Property {
+    /**
+     * 画像や種類を選ぶ選択部品。
+     */
     selectionList : SelectionList;
 
+    /**
+     * ImgSelectionPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : number, img_names : string[]){
         super(widgets, name);
 
@@ -266,15 +409,27 @@ export class ImgSelectionProperty extends Property {
         });
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.selectionList;
     }
 }
 
+/**
+ * 参照する図形を選ぶ属性部品。
+ */
 export class ShapesProperty extends Property {
 
+    /**
+     * 参照する図形を選ぶボタンのまとまり。
+     */
     buttonsUI : UI;
 
+    /**
+     * ShapesPropertyの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(widgets : Widget[], name : string, value : MathEntity[]){
         super(widgets, name);
 
@@ -299,6 +454,9 @@ export class ShapesProperty extends Property {
         }
     }
 
+    /**
+     * 属性を編集・表示するUI部品を返す。
+     */
     ui() : UI {
         return this.buttonsUI;
     }
@@ -306,6 +464,9 @@ export class ShapesProperty extends Property {
 
 console.log(`Loaded: property`);
 
+/**
+ * 属性名と値の編集部品をグリッドへ追加する。
+ */
 export function appendRow(grid : Grid, nest : number, name : string, value : UI){
     const label = $label({
         text : name
@@ -315,16 +476,25 @@ export function appendRow(grid : Grid, nest : number, name : string, value : UI)
     grid.addChild(value);
 }
 
+/**
+ * 属性名と編集できない文字列の組をグリッドへ追加する。
+ */
 export function makeConstantProperty(grid : Grid, nest : number, name : string, text : string){
     grid.addChild($label({ text : name }));
     grid.addChild($label({ text : text }));
 }
 
+/**
+ * 属性名とTeX表示の組をグリッドへ追加する。
+ */
 export function makeTexProperty(grid : Grid, nest : number, name : string, text : string){
     grid.addChild($label({ text : name }));
     grid.addChild($latex({ text : text }));
 }
 
+/**
+ * 属性グループの見出しと空欄をグリッドへ追加する。
+ */
 export function appendTitle(grid : Grid, nest : number, title : string){
     const label = $label({
         text : title
@@ -338,18 +508,30 @@ export function appendTitle(grid : Grid, nest : number, title : string){
     grid.addChild(filler);
 }
 
+/**
+ * 重複表示を避けるため、この環境で表示済みの属性名を更新する。
+ */
 export function setUsed_property_names(env: Env, used_property_names : Set<string>){
     env.usedPropertyNames = used_property_names;
 }
 
+/**
+ * 直線・二方向の半直線・線分の順の画像名。
+ */
 export const lineKindImgNames = [ "line", "half_line_1", "half_line_2", "line_segment" ];
 
+/**
+ * 再生時に属性変更の目的を説明する文の対応表。
+ */
 export const propertySettingText = new Map<string, string>([
     [ "angleMark", TT("Set the angle mark.")],
     [ "lineKind" , TT("Set the line kind.")],
     [ "name"     , TT("Set the name.")],
 ])
 
+/**
+ * 対象の属性を列挙し、種類に応じた編集部品を属性画面へ配置する。
+ */
 export function showProperty(env: Env, widget : Widget | Widget[], nest : number) : void {
     if(nest == 0){
         setUsed_property_names(env, new Set<string>());
@@ -523,6 +705,9 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
     Layout.root.updateRootLayout();
 }
 
+/**
+ * 基本属性の編集画面を表示し、指定操作があれば再生時の値を反映する。
+ */
 export async function showPropertyDlg(env: Env, widget : Widget, operation :PropertySetting | undefined) : Promise<void>{
     const basic_names = [ "name", "lineKind", "angleMark"  ]
     const names = widget.getProperties().filter(x => basic_names.includes(x));

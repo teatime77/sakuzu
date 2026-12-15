@@ -8,6 +8,9 @@ import type { Env } from "../env";
 
 /** 括弧内にも論理積などの論理式を許可する。その他の構文は既存Parserを使う。 */
 class TheoremFormulaParser extends Parser {
+    /**
+     * 括弧内に論理式を受け付け、直後の括弧があれば関数適用として読む。
+     */
     override PrimaryExpression(): Term {
         if (this.current() !== "(") return super.PrimaryExpression();
         this.nextToken("(");

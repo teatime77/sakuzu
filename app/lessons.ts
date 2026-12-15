@@ -15,34 +15,95 @@ import { isPlaying, runPlayback, stop } from "./playback-control";
 import { makeLanguageButtons } from "./language-settings";
 import { setButtonIcon } from "@layout";
 
+/**
+ * 教材JSONから読む操作の最小の共通属性。
+ */
 interface RecordedOperation {
+    /**
+     * 操作JSONの種類を識別する文字列。
+     */
     op: string;
+    /**
+     * 対象が保持する値。
+     */
     value?: unknown;
 }
 
+/**
+ * 名前・ID・操作記録を持つ一つのローカル教材。
+ */
 interface Lesson {
+    /**
+     * 参照や識別に用いるID。
+     */
     id: number;
+    /**
+     * 対象を識別・表示する名前。
+     */
     name: string;
-    parent: { id: number } | null;
+    /**
+     * この対象を含む親への参照。
+     */
+    parent: {
+        /**
+         * 参照や識別に用いるID。
+         */
+        id: number } | null;
+    /**
+     * 作図の入力を順に並べた操作記録。
+     */
     operations: RecordedOperation[];
 }
 
+/**
+ * 教材JSONの形式名・版と教材一覧。
+ */
 interface LessonCollection {
+    /**
+     * 文書や値の種類を識別する情報。
+     */
     type: string;
+    /**
+     * 保存データの形式の版。
+     */
     version: number;
+    /**
+     * IDと操作記録を持つ教材の一覧。
+     */
     docs: Lesson[];
 }
 
+/**
+ * 関連教材から対象教材へ向かう矢印。
+ */
 interface LessonEdge {
+    /**
+     * 矢印の参照元となる教材ID。
+     */
     src: number;
+    /**
+     * 矢印の到着先となる教材ID。
+     */
     dst: number;
 }
 
+/**
+ * DOTのグラフ文字列をSVG要素へ変換する描画器の契約。
+ */
 interface VizEngine {
+    /**
+     * DOT文字列をSVG要素へ変換する。
+     */
     renderSVGElement(dot: string): SVGSVGElement;
 }
 
+/**
+ * ローカルに読み込んだVizライブラリーの生成API。
+ */
 declare const Viz: {
+    /**
+     * Vizの初期化を待ち、グラフの描画器を返す。
+     */
     instance(): Promise<VizEngine>;
 };
 
@@ -64,18 +125,51 @@ async function fetchAllData(): Promise<LessonCollection> {
     return data;
 }
 
+/**
+ * ローカル教材一覧と関連図を表示し、単独・連続再生を制御する。
+ */
 export class LessonBrowser {
+    /**
+     * IDと操作記録を持つ教材の一覧。
+     */
     private docs: Lesson[] = [];
+    /**
+     * 関連教材の組をキーにした矢印の対応表。
+     */
     private edges = new Map<string, LessonEdge>();
+    /**
+     * 非同期で初期化するグラフ描画器。
+     */
     private renderer: Promise<VizEngine> | undefined;
+    /**
+     * 後から終わった古い描画を破棄するための世代番号。
+     */
     private renderGeneration = 0;
+    /**
+     * 教材の操作と関連図をまとめる表示領域。
+     */
     private readonly panel = document.createElement("section");
+    /**
+     * Vizで生成した教材関連図を取り付ける表示先。
+     */
     private readonly map = document.createElement("div");
+    /**
+     * 操作の進行や状態を知らせる表示要素。
+     */
     private readonly status = document.createElement("span");
+    /**
+     * 教材の再生操作と進捗を表示する領域。
+     */
     private readonly playbackBar = document.createElement("div");
+    /**
+     * 教材再生の進行を知らせる表示先。
+     */
     private readonly progress = document.createElement("span");
 
-    constructor(private readonly env: Env, private readonly reportError: (error: unknown) => void) {
+    /**
+     * LessonBrowserの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ private readonly env: Env, /** 教材の読込・再生の失敗を呼出元へ通知する処理。 */ private readonly reportError: (error: unknown) => void) {
         this.panel.className = "lesson-browser";
         this.panel.setAttribute("aria-label", "教材の関連図");
         this.panel.hidden = true;
@@ -118,6 +212,9 @@ export class LessonBrowser {
         document.body.append(this.playbackBar);
     }
 
+    /**
+     * 指定した説明・番号画像・クリック操作を持つ教材画面のボタンを生成する。
+     */
     private button(icon: number, description: string, action: () => Promise<void>): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
@@ -163,10 +260,16 @@ export class LessonBrowser {
         this.playbackBar.hidden = true;
     }
 
+    /**
+     * 対象を画面から非表示にする。
+     */
     private hide(): void {
         this.panel.hidden = true;
     }
 
+    /**
+     * 一教材への矢印を、実際に使用した理由に対応する関連教材へ置き換える。
+     */
     private replaceEdges(docId: number, reasons: Iterable<number>): void {
         for (const [key, edge] of this.edges) {
             if (edge.dst === docId) {
@@ -228,6 +331,9 @@ export class LessonBrowser {
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
             title.textContent = icon.title;
             node.replaceChildren(title, foreignObject);
+            /**
+             * 教材の単独再生を開始し、失敗時は一覧へ戻って教材名と原因を通知する。
+             */
             const play = () => {
                 void this.playDoc(doc).catch(error => {
                     this.show();
@@ -265,6 +371,9 @@ export class LessonBrowser {
         }
     }
 
+    /**
+     * 再生中でなければ教材を表示し、単独再生の完了・中止を進捗欄へ反映する。
+     */
     private async playDoc(doc: Lesson): Promise<void> {
         if (isPlaying()) {
             return;

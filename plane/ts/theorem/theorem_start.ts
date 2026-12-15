@@ -26,14 +26,26 @@ export type TheoremClaimInputKind = "equal_length" | "equal_angle" | "equation";
  * 成立済みの関係や仮定としては登録しない。
  */
 export interface TheoremClaim {
+    /**
+     * 数式をパーサーへ渡す文字列表現。
+     */
     readonly formula: string;
 }
 
 /** 後続の作図や入力の変更から独立した、OK時点のスナップショット。 */
 export class TheoremStartData {
+    /**
+     * OK時点の開始図形と表示範囲の独立したコピー。
+     */
     readonly drawing: ShapeDocumentJSON;
+    /**
+     * 証明目標となる主張。
+     */
     readonly claim: TheoremClaim;
 
+    /**
+     * TheoremStartDataの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(drawing: ShapeDocumentJSON, claim: TheoremClaim) {
         this.drawing = structuredClone(drawing);
         this.claim = { formula: claim.formula };
@@ -42,17 +54,47 @@ export class TheoremStartData {
 
 /** 作図のクリックを妨げずに、入力・追加済み主張・確定操作を表示する。 */
 export class TheoremStartDialog {
+    /**
+     * 操作画面を表示するダイアログ要素。
+     */
     private readonly dialog = document.createElement("dialog");
+    /**
+     * 証明目標の数式を入力する複数行の欄。
+     */
     private readonly equation = document.createElement("textarea");
+    /**
+     * 操作の進行や状態を知らせる表示要素。
+     */
     private readonly status = document.createElement("p");
+    /**
+     * 追加済みの主張を表示するリスト。
+     */
     private readonly claims = document.createElement("ol");
+    /**
+     * 入力・処理の失敗を知らせる表示要素。
+     */
     private readonly error = document.createElement("p");
+    /**
+     * 入力中の主張を一覧へ追加するボタン。
+     */
     private readonly addButton: HTMLButtonElement;
+    /**
+     * 入力を確定するボタン。
+     */
     private readonly okButton: HTMLButtonElement;
+    /**
+     * 主張の入力種別を選ぶボタンの対応表。
+     */
     private readonly kindButtons = new Map<TheoremClaimInputKind, HTMLButtonElement>();
+    /**
+     * この対象に登録したイベントをまとめて解除する制御器。
+     */
     private readonly events = new AbortController();
 
-    constructor(readonly controller: TheoremStartController) {
+    /**
+     * TheoremStartDialogの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 画面とモデルの操作をまとめる制御器。 */ readonly controller: TheoremStartController) {
         const env = controller.env;
         const title = document.createElement("h2");
         title.id = env.domId("theorem-start-title");
@@ -104,6 +146,9 @@ export class TheoremStartDialog {
         document.body.append(this.dialog);
     }
 
+    /**
+     * 画像と操作説明を持つボタンを生成し、操作失敗を入力画面へ表示する。
+     */
     private button(text: string, action: () => void, icon: number, description: string): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
@@ -115,11 +160,17 @@ export class TheoremStartDialog {
         return button;
     }
 
+    /**
+     * 入力状態を反映し、作図をクリックできるモデルレス画面を表示する。
+     */
     open(): void {
         this.update();
         if (!this.dialog.open) this.dialog.show();
     }
 
+    /**
+     * 入力種別・選択対象・追加した主張・確定可否を画面へ反映する。
+     */
     update(): void {
         const controller = this.controller;
         for (const [kind, button] of this.kindButtons) {
@@ -141,10 +192,16 @@ export class TheoremStartDialog {
         this.okButton.disabled = !controller.canConfirm();
     }
 
+    /**
+     * 入力画面が開いていれば閉じる。
+     */
     close(): void {
         if (this.dialog.open) this.dialog.close();
     }
 
+    /**
+     * 入力画面を閉じ、イベントとDOMを取り除く。
+     */
     dispose(): void {
         this.close();
         this.events.abort();
@@ -154,8 +211,14 @@ export class TheoremStartDialog {
 
 /** 主張の対象だけを選ぶ。図形の生成や操作履歴への記録は行わない。 */
 export class TheoremStartBuilder extends Builder {
-    constructor(readonly controller: TheoremStartController) { super(controller.env); }
+    /**
+     * TheoremStartBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 画面とモデルの操作をまとめる制御器。 */ readonly controller: TheoremStartController) { super(controller.env); }
 
+    /**
+     * クリックした角または寸法記号を、現在の主張の入力へ渡す。
+     */
     override async click(view: View, _position: Vec2, shape: Shape | undefined): Promise<void> {
         if (view.env !== this.env) return;
         if (shape instanceof Angle) this.controller.selectAngle(shape);
@@ -165,32 +228,106 @@ export class TheoremStartBuilder extends Builder {
 
 /** 一つのEnvに属する入力状態と、最後に確定した開始データを管理する。 */
 export class TheoremStartController {
+    /**
+     * 操作画面を表示するダイアログ要素。
+     */
     readonly dialog: TheoremStartDialog;
+    /**
+     * 定理入力の間だけ作図へ取り付ける選択ツール。
+     */
     readonly builder: TheoremStartBuilder;
+    /**
+     * 現在選択中の主張の入力種別。
+     */
     private claimKind?: TheoremClaimInputKind;
+    /**
+     * 等角の主張のために選んだ角。
+     */
     private selectedAngles: Angle[] = [];
+    /**
+     * 等長の主張のために選んだ寸法記号。
+     */
     private selectedLengthSymbols: LengthSymbol[] = [];
+    /**
+     * 入力中の主張の数式文字列。
+     */
     private equationText = "";
+    /**
+     * 入力した数式が現在の作図に対して有効かどうか。
+     */
     private equationValid = false;
+    /**
+     * 入力した数式を受け付けられない理由。
+     */
     private equationError = "";
+    /**
+     * 開始条件へ追加済みの主張の数式列。
+     */
     private claimFormulas: string[] = [];
+    /**
+     * 定理入力を始める前に選択されていたツール。
+     */
     private previousTool?: Builder;
+    /**
+     * 最後に確定した開始図形と主張の独立したコピー。
+     */
     private savedStart?: TheoremStartData;
+    /**
+     * 定理の開始条件を入力中かどうか。
+     */
     private editing = false;
+    /**
+     * 終了処理が済んでいるかどうか。
+     */
     private disposed = false;
+    /**
+     * 選択操作を始める前の図形の強調モード。
+     */
     private readonly modes = new Map<MathEntity, ShapeMode>();
-    private disabledPanels: { element: HTMLElement; inert: boolean }[] = [];
+    /**
+     * 定理入力中に操作を止める画面領域と元のinert設定。
+     */
+    private disabledPanels: {
+        /**
+         * 操作状態の変更・復元の対象となるHTML要素。
+         */
+        element: HTMLElement;
+        /**
+         * 元の操作受付停止状態。
+         */
+        inert: boolean }[] = [];
 
-    constructor(readonly env: Env) {
+    /**
+     * TheoremStartControllerの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env) {
         this.builder = new TheoremStartBuilder(this);
         this.dialog = new TheoremStartDialog(this);
     }
 
+    /**
+     * 最後に確定した開始図形と主張のコピーを返す。
+     */
     get startData(): TheoremStartData | undefined { return this.savedStart; }
+    /**
+     * 定理の開始条件を入力中かを返す。
+     */
     get isEditing(): boolean { return this.editing; }
+    /**
+     * 現在選んでいる主張の入力種別を返す。
+     */
     get inputKind(): TheoremClaimInputKind | undefined { return this.claimKind; }
+    /**
+     * 入力欄に保持している数式文字列を返す。
+     */
     get inputEquation(): string { return this.equationText; }
+    /**
+     * 数式入力の検証で発生したエラーを返す。
+     */
     get inputError(): string { return this.equationError; }
+    /**
+     * 開始条件に追加済みの主張の数式列を返す。
+     */
     get addedFormulas(): readonly string[] { return this.claimFormulas; }
 
     /** 入力途中の対象も[id]表記で示す。２つそろうまでは保存しない。 */
@@ -230,16 +367,25 @@ export class TheoremStartController {
         this.dialog.update();
     }
 
+    /**
+     * 等角の入力中であれば、角を選択対象へ追加する。
+     */
     selectAngle(angle: Angle): void {
         if (!this.editing || this.claimKind !== "equal_angle") return;
         this.selectTarget(angle, this.selectedAngles);
     }
 
+    /**
+     * 等長の入力中であれば、寸法記号を選択対象へ追加する。
+     */
     selectLengthSymbol(lengthSymbol: LengthSymbol): void {
         if (!this.editing || this.claimKind !== "equal_length") return;
         this.selectTarget(lengthSymbol, this.selectedLengthSymbols);
     }
 
+    /**
+     * 同じ作図の有効な対象を重複なしで二つまで選び、強調表示する。
+     */
     private selectTarget<T extends Angle | LengthSymbol>(target: T, selected: T[]): void {
         if (target.env !== this.env || this.env.idMap.get(target.id) !== target || selected.includes(target) || selected.length === 2) return;
         selected.push(target);
@@ -264,6 +410,9 @@ export class TheoremStartController {
         this.dialog.update();
     }
 
+    /**
+     * 数式の妥当性または二対象の選択から、主張を追加できるかを返す。
+     */
     canAddClaim(): boolean {
         if (!this.editing) return false;
         if (this.claimKind === "equation") return this.equationValid;
@@ -279,6 +428,9 @@ export class TheoremStartController {
         this.dialog.update();
     }
 
+    /**
+     * 未追加入力の可否と追加済みの主張から、開始条件を確定できるかを返す。
+     */
     canConfirm(): boolean {
         if (!this.editing) return false;
         const hasInput = this.selectedAngles.length > 0 || this.selectedLengthSymbols.length > 0 || this.equationText.trim() !== "";
@@ -317,6 +469,9 @@ export class TheoremStartController {
         this.env.view.dirty = true;
     }
 
+    /**
+     * 選択した図形のモードを戻し、未追加の入力と検証状態を空にする。
+     */
     private clearInput(): void {
         for (const shape of [...this.selectedAngles, ...this.selectedLengthSymbols]) {
             shape.setMode(this.modes.get(shape) ?? ShapeMode.none);
@@ -335,6 +490,9 @@ export class TheoremStartController {
         this.savedStart = undefined;
     }
 
+    /**
+     * 開始条件の状態を初期化し、入力画面を取り除いて終了する。
+     */
     dispose(): void {
         if (this.disposed) return;
         this.reset();

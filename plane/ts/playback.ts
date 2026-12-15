@@ -1,3 +1,6 @@
+/**
+ * 操作記録を実行して作図を再現し、図形の説明と表示を進める。
+ */
 import { getPlayMode, setPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { Sys } from "./env";
@@ -22,6 +25,9 @@ import { isShape } from "./shape";
 import { isStatement } from "./statement";
 import { Builder__setToolByName, isExprTransformBuilder } from "./tool";
 import type { View } from "./view";
+/**
+ * 完全な操作履歴を持つ作図で再生を開始する。他環境の再生と重なる場合は拒否する。
+ */
 export async function playBack(env: Env, play_mode : PlayMode){
     if (!env.operationHistoryComplete) throw new MyError("プロパティJSONから読み込んだ作図は操作再生できません。");
     if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
@@ -61,26 +67,53 @@ export async function playBack(env: Env, play_mode : PlayMode){
     }
 }
 
+/**
+ * 操作列の読取位置と図形との対応を持つ再生処理。
+ */
 export class PlayBack {
 
 
+    /**
+     * 図形の表示と座標変換を担当する作図ビュー。
+     */
     private view : View;
+    /**
+     * 作図の入力を順に並べた操作記録。
+     */
     private operations : Operation[];
+    /**
+     * 配列または操作列の現在位置。
+     */
     private index : number;
+    /**
+     * 生成した図形から対応する操作位置への表。
+     */
     shapeToIndex = new Map<MathEntity,number>();
+    /**
+     * 再生処理が確認した時点のビューの図形数。
+     */
     private viewShapesLength : number;
 
-    constructor(readonly env: Env, view : View, operations : Operation[]){
+    /**
+     * PlayBackの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, view : View, operations : Operation[]){
         this.view = view;
         this.operations = operations.slice();
         this.index = 0;
         this.viewShapesLength = view.shapes.length;
     }
 
+    /**
+     * 操作列を末尾まで消費したかを返す。
+     */
     done() : boolean {
         return this.operations.length == this.index;
     }
 
+    /**
+     * 次の操作を取得し、再生開始位置・図形と操作の対応を更新する。
+     */
     next() : Operation {
         if(this.index == this.env.playback.PlayBack__startIndex && getPlayMode(this.env) == PlayMode.fastForward){
             this.env.playback.PlayBack__startIndex = NaN;
@@ -97,10 +130,16 @@ export class PlayBack {
         return this.operations[this.index++];
     }
 
+    /**
+     * 読取位置を進めずに次の操作を返す。
+     */
     peek() : Operation {
         return this.operations[this.index];
     }
 
+    /**
+     * 操作を順にツールへ渡し、生成された図形の描画と読み上げを進める。
+     */
     async play(){
         this.env.playback.View__isPlayBack = true;
 
@@ -225,6 +264,9 @@ export class PlayBack {
     }
 }
 
+/**
+ * 対象の種類に応じて理由・数式・読み上げ句を表示し、関連図形を強調する。
+ */
 export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], named_all_shape_map : Map<string, Shape>, shape : MathEntity){
     showProperty(env, shape, 0);
 

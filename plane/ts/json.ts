@@ -1,3 +1,6 @@
+/**
+ * Envに属する数学的要素と文字表示の基底モデル。文字の編集処理はtext_block.tsへ接続する。
+ */
 import type { Env } from "./env";
 import { transpose } from "@algebra";
 import type { AbstractSpeech, Readable } from "@i18n";
@@ -8,6 +11,9 @@ import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinat
 import { ShapeMode } from "./enums";
 import { textBlockServices } from "./text_block_context";
 import type { EntityJSONProperties, MathEntityJSON } from "./shape_json";
+/**
+ * クリックしたHTML要素から項IDを探し、対応する数式の項を返す。
+ */
 function getTermFromPointerEvent(ev : PointerEvent, app : App) : Term | undefined {
     const terms = app.allTerms();
 
@@ -30,11 +36,23 @@ function getTermFromPointerEvent(ev : PointerEvent, app : App) : Term | undefine
     throw new MyError();
 }
 
+/**
+ * 作図環境に所属し、IDで参照できる表示・編集対象。
+ */
 export abstract class Widget {
+    /**
+     * 参照や識別に用いるID。
+     */
     id : string;
+    /**
+     * 図形の依存順序を表す番号。
+     */
     order : number = NaN;
 
-    constructor(readonly env: Env, obj : any){
+    /**
+     * Widgetの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, obj : any){
         if (env.disposed) throw new MyError("This drawing environment is closed.");
         if(obj.id != undefined){
 
@@ -49,6 +67,9 @@ export abstract class Widget {
         env.idMap.set(this.id, this);
     }
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return [ "id", "order" ];
     }
@@ -56,14 +77,38 @@ export abstract class Widget {
 
 }
 
+/**
+ * 作図の数学的要素の基底。表示状態・依存関係・操作順序を持つ。
+ */
 export abstract class MathEntity extends Widget implements Readable, Highlightable {
+    /**
+     * この要素の幾何関係を登録した回数。
+     */
     setRelationsCount : number = 0;
+    /**
+     * 画面に表示するかどうか。
+     */
     visible : boolean = true;
+    /**
+     * 現在の選択・強調表示のモード。
+     */
     mode : ShapeMode = ShapeMode.none;
+    /**
+     * ポインターがこの要素に重なっているかどうか。
+     */
     isOver : boolean = false;
+    /**
+     * 再生時の読み上げを省くかどうか。
+     */
     mute : boolean = false;
+    /**
+     * 再生時の表示間隔に掛ける倍率。
+     */
     interval : number = 1;
 
+    /**
+     * MathEntityの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, obj : any){
         super(env, obj);
 
@@ -86,6 +131,9 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
     }
 
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "mute", "visible", "interval"
@@ -104,16 +152,28 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         };
     }
 
+    /**
+     * 未対応の要素を誤って保存しないよう、基底では保存不可の例外を送出する。
+     */
     toJson(): MathEntityJSON {
         throw new MyError(`図形JSONは未対応です: ${this.constructor.name} (id=${this.id})`);
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     abstract reading() : Reading;
 
+    /**
+     * この対象と指定文を結び付けた読み上げ構造を生成する。
+     */
     textReading(text : string) : Reading {
         return new Reading(this, text, []);
     }
 
+    /**
+     * 対象の強調表示を指定した状態へ切り替える。
+     */
     highlight(on : boolean) : void {
         if(on){
             this.setMode(ShapeMode.target);
@@ -123,14 +183,23 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         }
     }
 
+    /**
+     * 自身と所有する数学的要素を指定配列へ追加する。
+     */
     getAllShapes(shapes : MathEntity[]){
         shapes.push(this);
     }
 
+    /**
+     * 再計算や順序設定で先に処理する依存先を返す。
+     */
     dependencies() : MathEntity[] {
         return [];
     }
 
+    /**
+     * 依存する図形を基に処理順序を設定する。
+     */
     setOrder(){
         if(this.env.entity.MathEntity__orderSet.has(this)){
             assert(!isNaN(this.order));
@@ -145,11 +214,17 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         this.env.entity.MathEntity__orderSet.add(this);
     }
 
+    /**
+     * 選択・依存・対象などの表示モードを設定する。
+     */
     setMode(mode : ShapeMode){
         this.mode = mode;
         this.env.view!.dirty = true;
     }
 
+    /**
+     * 削除済みIDを共有しながら、関連する要素の削除処理を進める。
+     */
     delete(deleted : Set<string>){
         if(deleted.has(this.id)){
             return;
@@ -163,25 +238,52 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
         }
     }
 
+    /**
+     * 再生の拡張点。基底では処理しない。
+     */
     async play(speech : AbstractSpeech){
     }
 
+    /**
+     * 表示切替の拡張点。基底では処理しない。
+     */
     show(){
     }
 
+    /**
+     * 表示切替の拡張点。基底では処理しない。
+     */
     hide(){
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(){
         this.setRelationsCount++;
     }
 }
 
+/**
+ * 描画した数式の項と、そのHTML要素・表示矩形の対応。
+ */
 export class TermRect {
+    /**
+     * 表示矩形に対応する数式の項。
+     */
     term : Term;
+    /**
+     * 文字や子要素をまとめるspan要素。
+     */
     span : HTMLSpanElement;
+    /**
+     * 数式項の画面上の表示矩形。
+     */
     rect : DOMRect;
 
+    /**
+     * TermRectの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(term : Term, span : HTMLSpanElement){
         this.term = term;
         this.span = span;
@@ -189,14 +291,35 @@ export class TermRect {
     }
 }
 
+/**
+ * 文字ブロック内の項の選択・ドラッグ・キー操作の状態を管理する。
+ */
 export class TextBlockEvent {
-    constructor(readonly env: Env) {}
+    /**
+     * TextBlockEventの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env) {}
 
+    /**
+     * 数式ドラッグの開始時に選んだ項。
+     */
     startTerm : Term | undefined;
+    /**
+     * 現在選択・操作している数式の項。
+     */
     term : Term | undefined;
+    /**
+     * 説明や数式を表示する文字ブロック。
+     */
     textBlock : TextBlock | undefined;
+    /**
+     * ポインターの押下時刻。
+     */
     downTime : number = NaN;
 
+    /**
+     * 文字ブロックの選択・ドラッグ開始状態を解除する。
+     */
     clear(): void {
         this.startTerm = undefined;
         this.term = undefined;
@@ -204,6 +327,9 @@ export class TextBlockEvent {
         this.downTime = NaN;
     }
 
+    /**
+     * 数式の項を選択・ドラッグするポインターイベントを登録する。
+     */
     setTextBlockEvent(textBlock : TextBlock){
         textBlock.div.addEventListener("pointerdown", (ev : PointerEvent)=>{
             if(this.textBlock != textBlock){
@@ -278,6 +404,9 @@ export class TextBlockEvent {
         });
     }
 
+    /**
+     * 選択中の項に対する取消・削除などのキー操作を処理する。
+     */
     async keyDown(ev : KeyboardEvent){
         if(this.term == undefined || this.textBlock == undefined){
             return;
@@ -336,7 +465,13 @@ export class TextBlockEvent {
     }
 }
 
+/**
+ * 数式または文字列をDOM上へ表示する数学的要素。
+ */
 export class TextBlock extends MathEntity {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         const view = this.env.view;
         const equation = this.getEquation();
@@ -358,15 +493,52 @@ export class TextBlock extends MathEntity {
         };
     }
 
+    /**
+     * この対象を含む親への参照。
+     */
     parent : MathEntity | undefined;
+    /**
+     * 表示または処理の対象となる文字列。
+     */
     text  : string;
+    /**
+     * 文字列をTeXとして描画するかどうか。
+     */
     isTex : boolean;
+    /**
+     * 表示に用いるdiv要素。
+     */
     div   : HTMLDivElement;
 
+    /**
+     * 基準位置からの相対変位。
+     */
     offset : Vec2 = new Vec2(0, 0);
+    /**
+     * 数式の各項と表示矩形の対応一覧。
+     */
     termRects : TermRect[] = [];
 
-    constructor(env: Env, obj : { parent? : MathEntity, text : string, isTex : boolean, offset : Vec2 }){
+    /**
+     * TextBlockの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * この対象を含む親への参照。
+         */
+        parent? : MathEntity,
+        /**
+         * 表示または処理の対象となる文字列。
+         */
+        text : string,
+        /**
+         * 文字列をTeXとして描画するかどうか。
+         */
+        isTex : boolean,
+        /**
+         * 基準位置からの相対変位。
+         */
+        offset : Vec2 }){
         super(env, obj);
         this.parent = obj.parent;
         this.text  = obj.text;
@@ -399,17 +571,26 @@ export class TextBlock extends MathEntity {
         env.textBlockEvent.setTextBlockEvent(this);
     }
 
+    /**
+     * 接続済みの文字サービスから表示元の数式を取得する。
+     */
     getEquation() : App | undefined {
         return textBlockServices.getEquationOfTextBlock(this);
     }
 
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "text", "isTex", "offset"
         ]);
     }
 
+    /**
+     * クリック位置を含む変数参照の表示矩形を探す。
+     */
     getClickedTermRect(x : number, y : number) : TermRect {
         this.termRects.forEach(x => x.span.style.backgroundColor = "transparent");
 
@@ -425,12 +606,18 @@ export class TextBlock extends MathEntity {
         throw new MyError();
     }
 
+    /**
+     * イベントの伝播を止め、文字サービスへ数式クリックを渡す。
+     */
     async texClick(ev : MouseEvent) : Promise<void> {
         ev.stopPropagation();
 
         textBlockServices.texClickOfTextBlock(this.env, this, ev);
     }
 
+    /**
+     * 文字列またはTeXを描画し直し、項とHTML要素の対応を更新する。
+     */
     updateTextDiv(){
         let text = textBlockServices.getTextOfTextBlock(this);
 
@@ -462,6 +649,9 @@ export class TextBlock extends MathEntity {
         }
     }
 
+    /**
+     * 可視状態を反映する。編集モードでは不可視の文字を灰色で表示する。
+     */
     setVisible(visible : boolean){
         this.visible = visible;
 
@@ -480,42 +670,69 @@ export class TextBlock extends MathEntity {
         }
     }
 
+    /**
+     * 対象を画面に表示する。
+     */
     show(){
         this.div.style.display = "";
     }
 
+    /**
+     * 対象を画面から非表示にする。
+     */
     hide(){
         this.div.style.display = "none";
     }
 
+    /**
+     * TeX描画を使うかを変更し、表示内容を更新する。
+     */
     setIsTex(is_tex : boolean){
         this.isTex = is_tex;
         this.updateTextDiv();
     }
 
+    /**
+     * 指定した作図座標とオフセットからDOM上の位置を設定する。
+     */
     setTextPosition(x : number, y : number){
         this.div.style.left = `${this.env.view!.canvas.offsetLeft + toXPix(this.env, x + this.offset.x)}px`;
         this.div.style.top  = `${this.env.view!.canvas.offsetTop  + toYPix(this.env, y + this.offset.y)}px`;
     }
 
+    /**
+     * 保持するオフセットを作図座標としてDOM上の位置へ反映する。
+     */
     updateTextPosition(){
         this.div.style.left = `${this.env.view!.canvas.offsetLeft + toXPix(this.env, this.offset.x)}px`;
         this.div.style.top  = `${this.env.view!.canvas.offsetTop  + toYPix(this.env, this.offset.y)}px`;
     }
 
+    /**
+     * 文字ブロックのCSS回転を度単位で設定する。
+     */
     setRotation(degree : number){
         this.div.style.transform = `rotate(${degree}deg)`;
     }
 
+    /**
+     * 表示要素の幅と高さをピクセルで返す。
+     */
     getSize() : [number, number] {
         return [ this.div.offsetWidth, this.div.offsetHeight ];
     }
 
+    /**
+     * ポインターを捕捉し、この文字ブロックのドラッグを開始する。
+     */
     captionPointerdown(event : PointerEvent){
         this.div.setPointerCapture(event.pointerId);
         setCapturedShape(this.env, this);
     }
 
+    /**
+     * 捕捉中だけ相対移動をオフセットとDOMの位置へ反映する。
+     */
     captionPointermove(event : PointerEvent){
         if(this.env.capturedShape != this){
             return;
@@ -528,16 +745,25 @@ export class TextBlock extends MathEntity {
         this.div.style.top  = `${this.div.offsetTop  + event.movementY}px`;
     }
 
+    /**
+     * ポインター捕捉を解除してドラッグを終了する。
+     */
     captionPointerup(event : PointerEvent){
         this.div.releasePointerCapture(event.pointerId);
         setCapturedShape(this.env, undefined);
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return new Reading(this, "", []);
     }
 
+    /**
+     * 削除済みIDを共有しながら、関連する要素の削除処理を進める。
+     */
     delete(deleted : Set<string>){
         if(deleted.has(this.id)){
             return;
@@ -550,18 +776,30 @@ export class TextBlock extends MathEntity {
 
 console.log(`Loaded: json`);
 
+/**
+ * 対象がTextBlockのインスタンスかを判定する。
+ */
 export function isTextBlock(obj : any) : obj is TextBlock {
     return obj instanceof TextBlock;
 }
 
+/**
+ * 対象がWidgetのインスタンスかを判定する。
+ */
 export function isWidget(obj : any) : obj is Widget {
     return obj instanceof Widget;
 }
 
+/**
+ * 対象がMathEntityのインスタンスかを判定する。
+ */
 export function isMathEntity(obj : any) : obj is MathEntity {
     return obj instanceof MathEntity;
 }
 
+/**
+ * この作図でドラッグ中の要素を設定・解除する。
+ */
 export function setCapturedShape(env: Env, captured_shape : MathEntity | undefined){
     env.capturedShape = captured_shape;
 }

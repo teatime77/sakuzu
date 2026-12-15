@@ -1,3 +1,6 @@
+/**
+ * 作図のツール・canvas・属性・字幕を配置する画面部品を構成する。
+ */
 import type { Env } from "./env";
 import type { Block, CheckBox, Grid, TextBox } from "@layout";
 import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
@@ -5,21 +8,60 @@ import { saveJson } from "./operation";
 import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
 import { makeToolButtons } from "./tool_context";
 import { createTheoremStartButton, TheoremStartController } from "./theorem/theorem_start";
+/**
+ * 一つの作図環境のcanvas・ツール・字幕・属性画面をまとめる。
+ */
 export class Plane {
+    /**
+     * 保存・再生などのメニュー部品を置く領域。
+     */
     menu_block : Block;
+    /**
+     * 作図ツールの選択ボタンを置く領域。
+     */
     tool_block : Block;
+    /**
+     * 数式などの本文表示を置く領域。
+     */
     text_block : Block;
+    /**
+     * canvasと作図上の文字を置く領域。
+     */
     canvas_block : Block;
+    /**
+     * 選択した図形の属性を編集するグリッド。
+     */
     property_block : Grid;
+    /**
+     * 図形の生成履歴を置く領域。
+     */
     shapes_block : Block;
+    /**
+     * 読み上げ中の字幕を表示する部品。
+     */
     narration_box : TextBox;
+    /**
+     * 編集向けの機能を有効にするかどうか。
+     */
     editMode : boolean;
 
+    /**
+     * 座標軸表示を切り替えるチェック部品。
+     */
     show_axis! : CheckBox;
+    /**
+     * 格子表示を切り替えるチェック部品。
+     */
     show_grid! : CheckBox;
+    /**
+     * 格子点へのスナップを切り替えるチェック部品。
+     */
     snap_to_grid! : CheckBox;
 
-    constructor(readonly env: Env){
+    /**
+     * Planeの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env){
         env.plane = this;
 
         setUrlOriginParams();
@@ -139,6 +181,9 @@ export class Plane {
 
     }
 
+    /**
+     * 本文と字幕の表示内容を空にする。
+     */
     clearPlane(){
         this.text_block.div.innerHTML = "";
         this.narration_box.div.innerHTML = "";
@@ -147,6 +192,9 @@ export class Plane {
 
 console.log(`Loaded: plane-ui`);
 
+/**
+ * 所属環境で重複しないIDのcanvasを生成し、指定した親へ取り付ける。
+ */
 export function makeCanvas(env: Env, div : HTMLElement) : HTMLCanvasElement {
     const canvas = document.createElement("canvas");
     canvas.id = env.domId("main-canvas");

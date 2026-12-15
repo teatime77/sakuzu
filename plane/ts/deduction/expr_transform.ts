@@ -1,3 +1,6 @@
+/**
+ * 数式変形を扱う。登録済みの幾何関係と選択された対象を使う。
+ */
 import type { Env } from "../env";
 import { addEquations, divideEquation, substitute, transpose } from "@algebra";
 import type { AbstractSpeech, Speech } from "@i18n";
@@ -12,13 +15,43 @@ import { MathEntity } from "../json";
 import { setEqualShapes } from "../relations";
 import { reasonMsg } from "./reasons";
 
+/**
+ * 数式変形の理由・選択項・変形後の式と表示を持つ要素。
+ */
 export class ExprTransform extends MathEntity implements EquationTextBlock {
+    /**
+     * 成立根拠を表す理由番号。
+     */
     reason : ExprTransformReason;
+    /**
+     * 対象の関係を表す数式。
+     */
     equation : App;
+    /**
+     * 選択または変形の対象となる数式の項。
+     */
     terms : Term[];
+    /**
+     * 説明や数式を表示する文字ブロック。
+     */
     textBlock : TextBlock;
 
-    constructor(env: Env, obj : { reason : ExprTransformReason, equation : App, terms : Term[]} ){
+    /**
+     * ExprTransformの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 成立根拠を表す理由番号。
+         */
+        reason : ExprTransformReason,
+        /**
+         * 対象の関係を表す数式。
+         */
+        equation : App,
+        /**
+         * 選択または変形の対象となる数式の項。
+         */
+        terms : Term[]} ){
         super(env, obj);
         this.reason   = obj.reason;
         this.equation = obj.equation;
@@ -26,32 +59,50 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
         this.textBlock = makeEquationTextBlock(env, this, this.equation);
     }
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "reason", "equation", "terms"
         ]);
     }
 
+    /**
+     * 自身と所有する数学的要素を指定配列へ追加する。
+     */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(this.textBlock);
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return new Reading(this, "", []);
     }
 
+    /**
+     * 記録した変形理由を指定の音声へ渡す。
+     */
     async speakExprTransform(speech : AbstractSpeech){
         const text = reasonMsg(this.reason);
 
         await speech.speak(text);
     }
 
+    /**
+     * 対象を画面に表示する。
+     */
     show(){
         this.textBlock.show();
     }
 
+    /**
+     * 対象を画面から非表示にする。
+     */
     hide(){
         this.textBlock.hide();
     }
@@ -59,10 +110,16 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
 
 console.log(`Loaded: expr-transform`);
 
+/**
+ * 対象がExprTransformのインスタンスかを判定する。
+ */
 export function isExprTransform(obj : any) : obj is ExprTransform {
     return obj instanceof ExprTransform;
 }
 
+/**
+ * 選択項を複製した式で移項し、結果と理由を持つ変形要素を返す。
+ */
 export async function makeExprTransformByTransposition(env: Env, term : Term, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform>{
     const [equation, term_cp] = term.cloneRoot();
     await transpose(equation, term_cp, textBlock.div, speech);
@@ -79,6 +136,9 @@ export async function makeExprTransformByTransposition(env: Env, term : Term, te
 /*
     a = e , b = e ⇒ a = b
 */
+/**
+ * 同じ式に等しい変数の等式を集め、変数どうしの等式を生成する。
+ */
 export async function makeExprTransformByEquality(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const refvars : RefVar[] = [];
     let   eq_expr : Term | undefined;
@@ -134,6 +194,9 @@ export async function makeExprTransformByEquality(env: Env, terms : Term[], text
     return exprTransform;
 }
 
+/**
+ * 選択した等式を辺ごとに加算し、変形結果を生成する。
+ */
 export async function makeExprTransformByAddEquation(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const divs = textBlocks.map(x => x.div);
     const equation = await addEquations(terms, divs, speech);
@@ -147,6 +210,9 @@ export async function makeExprTransformByAddEquation(env: Env, terms : Term[], t
     return exprTransform;
 }
 
+/**
+ * 選択した等式を使って項を代入し、変形結果を生成する。
+ */
 export async function makeExprTransformBySubstitution(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const equation = await substitute(terms[0], terms[1], textBlocks[0].div, textBlocks[1].div, speech);
 
@@ -159,6 +225,9 @@ export async function makeExprTransformBySubstitution(env: Env, terms : Term[], 
     return exprTransform;
 }
 
+/**
+ * 入力した式で等式の両辺を割り、変形結果を生成する。
+ */
 export async function makeExprTransformByDividingEquation(env: Env, root : App, mathText : string, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform | undefined> {
     const term = parseMath(mathText);
     const equation = await divideEquation(root, term, textBlock.div, speech);

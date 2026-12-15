@@ -1,3 +1,6 @@
+/**
+ * 図形の関係を述べる命題・入力した仮定と、その理由の表示・読み上げ。
+ */
 import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
@@ -14,18 +17,33 @@ import { MathEntity } from "./json";
 import { showAuxiliaryShapes, speakReason } from "./narration";
 import { Shape, Triangle } from "./shape";
 import type { StatementBuilder } from "./tool";
+/**
+ * 対象がStatementのインスタンスかを判定する。
+ */
 export function isStatement(obj : any) : obj is Statement {
     return obj instanceof Statement;
 }
 
+/**
+ * 対象がAssumptionのインスタンスかを判定する。
+ */
 export function isAssumption(obj : any) : obj is Assumption {
     return obj instanceof Assumption;
 }
 
+/**
+ * 理由や図形の種類を選択するメニューに使える列挙型。
+ */
 export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType |
 typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason;
 
+/**
+ * 証明の前提として入力した数式と、その文字表示。
+ */
 export class Assumption extends MathEntity implements EquationTextBlock {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("Assumption"),
@@ -35,16 +53,32 @@ export class Assumption extends MathEntity implements EquationTextBlock {
         };
     }
 
+    /**
+     * 対象の関係を表す数式。
+     */
     equation  : App;
+    /**
+     * 説明や数式を表示する文字ブロック。
+     */
     textBlock : TextBlock;
 
-    constructor(env: Env, obj : { equation : App } ){
+    /**
+     * Assumptionの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 対象の関係を表す数式。
+         */
+        equation : App } ){
         super(env, obj);
 
         this.equation = obj.equation;
         this.textBlock = makeEquationTextBlock(env, this, this.equation);
     }
 
+    /**
+     * 自身と所有する数学的要素を指定配列へ追加する。
+     */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         if(this.textBlock != undefined){
@@ -52,13 +86,22 @@ export class Assumption extends MathEntity implements EquationTextBlock {
         }
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return new Reading(this, "", []);
     }
 }
 
+/**
+ * 理由・選択図形・補助図形で関係を述べる命題。
+ */
 export class Statement extends Shape {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("Statement"),
@@ -71,13 +114,47 @@ export class Statement extends Shape {
     }
 
 
+    /**
+     * 成立根拠を表す理由番号。
+     */
     reason : number = 0;
+    /**
+     * 関係を説明する数式文字列。
+     */
     mathText : string = "";
+    /**
+     * 命題の数式表示に使うUI部品。
+     */
     latexBox? : LaTeXBox;
+    /**
+     * 理由や補助条件を示す図形の並び。
+     */
     auxiliaryShapes : MathEntity[] = [];
+    /**
+     * 命題の対象として選んだ数学的要素。
+     */
     selectedShapes : MathEntity[];
 
-    constructor(env: Env, obj : { reason? : number, shapes : MathEntity[], auxiliaryShapes? : MathEntity[], mathText? : string }){
+    /**
+     * Statementの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * 成立根拠を表す理由番号。
+         */
+        reason? : number,
+        /**
+         * 処理・関係の対象となる図形の並び。
+         */
+        shapes : MathEntity[],
+        /**
+         * 理由や補助条件を示す図形の並び。
+         */
+        auxiliaryShapes? : MathEntity[],
+        /**
+         * 関係を説明する数式文字列。
+         */
+        mathText? : string }){
         super(env, obj);
         this.selectedShapes = obj.shapes;
 
@@ -94,22 +171,34 @@ export class Statement extends Shape {
         }
     }
 
+    /**
+     * 再計算や順序設定で先に処理する依存先を返す。
+     */
     dependencies() : MathEntity[] {
         return this.selectedShapes as Shape[];
     }
 
+    /**
+     * 属性画面で扱うプロパティ名を返す。
+     */
     getProperties(){
         return super.getProperties().concat([
             "reason", "selectedShapes", "auxiliaryShapes", "mathText"
         ]);
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return new Reading(this, "", []);
     }
 
 
+    /**
+     * 命題のTeX表示と、命題ツールへ渡すクリック処理を持つ部品を生成する。
+     */
     makeTexUI() : LaTeXBox {
         return new LaTeXBox({
             parent : this.env.plane!.text_block,
@@ -121,12 +210,18 @@ export class Statement extends Shape {
         });
     }
 
+    /**
+     * 自身と所有する数学的要素を指定配列へ追加する。
+     */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(... this.selectedShapes);
         shapes.push(... this.auxiliaryShapes);
     }
 
+    /**
+     * 選択・依存・対象などの表示モードを設定する。
+     */
     setMode(mode : ShapeMode){
         super.setMode(mode);
         if(this.latexBox != undefined){
@@ -136,23 +231,35 @@ export class Statement extends Shape {
         }
     }
 
+    /**
+     * この図形の表示内容を作図ビューへ描画する。
+     */
     draw() : void {
         const shapes = this.auxiliaryShapes.concat(this.selectedShapes).filter(x => x instanceof Shape) as Shape[];
         shapes.filter(x => x.mode != ShapeMode.none).forEach(x => x.draw());
     }
 
+    /**
+     * 対象を画面に表示する。
+     */
     show(){
         if(this.latexBox != undefined){
             this.latexBox.show();
         }
     }
 
+    /**
+     * 対象を画面から非表示にする。
+     */
     hide(){
         if(this.latexBox != undefined){
             this.latexBox.hide();
         }
     }
 
+    /**
+     * 二つの三角形を別々の対象モードで順に強調する。
+     */
     async showSelectedShapes(){
         for(const shape of this.selectedShapes){
             shape.setMode(ShapeMode.target);
@@ -160,6 +267,9 @@ export class Statement extends Shape {
         }
     }
 
+    /**
+     * 理由と補助図形を先に示し、その後に命題を読み上げる。
+     */
     async showReasonAndStatement(speech : AbstractSpeech){
         if(this.reason != 0){
 
@@ -189,6 +299,9 @@ export class Statement extends Shape {
         await speech.waitEnd();
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 

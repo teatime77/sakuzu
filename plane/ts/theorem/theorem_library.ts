@@ -6,18 +6,45 @@ import { parseTheoremFormulaReferences } from "./theorem_formula";
 
 /** app/local-files.tsの読込関数を渡す。 */
 export interface TheoremLibraryFiles {
+    /**
+     * 指定フォルダー直下のファイル名を非同期で取得する契約。
+     */
     listFiles(folderPath: string): Promise<string[]>;
+    /**
+     * 指定パスのUTF-8テキストを非同期で取得する契約。
+     */
     readTextFile(filePath: string): Promise<string>;
 }
 
+/**
+ * 定理一覧に表示する名前・説明と、読込先のファイルパス。
+ */
 export interface TheoremListEntry {
+    /**
+     * 文書を読み込むプロジェクト内のファイルパス。
+     */
     readonly filePath: string;
+    /**
+     * 対象を識別・表示する名前。
+     */
     readonly name: string;
+    /**
+     * 一覧やプレビューへ表示する説明。
+     */
     readonly description?: string;
 }
 
+/**
+ * 配列とnullを除くオブジェクトかを判定する。
+ */
 function record(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }
+/**
+ * 有限の数値かを判定する。
+ */
 function finite(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
+/**
+ * 文字列が非負の安全な整数を表す図形IDかを判定する。
+ */
 function id(value: unknown): value is string { return typeof value === "string" && /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value)); }
 
 /** 現行version 3の操作形式を検証する。内部のOperationインスタンスは生成しない。 */
@@ -50,15 +77,27 @@ export function parseTheoremDocument(value: unknown): TheoremDocumentJSON {
         start: { drawing, claim: { formula: value.start.claim.formula } } }) as TheoremDocumentJSON;
 }
 
+/**
+ * 指定フォルダーの定理JSONを列挙・検証して読み込む。
+ */
 export class TheoremRepository {
-    constructor(readonly folderPath: string, private readonly files: TheoremLibraryFiles) {}
+    /**
+     * TheoremRepositoryの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 一覧取得・読込・保存の対象フォルダー。 */ readonly folderPath: string, /** 指定フォルダーの一覧とテキスト読込を提供する処理。 */ private readonly files: TheoremLibraryFiles) {}
 
+    /**
+     * 区切り文字を含まないJSON名だけを受け付け、指定フォルダー内のパスを返す。
+     */
     private filePath(name: string): string {
         if (!/\.json$/i.test(name) || /[\\/]/.test(name)) throw new Error("定理フォルダー直下のJSONファイルを指定してください。");
         const folder = this.folderPath.replace(/[\\/]+$/, "");
         return folder ? `${folder}/${name}` : name;
     }
 
+    /**
+     * 直下のJSONを名前順に読み、検証済みの定理の一覧を返す。
+     */
     async list(): Promise<readonly TheoremListEntry[]> {
         const names = (await this.files.listFiles(this.folderPath)).filter(name => /\.json$/i.test(name)).sort();
         return Promise.all(names.map(async name => {
@@ -68,12 +107,18 @@ export class TheoremRepository {
         }));
     }
 
+    /**
+     * 一覧のパスが指定フォルダー内にあることを確認して定理を読む。
+     */
     async load(entry: TheoremListEntry): Promise<TheoremDocumentJSON> {
         const name = entry.filePath.split("/").at(-1)!;
         if (this.filePath(name) !== entry.filePath) throw new Error("別のフォルダーの定理は読み込めません。");
         return this.read(entry.filePath);
     }
 
+    /**
+     * JSONを読み、形式を検証する。失敗にはファイルパスを付ける。
+     */
     private async read(filePath: string): Promise<TheoremDocumentJSON> {
         try { return parseTheoremDocument(JSON.parse(await this.files.readTextFile(filePath))); }
         catch (error) { throw new Error(`${filePath}: ${error instanceof Error ? error.message : String(error)}`); }

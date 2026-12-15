@@ -27,33 +27,95 @@ export type TheoremMatchDirection = 1 | -1;
 
 /** 点と線の対応集合。GAとGBには別のEnvのオブジェクトを使う。 */
 export type PointPairs = ReadonlyMap<Point, Point>;
+/**
+ * 定理側の直線から作図側の直線への対応。
+ */
 export type LinePairs = ReadonlyMap<AbstractLine, AbstractLine>;
 
 /** 単射の一組。逆向きのMapでもGB側の重複使用を検査する。 */
-export interface TheoremPointPair { readonly theorem: Point; readonly drawing: Point; }
+export interface TheoremPointPair {
+    /**
+     * 対応元となる定理側の要素。
+     */
+    readonly theorem: Point;
+    /**
+     * 対応先となる通常作図側の要素。
+     */
+    readonly drawing: Point; }
 
 /** directionはGAの正方向がGBの正方向・負方向のどちらへ対応するか。未確定なら省略する。 */
 export interface TheoremLinePair {
+    /**
+     * 対応元となる定理側の要素。
+     */
     readonly theorem: AbstractLine;
+    /**
+     * 対応先となる通常作図側の要素。
+     */
     readonly drawing: AbstractLine;
+    /**
+     * 直線の向きを表すベクトル。
+     */
     readonly direction?: TheoremMatchDirection;
 }
 
 /** 角度の腕。端点のない半直線も、交点と既存支持線で表せる。 */
 export interface TheoremMatchRay {
+    /**
+     * 有向辺や角の頂点。
+     */
     readonly vertex: Point;
+    /**
+     * 定義の参照元となる直線。
+     */
     readonly line: AbstractLine;
+    /**
+     * 直線の向きを表すベクトル。
+     */
     readonly direction: TheoremMatchDirection;
 }
 
 /** 同じ支持線でも反対側の半直線と取り違えないための対応。 */
-export interface TheoremRayPair { readonly theorem: TheoremMatchRay; readonly drawing: TheoremMatchRay; }
-export interface TheoremAnglePair { readonly theorem: Angle; readonly drawing: Angle; }
-export interface TheoremLengthPair { readonly theorem: LengthSymbol; readonly drawing: LengthSymbol; }
+export interface TheoremRayPair {
+    /**
+     * 対応元となる定理側の要素。
+     */
+    readonly theorem: TheoremMatchRay;
+    /**
+     * 対応先となる通常作図側の要素。
+     */
+    readonly drawing: TheoremMatchRay; }
+/**
+ * 定理側と作図側の角の対応。
+ */
+export interface TheoremAnglePair {
+    /**
+     * 対応元となる定理側の要素。
+     */
+    readonly theorem: Angle;
+    /**
+     * 対応先となる通常作図側の要素。
+     */
+    readonly drawing: Angle; }
+/**
+ * 定理側と作図側の寸法記号の対応。
+ */
+export interface TheoremLengthPair {
+    /**
+     * 対応元となる定理側の要素。
+     */
+    readonly theorem: LengthSymbol;
+    /**
+     * 対応先となる通常作図側の要素。
+     */
+    readonly drawing: LengthSymbol; }
 
 /** [a,b,c,d,e,f]で(x,y)を(ax+cy+e,bx+dy+f)へ移す、モデル座標から表示座標への変換。 */
 export type TheoremMatchDisplayTransform = CanvasDisplayTransform;
 
+/**
+ * グラフの隣接要素がない場合に共有する変更不可の空配列。
+ */
 const noGraphItems = Object.freeze([]);
 
 /** 登録済み図形の集合と逆引き。座標上で交わるだけの場所に点を作らない。 */
@@ -68,7 +130,13 @@ export class TheoremMatchingGraph {
     readonly angles: readonly Angle[];
     /** 2端点を持つ既存の寸法記号。 */
     readonly lengthSymbols: readonly LengthSymbol[];
+    /**
+     * 点から所属する直線への読取専用の隣接表。
+     */
     private readonly pointLines = new Map<Point, readonly AbstractLine[]>();
+    /**
+     * 直線から所属する点への読取専用の隣接表。
+     */
     private readonly linePoints = new Map<AbstractLine, readonly Point[]>();
     /** 対象集合を固定し、登録済みの点と線の結合関係の逆引きを用意する。 */
     constructor(env: Env, points: readonly Point[], lines: readonly AbstractLine[], angles: readonly Angle[], lengthSymbols: readonly LengthSymbol[]) {
@@ -117,31 +185,73 @@ export class TheoremMatchingGraph {
 
 /** 腕の入れ替えや端点の組を、一体として試行するための初期対応候補。 */
 export interface TheoremMatchSeedAlternative {
+    /**
+     * 定理側から作図側への点の対応。
+     */
     readonly pointPairs: readonly TheoremPointPair[];
+    /**
+     * 定理側から作図側への直線の対応。
+     */
     readonly linePairs: readonly TheoremLinePair[];
+    /**
+     * 頂点・直線・向きで表す有向辺の対応。
+     */
     readonly rayPairs: readonly TheoremRayPair[];
+    /**
+     * 選択した角から導入する角の対応。
+     */
     readonly anglePair?: TheoremAnglePair;
+    /**
+     * 選択した寸法記号から導入する長さの対応。
+     */
     readonly lengthPair?: TheoremLengthPair;
 }
 
 // 長さの一致は検査しない。丸め誤差で向きが反転しないための、無次元の許容値。
+/**
+ * 向きと順序の判定に使う無次元の許容誤差。長さの一致判定には使わない。
+ */
 const orderTolerance = 1e-9;
+/**
+ * 尺度に応じた許容誤差内を0とし、値の符号を返す。
+ */
 function sign(value: number, scale = 1): -1 | 0 | 1 {
     return Math.abs(value) <= orderTolerance * scale ? 0 : value > 0 ? 1 : -1;
 }
+/**
+ * 表示変換の線形成分だけを二次元ベクトルへ適用する。
+ */
 function vector(matrix: TheoremMatchDisplayTransform, value: Vec2): Vec2 {
     return new Vec2(matrix[0] * value.x + matrix[2] * value.y, matrix[1] * value.x + matrix[3] * value.y);
 }
+/**
+ * 表示変換の線形成分の行列式を返す。
+ */
 function determinant(matrix: TheoremMatchDisplayTransform): number { return matrix[0] * matrix[3] - matrix[1] * matrix[2]; }
+/**
+ * 六成分が有限で、線形成分が可逆な表示変換かを判定する。
+ */
 function validTransform(matrix: TheoremMatchDisplayTransform): boolean {
     return matrix.length === 6 && matrix.every(Number.isFinite) && Number.isFinite(determinant(matrix)) && determinant(matrix) !== 0;
 }
+/**
+ * ベクトル長を尺度にして、外積の符号を判定する。
+ */
 function crossSign(a: Vec2, b: Vec2): -1 | 0 | 1 { return sign(a.cross(b), a.len() * b.len()); }
+/**
+ * ベクトル長を尺度にして、指定方向への射影の符号を判定する。
+ */
 function projectionSign(delta: Vec2, direction: Vec2): -1 | 0 | 1 { return sign(delta.dot(direction), delta.len() * direction.len()); }
+/**
+ * 二組の向きの回転方向が一致するかを、同一直線の場合も含めて判定する。
+ */
 function sameRayTurn(a: Vec2, b: Vec2, x: Vec2, y: Vec2): boolean {
     const turn = crossSign(a, b);
     return turn === crossSign(x, y) && (turn !== 0 || projectionSign(a, b) === projectionSign(x, y));
 }
+/**
+ * 角を構成する二辺を、頂点・直線・向きの組で返す。
+ */
 function angleRays(angle: Angle): readonly TheoremMatchRay[] {
     return [{vertex: angle.intersection, line: angle.lineA, direction: angle.directionA as TheoremMatchDirection},
         {vertex: angle.intersection, line: angle.lineB, direction: angle.directionB as TheoremMatchDirection}];
@@ -225,6 +335,9 @@ export class TheoremMatchingOrder {
         const {graphA} = state.input;
         const lines = graphA.linesThroughPoint(pair.theorem).filter(line => state.linePairs.has(line));
         // 支持線はπ周期。同じ支持線上の別オブジェクトは同じ角度の群として扱う。
+        /**
+         * 直線の向きを半周で正規化したラジアン角として返す。
+         */
         const angle = (v: Vec2): number => (Math.atan2(v.y, v.x) % Math.PI + Math.PI) % Math.PI;
         const ordered = lines.map(line => ({a: angle(vector(this.theoremTransform, line.e)),
             b: angle(vector(this.drawingTransform, state.linePairs.get(line)!.e))})).sort((x, y) => x.a - y.a);
@@ -265,9 +378,21 @@ export class TheoremMatchingOrder {
 
 /** 事前指定のID対応は既存の定理ブラウザーと共通の形式で受け取る。 */
 export interface TheoremMatchingInput {
+    /**
+     * 照合元となる定理側の幾何グラフ。
+     */
     readonly graphA: TheoremMatchingGraph;
+    /**
+     * 照合先となる通常作図側の幾何グラフ。
+     */
     readonly graphB: TheoremMatchingGraph;
+    /**
+     * 利用者が明示的に指定した定理側と作図側の対応。
+     */
     readonly anchors: readonly TheoremCorrespondence[];
+    /**
+     * 図形の依存順序を表す番号。
+     */
     readonly order: TheoremMatchingOrder;
 }
 
@@ -276,27 +401,81 @@ export type TheoremMatchChange = "unchanged" | "changed" | "conflict";
 
 /** 枝ごとの対応集合と候補集合。図形・Envの関係集合は書き換えない。 */
 export class TheoremMatchState {
+    /**
+     * 現在確定した定理側から作図側への点の対応表。
+     */
     private points = new Map<Point, Point>();
+    /**
+     * 現在確定した定理側から作図側への直線の対応表。
+     */
     private lines = new Map<AbstractLine, AbstractLine>();
+    /**
+     * 対応する直線の正方向の一致・反転。
+     */
     private directions = new Map<AbstractLine, TheoremMatchDirection>();
+    /**
+     * 伝播中に保持する有向辺の対応。
+     */
     private rays: TheoremRayPair[] = [];
+    /**
+     * 現在確定した定理側から作図側への角の対応表。
+     */
     private angles = new Map<Angle, Angle>();
+    /**
+     * 伝播中に確定した寸法記号の対応。
+     */
     private lengths = new Map<LengthSymbol, LengthSymbol>();
+    /**
+     * 作図側から定理側への点の逆対応。一対一を確認する。
+     */
     private reversePoints = new Map<Point, Point>();
+    /**
+     * 作図側から定理側への直線の逆対応。一対一を確認する。
+     */
     private reverseLines = new Map<AbstractLine, AbstractLine>();
+    /**
+     * 定理側の各点に残っている作図側の候補集合。
+     */
     private pointDomains = new Map<Point, Set<Point>>();
+    /**
+     * 定理側の各直線に残っている作図側の候補集合。
+     */
     private lineDomains = new Map<AbstractLine, Set<AbstractLine>>();
+    /**
+     * 現在の対応・候補が矛盾しているかどうか。
+     */
     private failed = false;
+    /**
+     * 現在確定している定理側から作図側への点の対応を返す。
+     */
     get pointPairs(): PointPairs { return this.points; }
+    /**
+     * 現在確定している定理側から作図側への直線の対応を返す。
+     */
     get linePairs(): LinePairs { return this.lines; }
+    /**
+     * 対応する直線の正方向どうしの一致・反転を返す。
+     */
     get lineDirections(): ReadonlyMap<AbstractLine, TheoremMatchDirection> { return this.directions; }
+    /**
+     * 頂点・直線・向きを含む有向辺の対応を返す。
+     */
     get rayPairs(): readonly TheoremRayPair[] { return this.rays; }
+    /**
+     * 現在確定している角の対応を返す。
+     */
     get anglePairs(): ReadonlyMap<Angle, Angle> { return this.angles; }
+    /**
+     * 現在確定している寸法記号の対応を返す。
+     */
     get lengthPairs(): ReadonlyMap<LengthSymbol, LengthSymbol> { return this.lengths; }
+    /**
+     * 対応候補が矛盾した状態になっているかを返す。
+     */
     get hasConflict(): boolean { return this.failed; }
 
     /** 度数はGBの余分な図形を許す下限として使う。点の事前対応もここで反映する。 */
-    constructor(readonly input: TheoremMatchingInput) {
+    constructor(/** 照合する二つのグラフ・表示変換・明示的対応。 */ readonly input: TheoremMatchingInput) {
         const {graphA: a, graphB: b} = input;
         for (const point of a.points) this.pointDomains.set(point, new Set(b.points.filter(candidate => b.linesThroughPoint(candidate).length >= a.linesThroughPoint(point).length)));
         for (const line of a.lines) this.lineDomains.set(line, new Set(b.lines.filter(candidate => b.pointsOnLine(candidate).length >= a.pointsOnLine(line).length)));
@@ -316,6 +495,9 @@ export class TheoremMatchState {
         return copy;
     }
 
+    /**
+     * 候補範囲と逆対応の一意性を確認し、点の対応を拘束する。
+     */
     bindPoint({theorem, drawing}: TheoremPointPair): TheoremMatchChange {
         if (this.failed || !this.pointDomains.get(theorem)?.has(drawing) || this.reversePoints.has(drawing) && this.reversePoints.get(drawing) !== theorem) return this.conflict();
         const previous = this.points.get(theorem);
@@ -324,6 +506,9 @@ export class TheoremMatchState {
         return "changed";
     }
 
+    /**
+     * 候補範囲・逆対応・向きの整合を確認し、直線の対応を拘束する。
+     */
     bindLine({theorem, drawing, direction}: TheoremLinePair): TheoremMatchChange {
         if (this.failed || !this.lineDomains.get(theorem)?.has(drawing) || this.reverseLines.has(drawing) && this.reverseLines.get(drawing) !== theorem) return this.conflict();
         if (this.lines.has(theorem) && this.lines.get(theorem) !== drawing) return this.conflict();
@@ -336,6 +521,9 @@ export class TheoremMatchState {
         return changed ? "changed" : "unchanged";
     }
 
+    /**
+     * 頂点の直線への所属と向きを確認し、有向辺の対応を点・直線へ伝える。
+     */
     bindRay(pair: TheoremRayPair): TheoremMatchChange {
         const {theorem: a, drawing: b} = pair;
         if (!this.input.graphA.pointsOnLine(a.line).includes(a.vertex) || !this.input.graphB.pointsOnLine(b.line).includes(b.vertex)
@@ -374,6 +562,9 @@ export class TheoremMatchState {
         return result;
     }
 
+    /**
+     * 点の候補を仮に拘束し、現在の対応と両立する候補だけを返す。
+     */
     pointCandidates(point: Point): readonly Point[] {
         if (this.failed) return [];
         return [...this.pointDomains.get(point) ?? []].filter(drawing => {
@@ -381,6 +572,9 @@ export class TheoremMatchState {
             return trial.bindPoint({theorem: point, drawing}) !== "conflict" && compatibleState(trial);
         });
     }
+    /**
+     * 直線の候補を仮に拘束し、現在の対応と両立する候補だけを返す。
+     */
     lineCandidates(line: AbstractLine): readonly AbstractLine[] {
         if (this.failed) return [];
         return [...this.lineDomains.get(line) ?? []].filter(drawing => {
@@ -389,6 +583,9 @@ export class TheoremMatchState {
         });
     }
 
+    /**
+     * 点の候補を許可集合との共通部分へ絞る。候補がなくなると矛盾にする。
+     */
     restrictPoints(point: Point, allowed: readonly Point[]): TheoremMatchChange {
         const previous = this.pointDomains.get(point);
         if (this.failed || !previous) return this.conflict();
@@ -398,6 +595,9 @@ export class TheoremMatchState {
         const binding = next.size === 1 ? this.bindPoint({theorem: point, drawing: next.values().next().value!}) : "unchanged";
         return mergeChanges(next.size === previous.size ? "unchanged" : "changed", binding);
     }
+    /**
+     * 直線の候補を許可集合との共通部分へ絞る。候補がなくなると矛盾にする。
+     */
     restrictLines(line: AbstractLine, allowed: readonly AbstractLine[]): TheoremMatchChange {
         const previous = this.lineDomains.get(line);
         if (this.failed || !previous) return this.conflict();
@@ -413,9 +613,15 @@ export class TheoremMatchState {
         return !this.failed && this.points.size === a.points.length && this.lines.size === a.lines.length
             && this.angles.size === a.angles.length && this.lengths.size === a.lengthSymbols.length;
     }
+    /**
+     * 矛盾の発生を保持し、conflictを返す。
+     */
     private conflict(): "conflict" { this.failed = true; return "conflict"; }
 }
 
+/**
+ * 二つの更新結果を矛盾・変更あり・変更なしの優先順でまとめる。
+ */
 function mergeChanges(a: TheoremMatchChange, b: TheoremMatchChange): TheoremMatchChange {
     return a === "conflict" || b === "conflict" ? "conflict" : a === "changed" || b === "changed" ? "changed" : "unchanged";
 }
@@ -437,12 +643,39 @@ function compatibleState(state: TheoremMatchState): boolean {
 
 /** 候補が複数のときに分岐する対象。孤立・非連結成分の対象も選べる。 */
 export type TheoremMatchBranch =
-    | { readonly kind: "point"; readonly theorem: Point; readonly candidates: readonly Point[] }
-    | { readonly kind: "line"; readonly theorem: AbstractLine; readonly candidates: readonly AbstractLine[] };
+    | {
+    /**
+     * 対象や処理の種類を区別する文字列。
+     */
+    readonly kind: "point";
+    /**
+     * 対応元となる定理側の要素。
+     */
+    readonly theorem: Point;
+    /**
+     * 次の探索分岐で試す作図側の候補。
+     */
+    readonly candidates: readonly Point[] }
+    | {
+    /**
+     * 対象や処理の種類を区別する文字列。
+     */
+    readonly kind: "line";
+    /**
+     * 対応元となる定理側の要素。
+     */
+    readonly theorem: AbstractLine;
+    /**
+     * 次の探索分岐で試す作図側の候補。
+     */
+    readonly candidates: readonly AbstractLine[] };
 
 /** 対応の追加・候補削除がなくなるまで、結合と順序の制約を伝播する。 */
 export class TheoremMatchPropagator {
-    constructor(readonly input: TheoremMatchingInput) {}
+    /**
+     * TheoremMatchPropagatorの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 照合する二つのグラフ・表示変換・明示的対応。 */ readonly input: TheoremMatchingInput) {}
     /** 固定点まで反復する。conflictの場合はその枝を破棄する。 */
     propagate(state: TheoremMatchState): "stable" | "conflict" {
         if (state.input !== this.input) throw new Error("異なる探索入力の状態は使えません。");
@@ -523,26 +756,82 @@ export class TheoremMatchPropagator {
 
 /** 最終検査を通った完全な対応。返却時にMapや配列の内容を固定・コピーする。 */
 export interface TheoremMatchSolution {
+    /**
+     * 定理側から作図側への点の対応。
+     */
     readonly pointPairs: PointPairs;
+    /**
+     * 定理側から作図側への直線の対応。
+     */
     readonly linePairs: LinePairs;
+    /**
+     * 対応する直線の正方向どうしの一致・反転。
+     */
     readonly lineDirections: ReadonlyMap<AbstractLine, TheoremMatchDirection>;
+    /**
+     * 頂点・直線・向きで表す有向辺の対応。
+     */
     readonly rayPairs: readonly TheoremRayPair[];
+    /**
+     * 定理側から作図側への角の対応。
+     */
     readonly anglePairs: ReadonlyMap<Angle, Angle>;
+    /**
+     * 定理側から作図側への寸法記号の対応。
+     */
     readonly lengthPairs: ReadonlyMap<LengthSymbol, LengthSymbol>;
 }
 
 /** 完全解ごとに対応先が異なる点について、追加指定を依頼する。 */
 export interface TheoremAdditionalPointRequest {
+    /**
+     * 対応元となる定理側の要素。
+     */
     readonly theorem: Point;
+    /**
+     * 追加の対応指定で選べる作図側の点。
+     */
     readonly drawingCandidates: readonly Point[];
 }
 
 /** 完全解の数で判定する。線だけが曖昧ならpointRequestを作らない。 */
 export type TheoremMatchingResult =
-    | { readonly status: "invalid_input"; readonly errors: readonly string[] }
-    | { readonly status: "no_match" }
-    | { readonly status: "unique"; readonly solution: TheoremMatchSolution }
-    | { readonly status: "ambiguous"; readonly solutions: readonly TheoremMatchSolution[]; readonly pointRequest?: TheoremAdditionalPointRequest };
+    | {
+    /**
+     * 入力不正・解なし・一意・複数候補を区別する照合結果。
+     */
+    readonly status: "invalid_input";
+    /**
+     * 入力や照合条件を満たさなかった理由の一覧。
+     */
+    readonly errors: readonly string[] }
+    | {
+    /**
+     * 入力不正・解なし・一意・複数候補を区別する照合結果。
+     */
+    readonly status: "no_match" }
+    | {
+    /**
+     * 入力不正・解なし・一意・複数候補を区別する照合結果。
+     */
+    readonly status: "unique";
+    /**
+     * 一意に確定した図形の対応。
+     */
+    readonly solution: TheoremMatchSolution }
+    | {
+    /**
+     * 入力不正・解なし・一意・複数候補を区別する照合結果。
+     */
+    readonly status: "ambiguous";
+    /**
+     * 複数の対応が残ったときの解の一覧。
+     */
+    readonly solutions: readonly TheoremMatchSolution[];
+    /**
+     * 解を区別するため利用者へ求める追加の点の対応。
+     */
+    readonly pointRequest?: TheoremAdditionalPointRequest };
 
 /** 制約伝播とバックトラックを組み合わせ、相異なる完全解を探索する。 */
 export class TheoremGraphMatcher {
@@ -566,7 +855,15 @@ export class TheoremGraphMatcher {
     }
     /** 対応済み部分の近傍を優先し、残れば非連結成分も含めて候補数最少の対象を選ぶ。 */
     selectBranch(state: TheoremMatchState): TheoremMatchBranch | undefined {
-        const branches: {branch: TheoremMatchBranch; nearby: boolean}[] = [];
+        const branches: {
+            /**
+             * 未確定の対応を一つ選んだ探索分岐。
+             */
+            branch: TheoremMatchBranch;
+            /**
+             * 照合の候補選択で近傍として扱うかどうか。
+             */
+            nearby: boolean}[] = [];
         const a = state.input.graphA;
         for (const point of a.points) if (!state.pointPairs.has(point)) branches.push({branch: {kind: "point", theorem: point, candidates: state.pointCandidates(point)},
             nearby: a.linesThroughPoint(point).some(line => state.linePairs.has(line))});
@@ -597,20 +894,53 @@ export class TheoremGraphMatcher {
 
 /** Object.freeze(Map)ではsetを禁止できないため、変更メソッドを持たないコピーを返す。 */
 class ImmutableMap<K, V> implements ReadonlyMap<K, V> {
+    /**
+     * 外部から直接変更できない内部の対応表。
+     */
     readonly #data: Map<K, V>;
+    /**
+     * ImmutableMapの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(entries: Iterable<readonly [K, V]>) { this.#data = new Map(entries); Object.freeze(this); }
+    /**
+     * 読み取り専用に保持する対応表の要素数を返す。
+     */
     get size(): number { return this.#data.size; }
+    /**
+     * 指定キーに対応する値を返す。
+     */
     get(key: K): V | undefined { return this.#data.get(key); }
+    /**
+     * 指定キーが登録されているかを返す。
+     */
     has(key: K): boolean { return this.#data.has(key); }
+    /**
+     * キーと値の組を列挙する。
+     */
     entries(): MapIterator<[K, V]> { return this.#data.entries(); }
+    /**
+     * 登録されたキーを列挙する。
+     */
     keys(): MapIterator<K> { return this.#data.keys(); }
+    /**
+     * 登録された値を列挙する。
+     */
     values(): MapIterator<V> { return this.#data.values(); }
+    /**
+     * キーと値の組を順に列挙する。
+     */
     [Symbol.iterator](): MapIterator<[K, V]> { return this.entries(); }
+    /**
+     * 各キーと値を、この読み取り専用の表を渡して処理する。
+     */
     forEach(callback: (value: V, key: K, map: ReadonlyMap<K, V>) => void, thisArg?: unknown): void {
         this.#data.forEach((value, key) => callback.call(thisArg, value, key, this));
     }
 }
 
+/**
+ * 確定状態から直線の向きを補い、外部へ公開する変更不可の解を作る。
+ */
 function captureSolution(state: TheoremMatchState): TheoremMatchSolution {
     const directions = new Map(state.lineDirections);
     for (const [line, target] of state.linePairs) if (!directions.has(line)) {
@@ -627,6 +957,9 @@ function captureSolution(state: TheoremMatchState): TheoremMatchSolution {
         rayPairs: Object.freeze([...state.rayPairs]), anglePairs: new ImmutableMap(state.anglePairs), lengthPairs: new ImmutableMap(state.lengthPairs)});
 }
 
+/**
+ * IDで整列した対応の文字列表現を返し、同じ解の重複を見分ける。
+ */
 function solutionKey(solution: TheoremMatchSolution): string {
     return JSON.stringify([solution.pointPairs, solution.linePairs, solution.anglePairs, solution.lengthPairs].map(pairs =>
         [...pairs].map(([a, b]) => [a.id, b.id]).sort((x, y) => x[0].localeCompare(y[0]))));
@@ -634,12 +967,24 @@ function solutionKey(solution: TheoremMatchSolution): string {
 
 /** 複数解の点・線を色で示し、追加の点対応を受け取る表示接続。 */
 export class TheoremMatchingPresenter {
+    /**
+     * 照合結果を強調する前の図形の表示モード。
+     */
     private readonly savedModes = new Map<Shape, ShapeMode>();
+    /**
+     * 対象の寿命が終わるとイベントや待機を解除する制御器。
+     */
     private readonly lifetime = new AbortController();
+    /**
+     * 待機中の追加点の選択要求を終了する処理。
+     */
     private cancelRequest?: () => void;
+    /**
+     * 終了処理が済んでいるかどうか。
+     */
     private disposed = false;
     /** 選択モードだけを一時変更する。図形の色プロパティ・関係・操作履歴は変更しない。 */
-    constructor(readonly theoremEnv: Env, readonly drawingEnv: Env) {
+    constructor(/** 対応元となる定理側の環境。 */ readonly theoremEnv: Env, /** 対応先となる通常作図側の環境。 */ readonly drawingEnv: Env) {
         if (theoremEnv === drawingEnv) throw new Error("定理と作図には別のEnvが必要です。");
         for (const env of [theoremEnv, drawingEnv]) env.lifetime.signal.addEventListener("abort", () => this.dispose(), {signal: this.lifetime.signal});
     }
@@ -662,6 +1007,9 @@ export class TheoremMatchingPresenter {
         request.drawingCandidates.forEach(point => this.highlight(point, ShapeMode.target1));
         return new Promise(resolve => {
             const events = new AbortController(), canvas = this.drawingEnv.view.canvas;
+            /**
+             * 追加点の選択イベントを解除し、選択した対応または取消を待機元へ返す。
+             */
             const finish = (drawing?: Point): void => {
                 events.abort(); this.cancelRequest = undefined;
                 resolve(drawing ? {theorem: request.theorem, drawing} : undefined);
@@ -689,6 +1037,9 @@ export class TheoremMatchingPresenter {
     }
     /** 表示用イベント接続を破棄する。両Env自体は破棄しない。 */
     dispose(): void { this.clear(); this.disposed = true; this.lifetime.abort(); }
+    /**
+     * 対象の強調表示を指定した状態へ切り替える。
+     */
     private highlight(shape: Shape, mode: ShapeMode): void {
         if (!this.savedModes.has(shape)) this.savedModes.set(shape, shape.mode);
         shape.setMode(mode); shape.env.view.dirty = true;
@@ -773,6 +1124,9 @@ export function validateTheoremMatchSolution(input: TheoremMatchingInput, soluti
     const errors = [...validateTheoremMatchingInput(input)];
     if (errors.length) return errors;
     const {graphA: a, graphB: b, order} = input;
+    /**
+     * 対応が定理側の全要素を過不足なく含み、作図側の要素へ一対一で写るかを検査する。
+     */
     const checkPairs = <T>(pairs: ReadonlyMap<T, T>, sources: readonly T[], targets: readonly T[]): void => {
         if (pairs.size !== sources.length || sources.some(source => !pairs.has(source)) || [...pairs.keys()].some(source => !sources.includes(source))
             || [...pairs.values()].some(target => !targets.includes(target)) || new Set(pairs.values()).size !== pairs.size) errors.push("全図形の単射対応が成立していません。");
@@ -843,6 +1197,9 @@ export function createTheoremAdditionalPointRequest(input: TheoremMatchingInput,
 /** 構成要素の候補枝をまたいで同じ対応だけを、確定した図形として数える。 */
 function commonBindingCount(states: readonly TheoremMatchState[]): number {
     if (!states.length) return 0;
+    /**
+     * 複数の候補解で共通する対応の数を返す。
+     */
     const count = <T>(maps: readonly ReadonlyMap<T, T>[]): number => [...maps[0]].filter(([a, b]) => maps.every(map => map.get(a) === b)).length;
     return count(states.map(state => state.pointPairs)) + count(states.map(state => state.linePairs))
         + count(states.map(state => state.anglePairs)) + count(states.map(state => state.lengthPairs));

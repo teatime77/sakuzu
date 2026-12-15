@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- 起点URLから作図画面へ移動する入口。起動パラメーターはそのまま引き継ぐ。 -->
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
@@ -8,6 +9,7 @@
 <body>
     <a href="./plane/index.html?mode=edit">作図を開く</a>
     <script>
+        // 明示したmodeを優先し、未指定の場合は編集モードで作図を開く。
         const target = new URL("./plane/index.html", location.href);
         target.search = location.search;
         if (!target.searchParams.has("mode")) {

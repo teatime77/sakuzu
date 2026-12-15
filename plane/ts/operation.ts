@@ -1,3 +1,6 @@
+/**
+ * 作図の入力を操作記録として表現し、操作JSONの読込・保存を行う。図形JSONとは別形式。
+ */
 import type { Env } from "./env";
 /** 操作の記録形式と、文字入力・JSON読込・保存。 */
 import { assert, msg, MyError, Vec2 } from "@i18n";
@@ -10,54 +13,111 @@ import type { TextBlock } from "./json";
 import { isTextBlock } from "./json";
 import type { Point, Shape } from "./shape";
 import { isShape } from "./shape";
+/**
+ * 対象がToolSelectionのインスタンスかを判定する。
+ */
 export function isToolSelection(obj : any) : obj is ToolSelection {
     return obj instanceof ToolSelection;
 }
 
+/**
+ * 対象がEnumSelectionのインスタンスかを判定する。
+ */
 export function isEnumSelection(obj : any) : obj is EnumSelection {
     return obj instanceof EnumSelection;
 }
 
+/**
+ * 対象がTextPromptのインスタンスかを判定する。
+ */
 export function isTextPrompt(obj : any) : obj is TextPrompt {
     return obj instanceof TextPrompt;
 }
 
+/**
+ * 対象がPropertySettingのインスタンスかを判定する。
+ */
 export function isPropertySetting(obj : any) : obj is PropertySetting {
     return obj instanceof PropertySetting;
 }
 
+/**
+ * 対象がClickShapeのインスタンスかを判定する。
+ */
 export function isClickShape(obj : any) : obj is ClickShape {
     return obj instanceof ClickShape;
 }
 
+/**
+ * 再生できる一回の入力と、その時点の図形・関係履歴の位置。
+ */
 export abstract class Operation {
+    /**
+     * この環境で操作を識別する連番。
+     */
     operationId : number;
+    /**
+     * 操作のまとまりを確定した時点の図形数。
+     */
     shapesLength = NaN;
+    /**
+     * 操作のまとまりを確定した時点の関係変更数。
+     */
     relationLogsLength = NaN;
 
+    /**
+     * 対象を文字列で表現する。
+     */
     abstract toString() : string;
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     abstract toJson() : any;
 
-    constructor(readonly env: Env){
+    /**
+     * Operationの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env){
         this.operationId = env.entity.Operation__maxId++;
     }
 
+    /**
+     * 操作の記録内容を診断用の文字列で返す。
+     */
     dump() : string {
         return this.toString();
     }
 }
 
+/**
+ * 作図座標・選択した図形・生成した点を記録するクリック入力。
+ */
 export class ClickShape extends Operation {
+    /**
+     * 対象の位置。
+     */
     position : Vec2;
+    /**
+     * クリック・選択の対象となる図形ID。
+     */
     shapeId : string | undefined;
+    /**
+     * このクリックで新しく作った点。
+     */
     createdPoint? : Point;
 
+    /**
+     * ClickShapeの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, position : Vec2, shapeId : string | undefined){
         super(env);
         this.position = position;
         this.shapeId    = shapeId;
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         let shape_str = "";
 
@@ -67,6 +127,9 @@ export class ClickShape extends Operation {
             shape_str = `${this.shapeId} ${shape.constructor.name}`;
         }
 
+        /**
+         * 座標の絶対値に応じて小数点以下の桁数を切り替える。
+         */
         const fnc = (n:number)=>(10 < Math.abs(n) ? n.toFixed(1) : n.toFixed(2));
 
         const x = fnc(this.position.x);
@@ -75,6 +138,9 @@ export class ClickShape extends Operation {
         return `click ${x} ${y} ${shape_str}`;
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         const result: any = {
             op: "click",
@@ -89,6 +155,9 @@ export class ClickShape extends Operation {
         return result;
     }
 
+    /**
+     * 操作の記録内容を診断用の文字列で返す。
+     */
     dump() : string {
         if(this.createdPoint == undefined){
             return this.toString();
@@ -99,16 +168,31 @@ export class ClickShape extends Operation {
     }
 }
 
+/**
+ * 文字ブロックのIDと式内のパスで選択項を記録する入力。
+ */
 export class ClickTerm extends Operation {
+    /**
+     * 数式の選択元となる文字ブロックのID。
+     */
     textBlock_id : string;
+    /**
+     * ルートから選択項へ至る引数番号の列。
+     */
     indexes : number[];
 
+    /**
+     * ClickTermの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, textBlock_id : string, indexes : number[]){
         super(env);
         this.textBlock_id = textBlock_id;
         this.indexes = indexes.slice();
     }
 
+    /**
+     * 保存した文字ブロックIDとパスから、現在の数式内の選択項を解決する。
+     */
     getTextBlockTerm() : [TextBlock, Term] {
         let textBlock = this.env.view!.allShapes().find(x => x.id == this.textBlock_id) as TextBlock;
         if(!( isTextBlock(textBlock)) || textBlock.getEquation() == undefined){
@@ -128,6 +212,9 @@ export class ClickTerm extends Operation {
         return [textBlock, term];
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         if(this.indexes.length == 0){
             msg(`no indexes:term ${this.textBlock_id}`);
@@ -135,6 +222,9 @@ export class ClickTerm extends Operation {
         return `term ${this.textBlock_id}  ${this.indexes.join(":")}`;
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         const result: any = {
             op: "term",
@@ -146,83 +236,161 @@ export class ClickTerm extends Operation {
     }
 }
 
+/**
+ * 文字ブロックIDと引数番号列から項クリックの記録を生成する。
+ */
 export function makeClickTerm(env: Env, textBlock_id : string, indexes : number[]) : ClickTerm {
     return new ClickTerm(env, textBlock_id, indexes);
 }
 
+/**
+ * 選択したツールのクラス名を記録する入力。
+ */
 export class ToolSelection extends Operation {
+    /**
+     * 選択・確定したツールのクラス名。
+     */
     toolName : string;
 
+    /**
+     * ToolSelectionの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, tool_name : string){
         super(env);
         this.toolName = tool_name;
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         return `tool  ${this.toolName}`;
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         return { op: "tool", name: this.toolName };
     }
 }
 
+/**
+ * ツールの確定操作を記録する入力。
+ */
 export class ToolFinish extends Operation {
+    /**
+     * 選択・確定したツールのクラス名。
+     */
     toolName : string;
 
+    /**
+     * ToolFinishの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, tool_name : string){
         super(env);
         this.toolName = tool_name;
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         return `finish  ${this.toolName}`;
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         return { op: "finish", name: this.toolName };
     }
 }
 
+/**
+ * メニューで選んだ列挙値を記録する入力。
+ */
 export class EnumSelection extends Operation {
+    /**
+     * 対象が保持する値。
+     */
     value     : number;
 
+    /**
+     * EnumSelectionの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, value : number){
         super(env);
         this.value = value;
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         return `enum  ${this.value}`;
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         return { op: "enum", value: this.value };
     }
 }
 
+/**
+ * 入力ダイアログに指定した文字列を記録する入力。
+ */
 export class TextPrompt extends Operation {
+    /**
+     * 表示または処理の対象となる文字列。
+     */
     text : string;
 
+    /**
+     * TextPromptの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, text : string){
         super(env);
         this.text = text;
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         return `text  '${this.text}'`;
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         return { op: "text", text: this.text };
     }
 }
 
+/**
+ * 変更した要素のID・属性名・値を記録する入力。
+ */
 export class PropertySetting extends Operation {
+    /**
+     * 参照や識別に用いるID。
+     */
     id    : string;
+    /**
+     * 対象を識別・表示する名前。
+     */
     name  : string;
+    /**
+     * 対象が保持する値。
+     */
     value : string | number;
 
+    /**
+     * PropertySettingの初期状態を、定義に必要な引数と参照から設定する。
+     */
     constructor(env: Env, id : string, name : string, value : string | number){
         super(env);
         this.id    = id;
@@ -231,6 +399,9 @@ export class PropertySetting extends Operation {
         // msg(`========== Property-Setting:${name} [${value}] ==================================================`)
     }
 
+    /**
+     * 対象を文字列で表現する。
+     */
     toString() : string {
         if(typeof this.value == "string"){
 
@@ -242,6 +413,9 @@ export class PropertySetting extends Operation {
         }
     }
 
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     toJson() : any {
         const result: any = {
             op: "property",
@@ -256,6 +430,9 @@ export class PropertySetting extends Operation {
 
 console.log(`Loaded: operation`);
 
+/**
+ * 通常は入力を受け付け、再生中は記録したTextPromptから文字列を取得する。
+ */
 export function inputTextPrompt(env: Env, message : string) : string | null {
     let text : string | null;
 
@@ -281,6 +458,9 @@ export function inputTextPrompt(env: Env, message : string) : string | null {
     return text;
 }
 
+/**
+ * version 3以降の操作オブジェクト列を検証し、各入力クラスへ復元する。
+ */
 export async function loadOperationsJSON(env: Env, data: any): Promise<Operation[]> {
     if(data == null || !Array.isArray(data.operations)
         || (data.version !== undefined && (typeof data.version !== "number" || !Number.isFinite(data.version) || data.version < 3))
@@ -343,6 +523,9 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
     return operations;
 }
 
+/**
+ * 完全な操作履歴を持つ作図を、ダウンロード用のJSONとして保存する。
+ */
 export function saveJson(env: Env, anchor : Anchor){
     if (!env.operationHistoryComplete) {
         alert("この作図には全操作の履歴がありません。図形JSON保存を使用してください。");
@@ -355,6 +538,9 @@ export function saveJson(env: Env, anchor : Anchor){
     saveBlob(anchor, "movie", blob);
 }
 
+/**
+ * version 3の操作JSONを文字列で返す。履歴のない図形JSON由来の作図は拒否する。
+ */
 export function getOperationsText(env: Env){
     if (!env.operationHistoryComplete) throw new MyError("プロパティJSONから読み込んだ作図には、保存可能な全操作の履歴がありません。");
     const data = {

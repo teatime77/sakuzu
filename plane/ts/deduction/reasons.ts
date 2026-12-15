@@ -2,6 +2,9 @@
 import { MyError, TT } from "@i18n";
 import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType, TriangleCongruenceReason, TriangleQuadrilateralClass, TriangleSimilarityReason } from "../enums";
 
+/**
+ * 理由番号と現在言語の読み上げ説明を対応付ける。
+ */
 function makeReasonMsgMap(){
     return new Map<number, string>([
         [ TriangleCongruenceReason.side_side_side, TT("Since three pairs of sides of two triangles are equal,")],
@@ -60,8 +63,14 @@ function makeReasonMsgMap(){
     ]);
 }
 
+/**
+ * 理由番号から読み上げ説明を引く遅延初期化の表。
+ */
 let reasonMsgMap : Map<number, string> | undefined;
 
+/**
+ * 理由番号の説明を返す。説明が定義されていなければ例外を送出する。
+ */
 export function reasonMsg(reason : number) : string {
     if(reasonMsgMap == undefined){
         reasonMsgMap = makeReasonMsgMap();
@@ -75,6 +84,9 @@ export function reasonMsg(reason : number) : string {
     throw new MyError();
 }
 
+/**
+ * 推論理由から関連教材のIDへの対応。証明済み状態は表さない。
+ */
 export const reasonToDoc = new Map<number, number>([
     [ ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi, 18 ],
     [ ShapeEquationReason.sum_of_interior_angles_of_quadrilateral_is_2pi, 21 ],
@@ -95,6 +107,9 @@ export const reasonToDoc = new Map<number, number>([
     [ ParallelogramReason.each_diagonal_bisections, 9],
 ]);
 
+/**
+ * 操作・理由の番号からボタン画像の名前への対応。
+ */
 export const enumToImgName = new Map<number, string>([
     [ TriangleCongruenceReason.side_side_side, "side_side_side" ],
     [ TriangleCongruenceReason.side_angle_side, "side_angle_side" ],

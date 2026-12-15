@@ -1,3 +1,6 @@
+/**
+ * 平行四辺形・ひし形を扱う。登録済みの幾何関係と選択された対象を使う。
+ */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
@@ -10,26 +13,47 @@ import { findEqualAnglesBy3pointsPair, findEqualLengthsByPointsPair, getCommonLi
 import type { Point, Shape } from "../shape";
 import { AbstractLine, Quadrilateral } from "../shape";
 import { Statement } from "../statement";
+/**
+ * 三角形・四角形の種類を判定した命題の基底。
+ */
 export abstract class TriangleQuadrilateralDetector extends Statement {
+    /**
+     * 判定した図形の種類。
+     */
     shapeClass! : TriangleQuadrilateralClass;
 }
 
+/**
+ * 選択した四角形の種類を表す判定の基底。
+ */
 abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
+    /**
+     * 判定対象として選択された四角形を返す。
+     */
     quadrilateral() : Quadrilateral {
         assert(this.selectedShapes.length == 1 && this.selectedShapes[0] instanceof Quadrilateral);
         return this.selectedShapes[0] as Quadrilateral;
     }
 
+    /**
+     * 登録済みの関係で平行四辺形に該当するかを判定する。
+     */
     isParallelogram() : boolean {
         return this.shapeClass == TriangleQuadrilateralClass.parallelogram || this.shapeClass == TriangleQuadrilateralClass.rhombus;
     }
 
+    /**
+     * この図形が定める幾何関係を所属環境へ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
         this.env.relations.parallelogramClassifiers.add(this);
     }
 
+    /**
+     * この図形の表示内容を作図ビューへ描画する。
+     */
     draw() : void {
         assert(this.selectedShapes.length == 1 && this.selectedShapes[0] instanceof Quadrilateral);
         const quadrilateral = this.selectedShapes[0] as Quadrilateral;
@@ -66,7 +90,13 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
     }
 }
 
+/**
+ * 四角形が平行四辺形であることを表す命題。
+ */
 export class ParallelogramClassifier extends QuadrilateralClassifier {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("ParallelogramClassifier"),
@@ -79,12 +109,21 @@ export class ParallelogramClassifier extends QuadrilateralClassifier {
         };
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         return this.textReading(TT("this is a parallelogram."));
     }
 }
 
+/**
+ * 四角形がひし形であることを表す命題。
+ */
 export class RhombusClassifier extends ParallelogramClassifier {
+    /**
+     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("RhombusClassifier"),
@@ -97,6 +136,9 @@ export class RhombusClassifier extends ParallelogramClassifier {
         };
     }
 
+    /**
+     * 読み上げに用いる構造を返す。
+     */
     reading(): Reading {
         return this.textReading(TT("this is a rhombus."));
     }
@@ -104,6 +146,9 @@ export class RhombusClassifier extends ParallelogramClassifier {
 
 console.log(`Loaded: quadrilateral`);
 
+/**
+ * 指定理由に必要な等長・平行・等角の登録を調べ、四角形の判定を生成する。
+ */
 export function makeQuadrilateralClassifier(env: Env, points : Point[], reason : ParallelogramReason | RhombusReason ) : ParallelogramClassifier | RhombusClassifier | undefined{
     let equalSideLengthSymbolsA : LengthSymbol[] | undefined;
     let equalSideLengthSymbolsB : LengthSymbol[] | undefined;

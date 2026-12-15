@@ -1,3 +1,6 @@
+/**
+ * 文字ブロックのモデルに、数式の選択と名前のドラッグ操作を接続する。
+ */
 import type { Env } from "./env";
 /** 文字・数式の編集イベントと、親要素からの表示内容の取得。 */
 import type { App } from "@parser";
@@ -11,6 +14,9 @@ import { showProperty } from "./property";
 import { isShape } from "./shape";
 import { isAssumption } from "./statement";
 import { isExprTransformBuilder } from "./tool";
+/**
+ * 名前の文字ブロックへドラッグ操作のイベントを登録する。
+ */
 export function setCaptionEvent(env: Env, caption : TextBlock) : void {
     caption.div.addEventListener("pointerdown", caption.captionPointerdown.bind(caption));
     caption.div.addEventListener("pointermove", caption.captionPointermove.bind(caption));
@@ -38,6 +44,9 @@ export function setCaptionEvent(env: Env, caption : TextBlock) : void {
     });
 }
 
+/**
+ * 文字ブロック付き数式に対応する型かを判定する。
+ */
 export function isEquationTextBlock(x : MathEntity | undefined) : boolean {
     if(x == undefined){
         return false;
@@ -47,6 +56,9 @@ export function isEquationTextBlock(x : MathEntity | undefined) : boolean {
     return guards.some(c => c(x));
 }
 
+/**
+ * 文字ブロックの親が対応する数式要素なら、その式を返す。
+ */
 export function getEquationOfTextBlock(self : TextBlock) : App | undefined {
     if(isEquationTextBlock(self.parent)){
         return (self.parent as EquationTextBlockClass).equation;
@@ -55,6 +67,9 @@ export function getEquationOfTextBlock(self : TextBlock) : App | undefined {
     return undefined;
 }
 
+/**
+ * クリックした数式項をツールへ渡し、必要な強調表示を反映する。
+ */
 export async function texClickOfTextBlock(env: Env, self : TextBlock, ev : MouseEvent) : Promise<void> {
     if(isExprTransformBuilder(env.tool.Builder__tool)){
         const srcTermRect = self.getClickedTermRect(ev.clientX, ev.clientY);
@@ -74,6 +89,9 @@ export async function texClickOfTextBlock(env: Env, self : TextBlock, ev : Mouse
     }
 }
 
+/**
+ * 表示文字列を返す。空なら親図形の名前を使う。
+ */
 export function getTextOfTextBlock(self : TextBlock) : string {
     let text = self.text;
     if(text == "" && isShape(self.parent)){

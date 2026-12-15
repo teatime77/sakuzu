@@ -1,3 +1,6 @@
+/**
+ * 定理の図形照合の手動実行用検証スクリプト。ソース読込用フックと小さな作図データを用意する。
+ */
 // 実際の図形・関係・探索モジュールをNodeで検査する。DOMと描画は起動しない。
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,9 +9,18 @@ import {registerHooks} from "node:module";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import ts from "typescript";
 
+/**
+ * 処理の起点となるルート。
+ */
 const root = fileURLToPath(new URL("../", import.meta.url));
+/**
+ * 検証スクリプトで解決するTypeScriptのモジュール別名。
+ */
 const aliases = {"@i18n": "i18n/ts", "@parser": "parser/ts", "@algebra": "algebra/ts", "@layout": "layout/ts"};
 registerHooks({
+    /**
+     * 別名と相対importをローカルのTypeScriptパスへ解決するNodeの読込フック。
+     */
     resolve(specifier, context, next) {
         let file;
         for (const [alias, directory] of Object.entries(aliases)) if (specifier === alias) file = path.join(root, directory, "index.ts");
@@ -18,6 +30,9 @@ registerHooks({
         }
         return file ? {url: pathToFileURL(file).href, shortCircuit: true} : next(specifier, context);
     },
+    /**
+     * TypeScriptを実行用JavaScriptへ変換してNodeのローダーへ返す検証用フック。
+     */
     load(url, context, next) {
         if (!url.endsWith(".ts")) return next(url, context);
         const source = ts.transpileModule(fs.readFileSync(fileURLToPath(url), "utf8"), {
@@ -27,21 +42,55 @@ registerHooks({
     },
 });
 
+/**
+ * 検証用の作図環境クラス。
+ */
 const {Env} = await import("../plane/ts/env.ts");
+/**
+ * 検証データの生成と図形関係の登録に使うクラス・関数。
+ */
 const {Point, LineByPoints} = await import("../plane/ts/shape.ts");
+/**
+ * 検証データの生成と図形関係の登録に使うクラス・関数。
+ */
 const {Angle, LengthSymbol} = await import("../plane/ts/dimension_symbol.ts");
+/**
+ * 検証用の点と直線の所属登録処理。
+ */
 const {addPointOnLines} = await import("../plane/ts/relations.ts");
+/**
+ * 検証用の二次元座標の値。
+ */
 const {Vec2} = await import("../i18n/ts/vector.ts");
+/**
+ * 図形照合の状態・伝播・判定・表示と検証に使う公開API。
+ */
 const {TheoremGraphMatcher, TheoremMatchingOrder, TheoremMatchState, TheoremMatchPropagator,
     TheoremMatchingPresenter, createTheoremMatchingGraph, validateTheoremMatchSolution} = await import("../plane/ts/theorem/theorem_graph_matching.ts");
+/**
+ * 表示変換を加えない単位アフィン変換。
+ */
 const identity = [1,0,0,1,0,0];
+/**
+ * 各入力例を照合する判定器。
+ */
 const matcher = new TheoremGraphMatcher();
 
+/**
+ * DOMの代わりに小さなビューを持つ作図環境と、点・直線の生成関数を用意する。
+ */
 function drawing() {
     const env = new Env();
-    env.view = {shapes: [], relationLogs: [], changed: new Set(), allShapes() {
+    env.view = {shapes: [], relationLogs: [], changed: new Set(),
+        /**
+         * 検証用ビューで所有される要素も集め、重複を除いて返す。
+         */
+        allShapes() {
         const result = []; this.shapes.forEach(shape => shape.getAllShapes(result)); return [...new Set(result)];
     }};
+    /**
+     * 検証用の図形をビューへ追加して返す。
+     */
     const add = shape => {env.view.shapes.push(shape); return shape;};
     return {env,
         point: (x,y) => add(new Point(env, {position: new Vec2(x,y)})),
@@ -50,16 +99,28 @@ function drawing() {
         length: (a,b) => add(new LengthSymbol(env, {pointA: a, pointB: b, lengthKind: 0})),
     };
 }
+/**
+ * 値を入力するinput要素。
+ */
 function input(a,b,anchors = [], transforms = [identity,identity]) {
     return {graphA: createTheoremMatchingGraph(a.env), graphB: createTheoremMatchingGraph(b.env), anchors,
         order: new TheoremMatchingOrder(...transforms)};
 }
+/**
+ * リンクやダウンロードに用いるa要素。
+ */
 const anchor = (a,b,kind = "point") => ({kind,theoremId:a.id,drawingId:b.id});
+/**
+ * 向きを必要に応じて反転させた、三点三辺の検証データを生成する。
+ */
 function triangle(mirror = false) {
     const d = drawing(), a = d.point(0,0), b = d.point(mirror ? -3 : 3,0), c = d.point(mirror ? -1 : 1,2);
     const ab = d.line(a,b), ac = d.line(a,c), bc = d.line(b,c);
     return {...d,a,b,c,ab,ac,bc};
 }
+/**
+ * 対象の整合条件を確認する。
+ */
 function verify(result, data) {
     const solutions = result.status === "unique" ? [result.solution] : result.status === "ambiguous" ? result.solutions : [];
     solutions.forEach(solution => assert.deepEqual(validateTheoremMatchSolution(data,solution),[]));
@@ -139,6 +200,9 @@ function verify(result, data) {
 }
 // 頂点を通る線の循環順序。4本のうち一部だけを逆転した対応を拒否する。
 {
+    /**
+     * 一つの中心と四本の辺を持つ検証データを生成する。
+     */
     function star() {
         const d=drawing(),center=d.point(0,0),tips=[[2,0],[2,1],[0,2],[-1,2]].map(([x,y])=>d.point(x,y));
         const lines=tips.map(tip=>d.line(center,tip)); return {...d,center,tips,lines};
@@ -180,10 +244,16 @@ function verify(result, data) {
 }
 
 // 小さいグラフでは全単射を列挙し、探索で有効な完全解を落としていないことを確認する。
+/**
+ * 少数の点や直線の全単射候補を列挙し、探索結果との照合に使う。
+ */
 function* injections(sources,targets,pairs=[]) {
     if (!sources.length) {yield new Map(pairs); return;}
     for (const target of targets) yield* injections(sources.slice(1),targets.filter(x=>x!==target),[...pairs,[sources[0],target]]);
 }
+/**
+ * 点と直線のID対応を整列し、解の比較用の文字列表現を返す。
+ */
 const key = solution => JSON.stringify([solution.pointPairs,solution.linePairs].map(pairs=>[...pairs].map(([a,b])=>[a.id,b.id]).sort()));
 for (let sample=0;sample<8;sample++) {
     const a=drawing(),b=drawing(),pa=[[0,0],[2,0],[0,2]].map(([x,y])=>a.point(x,y)),pb=[[0,0],[3,0],[0,3],[2,2]].map(([x,y])=>b.point(x,y));

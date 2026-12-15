@@ -1,4 +1,4 @@
-/* public/movie/index.html??style???????????? */
+/* 作図・教材一覧・言語選択・アイコン操作の共通表示。画面の構成はapp/main.tsが担当する。 */
 
 body {
     margin: 0;
@@ -6,6 +6,7 @@ body {
     overflow: hidden;
 }
 
+/* 各言語の名称を読みやすい大きさと間隔で表示する。 */
 .lang_button {
     font-size: 24px;
     margin: 4px;
@@ -34,6 +35,7 @@ body {
     cursor: pointer;
 }
 
+/* 読込などの進行を示す画面と、その全体・完了部分のバー。 */
 .progress-dialog-content {
     background-color: #fff;
     padding: 20px;
@@ -52,6 +54,7 @@ body {
     background-color: #4CAF50;
 }
 
+/* アイコンに隣接する操作説明を、画像へのホバー中だけ表示する。 */
 .tooltip {
     display: none;
     position: absolute;
@@ -74,6 +77,7 @@ img:hover + .tooltip {
 
 
 
+/* 推論理由などの選択画面を、操作位置に応じて配置できるようにする。 */
 .menu_dlg {
     position: absolute; 
     margin: 0;
@@ -85,6 +89,7 @@ img:hover + .tooltip {
     white-space: nowrap;
 }
 
+/* 再生処理が位置と可視状態を更新する操作案内の画像。 */
 .pointer {
     position: absolute;
     visibility: hidden;
@@ -93,6 +98,7 @@ img:hover + .tooltip {
     z-index: 10;
 }
 
+/* Layoutのダイアログを受ける、初期状態では非表示の全面ホスト。 */
 .modal {
     display: none; /* Hidden by default */
     position: fixed;
@@ -105,7 +111,7 @@ img:hover + .tooltip {
     background-color: rgba(0, 0, 0, 0.4); /* Semi-transparent background */
 }
 
-/* ??????????????????????? */
+/* 独立アプリではページ全体のスクロールと作図の背景色を有効にする。 */
 body { overflow: auto; background-color: #003000; }
 
 /* 教材グラフは作図画面を覆い、戻る操作で現在の作図を再表示する。 */
@@ -123,6 +129,7 @@ body { overflow: auto; background-color: #003000; }
     font-family: sans-serif;
 }
 
+/* flexの指定に優先して、教材画面のhidden属性を表示へ反映する。 */
 .lesson-browser[hidden], .lesson-playback-bar[hidden] {
     display: none;
 }
@@ -149,6 +156,7 @@ body { overflow: auto; background-color: #003000; }
     cursor: pointer;
 }
 
+/* 関連図のSVGは縮小せず、領域内のスクロールで全体を閲覧する。 */
 .lesson-map {
     flex: 1;
     min-height: 0;
@@ -167,6 +175,7 @@ body { overflow: auto; background-color: #003000; }
     stroke-width: 2;
 }
 
+/* 再生中は作図の右上へ進捗と操作を重ねる。関連図の全面画面より下に置く。 */
 .lesson-playback-bar {
     position: fixed;
     top: 0;
@@ -226,6 +235,7 @@ body { overflow: auto; background-color: #003000; }
     border-color: #555555;
 }
 
+/* 通常ボタンの選択とチェック部品のcheckedを同じ外観で示す。 */
 .icon-button[aria-pressed="true"],
 .icon-checkbox > input:checked + .icon-button {
     background: #DCEAFF !important;
@@ -233,6 +243,7 @@ body { overflow: auto; background-color: #003000; }
     border-width: 3px;
 }
 
+/* disabledの操作は背景・枠・画像の濃さで区別する。 */
 .icon-button:disabled,
 .icon-checkbox > input:disabled + .icon-button {
     background: #EEEEEE !important;
@@ -269,6 +280,7 @@ body { overflow: auto; background-color: #003000; }
     cursor: default;
 }
 
+/* キーボードで移動した操作対象を、画像の外側の枠で示す。 */
 .icon-checkbox > input:focus-visible + .icon-button,
 .icon-button:focus-visible,
 .lesson-map .node:focus .icon-button {
@@ -292,6 +304,7 @@ body { overflow: auto; background-color: #003000; }
     gap: 4px;
 }
 
+/* 一覧の操作と名前、定理の対応指定を同じ間隔で並べる。説明文は次の行へ送る。 */
 .icon-list-entry,
 .icon-correspondence {
     display: flex;

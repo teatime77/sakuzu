@@ -1,15 +1,19 @@
 <!DOCTYPE html>
+<!-- 平面作図の起動ページ。画面部品の生成とイベント接続はapp/main.tsが行う。 -->
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <title>sakuzu — 平面作図</title>
+    <!-- 教材関連図の描画器は、アプリの初期化より先にローカルから読み込む。 -->
     <script src="../vendor/viz-standalone.js"></script>
     <script type="module" src="/app/main.ts"></script>
 </head>
 <body>
+    <!-- 共通のモーダル表示先。Envごとのダイアログは各環境のホストも利用する。 -->
     <div id="modal_dlg" class="modal" tabindex="0"></div>
+    <!-- 数式計測用の非表示領域と、操作・図形JSONのローカル読込入力。 -->
     <div id="katex-div" style="display:none;width:1280px;height:670px;overflow-y:scroll"></div>
     <input id="open-file" type="file" accept=".json,application/json" hidden>
     <!-- 音声・字幕の選択を共有する。処理と保存はapp/language-settings.tsが担当する。 -->

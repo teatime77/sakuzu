@@ -12,14 +12,35 @@ export type { TheoremClaimCheckResult, TheoremClaimStatus, TheoremDocumentJSON, 
 
 /** 名前・OK・Cancelを持つ保存画面。入力イベントと保存失敗は同じ画面で扱う。 */
 export class TheoremSaveDialog {
+    /**
+     * 操作画面を表示するダイアログ要素。
+     */
     private readonly dialog = document.createElement("dialog");
+    /**
+     * 保存に用いる名前の入力欄。
+     */
     private readonly nameInput = document.createElement("input");
+    /**
+     * 保存先・入力状態・保存の失敗を説明する表示要素。
+     */
     private readonly message = document.createElement("p");
+    /**
+     * 入力を確定するボタン。
+     */
     private readonly okButton = document.createElement("button");
+    /**
+     * 入力を取り消すボタン。
+     */
     private readonly cancelButton = document.createElement("button");
+    /**
+     * この対象に登録したイベントをまとめて解除する制御器。
+     */
     private readonly events = new AbortController();
 
-    constructor(readonly controller: TheoremSaveController) {
+    /**
+     * TheoremSaveDialogの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** 画面とモデルの操作をまとめる制御器。 */ readonly controller: TheoremSaveController) {
         const env = controller.env;
         const title = document.createElement("h2");
         title.id = env.domId("theorem-save-title");
@@ -67,8 +88,14 @@ export class TheoremSaveDialog {
         document.body.append(this.dialog);
     }
 
+    /**
+     * 操作画面が開いているかを返す。
+     */
     get isOpen(): boolean { return this.dialog.open; }
 
+    /**
+     * 制御状態を反映してモーダル表示し、名前欄へフォーカスする。
+     */
     open(): void {
         this.update();
         this.controller.env.activate();
@@ -76,6 +103,9 @@ export class TheoremSaveDialog {
         this.nameInput.focus();
     }
 
+    /**
+     * 名前・保存中の無効状態・入力検証結果を画面へ反映する。
+     */
     update(): void {
         const controller = this.controller;
         if (this.nameInput.value !== controller.name) this.nameInput.value = controller.name;
@@ -85,6 +115,9 @@ export class TheoremSaveDialog {
         this.nameInput.setAttribute("aria-invalid", String(!validateTheoremName(controller.name).valid && controller.name !== ""));
     }
 
+    /**
+     * IME変換中でない禁止文字の入力を止め、入力理由を制御器へ渡す。
+     */
     private onNameBeforeInput(event: InputEvent): void {
         const text = event.data ?? event.dataTransfer?.getData("text/plain");
         if (!event.isComposing && text && !isTheoremNameInputAllowed(text)) {
@@ -95,28 +128,73 @@ export class TheoremSaveDialog {
 
     /** 貼り付け・ドロップ・IME確定でも、禁止文字を含む値は以前の値へ戻す。 */
     private onNameInput(): void { this.controller.setName(this.nameInput.value); }
+    /**
+     * 保存画面が開いていれば閉じる。
+     */
     close(): void { if (this.dialog.open) this.dialog.close(); }
+    /**
+     * 保存画面を閉じ、イベントとDOMを取り除く。
+     */
     dispose(): void { this.close(); this.events.abort(); this.dialog.remove(); }
 }
 
 /** 同じ定理では一度だけ自動表示し、失敗した保存は画面内で再試行できるようにする。 */
 export class TheoremSaveController {
+    /**
+     * 操作画面を表示するダイアログ要素。
+     */
     readonly dialog: TheoremSaveDialog;
+    /**
+     * 確定した開始条件の主張を事実と照合する判定器。
+     */
     private checker?: TheoremClaimChecker;
+    /**
+     * 後続の編集から独立した保存用のコピー。
+     */
     private snapshot?: TheoremProofSnapshot;
+    /**
+     * 保存画面をすでに案内した開始条件。
+     */
     private promptedStart?: TheoremStartData;
+    /**
+     * 保存名の入力値。
+     */
     private nameValue = "";
+    /**
+     * ファイルへの保存中かどうか。
+     */
     private saving = false;
+    /**
+     * 入力または処理を受け付けられない理由の文字列。
+     */
     private error?: string;
+    /**
+     * 終了処理が済んでいるかどうか。
+     */
     private disposed = false;
 
-    constructor(readonly env: Env, readonly folderPath: string, private readonly writeTextFile: TheoremTextFileWriter) {
+    /**
+     * TheoremSaveControllerの初期状態を、定義に必要な引数と参照から設定する。
+     */
+    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, /** 一覧取得・読込・保存の対象フォルダー。 */ readonly folderPath: string, /** 定理のJSON文字列を書き込む非同期処理。 */ private readonly writeTextFile: TheoremTextFileWriter) {
         this.dialog = new TheoremSaveDialog(this);
     }
 
+    /**
+     * 対象を識別・表示する名前。
+     */
     get name(): string { return this.nameValue; }
+    /**
+     * ファイル保存の実行中かを返す。
+     */
     get isSaving(): boolean { return this.saving; }
+    /**
+     * 操作画面が開いているかを返す。
+     */
     get isOpen(): boolean { return this.dialog.isOpen; }
+    /**
+     * 保存エラーを優先し、なければ名前検証のメッセージを返す。
+     */
     get errorMessage(): string | undefined {
         const validation = validateTheoremName(this.name);
         return this.error ?? (this.name && !validation.valid ? validation.message : undefined);
@@ -163,6 +241,9 @@ export class TheoremSaveController {
         }
     }
 
+    /**
+     * 名前を更新し、名前を表示する文字ブロックへ反映する。
+     */
     setName(name: string): boolean {
         if (this.saving || this.disposed) return false;
         const allowed = isTheoremNameInputAllowed(name);
@@ -175,6 +256,9 @@ export class TheoremSaveController {
         return allowed;
     }
 
+    /**
+     * 有効な名前と保存用コピーがあり、保存を開始できるかを返す。
+     */
     canSave(): boolean { return !this.disposed && !this.saving && !!this.snapshot && validateTheoremName(this.name).valid; }
 
     /** 固定した証明データに名前を加え、「定理名.json」に保存する。 */
@@ -203,6 +287,9 @@ export class TheoremSaveController {
         }
     }
 
+    /**
+     * 保存中でなければ画面を閉じ、保存用コピーとエラーを解除する。
+     */
     cancel(): void {
         if (this.saving) return;
         this.dialog.close();
@@ -210,6 +297,9 @@ export class TheoremSaveController {
         this.error = undefined;
     }
 
+    /**
+     * 保存状態を初期化し、ダイアログを取り除いて終了する。
+     */
     dispose(): void {
         if (this.disposed) return;
         this.reset();

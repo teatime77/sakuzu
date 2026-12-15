@@ -1,3 +1,6 @@
+/**
+ * 図形の種類や理由を選ぶメニューと、再生中の記録済み選択の受渡し。
+ */
 import type { Env } from "./env";
 /** 推論理由の選択画面と、選択操作の記録・再生。 */
 import { assert, MyError, TT } from "@i18n";
@@ -9,6 +12,9 @@ import { EnumSelection, isEnumSelection } from "./operation";
 import { movePointerAndHighlight } from "./playback_context";
 import type { menuDialogType } from "./statement";
 
+/**
+ * 図形の種類・理由の項目を、画像付きボタンのモーダル画面へまとめる。
+ */
 export async function makeSelectionDlg(env: Env){
     const data : [string, string, (typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType |
         typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason)][] = [
@@ -80,8 +86,14 @@ export async function makeSelectionDlg(env: Env){
     }
 }
 
+/**
+ * 理由選択項目の表示・検索に使うCSSクラス名。
+ */
 export const enumSelectionClassName = "enum_selection_item";
 
+/**
+ * 選択画面を表示し、通常はクリック、再生中は記録された列挙値から選択結果を返す。
+ */
 export async function showMenu(env: Env, dlgType : menuDialogType) : Promise<number> {
     env.activate();
     const dlg = env.menuDialogs.get(dlgType)!;
@@ -120,14 +132,26 @@ export async function showMenu(env: Env, dlgType : menuDialogType) : Promise<num
     return value
 }
 
+/**
+ * 項目のクリックまたは終了シグナルを待ち、完了時にイベントを解除する。
+ */
 export async function waitForClick(element: HTMLElement, signal?: AbortSignal): Promise<number> {
     return new Promise<number>((resolve : (id:number)=>void) => {
+        /**
+         * クリックと取消のイベントを解除し、選択値を待機元へ返す。
+         */
         const finish = (value: number) => {
             element.removeEventListener("click", clickHandler);
             signal?.removeEventListener("abort", abortHandler);
             resolve(value);
         };
+        /**
+         * 終了シグナルを未選択のNaNとして待機元へ返す。
+         */
         const abortHandler = () => finish(NaN);
+        /**
+         * クリックした項目の列挙値を読み、項目以外ならNaNで待機を終了する。
+         */
         const clickHandler = (ev : MouseEvent) => {
 
             const target = ev.target as HTMLElement;

@@ -1,3 +1,6 @@
+/**
+ * 生成済みの図形を履歴リストへ表示し、選択・再生開始位置と対応付ける。
+ */
 import type { Env } from "./env";
 /** 作図履歴と図形選択ボタンの表示。 */
 import { MyError, assert } from "@i18n";
@@ -11,6 +14,9 @@ import { propertyServices } from "./property_context";
 import { isPolygon } from "./shape";
 import { isStatement } from "./statement";
 import { toolActions, availableTools } from "./tool_context";
+/**
+ * 図形に対応する画像と、選択・属性表示・再生開始を接続した履歴ボタンを作る。
+ */
 export function makeShapeButton(env: Env, shape : MathEntity, in_shape_history : boolean) : Button {
     let shape_img_name : string | undefined;
 
@@ -56,6 +62,9 @@ export function makeShapeButton(env: Env, shape : MathEntity, in_shape_history :
     return button;
 }
 
+/**
+ * 図形の履歴ボタンを追加し、画面を再配置する。
+ */
 export function addToShapeHistory(env: Env, shape : MathEntity){
     const button = makeShapeButton(env, shape, true);
 
@@ -64,17 +73,26 @@ export function addToShapeHistory(env: Env, shape : MathEntity){
     Layout.root.updateRootLayout();
 }
 
+/**
+ * 履歴へ既存のUI部品を戻し、画面を再配置する。
+ */
 export function pushShapeList(env: Env, ui : UI){
     env.plane!.shapes_block.addChild(ui);
     Layout.root.updateRootLayout();
 }
 
+/**
+ * 末尾の履歴部品を取り除いて返し、画面を再配置する。
+ */
 export function popShapeList(env: Env) : UI | undefined {
     const child = env.plane!.shapes_block.popChild();
     Layout.root.updateRootLayout();
     return child;
 }
 
+/**
+ * 履歴の表示を空にして画面を再配置する。
+ */
 export function clearShapeList(env: Env){
     env.plane!.shapes_block.clear();
     Layout.root.updateRootLayout();
