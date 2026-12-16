@@ -591,12 +591,64 @@ export interface TextBlockJSON extends EntityJSONProperties {
 }
 
 /**
+ * 円外の点から円へ引く接線。接点表示用の点と線の端点は別IDのまま保存する。
+ */
+export interface CirclePointTangentJSON extends EntityJSONProperties {
+    /**
+     * 点と円の接線を識別するクラス名。
+     */
+    className: "CirclePointTangent";
+    /**
+     * 接線を求める円のID。
+     */
+    circle: string;
+    /**
+     * 円外の入力点のID。
+     */
+    point: string;
+    /**
+     * 二つの接点表示用の点。配列順を接線と対応させる。
+     */
+    tangentPoints: string[];
+    /**
+     * 二本の接線のID。各線の端点はLineByPoints側へ保存する。
+     */
+    lines: string[];
+}
+
+/**
+ * 二円の共通外接線。相似中心と二本の接線を参照で保持する。
+ */
+export interface CircleCircleTangentJSON extends EntityJSONProperties {
+    /**
+     * 二円の接線を識別するクラス名。
+     */
+    className: "CircleCircleTangent";
+    /**
+     * 一つ目の円のID。
+     */
+    circle1: string;
+    /**
+     * 二つ目の円のID。
+     */
+    circle2: string;
+    /**
+     * 相似中心の点のID。名前とラベルは点側へ保存する。
+     */
+    point: string;
+    /**
+     * 二本の接線のID。配列順と各線の端点のIDを維持する。
+     */
+    lines: string[];
+}
+
+/**
  * 保存に対応する図形・命題・文字ブロックのJSON型の共用体。
  */
 export type MathEntityJSON = PointJSON | MidpointJSON | LineLineIntersectionJSON | LineByPointsJSON | RelatedLineJSON | FootJSON
     | CircleByPointJSON | CircleByRadiusJSON | EllipseJSON | ArcByPointJSON | ArcByCircleJSON | ArcByLengthSymbolJSON | PolygonJSON | AngleJSON | BisectorJSON | LengthSymbolJSON
     | LineArcIntersectionJSON | ArcArcIntersectionJSON | LengthConstraintJSON | AngleConstraintJSON | LineConstraintJSON | StatementJSON
-    | AssumptionJSON | ShapeEquationJSON | TextBlockJSON;
+    | AssumptionJSON | ShapeEquationJSON | TextBlockJSON | CirclePointTangentJSON | CircleCircleTangentJSON;
 
 /**
  * 図形JSONの文書。ルートID・要素一覧・表示範囲を保持する。

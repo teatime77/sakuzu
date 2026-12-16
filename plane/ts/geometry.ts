@@ -739,6 +739,19 @@ export abstract class Tangent extends Shape {
  */
 export class CircleCircleTangent extends Tangent {
     /**
+     * 円・相似中心・線を保存IDで参照する。線の端点と点のラベルは各要素が保存する。
+     */
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("CircleCircleTangent"),
+            className: "CircleCircleTangent",
+            circle1: this.circle1.id,
+            circle2: this.circle2.id,
+            point: this.point.id,
+            lines: this.lines.map(line => line.id),
+        };
+    }
+    /**
      * 接線を求める一つ目の円。
      */
     circle1 : Circle;
@@ -757,7 +770,10 @@ export class CircleCircleTangent extends Tangent {
     lines   : LineByPoints[] = [];
 
     /**
-     * CircleCircleTangentの初期状態を、定義に必要な引数と参照から設定する。
+     * 通常作図では相似中心と二本の線を生成し、図形JSONの復元では渡された要素を再利用する。
+     * shape_storage.tsが円・点・線・端点・ラベルを保存IDで一度だけ復元して渡す。
+     * 相似中心の既定名は新規生成時だけ設定し、復元した名前とラベルを上書きしない。
+     * 復元では保存された円と線の対応順を保ち、半径の大小が後で変わっていても並べ替えない。
      */
     constructor(env: Env, obj : {
         /**
@@ -767,9 +783,17 @@ export class CircleCircleTangent extends Tangent {
         /**
          * 接線を求める二つ目の円。
          */
-        circle2 : Circle }){
+        circle2 : Circle,
+        /**
+         * 復元済みの相似中心。省略時だけ新しい点を作る。
+         */
+        point?: Point,
+        /**
+         * 復元済みの二本の接線。端点も各線の参照をそのまま使う。
+         */
+        lines?: LineByPoints[] }){
         super(env, obj);
-        if(obj.circle1.radius() <= obj.circle2.radius()){
+        if(obj.lines !== undefined || obj.circle1.radius() <= obj.circle2.radius()){
 
             this.circle1 = obj.circle1;
             this.circle2 = obj.circle2;
@@ -780,17 +804,15 @@ export class CircleCircleTangent extends Tangent {
             this.circle2 = obj.circle1;
         }
 
-        const data = obj as any;
-
-        if(data.point != undefined){
-            this.point = data.point;
+        if(obj.point != undefined){
+            this.point = obj.point;
         }
         else{
             this.point = Point__zero(env);
         }
 
-        if(data.lines != undefined){
-            this.lines = data.lines;
+        if(obj.lines != undefined){
+            this.lines = obj.lines;
         }
         else{
             const line_a = makeLineSegment(env,  Point__zero(env), Point__zero(env));
@@ -799,6 +821,10 @@ export class CircleCircleTangent extends Tangent {
         }
 
         this.calc();
+        if (obj.point === undefined) {
+            // 従来の操作再生とIDの生成順を合わせ、線の生成・計算の後でラベルを作る。
+            this.point.setName("点");
+        }
     }
 
 
@@ -834,7 +860,7 @@ export class CircleCircleTangent extends Tangent {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * 円から相似中心と線の端点を更新し、各線の向きも再計算する。点名と参照先は維持する。
      */
     calc(): void {
         const c1to2 = this.circle1.center.sub(this.circle2.center);
@@ -847,7 +873,6 @@ export class CircleCircleTangent extends Tangent {
 
             const position = this.circle1.center.position.add( c1to2.unit().mul(d) );
             this.point.setPosition(position);
-            this.point.setName("点");
 
             const tangent_positions_list : Vec2[] = [];
             for(const circle of [this.circle1, this.circle2]){
@@ -861,6 +886,9 @@ export class CircleCircleTangent extends Tangent {
 
             this.lines[1].pointA.setPosition( tangent_positions_list[1] );
             this.lines[1].pointB.setPosition( tangent_positions_list[3] );
+            for (const line of this.lines) {
+                line.calc();
+            }
         }
     }
 
@@ -876,6 +904,19 @@ export class CircleCircleTangent extends Tangent {
  * 円外の点から円へ引く接線と接点。
  */
 export class CirclePointTangent extends Tangent {
+    /**
+     * 円・入力点・接点表示・線をIDで保存する。同じ座標の点も別の参照なら統合しない。
+     */
+    override toJson(): MathEntityJSON {
+        return {
+            ...this.jsonProperties("CirclePointTangent"),
+            className: "CirclePointTangent",
+            circle: this.circle.id,
+            point: this.point.id,
+            tangentPoints: this.tangentPoints.map(point => point.id),
+            lines: this.lines.map(line => line.id),
+        };
+    }
     /**
      * 定義の参照元となる円。
      */
@@ -894,7 +935,8 @@ export class CirclePointTangent extends Tangent {
     lines   : LineByPoints[] = [];
 
     /**
-     * CirclePointTangentの初期状態を、定義に必要な引数と参照から設定する。
+     * 接点表示用の二点と二本の線を生成する。図形JSONの復元時は渡された要素を再利用する。
+     * 接点表示用の点と線の終点は同じ座標でも別の点になり得るため、両方のIDを維持する。
      */
     constructor(env: Env,  obj : {
         /**
@@ -904,22 +946,28 @@ export class CirclePointTangent extends Tangent {
         /**
          * 定義または操作の対象となる点。
          */
-        point : Point }){
+        point : Point,
+        /**
+         * 復元済みの二つの接点表示用の点。
+         */
+        tangentPoints?: Point[],
+        /**
+         * 復元済みの二本の線。入力点と線の端点の共有関係を維持する。
+         */
+        lines?: LineByPoints[] }){
         super(env, obj);
         this.circle = obj.circle;
         this.point  = obj.point;
 
-        const data = obj as any;
-
-        if(data.tangentPoints != undefined){
-            this.tangentPoints = data.tangentPoints;
+        if(obj.tangentPoints != undefined){
+            this.tangentPoints = obj.tangentPoints;
         }
         else{
             this.tangentPoints = [ Point__zero(env), Point__zero(env) ];
         }
 
-        if(data.lines != undefined){
-            this.lines = data.lines;
+        if(obj.lines != undefined){
+            this.lines = obj.lines;
         }
         else{
             const line_a = makeLineSegment(env, this.point, Point__zero(env));
@@ -936,7 +984,10 @@ export class CirclePointTangent extends Tangent {
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
-        shapes.push(this.circle, this.point, ...this.tangentPoints, ...this.lines);
+        shapes.push(this.circle, this.point, ...this.tangentPoints);
+        for (const line of this.lines) {
+            line.getAllShapes(shapes);
+        }
     }
 
     /**
@@ -963,7 +1014,7 @@ export class CirclePointTangent extends Tangent {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * 接点表示と各線の終点を同じ位置へ更新し、線の向きも再計算する。点の共有関係は変更しない。
      */
     calc(): void {
         const tangent_positions = calcCirclePointTangent(this.circle.center.position, this.circle.radius(), this.point.position);
@@ -971,6 +1022,7 @@ export class CirclePointTangent extends Tangent {
         for(const [i, position] of tangent_positions.entries()){
             this.tangentPoints[i].setPosition(position);
             this.lines[i].pointB.setPosition(position);
+            this.lines[i].calc();
         }
     }
 

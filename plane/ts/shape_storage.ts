@@ -14,9 +14,9 @@ import { TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { Angle__numMarks } from "./display_settings";
 import type { Env } from "./env";
-import { ArcArcIntersection, AngleBisector, FootOfPerpendicular, LineArcIntersection, LineLineIntersection, Midpoint, PerpendicularLine } from "./geometry";
+import { ArcArcIntersection, AngleBisector, CircleCircleTangent, CirclePointTangent, FootOfPerpendicular, LineArcIntersection, LineLineIntersection, Midpoint, PerpendicularLine } from "./geometry";
 import { MathEntity, TextBlock } from "./json";
-import { AbstractLine, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, Ellipse, LineByPoints, ParallelLine, Point, Polygon, Quadrilateral, Shape, Triangle } from "./shape";
+import { AbstractLine, ArcByCircle, ArcByLengthSymbol, ArcByPoint, Circle, CircleArc, CircleByPoint, CircleByRadius, Ellipse, LineByPoints, ParallelLine, Point, Polygon, Quadrilateral, Shape, Triangle } from "./shape";
 import type { MathEntityJSON, ShapeDocumentJSON, TextBlockJSON, VectorJSON } from "./shape_json";
 import { clearShapeList, makeShapeButton, pushShapeList } from "./shape_history";
 import { Assumption, Statement } from "./statement";
@@ -26,8 +26,6 @@ import { Builder__setToolByName, SelectionTool } from "./tool";
  * 保存できないクラスと、その構成に対応していない理由。
  */
 export const unsupportedShapeJSONClasses: Readonly<Record<string, string>> = {
-    CirclePointTangent: "自動生成される接点・線・端点の対応付けは未対応です。",
-    CircleCircleTangent: "自動生成される点・線・ラベルの対応付けは未対応です。",
     DimensionLine: "寸法線専用ラベルの初期化と配置の復元は未対応です。",
     ExprTransform: "数式ツリー内の部分式参照の復元は未対応です。",
     EquationProposition: "数式ツリーの保存・復元は未対応です。",
@@ -55,6 +53,7 @@ const supportedClasses = new Set([
     "Point", "Midpoint", "LineLineIntersection", "LineByPoints", "ParallelLine", "PerpendicularLine", "FootOfPerpendicular",
     "CircleByPoint", "CircleByRadius", "Ellipse", "ArcByPoint", "ArcByCircle", "ArcByLengthSymbol", "Polygon", "Triangle", "Quadrilateral", "Angle", "AngleBisector", "LengthSymbol",
     "LineArcIntersection", "ArcArcIntersection", "LengthEqualityConstraint", "AngleEqualityConstraint", "ParallelConstraint", "PerpendicularConstraint", "TextBlock", "Assumption", "ShapeEquation",
+    "CirclePointTangent", "CircleCircleTangent",
     ...statementClasses,
 ]);
 
@@ -88,10 +87,10 @@ function vec(value: VectorJSON): Vec2 { return new Vec2(value.x, value.y); }
 /** 図形の入力参照と、ラベルなどの所有要素を列挙する。再計算用dependenciesとは別。 */
 function references(data: MathEntityJSON): string[] {
     const refs: string[] = [];
-    for (const name of ["caption", "bound", "parent", "pointA", "pointB", "point", "center", "xPoint", "foot", "line", "lineA", "lineB", "arc", "arc1", "arc2", "circle", "intersection", "lengthSymbol", "lengthSymbolA", "lengthSymbolB", "textBlock"] as const) {
+    for (const name of ["caption", "bound", "parent", "pointA", "pointB", "point", "center", "xPoint", "foot", "line", "lineA", "lineB", "arc", "arc1", "arc2", "circle", "circle1", "circle2", "intersection", "lengthSymbol", "lengthSymbolA", "lengthSymbolB", "textBlock"] as const) {
         if (name in data) refs.push((data as unknown as Record<string, string>)[name]);
     }
-    for (const name of ["points", "lines", "shapes", "auxiliaryShapes"] as const) {
+    for (const name of ["points", "lines", "tangentPoints", "shapes", "auxiliaryShapes"] as const) {
         if (name in data) refs.push(...(data as unknown as Record<string, string[]>)[name]);
     }
     // 定理側のIDは別作図のもの。対応値だけを、この作図の参照として保存・検証する。
@@ -134,6 +133,10 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
          */
         const ids = (name: string) => require(name, x => Array.isArray(x) && x.every(numericId));
         /**
+         * 接線の二つの接点・二本の線を、異なるIDの組として受け付ける。
+         */
+        const pairIds = (name: string) => require(name, x => Array.isArray(x) && x.length === 2 && x.every(numericId) && x[0] !== x[1]);
+        /**
          * 指定属性が有限の数値かを検査する。
          */
         const number = (name: string) => require(name, finite);
@@ -164,6 +167,18 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
         case "LengthSymbol": id("pointA"); id("pointB"); require("lengthKind", x => Number.isInteger(x) && finite(x) && x >= 0 && x < (x % 2 === 1 ? 5 : 6)); break;
         case "LineArcIntersection": id("line"); id("arc"); id("pointA"); id("pointB"); break;
         case "ArcArcIntersection": id("arc1"); id("arc2"); id("pointA"); id("pointB"); break;
+            case "CirclePointTangent":
+                id("circle");
+                id("point");
+                pairIds("tangentPoints");
+                pairIds("lines");
+                break;
+            case "CircleCircleTangent":
+                id("circle1");
+                id("circle2");
+                id("point");
+                pairIds("lines");
+                break;
         case "LengthEqualityConstraint": id("lengthSymbolA"); id("lengthSymbolB"); break;
         case "AngleEqualityConstraint": ids("shapes"); break;
         case "ParallelConstraint": case "PerpendicularConstraint": id("lineA"); id("lineB"); break;
@@ -190,6 +205,27 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
     if (new Set(value.roots).size !== value.roots.length) fail("最上位の図形IDが重複しています。");
     for (const item of entities.values()) {
         for (const id of references(item as unknown as MathEntityJSON)) if (!entities.has(id)) fail(`${item.id} の参照先がありません: ${id}`);
+        // 内部要素はconstructorで新規生成せず再利用するため、消去前に参照先の種類と線の始点を検査する。
+        if (item.className === "CirclePointTangent" || item.className === "CircleCircleTangent") {
+            const circleIds = item.className === "CirclePointTangent" ? [item.circle] : [item.circle1, item.circle2];
+            if (circleIds.some(id => !["CircleByPoint", "CircleByRadius"].includes(entities.get(id as string)!.className as string))) {
+                fail(`${item.id} の接線の参照元は円である必要があります。`);
+            }
+            const lines = (item.lines as string[]).map(id => entities.get(id)!);
+            if (lines.some(line => line.className !== "LineByPoints")) {
+                fail(`${item.id} の接線には二点で定まる線が必要です。`);
+            }
+            if (item.className === "CirclePointTangent") {
+                if ((item.tangentPoints as string[]).some(id => entities.get(id)!.className !== "Point")
+                    || lines.some(line => line.pointA !== item.point || entities.get(line.pointB as string)?.className !== "Point")) {
+                    fail(`${item.id} の接点または線の端点の対応が不正です。`);
+                }
+            }
+            else if (entities.get(item.point as string)!.className !== "Point"
+                || lines.some(line => [line.pointA, line.pointB].some(id => entities.get(id as string)?.className !== "Point"))) {
+                fail(`${item.id} の相似中心または線の端点が不正です。`);
+            }
+        }
         if (["TextBlock", "Assumption"].includes(item.className as string) && "caption" in item
             || "textBlock" in item && !["AngleEqualityConstraint", "Assumption", "ShapeEquation"].includes(item.className as string)) fail(`${item.id} のラベル所有関係は未対応です。`);
         for (const field of ["caption", "textBlock"]) if (field in item) {
@@ -245,6 +281,8 @@ export function getShapesText(env: Env): string { return JSON.stringify(getShape
 
 /**
  * 図形JSONのIDを解決し、依存先からconstructorで図形を復元する。
+ * 接線は点・線・端点・ラベルを先に各保存IDで復元し、geometry.tsのconstructorへ渡す。
+ * constructor内で同じ要素を二重生成せず、同じ座標でも異なるIDの点は別の参照として維持する。
  */
 class ShapeReader {
     /**
@@ -440,6 +478,24 @@ class ShapeReader {
         case "LengthSymbol": entity = new LengthSymbol(this.env, {...args, pointA: this.point(data.pointA), pointB: this.point(data.pointB), lengthKind: data.lengthKind}); break;
         case "LineArcIntersection": entity = new LineArcIntersection(this.env, {...args, line: this.line(data.line), arc: this.arc(data.arc), pointA: this.point(data.pointA), pointB: this.point(data.pointB)}); break;
         case "ArcArcIntersection": entity = new ArcArcIntersection(this.env, {...args, arc1: this.arc(data.arc1), arc2: this.arc(data.arc2), pointA: this.point(data.pointA), pointB: this.point(data.pointB)}); break;
+            case "CirclePointTangent":
+                entity = new CirclePointTangent(this.env, {
+                    ...args,
+                    circle: this.checked(data.circle, Circle),
+                    point: this.point(data.point),
+                    tangentPoints: data.tangentPoints.map(id => this.point(id)),
+                    lines: data.lines.map(id => this.checked(id, LineByPoints)),
+                });
+                break;
+            case "CircleCircleTangent":
+                entity = new CircleCircleTangent(this.env, {
+                    ...args,
+                    circle1: this.checked(data.circle1, Circle),
+                    circle2: this.checked(data.circle2, Circle),
+                    point: this.point(data.point),
+                    lines: data.lines.map(id => this.checked(id, LineByPoints)),
+                });
+                break;
         case "LengthEqualityConstraint": entity = new LengthEqualityConstraint(this.env, {...args, lengthSymbolA: this.symbol(data.lengthSymbolA), lengthSymbolB: this.symbol(data.lengthSymbolB)}); break;
         case "AngleEqualityConstraint": entity = new AngleEqualityConstraint(this.env, {...args, shapes: data.shapes.map(id => this.angle(id))}); break;
         case "ParallelConstraint": case "PerpendicularConstraint": {
