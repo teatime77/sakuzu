@@ -52,7 +52,7 @@ Firebase、movieのクラウド教材管理、他アプリの起動は依存と�
 
 ## 機能ごとのモジュール整理
 
-2026年12月14日。`all_functions.ts`、`factories.ts`、`inference.ts`、`type_guards.ts`に集まっていた宣言を、図形・推論・属性・履歴・再生などの担当ファイルへ移した。不要になった空の`play.ts`も削除した。配置と起動時の接続は[plane/docs/modules.md](plane/docs/modules.md)に記載した。
+2026年12月14日。`all_functions.ts`、`factories.ts`、`inference.ts`、`type_guards.ts`に集まっていた宣言を、図形・推論・属性・履歴・再生などの担当ファイルへ移した。不要になった空の`play.ts`も削除した。配置と起動時の接続は[モジュール配置と組込みAPI](plane/docs/plane_spec.md#modules)に記載した。
 
 - 推論結果のクラスと条件判定・生成を対応する`deduction/*.ts`へ集約し、内部の生成・検証・型判定は直接呼び出す。
 - `AppServicesType`と`GlobalState`を廃止し、必要な画面接続と状態を機能ごとに分離した。`bootstrap.ts`で接続した後に画面を生成する。
