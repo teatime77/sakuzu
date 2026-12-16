@@ -143,7 +143,9 @@ export class TheoremClaimChecker {
             if (record.className === "LengthEqualityConstraint") this.addIds([record.lengthSymbolA, record.lengthSymbolB]);
             else if (record.className === "AngleEqualityConstraint" || record.className === "LengthEquality" || record.className === "AngleEquality") this.addIds(record.shapes);
             else if (record.className === "Angle" && record.angleMark === NotationState.Angle__RightAngleMark) rightAngles.push(record.id);
-            else if (record.className === "Assumption" || record.className === "ShapeEquation") this.addEquation(parseMath(record.equation), names);
+            else if (record.className === "Assumption" || record.className === "ShapeEquation" || record.className === "ExprTransform") {
+                this.addEquation(parseMath(record.equation), names);
+            }
         }
         this.addIds(rightAngles);
         for (const [proof, facts] of this.proofResults) {

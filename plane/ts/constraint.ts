@@ -189,9 +189,6 @@ export class AngleEqualityConstraint extends Constraint {
      * この要素の保存用属性を返す。図形への参照はIDとして記録する。
      */
     override toJson(): MathEntityJSON {
-        if (this.equation && (this.equation.args.length !== 2 || this.equation.args.some((x, i) => x.str() !== (this.selectedShapes[i] as Angle).name))) {
-            throw new MyError(`生成後に角の名前を変更した等角拘束はJSON保存未対応です (id=${this.id})`);
-        }
         return {
             ...this.jsonProperties("AngleEqualityConstraint"),
             className: "AngleEqualityConstraint",
@@ -212,14 +209,22 @@ export class AngleEqualityConstraint extends Constraint {
         /**
          * 処理・関係の対象となる図形の並び。
          */
-        shapes : MathEntity[]}){
+        shapes : MathEntity[],
+        /**
+         * 復元時に使う、保存された数式。角の現在名から作り直さない。
+         */
+        equation?: App,
+        /**
+         * 保存時に数式表示を持っていたか。未指定なら通常作図の名前から決める。
+         */
+        showEquation?: boolean }){
         super(env, obj);
 
         const angles = this.selectedShapes as Angle[];
-        if(angles.every(x => x.name != "")){
+        if(obj.showEquation ?? angles.every(x => x.name != "")){
             assert(angles.length == 2);
             const text = `${angles[0].name} == ${angles[1].name}`;
-            this.equation = parseMath(text) as App;
+            this.equation = obj.equation ?? parseMath(text) as App;
 
             this.textBlock = makeEquationTextBlock(env, this, this.equation);
         }

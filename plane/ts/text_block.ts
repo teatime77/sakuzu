@@ -7,6 +7,7 @@ import type { App } from "@parser";
 import { isAngleEqualityConstraint } from "./constraint";
 import { isExprTransform } from "./deduction/expr_transform";
 import { isShapeEquation } from "./deduction/shape_equation";
+import { EquationProposition } from "./deduction/proposition";
 import type { EquationTextBlockClass } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
 import { makeClickTerm } from "./operation";
@@ -52,6 +53,9 @@ export function isEquationTextBlock(x : MathEntity | undefined) : boolean {
         return false;
     }
 
+    if (x instanceof EquationProposition) {
+        return true;
+    }
     const guards = [isAngleEqualityConstraint , isAssumption , isExprTransform , isShapeEquation];
     return guards.some(c => c(x));
 }

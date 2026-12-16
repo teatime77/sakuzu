@@ -14,11 +14,34 @@ import type { TextBlock } from "../json";
 import { MathEntity } from "../json";
 import { setEqualShapes } from "../relations";
 import { reasonMsg } from "./reasons";
+import type { MathEntityJSON } from "../shape_json";
+import type { MathGraphWriter } from "../math_storage";
+import type { Angle } from "../dimension_symbol";
+import { addEqualAngles } from "../relations";
 
 /**
  * 数式変形の理由・選択項・変形後の式と表示を持つ要素。
  */
 export class ExprTransform extends MathEntity implements EquationTextBlock {
+    /**
+     * 結果と選択項を共通の数式参照表へ保存する。部分式が他の数式と共有されていても複製しない。
+     * 文書全体の参照表を必要とするため、getShapeDocumentから保存器を渡して呼ぶ。
+     */
+    override toJson(math?: MathGraphWriter): MathEntityJSON {
+        if (!math) {
+            throw new Error("数式変形を含む図形JSONはgetShapeDocumentで保存してください。");
+        }
+        return {
+            ...this.jsonProperties("ExprTransform"),
+            className: "ExprTransform",
+            reason: this.reason,
+            equation: this.equation.str(),
+            equationTerm: math.reference(this.equation),
+            terms: this.terms.map(term => math.reference(term)),
+            equalAngles: this.equalAngles.map(angle => angle.id),
+            textBlock: this.textBlock.id,
+        };
+    }
     /**
      * 成立根拠を表す理由番号。
      */
@@ -31,6 +54,10 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
      * 選択または変形の対象となる数式の項。
      */
     terms : Term[];
+    /**
+     * 等式から登録した等角。後の名前変更に依存せず保存・復元するため参照を保持する。
+     */
+    equalAngles: Angle[];
     /**
      * 説明や数式を表示する文字ブロック。
      */
@@ -51,11 +78,16 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
         /**
          * 選択または変形の対象となる数式の項。
          */
-        terms : Term[]} ){
+        terms : Term[],
+        /**
+         * 等式の導出時に同じ関係へ登録した角。
+         */
+        equalAngles?: Angle[] } ){
         super(env, obj);
         this.reason   = obj.reason;
         this.equation = obj.equation;
         this.terms    = obj.terms;
+        this.equalAngles = obj.equalAngles?.slice() ?? [];
         this.textBlock = makeEquationTextBlock(env, this, this.equation);
     }
 
@@ -74,6 +106,17 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(this.textBlock);
+        shapes.push(...this.equalAngles);
+    }
+
+    /**
+     * 保存した結果に属する等角を登録する。式の再証明や、現在の名前からの推測は行わない。
+     */
+    override setRelations(): void {
+        super.setRelations();
+        for (let index = 1; index < this.equalAngles.length; index++) {
+            addEqualAngles(this.env, this.equalAngles[0], this.equalAngles[index]);
+        }
     }
 
     /**
@@ -183,12 +226,13 @@ export async function makeExprTransformByEquality(env: Env, terms : Term[], text
     const text = refvars.map(x => x.name).join(" = ");
     const equation = parseMath(text) as App;
 
-    setEqualShapes(env, refvars);
+    const equalAngles = setEqualShapes(env, refvars);
 
     const exprTransform = new ExprTransform(env, {
         reason   : ExprTransformReason.equality,
         equation : equation,
-        terms : refvars
+        terms : refvars,
+        equalAngles,
     });
 
     return exprTransform;

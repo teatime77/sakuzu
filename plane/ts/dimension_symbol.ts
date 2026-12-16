@@ -334,6 +334,23 @@ export class Angle extends Shape {
  */
 export class DimensionLine extends Shape {
     /**
+     * 端点・ずらす量・専用ラベルを保存し、計算済みの法線と中心は保存しない。
+     */
+    override toJson(): MathEntityJSON {
+        if (!this.caption) {
+            throw new MyError(`図形JSON: 寸法線のラベルがありません (id=${this.id})`);
+        }
+        return {
+            ...this.jsonProperties("DimensionLine"),
+            className: "DimensionLine",
+            pointA: this.pointA.id,
+            pointB: this.pointB.id,
+            shift: this.shift,
+            text: this.text,
+            caption: this.caption.id,
+        };
+    }
+    /**
      * 定義に用いる一つ目の点。
      */
     pointA : Point;
@@ -382,11 +399,17 @@ export class DimensionLine extends Shape {
         /**
          * 基準からずらす量。
          */
-        shift : number }){
+        shift : number,
+        /**
+         * 保存した文字属性。省略時は通常作図の既定値を使う。
+         */
+        text?: string }){
         super(env, obj);
         this.pointA    = obj.pointA;
         this.pointB    = obj.pointB;
         this.shift     = obj.shift;
+        this.text = obj.text ?? "";
+        this.caption!.parent = this;
 
         this.calc();
     }

@@ -1,42 +1,43 @@
-/** プロパティJSONの保存・読込。既存constructorへ渡す引数の変換はここで行う。 */
+/**
+ * プロパティJSONの保存・読込。既存constructorへ渡す引数の変換はここで行う。
+ */
 import { MyError, Vec2 } from "@i18n";
 import { App, parseMath } from "@parser";
 import type { Term } from "@parser";
 import { LengthEqualityConstraint, AngleEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { AngleEquality } from "./deduction/angle_equality";
 import { LengthEquality } from "./deduction/length_equality";
+import { ExprTransform } from "./deduction/expr_transform";
+import { EquationProposition, ShapeProposition } from "./deduction/proposition";
 import { ParallelDetector } from "./deduction/parallel_detector";
 import { ParallelogramClassifier, RhombusClassifier } from "./deduction/quadrilateral";
 import { ShapeEquation } from "./deduction/shape_equation";
 import { TriangleCongruence } from "./deduction/triangle_congruence";
 import { TriangleDetector } from "./deduction/triangle_detector";
 import { TriangleSimilarity } from "./deduction/triangle_similarity";
-import { Angle, LengthSymbol } from "./dimension_symbol";
+import { Angle, DimensionLine, LengthSymbol } from "./dimension_symbol";
 import { Angle__numMarks } from "./display_settings";
 import type { Env } from "./env";
-import { ArcArcIntersection, AngleBisector, CircleCircleTangent, CirclePointTangent, FootOfPerpendicular, LineArcIntersection, LineLineIntersection, Midpoint, PerpendicularLine } from "./geometry";
+import { ArcArcIntersection, AngleBisector, CircleCircleTangent, CirclePointTangent, FootOfPerpendicular, LineArcIntersection, LineLineIntersection, Midpoint, Motion, PerpendicularLine, PropertyChange } from "./geometry";
 import { MathEntity, TextBlock } from "./json";
 import { AbstractLine, ArcByCircle, ArcByLengthSymbol, ArcByPoint, Circle, CircleArc, CircleByPoint, CircleByRadius, Ellipse, LineByPoints, ParallelLine, Point, Polygon, Quadrilateral, Shape, Triangle } from "./shape";
 import type { MathEntityJSON, ShapeDocumentJSON, TextBlockJSON, VectorJSON } from "./shape_json";
 import { clearShapeList, makeShapeButton, pushShapeList } from "./shape_history";
 import { Assumption, Statement } from "./statement";
 import { Builder__setToolByName, SelectionTool } from "./tool";
+import { MathGraphWriter, parseMathGraph, readMathGraph } from "./math_storage";
+import { readStoredValue, storedValueReferences } from "./value_storage";
 
 /**
- * 保存できないクラスと、その構成に対応していない理由。
+ * クラス単位の除外表。現在のMathEntityの具象クラスはすべて対応し、除外はない。
+ * 個々の属性値や参照形式の検査はparseShapeDocumentと各保存器が行う。
  */
-export const unsupportedShapeJSONClasses: Readonly<Record<string, string>> = {
-    DimensionLine: "寸法線専用ラベルの初期化と配置の復元は未対応です。",
-    ExprTransform: "数式ツリー内の部分式参照の復元は未対応です。",
-    EquationProposition: "数式ツリーの保存・復元は未対応です。",
-    ShapeProposition: "命題の履歴表示・登録経路の復元は未対応です。",
-    Motion: "変更前後の値とオブジェクト参照の復元は未対応です。",
-};
+export const unsupportedShapeJSONClasses: Readonly<Record<string, string>> = {};
 
 /**
  * 命題共通の属性で保存・復元するクラス名の集合。
  */
-const statementClasses = new Set(["Statement", "LengthEquality", "AngleEquality", "TriangleCongruence", "TriangleSimilarity", "ParallelDetector", "TriangleDetector", "ParallelogramClassifier", "RhombusClassifier"]);
+const statementClasses = new Set(["Statement", "LengthEquality", "AngleEquality", "TriangleCongruence", "TriangleSimilarity", "ParallelDetector", "TriangleDetector", "ParallelogramClassifier", "RhombusClassifier", "ShapeProposition"]);
 /**
  * 命題クラスごとに受け付ける対象図形のクラス名。
  */
@@ -54,6 +55,7 @@ const supportedClasses = new Set([
     "CircleByPoint", "CircleByRadius", "Ellipse", "ArcByPoint", "ArcByCircle", "ArcByLengthSymbol", "Polygon", "Triangle", "Quadrilateral", "Angle", "AngleBisector", "LengthSymbol",
     "LineArcIntersection", "ArcArcIntersection", "LengthEqualityConstraint", "AngleEqualityConstraint", "ParallelConstraint", "PerpendicularConstraint", "TextBlock", "Assumption", "ShapeEquation",
     "CirclePointTangent", "CircleCircleTangent",
+    "DimensionLine", "Motion", "ExprTransform", "EquationProposition",
     ...statementClasses,
 ]);
 
@@ -84,8 +86,10 @@ function vector(value: unknown): value is VectorJSON { return record(value) && f
  */
 function vec(value: VectorJSON): Vec2 { return new Vec2(value.x, value.y); }
 
-/** 図形の入力参照と、ラベルなどの所有要素を列挙する。再計算用dependenciesとは別。 */
-function references(data: MathEntityJSON): string[] {
+/**
+ * 図形の入力参照と、ラベルなどの所有要素を列挙する。再計算用dependenciesとは別。
+ */
+function references(data: MathEntityJSON, termCount = 0): string[] {
     const refs: string[] = [];
     for (const name of ["caption", "bound", "parent", "pointA", "pointB", "point", "center", "xPoint", "foot", "line", "lineA", "lineB", "arc", "arc1", "arc2", "circle", "circle1", "circle2", "intersection", "lengthSymbol", "lengthSymbolA", "lengthSymbolB", "textBlock"] as const) {
         if (name in data) refs.push((data as unknown as Record<string, string>)[name]);
@@ -97,15 +101,30 @@ function references(data: MathEntityJSON): string[] {
     if ("theorem" in data && data.theorem) {
         refs.push(...Object.values(data.theorem.bindings));
     }
+    if (data.className === "Motion") {
+        for (const change of data.propertyChanges) {
+            refs.push(change.widget, ...storedValueReferences(change.oldValue, termCount), ...storedValueReferences(change.newValue, termCount));
+        }
+    }
+    if (data.className === "ExprTransform") {
+        refs.push(...data.equalAngles);
+    }
     return refs;
 }
 
-/** 型・未対応クラス・参照先は、現在の作図を消す前に検査する。 */
+/**
+ * 型・未対応クラス・参照先は、現在の作図を消す前に検査する。
+ */
 export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
     if (!record(value) || value.type !== "sakuzu-shapes" || value.version !== 1 || !Array.isArray(value.entities) || !Array.isArray(value.roots)) fail("形式またはversionが違います。");
     if (!record(value.view) || !vector(value.view.min) || !vector(value.view.max)
         || value.view.min.x >= value.view.max.x || value.view.min.y >= value.view.max.y) fail("表示範囲が不正です。");
     const entities = new Map<string, Record<string, unknown>>();
+    const math = value.math === undefined ? undefined : parseMathGraph(value.math);
+    /**
+     * 文書内の数式参照が範囲内かを確認する。
+     */
+    const termIndex = (index: unknown): boolean => typeof index === "number" && Number.isSafeInteger(index) && index >= 0 && index < (math?.terms.length ?? 0);
     const orders = new Set<number>();
     for (const item of value.entities) {
         if (!record(item) || typeof item.className !== "string" || !numericId(item.id)) fail("classNameまたはidが不正です。");
@@ -140,6 +159,20 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
          * 指定属性が有限の数値かを検査する。
          */
         const number = (name: string) => require(name, finite);
+        for (const name of ["mute"] as const) {
+            if (name in item) {
+                require(name, x => typeof x === "boolean");
+            }
+        }
+        if ("interval" in item) {
+            number("interval");
+        }
+        if ("equationTerm" in item) {
+            require("equationTerm", termIndex);
+            if (!["App", "Binding"].includes(math!.terms[item.equationTerm as number].kind)) {
+                fail(`${item.id} の数式はAppである必要があります。`);
+            }
+        }
         switch (item.className) {
         case "Point": require("position", vector); break;
         case "Midpoint": require("position", vector); id("pointA"); id("pointB"); break;
@@ -183,12 +216,50 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
         case "AngleEqualityConstraint": ids("shapes"); break;
         case "ParallelConstraint": case "PerpendicularConstraint": id("lineA"); id("lineB"); break;
         case "Assumption": require("equation", x => typeof x === "string"); id("textBlock"); break;
-        case "ShapeEquation":
-            require("equation", x => typeof x === "string"); id("textBlock");
-            ids("shapes"); ids("auxiliaryShapes"); number("reason"); break;
-        case "TextBlock":
-            require("text", x => typeof x === "string"); require("isTex", x => typeof x === "boolean");
-            require("offset", vector); require("position", vector); break;
+            case "ShapeEquation":
+            case "EquationProposition":
+                require("equation", x => typeof x === "string");
+                id("textBlock");
+                ids("shapes");
+                ids("auxiliaryShapes");
+                number("reason");
+                break;
+            case "DimensionLine":
+                id("pointA");
+                id("pointB");
+                id("caption");
+                number("shift");
+                require("text", x => typeof x === "string");
+                break;
+            case "ExprTransform":
+                require("equation", x => typeof x === "string");
+                require("equationTerm", termIndex);
+                require("terms", x => Array.isArray(x) && x.every(termIndex));
+                ids("equalAngles");
+                number("reason");
+                id("textBlock");
+                break;
+            case "Motion":
+                require("propertyChanges", x => Array.isArray(x) && x.every(change => record(change)
+                    && numericId(change.widget) && typeof change.propertyName === "string" && change.propertyName.length > 0
+                    && "oldValue" in change && "newValue" in change));
+                break;
+            case "TextBlock":
+                require("text", x => typeof x === "string");
+                require("isTex", x => typeof x === "boolean");
+                if ("equationDisplay" in item) {
+                    require("equationDisplay", x => typeof x === "boolean");
+                }
+                if (item.equationDisplay === false) {
+                    for (const match of (item.text as string).matchAll(/\\htmlId\{tex-term-ref-(\d+)\}/g)) {
+                        if (!termIndex(Number(match[1]))) {
+                            fail(`${item.id} の文字表示の数式参照が不正です。`);
+                        }
+                    }
+                }
+                require("offset", vector);
+                require("position", vector);
+                break;
         default: ids("shapes"); ids("auxiliaryShapes"); number("reason"); if ("shapeClass" in item) number("shapeClass");
         }
         if (["LineByPoints", "ParallelLine", "PerpendicularLine", "FootOfPerpendicular", "AngleBisector"].includes(item.className)) require("lineKind", x => Number.isInteger(x) && finite(x) && x >= 0 && x <= 3);
@@ -204,7 +275,7 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
     for (const root of value.roots) if (!numericId(root) || !entities.has(root)) fail(`最上位の図形IDが不正です: ${String(root)}`);
     if (new Set(value.roots).size !== value.roots.length) fail("最上位の図形IDが重複しています。");
     for (const item of entities.values()) {
-        for (const id of references(item as unknown as MathEntityJSON)) if (!entities.has(id)) fail(`${item.id} の参照先がありません: ${id}`);
+        for (const id of references(item as unknown as MathEntityJSON, math?.terms.length)) if (!entities.has(id)) fail(`${item.id} の参照先がありません: ${id}`);
         // 内部要素はconstructorで新規生成せず再利用するため、消去前に参照先の種類と線の始点を検査する。
         if (item.className === "CirclePointTangent" || item.className === "CircleCircleTangent") {
             const circleIds = item.className === "CirclePointTangent" ? [item.circle] : [item.circle1, item.circle2];
@@ -227,16 +298,23 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
             }
         }
         if (["TextBlock", "Assumption"].includes(item.className as string) && "caption" in item
-            || "textBlock" in item && !["AngleEqualityConstraint", "Assumption", "ShapeEquation"].includes(item.className as string)) fail(`${item.id} のラベル所有関係は未対応です。`);
+            || "textBlock" in item && !["AngleEqualityConstraint", "Assumption", "ShapeEquation", "ExprTransform", "EquationProposition"].includes(item.className as string)) fail(`${item.id} のラベル所有関係は未対応です。`);
         for (const field of ["caption", "textBlock"]) if (field in item) {
             const child = entities.get(item[field] as string)!;
-            if (child.className !== "TextBlock" || child.parent !== item.id) fail(`${item.id} の ${field} の所有関係が不正です。`);
+            if (child.className !== "TextBlock" || child.parent !== item.id && item.className !== "EquationProposition") fail(`${item.id} の ${field} の所有関係が不正です。`);
+        }
+        if (item.className === "EquationProposition") {
+            const shapes = item.shapes as string[];
+            if (shapes.length !== 1 || shapes[0] !== item.textBlock) {
+                fail(`${item.id} の数式命題の対象と文字表示が一致しません。`);
+            }
+        }
+        if (item.className === "ExprTransform" && (item.equalAngles as string[]).some(id => entities.get(id)!.className !== "Angle")) {
+            fail(`${item.id} の式変形の等角参照が不正です。`);
         }
         if (item.className === "AngleEqualityConstraint") {
             const shapes = item.shapes as string[];
             if (shapes.length !== 2 || shapes.some(id => entities.get(id)!.className !== "Angle")) fail(`${item.id} の等角拘束には二つの角が必要です。`);
-            const named = shapes.every(id => Boolean(entities.get(id)!.name));
-            if (named !== Boolean(item.textBlock)) fail(`${item.id} の等角拘束は生成後に名前の状態が変わっているため未対応です。`);
         }
         if (typeof item.className === "string" && statementTargetClasses[item.className]) {
             const shapes = item.shapes as string[];
@@ -250,11 +328,16 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
 }
 
 /**
- * 停止中の作図から依存先も含めて各要素を一度ずつ収集し、ID参照の図形文書を返す。
+ * 停止中の作図から参照先も含めて各要素を一度ずつ収集し、ID参照の図形文書を返す。
+ * MathEntity.toJsonへ文書共通のMathGraphWriterを渡し、数式の共有ノードをmathへ保存する。
+ * equationTermとExprTransform.termsはその表の添字であり、図形IDや表示用Term.idとは別。
+ * Motionの対象と属性値の図形参照も収集し、値はvalue_storage.tsの形式へ変換する。
+ * Env、DOM、実行中のアニメーション、キャッシュ、操作履歴は保存しない。
  */
 export function getShapeDocument(env: Env): ShapeDocumentJSON {
     if (!env.view || env.disposed || env.playback.View__isPlayBack) fail("保存元の画面が未初期化・破棄済み、または再生中です。");
     const saved = new Map<string, MathEntityJSON>();
+    const math = new MathGraphWriter();
     /**
      * 所属環境とIDを確認し、参照先も含めて要素を一度ずつ保存候補へ収集する。
      */
@@ -262,16 +345,22 @@ export function getShapeDocument(env: Env): ShapeDocumentJSON {
         if (entity.env !== env || env.idMap.get(entity.id) !== entity) fail(`図形の所有先またはIDが不正です: ${entity.id}`);
         if (saved.has(entity.id)) return;
         if (unsupportedShapeJSONClasses[entity.constructor.name]) fail(`${entity.constructor.name} (id=${entity.id}) は未対応です。${unsupportedShapeJSONClasses[entity.constructor.name]}`);
-        const data = entity.toJson();
+        const data = entity.toJson(math);
+        // 同じ式や部分式を持つ複数の図形でも、共通の参照表へ一度だけ保存する。
+        if ("equation" in entity && entity.equation instanceof App) {
+            data.equationTerm = math.reference(entity.equation);
+        }
         saved.set(entity.id, data);
-        for (const id of references(data)) {
+        for (const id of references(data, math.data.terms.length)) {
             const target = env.idMap.get(id);
             if (!(target instanceof MathEntity)) fail(`参照先がありません: ${id}`);
             visit(target);
         }
     };
     for (const root of env.view.shapes) visit(root);
-    return parseShapeDocument({type: "sakuzu-shapes", version: 1, roots: env.view.shapes.map(x => x.id), entities: [...saved.values()], view: {min: {x: env.view.min.x, y: env.view.min.y}, max: {x: env.view.max.x, y: env.view.max.y}}});
+    return parseShapeDocument({type: "sakuzu-shapes", version: 1, roots: env.view.shapes.map(x => x.id), entities: [...saved.values()],
+        ...(math.data.terms.length ? {math: math.data} : {}),
+        view: {min: {x: env.view.min.x, y: env.view.min.y}, max: {x: env.view.max.x, y: env.view.max.y}}});
 }
 
 /**
@@ -321,20 +410,27 @@ class ShapeReader {
      * 復元に使う解析済みの数式。
      */
     private readonly equations = new Map<string, App>();
+    /**
+     * 復元した全数式ノード。各図形の式と選択項が同じノードを共有する。
+     */
+    private readonly terms: Term[];
 
     /**
      * ShapeReaderの初期状態を、定義に必要な引数と参照から設定する。
      */
     constructor(/** この対象が所属する作図環境。 */ private readonly env: Env, /** 復元する図形JSONの文書。 */ private readonly document: ShapeDocumentJSON) {
         this.records = new Map(document.entities.map(x => [x.id, x]));
+        this.terms = document.math ? readMathGraph(document.math) : [];
         this.roots = new Set(document.roots);
         // Undoなどで元の番号に欠番があっても、次のsetOrder()が既存番号と衝突しない。
         const orders = document.entities.flatMap(x => x.order === undefined ? [] : [x.order]).sort((a, b) => a - b);
         this.orderRanks = new Map(orders.map((order, rank) => [order, rank]));
         // パース不能な式やconstructorの入力型に合わない式は、現在の作図を消す前に拒否する。
-        for (const data of document.entities) if (data.className === "Assumption" || data.className === "ShapeEquation") {
+        for (const data of document.entities) if (data.equationTerm !== undefined || data.className === "Assumption" || data.className === "ShapeEquation" || data.className === "EquationProposition") {
             let equation: Term;
-            try { equation = parseMath(data.equation); }
+            try {
+                equation = data.equationTerm !== undefined ? this.terms[data.equationTerm] : parseMath((data as {equation: string}).equation);
+            }
             catch (error) { fail(`${data.className} (id=${data.id}) の数式をパースできません。${error instanceof Error ? error.message : String(error)}`); }
             if (!(equation instanceof App)) fail(`${data.className} (id=${data.id}) の数式はAppである必要があります。`);
             if (data.className === "ShapeEquation" && !equation.isEq()) fail(`ShapeEquation (id=${data.id}) には等式が必要です。`);
@@ -342,6 +438,10 @@ class ShapeReader {
         }
         for (const data of document.entities) for (const field of ["caption", "textBlock"] as const) if (field in data) {
             const id = (data as unknown as Record<string, string>)[field];
+            // 数式命題が他の図形の表示を選択した場合、その表示の所有者は変更しない。
+            if (data.className === "EquationProposition" && (this.records.get(id) as TextBlockJSON).parent !== data.id) {
+                continue;
+            }
             if (this.owners.has(id)) fail(`所有要素が共有されています: ${id}`);
             this.owners.set(id, {parent: data.id, field});
         }
@@ -419,7 +519,7 @@ class ShapeReader {
             const existing = this.instances.get(child.id);
             caption = existing ? this.checked(child.id, TextBlock) : this.text(child);
         }
-        return {id: data.id, name: data.name, color: data.color, lineWidth: data.lineWidth, visible: data.visible, caption};
+        return {id: data.id, name: data.name, color: data.color, lineWidth: data.lineWidth, visible: data.visible, mute: data.mute, interval: data.interval, caption};
     }
 
     /**
@@ -476,6 +576,24 @@ class ShapeReader {
             break;
         }
         case "LengthSymbol": entity = new LengthSymbol(this.env, {...args, pointA: this.point(data.pointA), pointB: this.point(data.pointB), lengthKind: data.lengthKind}); break;
+            case "DimensionLine":
+                entity = new DimensionLine(this.env, {...args, caption: args.caption!, pointA: this.point(data.pointA), pointB: this.point(data.pointB), shift: data.shift, text: data.text});
+                break;
+            case "ExprTransform":
+                entity = new ExprTransform(this.env, {...args, reason: data.reason, equation: this.equations.get(id)!,
+                    terms: data.terms.map(index => this.terms[index]), equalAngles: data.equalAngles.map(id => this.angle(id))});
+                break;
+            case "EquationProposition": {
+                const ownsText = (this.records.get(data.textBlock) as TextBlockJSON).parent === id;
+                entity = new EquationProposition(this.env, {...args, reason: data.reason, equation: this.equations.get(id)!,
+                    shapes: ownsText ? [] : this.list(data.shapes), auxiliaryShapes: this.list(data.auxiliaryShapes)});
+                (entity as EquationProposition).mathText = data.mathText ?? "";
+                break;
+            }
+            case "Motion":
+                // 対象に自己参照や他のMotionが含まれても、全図形の生成後に値を接続する。
+                entity = new Motion(this.env, {...args, propertyChanges: []});
+                break;
         case "LineArcIntersection": entity = new LineArcIntersection(this.env, {...args, line: this.line(data.line), arc: this.arc(data.arc), pointA: this.point(data.pointA), pointB: this.point(data.pointB)}); break;
         case "ArcArcIntersection": entity = new ArcArcIntersection(this.env, {...args, arc1: this.arc(data.arc1), arc2: this.arc(data.arc2), pointA: this.point(data.pointA), pointB: this.point(data.pointB)}); break;
             case "CirclePointTangent":
@@ -497,7 +615,8 @@ class ShapeReader {
                 });
                 break;
         case "LengthEqualityConstraint": entity = new LengthEqualityConstraint(this.env, {...args, lengthSymbolA: this.symbol(data.lengthSymbolA), lengthSymbolB: this.symbol(data.lengthSymbolB)}); break;
-        case "AngleEqualityConstraint": entity = new AngleEqualityConstraint(this.env, {...args, shapes: data.shapes.map(id => this.angle(id))}); break;
+        case "AngleEqualityConstraint": entity = new AngleEqualityConstraint(this.env, {...args, shapes: data.shapes.map(id => this.angle(id)),
+            equation: this.equations.get(id), showEquation: Boolean(data.textBlock)}); break;
         case "ParallelConstraint": case "PerpendicularConstraint": {
             const input = {...args, lineA: this.line(data.lineA), lineB: this.checked(data.lineB, LineByPoints)};
             entity = data.className === "ParallelConstraint" ? new ParallelConstraint(this.env, input) : new PerpendicularConstraint(this.env, input); break;
@@ -522,6 +641,9 @@ class ShapeReader {
             const input = {...args, reason: data.reason, shapes: this.list(data.shapes), auxiliaryShapes: this.list(data.auxiliaryShapes), mathText: data.mathText, theorem: data.theorem};
             switch (data.className) {
             case "Statement": entity = new Statement(this.env, input); break;
+                case "ShapeProposition":
+                    entity = new ShapeProposition(this.env, input);
+                    break;
             case "LengthEquality":
                 if (input.shapes.length !== 2 || !input.shapes.every(x => x instanceof LengthSymbol)) fail(`${id} の等長の対象が不正です。`);
                 entity = new LengthEquality(this.env, input); break;
@@ -541,7 +663,8 @@ class ShapeReader {
         }
         this.bind(data, entity);
         const textBlockId = "textBlock" in data ? data.textBlock : undefined;
-        if (textBlockId && (entity instanceof AngleEqualityConstraint || entity instanceof Assumption || entity instanceof ShapeEquation)) {
+        if (textBlockId && (entity instanceof AngleEqualityConstraint || entity instanceof Assumption || entity instanceof ShapeEquation || entity instanceof ExprTransform
+            || entity instanceof EquationProposition && (this.records.get(textBlockId) as TextBlockJSON).parent === id)) {
             const child = entity.textBlock;
             if (!child) fail(`${id} の数式表示を生成できません。`);
             this.bind(this.records.get(textBlockId)!, child);
@@ -552,7 +675,9 @@ class ShapeReader {
         return entity;
     }
 
-    /** 線と、その線上の点の相互参照は、constructorの入力にせず生成後に接続する。 */
+    /**
+     * 線と、その線上の点の相互参照は、constructorの入力にせず生成後に接続する。
+     */
     private connectBounds(): void {
         for (const [id, instance] of this.instances) {
             const data = this.records.get(id)!;
@@ -576,14 +701,32 @@ class ShapeReader {
         for (const data of this.document.entities) this.get(data.id);
         this.connectBounds();
         this.env.view.shapes = this.document.roots.map(id => this.instances.get(id)!);
+        for (const data of this.document.entities) {
+            if (data.className === "Motion") {
+                const motion = this.instances.get(data.id) as Motion;
+                motion.propertyChanges = data.propertyChanges.map(change => new PropertyChange({
+                    widget: this.get(change.widget), propertyName: change.propertyName,
+                    oldValue: readStoredValue(change.oldValue, id => this.get(id), this.terms),
+                    newValue: readStoredValue(change.newValue, id => this.get(id), this.terms),
+                }));
+            }
+        }
         for (const root of this.env.view.shapes) if (!Number.isFinite(root.order)) root.setOrder();
         for (const [id, entity] of this.instances) {
             const data = this.records.get(id)!;
+            entity.mute = data.mute ?? false;
+            entity.interval = data.interval ?? 1;
             if (entity instanceof Point && "position" in data) entity.setPosition(vec(data.position));
             if (entity instanceof Shape) entity.name = data.name ?? "";
             if (entity instanceof LengthSymbol && data.className === "LengthSymbol") entity.lengthKind = data.lengthKind;
         }
         for (const entity of this.instances.values()) if (entity instanceof AbstractLine) entity.calc();
+        // 拘束のconstructorが一時的に動かした端点を戻した後で、寸法線の法線と中心を確定する。
+        for (const entity of this.instances.values()) {
+            if (entity instanceof DimensionLine) {
+                entity.calc();
+            }
+        }
         // 所属先が後から生成された寸法記号などの、構造上の参照を確定する。
         for (const entity of this.instances.values()) if (entity instanceof Shape && !(entity instanceof Statement)) entity.setRelations();
         this.env.relations.rightAngles.clear();
@@ -597,7 +740,9 @@ class ShapeReader {
             }
             if (entity instanceof TextBlock && data.className === "TextBlock") {
                 // 数式のHTMLに埋め込まれるTermのIDは保存せず、新しい式から生成する。
-                entity.text = entity.getEquation()?.tex() ?? data.text;
+                entity.text = data.equationDisplay === false
+                    ? data.text.replace(/\\htmlId\{tex-term-ref-(\d+)\}/g, (_, index: string) => `\\htmlId{tex-term-${this.terms[Number(index)].id}}`)
+                    : entity.getEquation()?.tex() ?? data.text;
                 entity.offset = vec(data.offset);
                 entity.updateTextDiv();
                 entity.setTextPosition(data.position.x, data.position.y);
@@ -615,7 +760,9 @@ class ShapeReader {
     }
 }
 
-/** 対象Envの作図を置換する。未対応クラスは消去前に拒否し、生成失敗時は読込先を空に戻す。 */
+/**
+ * 対象Envの作図を置換する。未対応クラスは消去前に拒否し、生成失敗時は読込先を空に戻す。
+ */
 export async function loadShapesJSON(env: Env, value: unknown): Promise<MathEntity[]> {
     const document = parseShapeDocument(value);
     if (!env.view || !env.plane || env.disposed || env.playback.View__isPlayBack) fail("読込先の画面が未初期化・破棄済み、または再生中です。");

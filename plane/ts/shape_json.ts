@@ -2,7 +2,11 @@
  * 描画と図形間の参照を保存する型定義。実際の検証・復元はshape_storage.tsが行う。
  */
 import type { TheoremEvidenceJSON } from "./theorem/theorem_application";
-/** 描画と図形間の参照を保存する形式。Env・DOM・操作履歴は含めない。 */
+import type { MathGraphJSON } from "./math_storage";
+import type { StoredValueJSON } from "./value_storage";
+/**
+ * 描画と図形間の参照を保存する形式。Env・DOM・操作履歴は含めない。
+ */
 export interface VectorJSON {
     /**
      * 横方向の座標成分。
@@ -45,6 +49,18 @@ export interface EntityJSONProperties {
      * 図形に添える名前・説明の表示。
      */
     caption?: string;
+    /**
+     * 読み上げを省略する設定。
+     */
+    mute?: boolean;
+    /**
+     * 説明表示の待ち時間の倍率。
+     */
+    interval?: number;
+    /**
+     * 文書のmath.terms内にある数式の参照番号。旧文書では未指定。
+     */
+    equationTerm?: number;
 }
 
 /**
@@ -488,7 +504,7 @@ export interface LineConstraintJSON extends EntityJSONProperties {
 /**
  * 図形JSONへ保存できる命題クラス名の一覧。
  */
-export type StatementJSONClass = "Statement" | "LengthEquality" | "AngleEquality" | "TriangleCongruence" | "TriangleSimilarity" | "ParallelDetector" | "TriangleDetector" | "ParallelogramClassifier" | "RhombusClassifier";
+export type StatementJSONClass = "Statement" | "LengthEquality" | "AngleEquality" | "TriangleCongruence" | "TriangleSimilarity" | "ParallelDetector" | "TriangleDetector" | "ParallelogramClassifier" | "RhombusClassifier" | "ShapeProposition";
 /**
  * 理由・選択図形・補助図形で関係を述べる命題を保存するJSON属性。
  */
@@ -560,6 +576,10 @@ export interface ShapeEquationJSON extends Omit<StatementJSON, "className" | "sh
  * 数式または文字列をDOM上へ表示する数学的要素を保存するJSON属性。
  */
 export interface TextBlockJSON extends EntityJSONProperties {
+    /**
+     * 数式から表示を再生成するか。falseなら個別編集した文字をそのまま復元する。
+     */
+    equationDisplay?: boolean;
     /**
      * 対象の種類を表すクラス名。
      */
@@ -648,12 +668,127 @@ export interface CircleCircleTangentJSON extends EntityJSONProperties {
 export type MathEntityJSON = PointJSON | MidpointJSON | LineLineIntersectionJSON | LineByPointsJSON | RelatedLineJSON | FootJSON
     | CircleByPointJSON | CircleByRadiusJSON | EllipseJSON | ArcByPointJSON | ArcByCircleJSON | ArcByLengthSymbolJSON | PolygonJSON | AngleJSON | BisectorJSON | LengthSymbolJSON
     | LineArcIntersectionJSON | ArcArcIntersectionJSON | LengthConstraintJSON | AngleConstraintJSON | LineConstraintJSON | StatementJSON
-    | AssumptionJSON | ShapeEquationJSON | TextBlockJSON | CirclePointTangentJSON | CircleCircleTangentJSON;
+    | AssumptionJSON | ShapeEquationJSON | TextBlockJSON | CirclePointTangentJSON | CircleCircleTangentJSON
+    | DimensionLineJSON | ExprTransformJSON | EquationPropositionJSON | MotionJSON;
+
+/**
+ * 寸法線の端点・ずらす量・専用ラベル。法線と中心は復元後に再計算する。
+ */
+export interface DimensionLineJSON extends EntityJSONProperties {
+    /**
+     * 寸法線のクラス名。
+     */
+    className: "DimensionLine";
+    /**
+     * 一つ目の端点。
+     */
+    pointA: string;
+    /**
+     * 二つ目の端点。
+     */
+    pointB: string;
+    /**
+     * 法線方向へずらす量。
+     */
+    shift: number;
+    /**
+     * 専用ラベルのID。
+     */
+    caption: string;
+    /**
+     * 寸法線の文字属性。
+     */
+    text: string;
+}
+
+/**
+ * 数式変形の結果と選択項。数式は文書全体の参照表へ保存する。
+ */
+export interface ExprTransformJSON extends EntityJSONProperties {
+    /**
+     * 数式変形のクラス名。
+     */
+    className: "ExprTransform";
+    /**
+     * 変形理由。
+     */
+    reason: number;
+    /**
+     * 表示・旧来の主張照合用の数式文字列。
+     */
+    equation: string;
+    /**
+     * 結果の数式ノード。
+     */
+    equationTerm: number;
+    /**
+     * 選択項のノード参照。別の図形の数式内の項とも共有できる。
+     */
+    terms: number[];
+    /**
+     * 変形結果として登録した等角の対象ID。
+     */
+    equalAngles: string[];
+    /**
+     * 所有する文字ブロック。
+     */
+    textBlock: string;
+}
+
+/**
+ * 数式命題。文字ブロックは所有する場合と、既存の表示を参照する場合がある。
+ */
+export interface EquationPropositionJSON extends Omit<ShapeEquationJSON, "className"> {
+    /**
+     * 数式命題のクラス名。
+     */
+    className: "EquationProposition";
+}
+
+/**
+ * 一つの属性変更の対象と変更前後の値。
+ */
+export interface PropertyChangeJSON {
+    /**
+     * 対象図形のID。
+     */
+    widget: string;
+    /**
+     * 属性名。
+     */
+    propertyName: string;
+    /**
+     * 変更前の値。
+     */
+    oldValue: StoredValueJSON;
+    /**
+     * 変更後の値。
+     */
+    newValue: StoredValueJSON;
+}
+
+/**
+ * アニメーションの定義。実行中のタイマーや待機処理は含めない。
+ */
+export interface MotionJSON extends EntityJSONProperties {
+    /**
+     * Motionのクラス名。
+     */
+    className: "Motion";
+    /**
+     * 順序を保持した属性変更列。
+     */
+    propertyChanges: PropertyChangeJSON[];
+}
 
 /**
  * 図形JSONの文書。ルートID・要素一覧・表示範囲を保持する。
  */
 export interface ShapeDocumentJSON {
+    /**
+     * 数式の共有参照表。数式を含まない文書と旧文書では省略できる。
+     */
+    math?: MathGraphJSON;
     /**
      * 操作JSONと区別する固定の形式名sakuzu-shapes。
      */

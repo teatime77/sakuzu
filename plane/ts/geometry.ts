@@ -2,6 +2,8 @@
  * 中点・交点・垂線・接線などの構成図形と、属性変更のアニメーション。
  */
 import type { MathEntityJSON } from "./shape_json";
+import type { MathGraphWriter } from "./math_storage";
+import { writeStoredValue } from "./value_storage";
 import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
@@ -1192,6 +1194,27 @@ export class PropertyChange {
  * 記録した属性変更を時間に沿って補間する数学的要素。
  */
 export class Motion extends MathEntity {
+    /**
+     * アニメーションの定義を保存する。対象はID、座標はVec2として復元可能な値へ変換する。
+     * 実行中の時計・音声・待機処理は保存せず、読込時にもアニメーションを開始しない。
+     */
+    override toJson(math?: MathGraphWriter): MathEntityJSON {
+        return {
+            ...this.jsonProperties("Motion"),
+            className: "Motion",
+            propertyChanges: this.propertyChanges.map(change => {
+                if (!(change.widget instanceof MathEntity) || change.widget.env !== this.env) {
+                    throw new MyError("図形JSON: Motionの対象は同じEnvの数学的要素である必要があります。");
+                }
+                return {
+                    widget: change.widget.id,
+                    propertyName: change.propertyName,
+                    oldValue: writeStoredValue(change.oldValue, math, this.env),
+                    newValue: writeStoredValue(change.newValue, math, this.env),
+                };
+            }),
+        };
+    }
     /**
      * アニメーションで適用する属性変更の並び。
      */

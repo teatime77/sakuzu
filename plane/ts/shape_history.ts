@@ -13,6 +13,7 @@ import { PlayBack__setStartIndex } from "./playback_context";
 import { propertyServices } from "./property_context";
 import { isPolygon } from "./shape";
 import { isStatement } from "./statement";
+import { EquationProposition, ShapeProposition } from "./deduction/proposition";
 import { toolActions, availableTools } from "./tool_context";
 /**
  * 図形に対応する画像と、選択・属性表示・再生開始を接続した履歴ボタンを作る。
@@ -29,7 +30,11 @@ export function makeShapeButton(env: Env, shape : MathEntity, in_shape_history :
     }
 
     if(shape_img_name == undefined){
-        if( isPolygon(shape)){
+        // 命題の具体クラスは同じ命題ツールの履歴画像を使う。
+        if (shape instanceof ShapeProposition || shape instanceof EquationProposition) {
+            shape_img_name = "proposition";
+        }
+        else if( isPolygon(shape)){
             shape_img_name = "polygon";
         }
         else{

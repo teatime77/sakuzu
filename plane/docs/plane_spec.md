@@ -627,10 +627,11 @@ ArcByCircleとArcByLengthSymbolは中心・端点・開始角・終了角と、�
 | 交点 | LineArcIntersection、ArcArcIntersection |
 | 接線 | CirclePointTangent、CircleCircleTangent |
 | 多角形 | Polygon、Triangle、Quadrilateral |
-| 記号・文字 | Angle、LengthSymbol、TextBlock |
+| 記号・文字 | Angle、LengthSymbol、DimensionLine、TextBlock |
 | 拘束 | LengthEqualityConstraint、AngleEqualityConstraint、ParallelConstraint、PerpendicularConstraint |
-| 数式 | Assumption、ShapeEquation |
-| 導出結果など | Statement、LengthEquality、AngleEquality、TriangleCongruence、TriangleSimilarity、ParallelDetector、TriangleDetector、ParallelogramClassifier、RhombusClassifier |
+| 数式 | Assumption、ShapeEquation、ExprTransform、EquationProposition |
+| 導出結果など | Statement、LengthEquality、AngleEquality、TriangleCongruence、TriangleSimilarity、ParallelDetector、TriangleDetector、ParallelogramClassifier、RhombusClassifier、ShapeProposition |
+| アニメーションの定義 | Motion |
 
 参照先から生成し、構造上の関係と`setRelations()`を登録する。線と線上の点の相互参照は生成後に接続する。拘束・導出結果のconstructorが印・名前・位置を変更するため、最後に保存した座標と表示属性を反映する。
 
@@ -638,19 +639,19 @@ ArcByCircleとArcByLengthSymbolは中心・端点・開始角・終了角と、�
 
 導出結果は保存した結果を登録し、`verify()`による証明の再検証は行わない。拘束の機能も現在の実装と同じであり、等角拘束に座標補正を追加したものではない。
 
-#### 未対応
+#### 追加した保存形式と残る制限
 
-| クラス・構成 | 理由 |
+現在のMathEntityの具象クラスはすべて保存・復元の対象である。文書には必要に応じて`math`という数式参照表を追加し、各図形の`equationTerm`や選択項が表の添字を参照する。旧文書の数式文字列も引き続き読める。寸法線のラベル、Motionの変更前後の値、数式の共有部分式、命題の文字表示を含む形式の詳細は[shape_json.ts](../ts/shape_json.ts)、[math_storage.ts](../ts/math_storage.ts)、[value_storage.ts](../ts/value_storage.ts)のコメントを参照する。これらの動作確認は未実施である。
+
+| 構成・情報 | 扱い |
 |---|---|
-| DimensionLine | 寸法線専用ラベルの初期化・配置が他の図形と異なる |
-| ExprTransform、EquationProposition | 数式ツリー内の部分式参照や、命題固有の参照の復元が必要 |
-| ShapeProposition | 命題の履歴表示・登録経路が未対応 |
-| Motion | 変更前後の値とオブジェクト参照の復元が必要 |
-| 生成後に角の名前を変更した等角拘束 | 同じconstructorでも元と異なる数式表示になる可能性がある |
-| 数式TextBlockの表示文字を個別に変更した構成 | 元の式からの表示再生成と両立しない |
-| constructorの入力参照が循環する構成 | 特殊な生成経路が必要 |
+| Motionの属性値 | 有限の数値・文字・真偽値・null・undefined・Vec2・図形や数式の参照・通常の配列とオブジェクトを保存する。関数・DOMなどの実行環境に依存する値や、循環する通常オブジェクトは拒否する |
+| 実行中の状態 | タイマー・音声・DOM・再生途中の待機は保存しない。Motionは定義として復元し、自動再生しない |
+| 生成後に名前を変更した等角拘束 | 保存した数式と表示の有無を使い、現在の角名から作り直さない |
+| 個別編集した数式表示 | 編集文字を保存し、含まれる数式の表示IDは文書内参照を経由して復元先のIDへ置き換える |
+| 参照の循環 | 数式の親・複製元・変数の参照と、Motionの値の図形参照は復元する。数式の関数・引数そのものの循環や、一般のconstructor入力参照の循環は拒否する |
 
-未対応要素を省略したり、基底クラスへ変換したりはしない。クラス名・IDを示すエラーで拒否する。現在のall-kyozai.jsonの全教材を変換できるわけではない。
+保存できない属性値や未登録の派生クラスを省略したり、基底クラスへ変換したりはしない。エラーとして拒否する。クラスの対応追加だけで、all-kyozai.jsonの全教材の変換成功を確認したとは扱わない。
 
 形式・未対応クラス・参照先などは、現在の作図を消す前に検査する。constructorや関係登録の途中で失敗した場合は読込先を空に戻す。元の作図を残す必要がある場合は、別のEnvを使う。
 
@@ -932,7 +933,7 @@ GB に GA にない図形や結合関係が追加されていてもよい。
 | 属性 | 色変更の適用、一般の文章編集直後の数式更新、楕円の専用属性、個別削除には未接続部分がある |
 | 命題・定理 | 定理の限定的な成立判定と、保存済み定理による等長・等角の登録がある。一般の命題ツールや任意の論理式の証明は別の未対応範囲を持つ |
 | 理由メニュー | 長さの和、理由付きの項移動、中点理由の独立入力、二等分線理由の独立入力などには、項目があっても完成しない経路がある |
-| 保存 | 操作履歴に加えて図形JSONと名前付き作図を保存できる。対応クラスと表示範囲を保存するが、Motionや部分式参照など未対応の構成は拒否する |
+| 保存 | 図形JSONは現在のMathEntityの具象クラスと数式の共有参照に対応する。実行環境に依存する属性値などには制限があり、操作履歴の再生とも区別する |
 | 図形由来の式の部分選択 | 作成した等式の文字表示が、再生時の対象探索に使う構成要素一覧へ含まれていない。そこを対象に記録した項選択は、再生時に文字表示を見つけられずエラーとなる経路がある |
 | 取り消し | 関係ログの逆適用・再適用と新規操作時のRedo破棄は実装されている。既存の点座標や属性の一般的な巻戻しは行わない |
 | 再生中断 | 停止・例外時に再生状態と再生権を解放するが、未実行の操作を保持する一時停止ではない。例外前の作図や全ダイアログを元へ戻す一般のトランザクション復旧ではない |
@@ -944,11 +945,11 @@ GB に GA にない図形や結合関係が追加されていてもよい。
 
 [AI操作マニュアル第9節](../../AI_OPERATION_MANUAL.md#9-最初の作品で避ける構成)は、最初の作品で完了できない経路へ入ることを避けるための案内である。「作図できない」「図形状態を保存できない」「証明目標として判定できない」は別の制限であり、選択肢が表示されるだけでは一連の操作を完了できるとは限らない。以下は現在の実装の説明であり、追加実装の計画ではない。
 
-### 16.2 作図できても図形JSONへ保存できない構成
+### 16.2 図形JSONの対応追加と属性値の制限
 
-寸法線とMotionは編集・作図の処理を持つが、図形JSONでの保存・復元には対応していない。ExprTransform、EquationProposition、ShapePropositionも未対応である。寸法線では専用ラベル、ExprTransformでは数式内の部分式参照、Motionでは変更前後の値とオブジェクト参照の復元などが不足する。点から円への接線と二円の接線は保存・復元の実装を追加済みで、この未対応範囲から除外する。対応表は[10.4の未対応クラス](#shape-json)、判定元は[shape_storage.ts](../ts/shape_storage.ts)を参照する。
+接線に続き、寸法線、Motion、ExprTransform、EquationProposition、ShapePropositionの保存・復元処理を追加した。これらをクラス単位で保存不可とする制限はなくなったが、実行確認は未実施である。対応表と属性値・循環参照の制限は[10.4節](#shape-json)、判定元は[shape_storage.ts](../ts/shape_storage.ts)を参照する。
 
-この制限は図形JSONを使う名前付き作図と、定理開始時の図形保存にも及ぶ。要素を省略して保存成功にはせず、エラーとして拒否する。定理開始後に加えた式変形などは操作履歴として定理へ保存できる場合があるが、その完成図を名前付き作図として保存できるとは限らない。操作履歴の保存と図形状態の保存を区別する。
+この対応範囲は名前付き作図と定理開始時の図形保存にも適用される。図形JSONに保存できることと、証明目標として判定できること、保存済み定理を適用できることは別である。保存時に証明を再検証したり、Motionを自動再生したりはしない。
 
 ### 16.3 理由メニューと作図時の自動登録の違い
 
@@ -1020,6 +1021,8 @@ GB に GA にない図形や結合関係が追加されていてもよい。
 | 操作記録の形式・文字入力・JSON読込・保存 | [operation.ts](../ts/operation.ts) |
 | 図形のプロパティJSON型 | [shape_json.ts](../ts/shape_json.ts) |
 | プロパティJSONの保存・constructorによる復元 | [shape_storage.ts](../ts/shape_storage.ts) |
+| 数式ノード・部分式・変数の共有参照の保存と復元 | [math_storage.ts](../ts/math_storage.ts) |
+| Motionの属性値・座標・図形参照の保存と復元 | [value_storage.ts](../ts/value_storage.ts) |
 | 定理開始の入力・作図と主張のメモリ内保存 | [theorem/theorem_start.ts](../ts/theorem/theorem_start.ts) |
 | 定理の主張の論理式と[id]参照の解釈 | [theorem/theorem_formula.ts](../ts/theorem/theorem_formula.ts) |
 | 定理の成立判定・根拠の照合 | [theorem/theorem_checker.ts](../ts/theorem/theorem_checker.ts) |

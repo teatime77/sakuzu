@@ -763,9 +763,10 @@ export function getAngleUnitVectors(angleA : Angle, angleB : Angle) : [Vec2, Vec
 }
 
 /**
- * 式の変数名を図形名へ解決し、対象の型に応じて等角・等長を登録する。
+ * 式の変数名を図形名へ解決し、すべて角なら等角を登録して対象を返す。
+ * ExprTransformがこの参照を保持することで、名前変更後も同じ等角を保存・復元できる。
  */
-export function setEqualShapes(env: Env, refvars : RefVar[]){
+export function setEqualShapes(env: Env, refvars : RefVar[]): Angle[] {
     const map = new Map<string, Shape>();
     env.view!.allRealShapes().filter(x => x.name != "").forEach(x => map.set(x.name, x));
     const ref_shapes = refvars.map(x => map.get(x.name)).filter(x => x != undefined);
@@ -776,7 +777,9 @@ export function setEqualShapes(env: Env, refvars : RefVar[]){
             const angleB = ref_shapes[i+1] as Angle;
             addEqualAngles(env, angleA, angleB);
         }
+        return ref_shapes as Angle[];
     }
+    return [];
 }
 
 // Equal lengths and corresponding sides of parallel/congruent/similar shapes.

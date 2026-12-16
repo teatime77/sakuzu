@@ -8,12 +8,13 @@ import type { App } from "@parser";
 import type { AngleEqualityConstraint } from "./constraint";
 import type { ExprTransform } from "./deduction/expr_transform";
 import type { ShapeEquation } from "./deduction/shape_equation";
+import type { EquationProposition } from "./deduction/proposition";
 import { TextBlock } from "./json";
 import type { Assumption } from "./statement";
 /**
  * 数式とその文字表示を所有する対応済みクラスの共用体。
  */
-export type EquationTextBlockClass = AngleEqualityConstraint | Assumption | ExprTransform | ShapeEquation;
+export type EquationTextBlockClass = AngleEqualityConstraint | Assumption | ExprTransform | ShapeEquation | EquationProposition;
 
 /**
  * 数式とその表示用文字ブロックを持つ対象の契約。

@@ -11,6 +11,7 @@ import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinat
 import { ShapeMode } from "./enums";
 import { textBlockServices } from "./text_block_context";
 import type { EntityJSONProperties, MathEntityJSON } from "./shape_json";
+import type { MathGraphWriter } from "./math_storage";
 /**
  * クリックしたHTML要素から項IDを探し、対応する数式の項を返す。
  */
@@ -149,13 +150,16 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
             id: this.id,
             ...(Number.isFinite(this.order) ? {order: this.order} : {}),
             ...(!this.visible ? {visible: false} : {}),
+            ...(this.mute ? {mute: true} : {}),
+            ...(this.interval !== 1 ? {interval: this.interval} : {}),
         };
     }
 
     /**
      * 未対応の要素を誤って保存しないよう、基底では保存不可の例外を送出する。
+     * 数式を含む派生クラスには、getShapeDocumentから文書共通の数式保存器を渡す。
      */
-    toJson(): MathEntityJSON {
+    toJson(_math?: MathGraphWriter): MathEntityJSON {
         throw new MyError(`図形JSONは未対応です: ${this.constructor.name} (id=${this.id})`);
     }
 
@@ -472,11 +476,21 @@ export class TextBlock extends MathEntity {
     /**
      * この要素の保存用属性を返す。図形への参照はIDとして記録する。
      */
-    override toJson(): MathEntityJSON {
+    override toJson(math?: MathGraphWriter): MathEntityJSON {
         const view = this.env.view;
         const equation = this.getEquation();
-        if (equation && this.text !== equation.tex()) {
-            throw new MyError(`数式表示を変更したTextBlockのJSON保存は未対応です (id=${this.id})`);
+        const equationDisplay = equation !== undefined && this.text === equation.tex();
+        // 個別編集したTeXも、表示用Term.idではなく文書内の数式参照へ置き換えて持ち出す。
+        let text = this.text;
+        if (equation && !equationDisplay && math) {
+            const terms = equation.allTerms();
+            text = text.replace(/\\htmlId\{tex-term-(\d+)\}/g, (_, id: string) => {
+                const term = terms.find(item => item.id === Number(id));
+                if (!term) {
+                    throw new MyError(`図形JSON: 文字表示に現在の数式にない項が含まれています (id=${this.id})`);
+                }
+                return `\\htmlId{tex-term-ref-${math.reference(term)}}`;
+            });
         }
         const left = Number.parseFloat(this.div.style.left) - view.canvas.offsetLeft;
         const top = Number.parseFloat(this.div.style.top) - view.canvas.offsetTop;
@@ -484,7 +498,8 @@ export class TextBlock extends MathEntity {
         return {
             ...this.jsonProperties("TextBlock"),
             className: "TextBlock",
-            text: equation ? "" : this.text,
+            text: equationDisplay ? "" : text,
+            ...(equation ? {equationDisplay} : {}),
             isTex: this.isTex,
             offset: {x: this.offset.x, y: this.offset.y},
             position: {x: view.min.x + view.fromXPixScale(left) - this.offset.x, y: view.max.y - view.fromYPixScale(top) - this.offset.y},
