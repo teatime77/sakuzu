@@ -134,6 +134,10 @@ export class TheoremPreviewPane {
      */
     private controller?: TheoremBrowserController;
     /**
+     * 一意な対応を使って前提確認・結論登録へ進むボタン。
+     */
+    private readonly applyButton = this.button("定理を適用", () => this.controller?.applySelectedTheorem(), 28, "前提を確認して保存済み定理を作図に適用する");
+    /**
      * プレビューEnvと画面の初期化完了を待つPromise。
      */
     private ready?: Promise<void>;
@@ -246,6 +250,7 @@ export class TheoremPreviewPane {
             this.button("左右反転", () => { this.transform.flipHorizontal(); this.updateTransform(); }, 35, "定理の図を左右に反転する"),
             this.button("表示をリセット", () => { this.transform.reset(); this.updateTransform(); }, 36, "定理の図の回転・反転を元に戻す"),
             this.button("対応を探索", () => { void this.controller?.searchGraph(); }, 37, "定理と作図の図形の対応を探索する"),
+            this.applyButton,
             this.button("探索結果を解除", () => this.controller?.invalidateMatching(), 38, "探索結果の表示と追加指定の待機を取り消す"),
             this.button("作図画面へ", () => this.controller?.drawingEnv.root?.div.scrollIntoView({ block: "start", inline: "nearest" }), 39, "作図画面の位置へ移動する"),
             this.button("対応指定を終了", () => this.controller?.closePreview(), 40, "プレビューを閉じて対応指定を終了する"));
@@ -419,6 +424,7 @@ export class TheoremPreviewPane {
      */
     update(): void {
         if (!this.controller) return;
+        this.applyButton.disabled = !this.controller.canApply;
         const pending = this.controller.pendingTheoremTarget;
         this.status.textContent = this.controller.errorMessage ?? this.controller.matchingMessage ?? (pending ? `定理側 [${pending.id}] を選択中です。作図側をクリックしてください。` : "定理側の対象を選んでください。対応の指定後、「対応を探索」を押してください。");
         this.pairs.replaceChildren(...this.controller.correspondences.map(pair => {

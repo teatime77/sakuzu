@@ -3,6 +3,7 @@
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
+import type { TheoremEvidenceJSON } from "../theorem/theorem_application";
 import type { Reading } from "@i18n";
 import { MyError, TT, areSetsEqual, msg } from "@i18n";
 import type { LengthSymbol } from "../dimension_symbol";
@@ -28,6 +29,7 @@ export class LengthEquality extends Statement {
             ...this.jsonProperties("LengthEquality"),
             className: "LengthEquality",
             reason: this.reason,
+            ...(this.theorem ? {theorem: this.theorem} : {}),
             shapes: this.selectedShapes.map(x => x.id),
             auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
@@ -53,7 +55,11 @@ export class LengthEquality extends Statement {
         /**
          * 関係を説明する数式文字列。
          */
-        mathText? : string }){
+        mathText? : string,
+        /**
+         * 保存済み定理の適用根拠。
+         */
+        theorem?: TheoremEvidenceJSON }){
         super(env, obj);
 
         LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);
@@ -63,6 +69,9 @@ export class LengthEquality extends Statement {
      * 読み上げに用いる構造を返す。
      */
     reading(): Reading {
+        if (this.theorem) {
+            return this.textReading(`定理「${this.theorem.name}」より、` + TT("the two length symbols are of equal length."));
+        }
         return this.textReading(TT("the two length symbols are of equal length."));
     }
 

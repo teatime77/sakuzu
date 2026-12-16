@@ -32,6 +32,20 @@ export interface TheoremClaimCheckResult {
 /** all-kyozai.jsonの各教材のoperationsと同じ操作オブジェクト形式。 */
 export type TheoremOperationJSON =
     | {
+        /**
+         * 保存済み定理を適用する入力。
+         */
+        readonly op: "apply-theorem";
+        /**
+         * 適用時点の開始図形・主張・証明操作。外部ファイルの更新後も同じ文書を使う。
+         */
+        readonly theorem: TheoremDocumentJSON;
+        /**
+         * 定理側から作図側への図形ID対応。
+         */
+        readonly bindings: Readonly<Record<string, string>>;
+    }
+    | {
     /**
      * 操作JSONの種類を識別する文字列。
      */

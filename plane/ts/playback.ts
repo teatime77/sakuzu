@@ -16,7 +16,8 @@ import type { MathEntity } from "./json";
 import { isTextBlock } from "./json";
 import { speakAndHighlight } from "./narration";
 import type { Operation } from "./operation";
-import { ClickShape, ClickTerm, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
+import { ApplyTheoremOperation, ClickShape, ClickTerm, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
+import { applyTheorem } from "./theorem/theorem_application";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setProperty } from "./property_context";
@@ -195,6 +196,11 @@ export class PlayBack {
                 else{
                     throw new MyError();
                 }
+            }
+            else if(operation instanceof ApplyTheoremOperation){
+                // 固定した定理文書を現在の作図へ適用し直し、通常の完了処理で履歴の境界を付ける。
+                const proof = applyTheorem(this.env, operation.theorem, operation.bindings);
+                this.env.tool.Builder__tool!.resetTool(proof);
             }
             else if(operation instanceof ToolSelection){
                 await moveToolSelectionPointer(this.env, operation);

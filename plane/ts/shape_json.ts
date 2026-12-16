@@ -1,6 +1,7 @@
 /**
  * 描画と図形間の参照を保存する型定義。実際の検証・復元はshape_storage.tsが行う。
  */
+import type { TheoremEvidenceJSON } from "./theorem/theorem_application";
 /** 描画と図形間の参照を保存する形式。Env・DOM・操作履歴は含めない。 */
 export interface VectorJSON {
     /**
@@ -516,6 +517,10 @@ export interface StatementJSON extends EntityJSONProperties {
      * 判定した図形の種類。
      */
     shapeClass?: number;
+    /**
+     * 保存済み定理による導出の場合の名前・主張・図形対応。
+     */
+    theorem?: TheoremEvidenceJSON;
 }
 /**
  * 証明の前提として入力した数式と、その文字表示を保存するJSON属性。

@@ -21,6 +21,7 @@ import { setProperty } from "./property_context";
 import { waitForClick } from "./selection_dialog";
 import type { AbstractLine, Shape } from "./shape";
 import { makeShapeButton } from "./shape_history";
+import { isStatement } from "./statement";
 import { isMotionBuilder } from "./tool";
 /**
  * 複数の対象に共通する属性を編集する部品の基底。
@@ -602,7 +603,9 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
         }
         else if(name == "reason"){
 
-            const text = reasonMsg(value);
+            // 保存済み定理による導出は、従来の理由番号の説明表を参照せず定理名を示す。
+            const theoremNames = unique(widgets.filter(isStatement).flatMap(statement => statement.theorem ? [statement.theorem.name] : []));
+            const text = theoremNames.length > 0 ? theoremNames.map(name => `定理「${name}」`).join("、") : reasonMsg(value);
             makeConstantProperty(grid, nest + 1, name, text);
             continue;
         }

@@ -94,6 +94,10 @@ function references(data: MathEntityJSON): string[] {
     for (const name of ["points", "lines", "shapes", "auxiliaryShapes"] as const) {
         if (name in data) refs.push(...(data as unknown as Record<string, string[]>)[name]);
     }
+    // 定理側のIDは別作図のもの。対応値だけを、この作図の参照として保存・検証する。
+    if ("theorem" in data && data.theorem) {
+        refs.push(...Object.values(data.theorem.bindings));
+    }
     return refs;
 }
 
@@ -174,6 +178,13 @@ export function parseShapeDocument(value: unknown): ShapeDocumentJSON {
         }
         if (["LineByPoints", "ParallelLine", "PerpendicularLine", "FootOfPerpendicular", "AngleBisector"].includes(item.className)) require("lineKind", x => Number.isInteger(x) && finite(x) && x >= 0 && x <= 3);
         if (["Angle", "AngleBisector"].includes(item.className)) for (const name of ["directionA", "directionB"]) require(name, x => x === -1 || x === 1);
+        if ("theorem" in item) {
+            if (!["AngleEquality", "LengthEquality"].includes(item.className)) {
+                fail("定理の適用根拠は等角・等長にだけ保存できます。");
+            }
+            require("theorem", x => record(x) && typeof x.name === "string" && typeof x.formula === "string"
+                && record(x.bindings) && Object.keys(x.bindings).every(numericId) && Object.values(x.bindings).every(numericId));
+        }
     }
     for (const root of value.roots) if (!numericId(root) || !entities.has(root)) fail(`最上位の図形IDが不正です: ${String(root)}`);
     if (new Set(value.roots).size !== value.roots.length) fail("最上位の図形IDが重複しています。");
@@ -451,7 +462,8 @@ class ShapeReader {
             this.visiting.delete(id);
             return entity;
         default: {
-            const input = {...args, reason: data.reason, shapes: this.list(data.shapes), auxiliaryShapes: this.list(data.auxiliaryShapes), mathText: data.mathText};
+            // 等角・等長の復元では適用根拠も渡す。図形JSONは証明の再実行を行わない。
+            const input = {...args, reason: data.reason, shapes: this.list(data.shapes), auxiliaryShapes: this.list(data.auxiliaryShapes), mathText: data.mathText, theorem: data.theorem};
             switch (data.className) {
             case "Statement": entity = new Statement(this.env, input); break;
             case "LengthEquality":

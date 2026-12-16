@@ -49,15 +49,33 @@ function id(value: unknown): value is string { return typeof value === "string" 
 
 /** 現行version 3の操作形式を検証する。内部のOperationインスタンスは生成しない。 */
 function operation(value: unknown): boolean {
-    if (!record(value)) return false;
+    if (!record(value)) {
+        return false;
+    }
     switch (value.op) {
-    case "click": return finite(value.x) && finite(value.y) && (value.shapeId === undefined || id(value.shapeId));
-    case "term": return id(value.textBlock_id) && Array.isArray(value.indexes) && value.indexes.every(index => Number.isInteger(index) && index >= -1);
-    case "tool": case "finish": return typeof value.name === "string" && value.name.length > 0;
-    case "enum": return finite(value.value);
-    case "text": return typeof value.text === "string";
-    case "property": return id(value.id) && typeof value.name === "string" && (typeof value.value === "string" || finite(value.value));
-    default: return false;
+        case "apply-theorem":
+            if (!record(value.bindings) || !Object.entries(value.bindings).every(([key, value]) => id(key) && id(value))) {
+                return false;
+            }
+            // 他の定理を使った証明も、埋め込まれた文書の形式まで検証する。
+            // ここでは証明の妥当性を再判定せず、適用時の前提確認はtheorem_application.tsが行う。
+            parseTheoremDocument(value.theorem);
+            return true;
+        case "click":
+            return finite(value.x) && finite(value.y) && (value.shapeId === undefined || id(value.shapeId));
+        case "term":
+            return id(value.textBlock_id) && Array.isArray(value.indexes) && value.indexes.every(index => Number.isInteger(index) && index >= -1);
+        case "tool":
+        case "finish":
+            return typeof value.name === "string" && value.name.length > 0;
+        case "enum":
+            return finite(value.value);
+        case "text":
+            return typeof value.text === "string";
+        case "property":
+            return id(value.id) && typeof value.name === "string" && (typeof value.value === "string" || finite(value.value));
+        default:
+            return false;
     }
 }
 

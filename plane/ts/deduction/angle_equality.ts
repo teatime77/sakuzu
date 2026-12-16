@@ -3,6 +3,7 @@
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
+import type { TheoremEvidenceJSON } from "../theorem/theorem_application";
 import type { Reading } from "@i18n";
 import { MyError, TT, areSetsEqual, assert, msg, permutation, unique } from "@i18n";
 import type { Angle } from "../dimension_symbol";
@@ -28,6 +29,7 @@ export class AngleEquality extends Statement {
             ...this.jsonProperties("AngleEquality"),
             className: "AngleEquality",
             reason: this.reason,
+            ...(this.theorem ? {theorem: this.theorem} : {}),
             shapes: this.selectedShapes.map(x => x.id),
             auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
@@ -53,7 +55,11 @@ export class AngleEquality extends Statement {
         /**
          * 関係を説明する数式文字列。
          */
-        mathText? : string }){
+        mathText? : string,
+        /**
+         * 保存済み定理の適用根拠。
+         */
+        theorem?: TheoremEvidenceJSON }){
         super(env, obj);
 
         const angles = this.selectedShapes as Angle[];
@@ -64,6 +70,9 @@ export class AngleEquality extends Statement {
      * 読み上げに用いる構造を返す。
      */
     reading(): Reading {
+        if (this.theorem) {
+            return this.textReading(`定理「${this.theorem.name}」より、` + TT("the two angles are equal."));
+        }
         return this.textReading(TT("the two angles are equal."));
     }
 

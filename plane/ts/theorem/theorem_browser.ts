@@ -1,4 +1,4 @@
-/** 定理一覧、図形表示、クリック対応と結合グラフの探索。定理の証明条件の照合・適用は別処理。 */
+/** 定理一覧、図形表示、対応探索と、検査済みの対応による定理適用。 */
 import { PlayMode } from "@i18n";
 import { $button, setButtonIcon } from "@layout";
 import type { Button } from "@layout";
@@ -8,6 +8,8 @@ import type { CanvasDisplayTransform } from "../canvas_coordinates";
 import { ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
 import type { Shape } from "../shape";
+import { ApplyTheoremOperation } from "../operation";
+import { applyTheorem } from "./theorem_application";
 import type { Builder } from "../tool";
 import type { TheoremDocumentJSON } from "./theorem_document";
 import { TheoremRepository } from "./theorem_library";
@@ -121,7 +123,7 @@ export class TheoremListDialog {
     dispose(): void { this.close(); this.events.abort(); this.dialog.remove(); }
 }
 
-/** クリックの表示だけを変え、作図モデル・幾何関係・操作履歴は変更しない。 */
+/** 対応探索は表示だけを変更し、明示的な適用操作で前提確認・結論登録・履歴保存を行う。 */
 export class TheoremBrowserController {
     /**
      * 保存済み文書の一覧画面。
@@ -258,6 +260,44 @@ export class TheoremBrowserController {
      * 図形の照合状態を示すメッセージを返す。
      */
     get matchingMessage(): string | undefined { return this.matchingStatus; }
+
+    /**
+     * 現在の表示と対応が、一意な照合結果を維持しているかを返す。
+     */
+    get canApply(): boolean {
+        return this.matchingResult?.status === "unique";
+    }
+
+    /**
+     * 一意な対応で前提を確認し、適用を一回の取り消し可能な操作として確定する。
+     * 前提確認が失敗した場合はプレビューと対応を維持し、操作履歴に追加しない。
+     */
+    applySelectedTheorem(): void {
+        try {
+            this.checkDrawing();
+            const result = this.matchingResult;
+            if (!this.document || result?.status !== "unique") {
+                throw new Error("図形の対応を一意に確定してから定理を適用してください。");
+            }
+            const bindings: Record<string, string> = {};
+            const solution = result.solution;
+            for (const pairs of [solution.pointPairs, solution.linePairs, solution.anglePairs, solution.lengthPairs]) {
+                for (const [source, target] of pairs) {
+                    bindings[source.id] = target.id;
+                }
+            }
+            const operation = new ApplyTheoremOperation(this.drawingEnv, this.document, bindings);
+            const proof = applyTheorem(this.drawingEnv, operation.theorem, operation.bindings);
+            this.closePreview();
+            this.drawingEnv.view.addOperation(operation);
+            this.drawingEnv.tool.Builder__tool!.resetTool(proof);
+            this.drawingEnv.tool.Builder__tool!.done = false;
+        }
+        catch (error) {
+            this.error = error instanceof Error ? error.message : String(error);
+            this.preview.update();
+        }
+    }
 
     /** 表示や事前対応の変更時に、結果と追加指定の待機を取り消す。 */
     invalidateMatching(): void {

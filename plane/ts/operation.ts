@@ -2,6 +2,7 @@
  * 作図の入力を操作記録として表現し、操作JSONの読込・保存を行う。図形JSONとは別形式。
  */
 import type { Env } from "./env";
+import type { TheoremDocumentJSON } from "./theorem/theorem_document";
 /** 操作の記録形式と、文字入力・JSON読込・保存。 */
 import { assert, msg, MyError, Vec2 } from "@i18n";
 import type { Anchor } from "@layout";
@@ -459,6 +460,49 @@ export function inputTextPrompt(env: Env, message : string) : string | null {
 }
 
 /**
+ * 保存済み定理の証明全文とID対応を固定し、ファイル更新から独立して再生する入力。
+ */
+export class ApplyTheoremOperation extends Operation {
+    /**
+     * 適用時の開始図形・主張・証明操作のコピー。
+     */
+    readonly theorem: TheoremDocumentJSON;
+    /**
+     * 定理側IDから作図側IDへの対応のコピー。
+     */
+    readonly bindings: Readonly<Record<string, string>>;
+
+    /**
+     * 形式検証済みの定理文書をコピーし、対応IDの形式を検証する。
+     * JSON読込時の定理文書の検証はloadOperationsJSONが担当する。前提の成立は適用時に確認する。
+     */
+    constructor(env: Env, theorem: TheoremDocumentJSON, bindings: unknown) {
+        super(env);
+        this.theorem = structuredClone(theorem);
+        if (!bindings || typeof bindings !== "object" || Array.isArray(bindings)
+            || !Object.entries(bindings).every(([key, value]) => /^(0|[1-9]\d*)$/.test(key) && Number.isSafeInteger(Number(key))
+                && typeof value === "string" && /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value)))) {
+            throw new Error("定理の図形対応はIDからIDへのオブジェクトで指定してください。");
+        }
+        this.bindings = {...bindings as Record<string, string>};
+    }
+
+    /**
+     * 操作一覧へ定理名を表示する。
+     */
+    toString(): string {
+        return `apply-theorem ${this.theorem.name}`;
+    }
+
+    /**
+     * 外部ファイルを参照せずに再生できる操作JSONを返す。
+     */
+    toJson(): any {
+        return {op: "apply-theorem", theorem: this.theorem, bindings: this.bindings};
+    }
+}
+
+/**
  * version 3以降の操作オブジェクト列を検証し、各入力クラスへ復元する。
  */
 export async function loadOperationsJSON(env: Env, data: any): Promise<Operation[]> {
@@ -477,6 +521,12 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
         let operation: Operation;
 
         switch (opData.op) {
+            case "apply-theorem": {
+                // 検証器は図形復元からツールも参照するため、操作クラスの初期化後に読み込む。
+                const {parseTheoremDocument} = await import("./theorem/theorem_library");
+                operation = new ApplyTheoremOperation(env, parseTheoremDocument(opData.theorem), opData.bindings);
+                break;
+            }
             case "click": {
                 const position = new Vec2(opData.x, opData.y);
                 operation = new ClickShape(env, position, opData.shapeId);

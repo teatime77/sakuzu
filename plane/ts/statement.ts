@@ -3,6 +3,7 @@
  */
 import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
+import type { TheoremEvidenceJSON } from "./theorem/theorem_application";
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
 import { LaTeXBox } from "@layout";
@@ -100,6 +101,10 @@ export class Assumption extends MathEntity implements EquationTextBlock {
  */
 export class Statement extends Shape {
     /**
+     * 保存済み定理を適用した根拠。従来の理由番号による導出では未設定。
+     */
+    theorem?: TheoremEvidenceJSON;
+    /**
      * この要素の保存用属性を返す。図形への参照はIDとして記録する。
      */
     override toJson(): MathEntityJSON {
@@ -154,9 +159,14 @@ export class Statement extends Shape {
         /**
          * 関係を説明する数式文字列。
          */
-        mathText? : string }){
+        mathText? : string,
+        /**
+         * 適用した定理の名前・主張・図形対応。
+         */
+        theorem?: TheoremEvidenceJSON }){
         super(env, obj);
         this.selectedShapes = obj.shapes;
+        this.theorem = obj.theorem;
 
         if(obj.reason != undefined){
             this.reason = obj.reason;
