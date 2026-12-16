@@ -1646,11 +1646,20 @@ export class Flex extends Grid {
     static padding = 2;
 
     /**
+     * 子部品を並べる方向。省略時は横方向。
+     */
+    private readonly direction : string;
+    /**
+     * 並べる方向と直交する軸の寸法指定。再配置時も呼出元の指定を保つ。
+     */
+    private readonly crossAxisSize : string | undefined;
+
+    /**
      * Flexの初期状態を、定義に必要な引数と参照から設定する。
      */
     constructor(data : Attr & {
         /**
-         * 直線の向きを表すベクトル。
+         * 子部品を並べる方向。rowは横一列、columnは縦一列。
          */
         direction?: string,
         /**
@@ -1665,16 +1674,36 @@ export class Flex extends Grid {
          * この対象に含まれる子要素。
          */
         children : UI[] }){
-        if((data.direction ?? "row") == "row"){
-            data.columns = Array(data.children.length).fill("*").join(" ");
+        const direction = data.direction ?? "row";
+        const crossAxisSize = direction == "row" ? data.rows : data.columns;
+        if(direction == "row"){
+            data.columns = Array(Math.max(1, data.children.length)).fill("*").join(" ");
         }
         else{
-            data.rows    = Array(data.children.length).fill("*").join(" ");
+            data.rows = undefined;
         }
         super(data);
+        this.direction = direction;
+        this.crossAxisSize = crossAxisSize;
 
         this.div.style.width = Flex.initialWidth;
         this.children.forEach(x => this.div.append(x.html()));
+    }
+
+    /**
+     * 現在の子部品から行・列番号と行列数を作り直して最小寸法を求める。
+     * 作図履歴の追加・Undo・Redo・クリアでも一列の配置を保つ。
+     * 空の縦一列は0行とし、空文字の高さ指定を作らない。
+     */
+    setMinSize() : void {
+        if(this.direction == "row"){
+            const columns = Array(Math.max(1, this.children.length)).fill("*").join(" ");
+            initGrid(this, columns, this.crossAxisSize);
+        }
+        else{
+            initGrid(this, this.crossAxisSize, undefined);
+        }
+        super.setMinSize();
     }
 }
 
