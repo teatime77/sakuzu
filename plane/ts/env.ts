@@ -68,8 +68,10 @@ export class Env {
     theoremCorrespondence?: TheoremCorrespondenceBuilder;
     /** プレビューでは通常の作図・属性編集を無効にする。 */
     readOnly = false;
-    /** 表示だけを変換した画面用の、ポインターからcanvas内ピクセルへの逆変換。 */
-    canvasPixelFromEvent?: (event: MouseEvent) => Vec2;
+    /**
+     * 表示だけを変換した画面用の、画面座標からcanvas内ピクセルへの逆変換。
+     */
+    canvasPixelFromEvent?: (event: Pick<MouseEvent, "clientX" | "clientY">) => Vec2;
     /**
      * 図形の表示と座標変換を担当する作図ビュー。
      */

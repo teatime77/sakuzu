@@ -22,6 +22,7 @@ import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
 import { removeDiv } from "./text_block_context";
 import { SelectionTool, StatementBuilder } from "./tool";
+import { drawParallelMarks } from "./parallel_marks";
 /**
  * canvasと描画コンテキスト、および入力イベントの寿命を持つ基底。
  */
@@ -411,6 +412,9 @@ export class View extends AbstractCanvas {
             }
 
             visible_shapes.filter(x =>  x.mode != ShapeMode.none).forEach(c => c.draw());
+
+            // 支持線や寸法記号の再描画で消えないよう、平行記号は通常図形の後へ重ねる。
+            drawParallelMarks(this.env);
 
             this.env.tool.Builder__tool!.drawTool(this);
 

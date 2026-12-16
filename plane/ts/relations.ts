@@ -151,51 +151,63 @@ export function getCircleArcsByPoint(env: Env, point : Point) : CircleArc[] {
 
 // Parallel and perpendicular groups share the same relation store.
 /**
- * 二直線を垂直な集合の組へ登録し、既存の平行集合との対応を統合する。
+ * 平行なら同じ側、垂直なら反対側として二直線を登録する。
+ * 別の組にある場合は両側を対応させて統合し、垂直関係の連鎖も維持する。
+ * 同じ組で既知の関係と矛盾する入力は、集合を変更する前に拒否する。
+ * MySet.addとMyArray.removeだけで変更し、元の集合を残すことでUndo・Redoの参照を保つ。
  */
-export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : AbstractLine){
-    if(env.relations.perpendicularPairs.some(x => x[0].has(line1) && x[1].has(line2) || x[0].has(line2) && x[1].has(line1)) ){
+function registerLineRelation(env: Env, line1: AbstractLine, line2: AbstractLine, perpendicular: boolean): void {
+    const pairs = env.relations.perpendicularPairs;
+    const first = pairs.find(pair => pair[0].has(line1) || pair[1].has(line1));
+    const second = pairs.find(pair => pair[0].has(line2) || pair[1].has(line2));
+    if (!first && !second) {
+        const parallel = new MySet<AbstractLine>(env, [line1]);
+        const normal = new MySet<AbstractLine>(env);
+        if (perpendicular && line1 === line2) {
+            throw new MyError("同じ直線を垂直な関係にはできません。");
+        }
+        pairs.push([parallel, normal]);
+        (perpendicular ? normal : parallel).add(line2);
         return;
     }
-    const pair = env.relations.perpendicularPairs.find(x => x[0].has(line1) || x[0].has(line2) || x[1].has(line1) || x[1].has(line2));
-    if(pair != undefined){
-        const lines = [line1, line2];
-        for(const [i, line_set] of pair.entries()){
-            for(const [j, line] of lines.entries()){
-                if(line_set.has(line)){
-                    pair[1 - i].add( lines[1 - j] );
-                    return;
-                }
-            }
+    if (!first || !second) {
+        const pair = first ?? second!;
+        const known = first ? line1 : line2;
+        const other = first ? line2 : line1;
+        const side = pair[0].has(known) ? 0 : 1;
+        pair[perpendicular ? 1 - side : side].add(other);
+        return;
+    }
+    const firstSide = first[0].has(line1) ? 0 : 1;
+    const secondSide = second[0].has(line2) ? 0 : 1;
+    if (first === second) {
+        if ((firstSide !== secondSide) !== perpendicular) {
+            throw new MyError("登録済みの平行・垂直関係と矛盾しています。");
+        }
+        return;
+    }
+    const targetSide = perpendicular ? 1 - firstSide : firstSide;
+    for (const side of [0, 1]) {
+        const target = first[side === secondSide ? targetSide : 1 - targetSide];
+        for (const line of second[side].toArray()) {
+            target.add(line);
         }
     }
-
-    env.relations.perpendicularPairs.push([ new MySet<AbstractLine>(env, [line1]), new MySet<AbstractLine>(env, [line2])  ])
+    pairs.remove(second);
 }
 
 /**
- * 二直線を同じ平行集合へ登録し、垂直関係の組と統合する。
+ * 二直線を垂直として登録し、別の組に属していれば両側の平行集合を統合する。
  */
-export function addParallelLines(env: Env, line1 : AbstractLine, line2 : AbstractLine){
-    const line_sets = env.relations.perpendicularPairs.flat().filter(x => x.has(line1) || x.has(line2));
+export function addPerpendicularPairs(env: Env, line1: AbstractLine, line2: AbstractLine): void {
+    registerLineRelation(env, line1, line2, true);
+}
 
-    let line_set : MySet<AbstractLine>;
-
-    switch(line_sets.length){
-    case 0 :
-        line_set = new MySet<AbstractLine>(env);
-        env.relations.perpendicularPairs.push([line_set, new MySet<AbstractLine>(env)]);
-        break;
-
-    case 1 :
-        line_set = line_sets[0];
-        break;
-    default :
-        throw new MyError();
-    }
-
-    line_set.add(line1);
-    line_set.add(line2);
+/**
+ * 二直線を平行として登録し、別の平行集合とその垂直側の集合を統合する。
+ */
+export function addParallelLines(env: Env, line1: AbstractLine, line2: AbstractLine): void {
+    registerLineRelation(env, line1, line2, false);
 }
 
 /**

@@ -474,6 +474,19 @@ export class DimensionLine extends Shape {
             throw new MyError();
         }
 
+        const AB = this.pointB.position.sub(this.pointA.position);
+        const degree = toDegree(Math.atan2(-AB.y, AB.x));
+        this.caption.setRotation(degree);
+        for (const [start, end] of this.drawingSegments()) {
+            this.env.view!.drawLine(this, start, end);
+        }
+    }
+
+    /**
+     * 寸法線と補助線の四線分を返す。描画と平行記号の占有領域計算で共有する。
+     * ずらし量0では補助線を延長せず、0除算による非有限な座標を作らない。
+     */
+    drawingSegments(): [Vec2, Vec2][] {
         const A = this.pointA.position;
         const B = this.pointB.position;
         const AB = B.sub(A);
@@ -482,7 +495,7 @@ export class DimensionLine extends Shape {
         const B_shift = B.add(this.shiftVec);
 
         const shift_pix_len = this.env.view!.toXPixScale(Math.abs(this.shift));
-        const ratio = (shift_pix_len + 5) / shift_pix_len;
+        const ratio = shift_pix_len > 0 ? (shift_pix_len + 5) / shift_pix_len : 1;
         const shift_plus = this.shiftVec.mul(ratio);
         const A_shift_plus = A.add(shift_plus);
         const B_shift_plus = B.add(shift_plus);
@@ -490,14 +503,7 @@ export class DimensionLine extends Shape {
         const A_shift_inside = A_shift.add(AB.mul( 1/3));
         const B_shift_inside = B_shift.add(AB.mul(-1/3));
 
-        const degree = toDegree( Math.atan2(-AB.y, AB.x) );
-        this.caption.setRotation(degree);
-
-        this.env.view!.drawLine(this, A, A_shift_plus);
-        this.env.view!.drawLine(this, B, B_shift_plus);
-
-        this.env.view!.drawLine(this, A_shift, A_shift_inside);
-        this.env.view!.drawLine(this, B_shift, B_shift_inside);
+        return [[A, A_shift_plus], [B, B_shift_plus], [A_shift, A_shift_inside], [B_shift, B_shift_inside]];
     }
 }
 
@@ -640,13 +646,23 @@ export class LengthSymbol extends Shape {
     draw() : void {
         this.env.view!.drawLine(this, this.pointA.position, this.pointB.position);
 
+        for (const [start, end] of this.markSegments()) {
+            drawLine(this.env, this, start, end);
+        }
+    }
+
+    /**
+     * 寸法記号の印を構成する線分を返す。支持する線分自体は含めない。
+     * 描画とparallel_marks.tsの重なり判定で同じ座標を使い、寸法記号の配置は変更しない。
+     */
+    markSegments(): [Vec2, Vec2][] {
         const tick_half_length = fromXPixScale(this.env, 10);
 
         const A = this.pointA.position;
         const B = this.pointB.position;
         const AB = B.sub(A);
 
-        const e = AB.unit()
+        const e = AB.unit();
         const center = this.center();
 
         if(this.lengthKind == 0){
@@ -656,8 +672,7 @@ export class LengthSymbol extends Shape {
             const tick_1 = center.add( e45.mul(- tick_half_length) );
             const tick_2 = center.add( e45.mul(  tick_half_length) );
 
-            drawLine(this.env, this, tick_1, tick_2);
-            return;
+            return [[tick_1, tick_2]];
         }
 
         const normal = e.rot90();
@@ -674,6 +689,7 @@ export class LengthSymbol extends Shape {
         }
         assert(this.lengthKind < shifts.length);
 
+        const segments: [Vec2, Vec2][] = [];
         for(const idx of range(this.lengthKind)){
             const shift = shifts[idx];
             const pos = center.add(e.mul(shift * tick_half_length));
@@ -681,8 +697,9 @@ export class LengthSymbol extends Shape {
             const tick_1 = pos.add( normal_minus );
             const tick_2 = pos.add( normal_plus );
 
-            drawLine(this.env, this, tick_1, tick_2);
+            segments.push([tick_1, tick_2]);
         }
+        return segments;
     }
 
     /**
