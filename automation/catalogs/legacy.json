@@ -1,0 +1,138 @@
+{
+  "source": "public/movie/all-kyozai.json",
+  "source_sha256": "f83659fcdf07b914d01238df722899ce40fce66d8d2e6684953627faae3c0e4b",
+  "entries": [
+    {
+      "legacy_id": 1,
+      "title": "A quadrilateral with opposite sides of equal length is a parallelogram.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 2,
+      "title": "Angle bisector (construction)",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 3,
+      "title": "The base angles of an isosceles triangle are equal.",
+      "case_id": "geometry.isosceles_base_angles",
+      "status": "implemented"
+    },
+    {
+      "legacy_id": 5,
+      "title": "The bisector of the apex angle of an isosceles triangle bisects the base perpendicularly.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 6,
+      "title": "A triangle with equal base angles is an isosceles triangle.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 7,
+      "title": "Draw a perpendicular line from a point on a line.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 8,
+      "title": "Draw a perpendicular line from a point to a line.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 9,
+      "title": "If the diagonals of a quadrilateral intersect at the midpoint, it is a parallelogram.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 10,
+      "title": "The opposite angles of a parallelogram are equal. The opposite sides of a parallelogram are equal in length.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 11,
+      "title": "The diagonals of a parallelogram intersect at the midpoint.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 12,
+      "title": "If a pair of opposite sides of a quadrilateral are parallel and of equal length, it is a parallelogram.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 13,
+      "title": "The diagonals of a rhombus intersect at right angles.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 14,
+      "title": "midpoint theorem",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 15,
+      "title": "blank",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 16,
+      "title": "The distance between two parallel lines is equal.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 17,
+      "title": "@Vertical angles are equal.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 18,
+      "title": "@The sum of the interior angles of a triangle is 180 degrees.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 20,
+      "title": "If a line intersects two other lines and the sum of the two interior angles on the same side is π, then the two lines are parallel.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 21,
+      "title": "The sum of the interior angles of a quadrilateral is 2 π.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 22,
+      "title": "A quadrilateral with opposite angles equal is a parallelogram.",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 23,
+      "title": "exterior angle theorem",
+      "case_id": null,
+      "status": "planned"
+    },
+    {
+      "legacy_id": 24,
+      "title": "inscribed angle theorem",
+      "case_id": null,
+      "status": "planned"
+    }
+  ]
+}

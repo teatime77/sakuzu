@@ -19,6 +19,8 @@ py -3.12 -m venv .venv
 npm.cmd run dev -- --port 5175 --strictPort
 ```
 
+実行結果を書き込むプロジェクト直下の `tmp/` は、Viteのファイル監視対象から除外しています。Windowsで書込中のJSONなどを監視し、`EBUSY` でサーバーが停止することを避ける設定です。ファイル監視の設定は [Viteのserver.watch](https://vite.dev/config/server-options#server-watch) を使用します。
+
 別の端末から、Chromeの画面を表示して作図を実行する。
 
 ```powershell
@@ -83,6 +85,8 @@ UIの非同期処理は `runUIAction` で追跡する。理由選択・属性画
 `saveTheorem(name)` は、通常の正式な導出から作られた保存候補に限って保存する。現在の証明目標について既存の主張判定をもう一度行い、完全な操作履歴を保存できることも検査する。ファイルには証明完了時に固定した候補を使う。保存画面を取り消した後や、未証明・未対応の主張を残した状態から候補を作り直す機能はない。
 
 保存先は `public/theorems/名前.json` である。名前には拡張子を含めず、既存のファイル名検証に従う。親フォルダーがない場合は事前に作成する。
+
+教材の自動実行では `AutoRunAPI(page, url, theorem_folder="tmp/autorun/<実行ID>/theorems")` と指定できる。保存と定理一覧の参照先が同じフォルダーになる。親フォルダーはPython側で先に作成する。指定を省略した既存コードの保存先は変わらない。[教材単位のランナー](../automation/README.md)が実行IDとフォルダーを管理する。
 
 ```powershell
 New-Item -ItemType Directory -Force -Path public/theorems

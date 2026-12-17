@@ -33,6 +33,9 @@ function reportError(error: unknown): void {
 async function start(): Promise<void> {
     const url = new URL(location.href);
     uiActions.enabled = url.searchParams.get("autorun") === "1";
+    // 自動実行では保存と一覧を同じ実行専用フォルダーへ向ける。パスはローカルAPIでも検査する。
+    const theoremFolder = uiActions.enabled
+        ? url.searchParams.get("autorun_theorems") ?? "public/theorems" : "public/theorems";
     if (!url.searchParams.has("mode")) {
         url.searchParams.set("mode", "edit");
         history.replaceState(null, "", url);
@@ -48,7 +51,7 @@ async function start(): Promise<void> {
     const lessons = new LessonBrowser(env, reportError);
     const previewHost = document.createElement("section");
     document.body.append(previewHost);
-    const theoremBrowser = new TheoremBrowserController(env, new TheoremRepository("public/theorems", { listFiles, readTextFile }), previewHost);
+    const theoremBrowser = new TheoremBrowserController(env, new TheoremRepository(theoremFolder, { listFiles, readTextFile }), previewHost);
     env.theoremBrowser = theoremBrowser;
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const shapesAnchor = $anchor({});
@@ -192,7 +195,7 @@ async function start(): Promise<void> {
     await initPlane(env, plane, root);
     initSpeech();
     initRelations(env);
-    env.theoremSave = new TheoremSaveController(env, "public/theorems", writeTextFile);
+    env.theoremSave = new TheoremSaveController(env, theoremFolder, writeTextFile);
 
     openFile.addEventListener("change",
         /**

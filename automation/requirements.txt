@@ -1,0 +1,2 @@
+-r ../tools/requirements-autorun.txt
+Pillow>=10,<13

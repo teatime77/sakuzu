@@ -14,7 +14,7 @@ import { calcFootOfPerpendicular, distanceFromLine, isBetweenAngles } from "./ge
 import type { Widget } from "./json";
 import type { EntityJSONProperties, MathEntityJSON } from "./shape_json";
 import { MathEntity, TextBlock } from "./json";
-import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints } from "./relations";
+import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, getPointsFromLine, isParallelogramPoints } from "./relations";
 /**
  * @brief 対象がTriangleのインスタンスかを判定する。
  * @param obj 生成するオブジェクトの属性と参照。
@@ -213,7 +213,7 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * @brief 名前を更新し、名前を表示する文字ブロックへ反映する。
+     * @brief 名前を更新し、文字ブロックの内容と親図形に対する表示位置へ反映する。
      * @param name 対象を識別する名前。
      */
     setName(name : string){
@@ -233,6 +233,8 @@ export abstract class Shape extends MathEntity {
             }
 
             this.caption!.updateTextDiv();
+            // 新しいラベルの初期位置は原点なので、点などの親図形に合わせて配置し直す。
+            this.updateCaption();
         }
 
         this.env.view!.dirty = true;
@@ -490,6 +492,48 @@ export class Point extends Shape {
             this.caption.updateTextDiv();
             this.caption.setTextPosition(this.position.x, this.position.y);
         }
+    }
+
+    /**
+     * @brief 新しく付けた点名を、接続する線の間の最も広い空きへ配置する。
+     * @details 手動移動や復元で既にオフセットがあるラベルは配置し直さない。
+     *          空き角度が同じ場合は下側を優先し、底辺上の中点名を底辺の下へ置く。
+     * @param name 点に表示する名前。
+     */
+    override setName(name: string): void {
+        const isNewCaption = this.caption === undefined && name !== "";
+        super.setName(name);
+        if (!isNewCaption || !this.caption) return;
+
+        const angles: number[] = [];
+        for (const line of getLinesByPoint(this.env, this)) {
+            for (const point of getPointsFromLine(this.env, line)) {
+                if (point === this) continue;
+                const delta = point.position.sub(this.position);
+                if (delta.len2() < 1e-16) continue;
+                const angle = (Math.atan2(delta.y, delta.x) + Math.PI * 2) % (Math.PI * 2);
+                if (!angles.some(existing => Math.abs(existing - angle) < 1e-8)) angles.push(angle);
+            }
+        }
+        angles.sort((a, b) => a - b);
+        let direction = -Math.PI / 2;
+        let widest = -1;
+        for (let index = 0; index < angles.length; index++) {
+            const start = angles[index];
+            const end = index + 1 < angles.length ? angles[index + 1] : angles[0] + Math.PI * 2;
+            const gap = end - start;
+            const candidate = (start + end) / 2;
+            if (gap > widest + 1e-8 || Math.abs(gap - widest) <= 1e-8 && Math.sin(candidate) < Math.sin(direction)) {
+                widest = gap;
+                direction = candidate;
+            }
+        }
+        const [width, height] = this.caption.getSize();
+        const distance = 12 + Math.hypot(width, height) / 2;
+        this.caption.offset = new Vec2(
+            fromXPixScale(this.env, distance * Math.cos(direction) - width / 2),
+            fromYPixScale(this.env, distance * Math.sin(direction) + height / 2));
+        this.updateCaption();
     }
 
     /**

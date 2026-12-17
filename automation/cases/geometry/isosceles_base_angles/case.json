@@ -1,0 +1,10 @@
+{
+  "id": "geometry.isosceles_base_angles",
+  "title": "二等辺三角形の底角は等しい",
+  "export_name": "二等辺三角形の底角は等しい",
+  "kind": "theorem",
+  "legacy_ids": [3],
+  "requires": [],
+  "status": "implemented",
+  "note": "底辺の中点と三辺相等・合同の対応角の一般規則を使用する。移行後の一括実行は未検証。"
+}

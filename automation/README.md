@@ -1,0 +1,144 @@
+# 教材の自動作成とリグレッション確認
+
+底角定理のPythonプログラムを教材単位の構成へ移した。教材IDは `geometry.isosceles_base_angles`。作図・証明の手順は `cases/geometry/isosceles_base_angles/scenario.py` に一つだけ置き、教材生成とリグレッション確認で共用する。
+
+この移行作業では、Pythonプログラム・Chrome・テスト・ビルドを実行していない。新構成の確認済み基準画像・JSONもまだ採用していない。
+
+## 人が実行結果を確認する方法
+
+ランナーの終了時に、教材ごとの結果、作図・証明・保存・図形JSON再読込・検査・基準比較の成否を端末へ表示する。検査に失敗した場合は、対象・期待値・実際の値・差・許容値も表示する。保存に成功して後の検査で失敗した場合も、保存の完了と全体の失敗を分けて表示する。
+
+各実行フォルダーへ `summary.txt` と `report.html` を生成し、過去の実行一覧を `tmp/autorun/index.html` へ保存する。端末に表示された `report.html` をブラウザーで開けば、失敗箇所、検査の詳細、通信エラー、定理JSON・途中のJSON・画像・ログへのリンクを一か所で確認できる。例外の全文と実行環境は折り畳んで表示する。
+
+HTMLに画像を埋め込んで自動表示する処理や、AIで画像を解析する処理はない。画像は必要な場合だけリンクから人が開いて確認する。既存のローカルPythonによる画像差分比較は、regressionモードで引き続き利用できる。
+
+過去の実行結果からも、教材やChromeを再実行せずにレポートだけ生成できる。
+
+```powershell
+# 最新の保存済み結果
+.\.venv\Scripts\python.exe -m automation.report
+
+# 実行フォルダーを指定
+.\.venv\Scripts\python.exe -m automation.report --run tmp/autorun/<実行ID>
+```
+
+旧形式の結果に段階別の成否や期待値・実際の値が記録されていない場合は「未記録」と表示する。保存済みの結果を推測で成功へ変更したり、検査を再実行して埋めたりはしない。レポート生成は既存JSONとログの読取り、およびHTML・要約の書込みだけを行う。
+
+## 準備と教材生成
+
+リポジトリールートで依存パッケージを導入する。画像比較にはPillowを使う。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r automation/requirements.txt
+npm.cmd run dev -- --port 5175 --strictPort
+```
+
+別の端末で実行する。既定ではヘッドレス。`--headed` で画面を表示する。
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.run --case geometry.isosceles_base_angles --headed
+```
+
+`--url`、`--timeout-ms`、一教材の場合は `--name` を指定できる。URLは、このリポジトリーを配信するローカルのVite開発サーバーを指定する。保存先の分離を使うため、変更後のサーバーを使うこと。ビルドは不要。
+
+## 配置と責任
+
+| 配置 | 内容 |
+|---|---|
+| `common/session.py` | 教材ごとのChromeとPage、画面設定、保存先の接続 |
+| `common/plane.py` | 点名、角の選択、図形JSON・画像の取得 |
+| `common/artifacts.py` | 実行IDと出力、ソースと環境の記録 |
+| `common/comparison.py` | ID参照の正規化、構造と画像の比較 |
+| `report.py` | 端末要約、HTMLレポート、過去の実行一覧の生成 |
+| `cases/.../case.json` | 教材ID、題名、保存名、移行元、依存定理、実装状態 |
+| `cases/.../scenario.py` | 前提作図、目標設定、中点、三辺相等の合同、対応角の等角、保存 |
+| `cases/.../checks.py` | 前提AB=AC、B/Cの角の結論、正式な導出、ラベルと再読込の検査 |
+| `catalogs/legacy.json` | 既存22教材との対応。現在はID 3だけ実装済み |
+| `catalogs/school.json` | 学校数学の分類。現在は底角定理だけ登録 |
+| `catalogs/euclid/book_01.json` | 今後対応範囲を確認して登録するための空の一覧 |
+| `suites/*.json` | 実行対象のまとまり。現在は両方とも底角定理だけ |
+| `baselines/<教材ID>/expected.json` | 人が記述する成立条件と比較許容値 |
+| `baselines/<教材ID>/baseline.json` 等 | 確認した実行結果を明示的に採用した画像・構造・環境 |
+
+`requires` は教材IDの配列。依存順に実行し、循環・未登録の依存はエラーにする。依存教材が失敗した場合は後続を `blocked` にする。実行する全教材は同じ実行専用定理フォルダーを参照するが、Pageとブラウザーは教材ごとに独立する。前提が足りない定理を成功扱いにする機能はない。
+
+## 実行結果
+
+実行ごとに `tmp/autorun/YYYYMMDD-HHMMSS_UUID/` を新規作成する。日本時間で命名し、既存の実行結果を上書きしない。
+
+```text
+tmp/autorun/<実行ID>/
+    run.json
+    summary.json
+    summary.txt
+    report.html
+    runner.log
+    theorems/二等辺三角形の底角は等しい.json
+    cases/geometry.isosceles_base_angles/
+        result.json
+        console.log
+        saved-path.txt
+        canvas-sizes.json
+        structure.json
+        shapes/01-premise.json
+        shapes/02-auxiliary.json
+        shapes/03-congruence.json
+        shapes/04-completed.json
+        shapes/01-restored.json
+        images/premise.png
+        images/proved.png
+        images/completed.png
+        images/error.png          # 失敗した場合、取得できれば保存
+        diff/                    # 基準との相違
+```
+
+`run.json` は対象、URL、モード、Gitコミット・未コミット差分のハッシュ、自動実行ソースのハッシュ、Python/Playwright/Chromeのバージョンと表示条件を保存する。`result.json` は教材ごとの成否、失敗段階、例外と経過時間、保存パス、検査と基準比較の結果。`summary.json` は全体を集計する。各実行が独立するため、以前のerror.pngが今回の結果へ混ざらない。`console.log` にはブラウザーのメッセージの発生位置と、HTTP 400以上の応答のステータス・メソッド・URL、通信失敗のURLも記録する。
+
+`result.json` の `steps` は段階別の成否、`check_details` は実施した検査の対象・期待値・実際の値・許容値を記録する。途中で失敗しても、それまでの成功と不一致の詳細は要約とHTMLに残る。親フォルダーの `tmp/autorun/index.html` から各実行のレポートを開ける。
+
+ラベルの基準位置は、専用設定 `label_position_tolerance_css_px`（既定0.5）で検査する。各取得時のcanvasのCSS幅・高さを `canvas-sizes.json` へ記録し、図形JSONの表示範囲と合わせて座標差をCSSピクセルへ換算する。X/Yの差から求めた平面上の距離が0.5 CSSピクセル以内なら成功とする。拡大率や表示寸法に応じた判定になり、端末要約・HTMLには座標、ピクセル単位の差・距離・許容値を記録する。
+
+生成した定理は常にこの実行専用の `theorems/` へ保存し、定理一覧も同じフォルダーを参照する。普段の `public/theorems` にある作品は変更しない。既存のAutoRunAPIは、追加の `theorem_folder` を省略すれば従来の保存先を使う。
+
+保存後は図形JSONをOpen JSONで再読込し、属性と参照関係を確認する。これは図形状態の再読込であり、操作履歴の再生や、保存済み証明の独立した再検証ではない。元の操作履歴と目標は保存した定理JSONに保持する。
+
+## 基準の採用とリグレッション
+
+初回の `generate` は教材固有の成立条件と保存・再読込を検査し、過去の画像との比較はしない。`expected.json` の検査は初回から行う。実行結果の `baseline.status` は `not_requested` となる。
+
+生成結果のJSONと画像を確認してから、次のコマンドで基準を採用する。このコマンドはブラウザーを起動しない。
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.baseline --run tmp/autorun/<実行ID> --case geometry.isosceles_base_angles
+```
+
+成功した教材だけを採用できる。実行後にプログラム・設定が変わっていたら再実行が必要。既存基準を置き換える場合は `--replace` を明示する。`baseline.json`、`structure.json`、`premise.png`、`completed.png` をGitへ登録すると比較基準の履歴が残る。エラー時に基準を自動更新する処理はない。
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.run --suite regression --headed
+```
+
+`regression` は同じシナリオと成立条件を実行した後、基準のJSON・画像と比較する。基準なし・表示環境違いも失敗として記録する。基準採用時と同じ `--headed` 条件で実行する。Chrome、Playwright、OS、画面サイズ、倍率、言語、タイムゾーンの違いは画像差分の判定前に記録する。
+
+JSONの参照IDは最終図形の順序から対応を作り、参照関係を保持して正規化する。座標は小数7桁で比較する。画像はRGB各成分の差と変更画素の割合で比較し、失敗画像の差分PNGも残す。点名・角・線を比較対象から除外するマスクは使わない。`expected.json` の許容値変更は意図を確認して行う。
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.run --suite smoke --headed
+.\.venv\Scripts\python.exe -m automation.run --catalog legacy --headed
+```
+
+`smoke` の既定モードはgenerate。画像比較する場合は `--mode regression` を追加する。`--catalog legacy` は未移行21教材も `blocked` として記録するため、全体結果は成功にならない。空の原論一覧は実行対象なしとしてエラーにする。終了コードは全件成功0、教材失敗・保留1、指定不備2。
+
+## 正式採用と配信用コピー
+
+確認した成功結果の定理を正式ライブラリへ採用する場合：
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.promote --run tmp/autorun/<実行ID> --case geometry.isosceles_base_angles
+```
+
+`library/theorems/geometry.isosceles_base_angles.json` へ保存する。`--publish` を指定した場合だけ、配信用の `public/theorems/定理名.json` にも複製する。既存ファイルは `--replace` を明示しなければ上書きしない。画像比較基準の採用と、定理の正式採用は別の操作である。
+
+## 既存プログラム
+
+`tmp/python/create_isosceles_base_angles.py` は新ランナーを呼ぶ互換入口に置き換えた。旧コマンドの `--name`、`--url`、`--headless` は引き続き使える。出力先は実行ごとの `tmp/autorun` になり、旧 `--output` は廃止した。以前の画像・JSON・正式定理は削除していない。API全機能の旧テストプログラムは今回の移行範囲に含めず、`tmp/python/test_auto_run_api.py` に残している。

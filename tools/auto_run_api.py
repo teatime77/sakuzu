@@ -12,14 +12,16 @@ from playwright.async_api import Dialog, Page
 
 
 class AutoRunAPI:
-    """各メソッドをawaitして使用する。操作は直列化し、失敗は例外として返す。"""
+    """各メソッドをawaitする。theorem_folderで保存と一覧の参照先を指定できる。操作は直列化する。"""
 
-    def __init__(self, page: Page, url: str | None = None, timeout_ms: float = 30000):
+    def __init__(self, page: Page, url: str | None = None, timeout_ms: float = 30000,
+                 *, theorem_folder: str | None = None):
         if not math.isfinite(timeout_ms) or timeout_ms <= 0:
             raise ValueError("timeout_msには正の有限数を指定してください。")
         self.page = page
         self.url = url
         self.timeout_ms = timeout_ms
+        self.theorem_folder = theorem_folder
         self._lock = asyncio.Lock()
         self._errors: list[str] = []
         self._responses: deque[str | None] = deque()
@@ -96,6 +98,8 @@ class AutoRunAPI:
                 raise ValueError("urlにViteサーバーの作図ページURLを指定してください。")
             query = dict(parse_qsl(parts.query, keep_blank_values=True))
             query.update(mode="edit", autorun="1")
+            if self.theorem_folder is not None:
+                query["autorun_theorems"] = self.theorem_folder
             url = urlunsplit(parts._replace(query=urlencode(query)))
             self._errors.clear()
             self._responses.clear()

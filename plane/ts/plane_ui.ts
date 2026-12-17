@@ -188,7 +188,9 @@ export class Plane {
             id : env.domId("property-div"),
             columns  : "50% 50%",
             children : [],
+            color : fgColor,
         });
+        this.property_block.div.style.overflow = "auto";
 
         this.shapes_block = $flex({
             id : env.domId("shapes-block"),

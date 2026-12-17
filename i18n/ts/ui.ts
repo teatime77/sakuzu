@@ -515,12 +515,14 @@ export function setRowColIdxOfChildren(grid : AbstractGrid){
         }
     }
 
-    if(grid.rows != undefined && grid.rows.length < row_idx){
-        while(grid.rows.length < row_idx){
+    const requiredRows = grid.absChildren().reduce(
+        (count, child) => Math.max(count, child.rowIdx + child.getRowSpan()), 0);
+    if(grid.rows != undefined && grid.rows.length < requiredRows){
+        while(grid.rows.length < requiredRows){
             grid.rows.push("*");
         }
 
-        grid.numRows = row_idx;
+        grid.numRows = grid.rows.length;
         msg(`add rows to grid.`);
     }
 }
@@ -603,6 +605,8 @@ function getRowsPix(grid : AbstractGrid){
  * @param grid 対象の行・列と配置領域を持つグリッド。
  */
 export function setMinSizeGrid(grid : AbstractGrid) : void {
+    // 属性欄・履歴などで子が増減した後も、最小寸法を求める前に配置番号を更新する。
+    setRowColIdxOfChildren(grid);
     assert(!isNaN(grid.numCols) && !isNaN(grid.numRows));
 
     grid.absChildren().forEach(

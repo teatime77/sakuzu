@@ -37,7 +37,9 @@ export interface AutoRunState {
 }
 
 /**
- * 教師AIからの操作API。PythonでAutoRunAPI(page, url, timeout_ms=30000)を生成する。
+ * 教師AIからの操作API。PythonでAutoRunAPI(page, url, timeout_ms=30000,
+ * theorem_folder=None)を生成する。theorem_folderはキーワード引数で、プロジェクト内の既存フォルダー。
+ * 指定時は保存先と定理一覧の参照先をそろえ、省略時はpublic/theoremsを使う。
  * 操作は直列に実行し、処理と描画が完了するか、次の入力待ちになってから返す。
  * 自動操作中の手動操作や、複数のAPIインスタンスによる同時操作は行わない。
  * 各メソッドの失敗は例外として返す。数学的な不成立は画面や状態でも確認する。
@@ -67,7 +69,7 @@ export interface AutoRunAPI {
     /**
      * 拡張子を含まない名前で証明済み候補を保存し、ルート相対パスを返す。
      * 既存の主張判定・完全な操作履歴・保存候補を検査する。
-     * Vite開発サーバーとpublic/theoremsフォルダーが必要。同名は原子的に拒否する。
+     * Vite開発サーバーと指定保存先（省略時public/theorems）が必要。同名は原子的に拒否する。
      * 書込成功の応答後に解決し、失敗時は例外を返して候補を保持する。
      */
     saveTheorem(name: string): Promise<string>;
