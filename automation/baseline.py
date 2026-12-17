@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import argparse
+import hashlib
 import shutil
 from pathlib import Path
 from .common.artifacts import ROOT, read_json, source_hashes, write_json
@@ -17,7 +18,13 @@ def successful_result(run: Path, case_id: str):
     result = read_json(run / "cases" / case_id / "result.json")
     if result["status"] != "passed":
         raise ValueError("成功した実行結果だけを採用できます。")
-    return run, result, read_json(run / "run.json")
+    info = read_json(run / "run.json")
+    override = info.get("scenario_override")
+    if override and override["case_id"] == case_id:
+        source = Path(override["source"])
+        if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != override["sha256"]:
+            raise ValueError("実行後に生成候補が変更または移動されています。現在の候補で再実行してください。")
+    return run, result, info
 
 
 def main():

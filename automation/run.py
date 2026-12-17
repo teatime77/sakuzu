@@ -3,9 +3,13 @@
 from __future__ import annotations
 import argparse
 import asyncio
+import hashlib
 import importlib
+import importlib.util
 import json
 import math
+from pathlib import Path
+import shutil
 import sys
 import time
 import traceback
@@ -64,11 +68,25 @@ async def execute(args, *, image_callback=None, run_callback=None):
     identifiers, blocked = select(args, cases)
     if args.name and len(identifiers) != 1:
         raise ValueError("--nameは依存定理を含めて一教材だけを実行する場合に指定できます。")
+    candidate = args.scenario.resolve() if args.scenario else None
+    candidate_data = candidate.read_bytes() if candidate else None
     run = new_run()
     if run_callback:
         run_callback(run)
     info = {"schema_version": 1, "run_id": run.name, "mode": args.mode, "url": args.url,
             "cases": identifiers, "git": git_info(), "sources": source_hashes(), "environments": {}}
+    saved_candidate = None
+    if candidate:
+        saved_candidate = run / "generated/scenario.py"
+        saved_candidate.parent.mkdir()
+        saved_candidate.write_bytes(candidate_data)
+        info["scenario_override"] = {"case_id": args.case, "source": candidate.as_posix(),
+                                     "sha256": hashlib.sha256(candidate_data).hexdigest()}
+        if (candidate.parent / "generation.json").is_file():
+            for name in ("generation.json", "task.json", "prompt.txt", "response.txt", "response.json", "plan.md"):
+                source = candidate.parent / name
+                if source.is_file():
+                    shutil.copyfile(source, saved_candidate.parent / name)
     write_json(run / "run.json", info)
     summary = {"run_id": run.name, "status": "running", "cases": [], "unimplemented": blocked}
     write_json(run / "summary.json", summary)
@@ -90,7 +108,15 @@ async def execute(args, *, image_callback=None, run_callback=None):
             try:
                 artifacts.begin_step("preparation")
                 module = f"automation.cases.{identifier}"
-                scenario = importlib.import_module(module + ".scenario")
+                if saved_candidate is not None and identifier == args.case:
+                    spec = importlib.util.spec_from_file_location("sakuzu_generated_" + run.name.replace("-", "_"), saved_candidate)
+                    if spec is None or spec.loader is None:
+                        raise ValueError("生成候補のPythonモジュールを読み込めません。")
+                    scenario = importlib.util.module_from_spec(spec)
+                    sys.modules[spec.name] = scenario
+                    spec.loader.exec_module(scenario)
+                else:
+                    scenario = importlib.import_module(module + ".scenario")
                 checks = importlib.import_module(module + ".checks")
                 async with open_session(args.url, args.headed, args.timeout_ms, artifacts,
                                         browser_channel=args.browser) as session:
@@ -170,9 +196,12 @@ def parse_args(argv=None):
     parser.add_argument("--browser", choices=("chrome", "chromium"), default="chrome",
                         help="通常はChrome。ColabではPlaywright付属のChromiumを指定する。")
     parser.add_argument("--name", help="一教材の保存名を変更する。既定はcase.jsonのexport_name。")
+    parser.add_argument("--scenario", type=Path, help="--caseの作図手順だけを指定Pythonへ差し替える。依存ケース・検査は元のまま。")
     args = parser.parse_args(argv)
     if not math.isfinite(args.timeout_ms) or args.timeout_ms <= 0:
         parser.error("--timeout-msは正の有限数で指定してください。")
+    if args.scenario and not args.case:
+        parser.error("--scenarioを使う場合は--caseを指定してください。")
     args.mode = args.mode or ("regression" if args.suite == "regression" else "generate")
     return args
 

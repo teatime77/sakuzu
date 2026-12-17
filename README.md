@@ -6,6 +6,8 @@ PythonのPlaywrightから操作する場合は、[AutoRunAPIの使い方](docs/a
 
 Google Colabで教材の自動作成と途中画像の表示を行う場合は、[自動実行の手順](automation/README.md#google-colabでの実行)と [Colab用ノートブック](automation/colab_autorun.ipynb)を参照してください。
 
+Geminiに作図・証明用Pythonを生成させる場合は、[Gemini向けガイド](automation/GEMINI_GUIDE.md)、[生成・実行の手順](automation/README.md#geminiによる作図証明pythonの生成)、[生成用ノートブック](automation/gemini_generate.ipynb)を参照してください。
+
 教材単位の作成・実行履歴・リグレッション確認は[自動実行プログラム](automation/README.md)を参照してください。底角定理を移行済みです。
 
 作図画面の「図形JSON保存」でプロパティを保存し、「Open JSON」で復元できます。従来の操作履歴JSONもOpen JSONから読み込めます。プロパティJSONには作図手順がないため、読込後は「図形JSON保存」で再保存します。対応クラスと未対応の構成は[図形JSONの仕様](plane/docs/plane_spec.md#shape-json)を参照してください。

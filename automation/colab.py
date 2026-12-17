@@ -73,13 +73,17 @@ async def dev_server(port: int, log_path: Path, timeout: float = 60):
 
 
 async def run_case(case_id: str = "geometry.equilateral_triangle_angles", *, show_images: bool = True,
-                   mode: str = "generate", port: int = 5175, timeout_ms: float = 30000) -> NotebookResult:
+                   mode: str = "generate", port: int = 5175, timeout_ms: float = 30000,
+                   scenario_path: Path | None = None) -> NotebookResult:
     """既存の教材手順・依存定理・検査・HTML出力をColab内のChromiumで実行する。"""
     if not 1 <= port <= 65535:
         raise ValueError("portは1〜65535の範囲で指定してください。")
-    args = parse_args(["--case", case_id, "--mode", mode, "--browser", "chromium", "--headless",
-                       "--timeout-ms", str(timeout_ms), "--url",
-                       f"http://127.0.0.1:{port}/plane/index.html?text_lang=jpn&voice_lang=jpn"])
+    arguments = ["--case", case_id, "--mode", mode, "--browser", "chromium", "--headless",
+                 "--timeout-ms", str(timeout_ms), "--url",
+                 f"http://127.0.0.1:{port}/plane/index.html?text_lang=jpn&voice_lang=jpn"]
+    if scenario_path is not None:
+        arguments.extend(["--scenario", str(scenario_path)])
+    args = parse_args(arguments)
     log_path = ROOT / "tmp" / f"colab-vite-{uuid4().hex[:8]}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     created: list[Path] = []

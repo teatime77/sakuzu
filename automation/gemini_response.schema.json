@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sakuzu scenario generation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "reason", "proof_plan", "scenario_py"],
+  "properties": {
+    "status": {"enum": ["ready", "unsupported"]},
+    "reason": {"type": "string"},
+    "proof_plan": {"type": "array", "items": {"type": "string"}},
+    "scenario_py": {"type": "string"}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"const": "ready"}}},
+     "then": {"properties": {"scenario_py": {"minLength": 1}, "proof_plan": {"minItems": 1}}}},
+    {"if": {"properties": {"status": {"const": "unsupported"}}},
+     "then": {"properties": {"reason": {"minLength": 1}, "scenario_py": {"const": ""}}}}
+  ]
+}

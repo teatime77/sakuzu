@@ -1,0 +1,15 @@
+{
+  "case_id": "geometry.equilateral_triangle_angles",
+  "title": "保存済みの底角定理を使って正三角形の三つの角の等しさを証明する",
+  "premises": ["三角形ABC", "AB=AC", "AB=BC"],
+  "goal": "∠ABC=∠BCA かつ ∠BCA=∠CAB",
+  "available_theorems": ["geometry.isosceles_base_angles"],
+  "reference_cases": ["geometry.equilateral_triangle_angles"],
+  "instructions": [
+    "登録済みケースと同じ前提・証明目標・保存名を使用する。",
+    "底角定理を頂点Aについて適用して∠ABC=∠BCAを導く。",
+    "底角定理を頂点Bについて適用して∠BCA=∠CABを導く。点の対応は定理側A・B・Cから作図側B・C・Aとする。",
+    "TriangleCongruenceBuilderや定理固有の理由番号で底角定理を再証明しない。",
+    "premise、first-application、completedの図形JSONを保存し、既存の検査条件を満たす。"
+  ]
+}

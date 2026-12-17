@@ -6,6 +6,74 @@
 
 底角定理はユーザーによる実行で全体成功の報告を受けている。今回追加した正三角形の教材については、Pythonプログラム・Chrome・テスト・ビルドを実行していない。
 
+## Geminiによる作図・証明Pythonの生成
+
+Geminiへ渡す説明は [GEMINI_GUIDE.md](GEMINI_GUIDE.md) にまとめた。ガイド・課題・現在のAutoRunAPIとPlaneActionsのソース・見本のPython・ケースの検査条件を、`gemini.py` が文字列としてプロンプトへ組み込む。文書のパスだけをモデルに渡す方式ではない。
+
+最初の課題は `gemini_tasks/equilateral_triangle_angles.json`。登録済みの「正三角形の三つの角は等しい」と同じ前提・目標を満たす `scenario.py` を生成する。依存する底角定理を2回適用し、既存の `checks.py` と0.5 CSSピクセルのラベル許容値をそのまま使う。生成対象は作図手順一つで、新しい定理の登録・検査条件の自動作成は今回の入口に含めていない。
+
+### Colabから生成・実行する
+
+PCで `python -m automation.colab_package` を使って最新のZIPを作り、[gemini_generate.ipynb](gemini_generate.ipynb) をColabで開く。ガイド、課題、応答スキーマ、生成用PythonもZIPへ自動的に含まれる。準備セルの後に利用可能モデルを確認し、生成セルを実行する。既定モデルは、ユーザーの利用可能一覧で確認した `google/gemini-3.8-flash`。利用可能モデルは変わり得るため、ノートブックの一覧に合わせて `MODEL` を指定する。
+
+```python
+from automation.gemini import generate_scenario, run_generated
+
+generation = generate_scenario(model_name="google/gemini-3.8-flash")
+print(generation.directory)
+print(generation.scenario_path.read_text(encoding="utf-8")
+      if generation.scenario_path else generation.reason)
+```
+
+`google.colab.ai.generate_text()` を1回呼び、入力とモデル応答を保存する。生成候補の状態 `ready` は、JSONの形式・Pythonの構文・`async def run(session, case, artifacts)` の入口を確認できた状態であり、証明成功を意味しない。アプリの対応範囲で扱えない場合は `unsupported` と理由を記録する。応答不正は `invalid_output`、呼出し失敗は `service_error` として記録し、自動でモデルを切り替えたり再試行したりはしない。
+
+候補は通常のPythonモジュールで、実行時にはimport時のコードも動作する。構文確認は実行内容の安全性や数学的な正しさの確認ではない。生成セルでは候補を保存・表示し、別の実行セルで次の関数を呼ぶ。
+
+```python
+result = await run_generated(generation.directory, show_images=True)
+```
+
+元のケースを上書きせず、依存ケースには既存の手順を使い、対象ケースのscenarioだけを候補へ差し替える。成立条件の検査、保存・再読込、途中画像の表示、要約・HTMLレポートは元のランナーで行う。実行結果の `generated/` に、実際に使った候補、入力プロンプト、モデル応答、課題、生成記録を複製する。`run.json` の `scenario_override` に元の候補パスと実行時のSHA-256を記録する。基準や正式ライブラリへ採用する際、候補が実行後に変わっていたら再実行が必要。
+
+失敗時は、別の生成呼出しで修正候補を作れる。
+
+```python
+revised = generate_scenario(
+    model_name="google/gemini-3.8-flash",
+    previous=generation.directory,
+    feedback_run=result.run_dir,
+)
+```
+
+前回の応答に加え、ケースの失敗段階・例外・不一致の数値・通信警告・最新の図形JSON・実行した候補を渡す。画像は読み込まず、モデルにも送らない。長い警告ログや図形JSONは長さを制限して抜粋する。修正候補の実行は、もう一度別セルで `await run_generated(revised.directory)` と呼ぶ。自動反復は行わない。
+
+### Geminiを呼ばずに入力だけ確認する
+
+PCでも次を実行できる。AI・ブラウザー・生成コードは実行せず、入力ファイルだけを作る。
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.gemini
+```
+
+`--task` で別の課題JSONを指定できる。課題の `case_id` は既存ケース、`available_theorems` はそのケースの `requires` に合わせる。見本は `reference_cases` の教材IDで指定する。ガイド・実装・検査条件を変更した場合も、その時点の内容を読み直して新しい入力を作る。未登録の定理を作りたい場合は、まずケース・依存関係・成立条件の検査を用意する。
+
+生成記録は上書きせず、毎回次のフォルダーを作る。
+
+```text
+tmp/gemini/<生成ID>/
+    task.json
+    prompt.txt
+    generation.json     # 状態、モデル、入力ソースのハッシュ、前回候補・実行の参照
+    response.txt        # モデルの元の応答
+    response.json       # JSONとして読めた応答
+    plan.md             # モデルが提案した証明手順
+    scenario.py         # 生成された候補。元の教材は上書きしない
+```
+
+生成だけでもノートブックのダウンロードセルから候補一式をZIPで持ち帰れる。実行後の結果ZIPには、HTML・PNG・JSON・定理・ログと `generated/` が含まれる。失敗や未対応では、まだ作成されていないファイルは存在しない。
+
+モデルの呼出し方法は [Google Colab公式サンプル](https://colab.research.google.com/github/googlecolab/colabtools/blob/main/notebooks/Getting_started_with_google_colab_ai.ipynb) に基づく。この追加では、モデル呼出し・生成コード・ノートブック・テスト・ビルドは実行していない。
+
 ## Google Colabでの実行
 
 `colab_autorun.ipynb` をColabへアップロードし、CPUランタイムで上から順に実行する。現在のソースを持ち込むため、先にPCのリポジトリールートで次のコマンドを実行する。
@@ -103,6 +171,11 @@ npm.cmd run dev -- --port 5175 --strictPort
 | `colab_autorun.ipynb` | Colab用の準備・途中画像表示・実行・ダウンロードの入口 |
 | `colab.py` | ノートブックからawaitで実行、Viteの起動・停止、画像表示と結果ZIPの作成 |
 | `colab_package.py` | 現在のソースをColabへアップロードするZIPの作成 |
+| `GEMINI_GUIDE.md` | Geminiに読ませる操作契約・証明手順・対応範囲・出力形式 |
+| `gemini.py` | 入力作成、モデル呼出し、候補保存、実行結果のフィードバックと候補実行 |
+| `gemini_generate.ipynb` | Geminiによる生成・候補表示・実行・ダウンロードのColab入口 |
+| `gemini_tasks/*.json` | 教材ID、前提、証明目標、利用できる依存定理、見本 |
+| `gemini_response.schema.json` | 生成候補と未対応理由を返すJSONの形式 |
 | `cases/.../case.json` | 教材ID、題名、保存名、移行元、依存定理、実装状態 |
 | `cases/.../scenario.py` | 教材ごとの前提作図、目標設定、証明操作、保存 |
 | `cases/.../checks.py` | 教材ごとの前提・結論・導出履歴、ラベルと再読込の検査 |
