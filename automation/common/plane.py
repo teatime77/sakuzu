@@ -151,4 +151,4 @@ class PlaneActions:
 
 
     async def image(self, label: str):
-        (self.artifacts.root / "images" / f"{label}.png").write_bytes(await self.api.getImage())
+        self.artifacts.save_image(label, await self.api.getImage())

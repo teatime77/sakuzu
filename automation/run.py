@@ -59,12 +59,14 @@ def select(args, cases):
     return ordered, blocked
 
 
-async def execute(args):
+async def execute(args, *, image_callback=None, run_callback=None):
     cases = load_cases()
     identifiers, blocked = select(args, cases)
     if args.name and len(identifiers) != 1:
         raise ValueError("--nameは依存定理を含めて一教材だけを実行する場合に指定できます。")
     run = new_run()
+    if run_callback:
+        run_callback(run)
     info = {"schema_version": 1, "run_id": run.name, "mode": args.mode, "url": args.url,
             "cases": identifiers, "git": git_info(), "sources": source_hashes(), "environments": {}}
     write_json(run / "run.json", info)
@@ -74,7 +76,7 @@ async def execute(args):
         case = dict(cases[identifier])
         if args.name:
             case["export_name"] = args.name
-        artifacts = Artifacts(run, identifier)
+        artifacts = Artifacts(run, identifier, image_callback=image_callback)
         if args.mode != "regression":
             artifacts.steps["comparison"] = "not_requested"
         started = time.perf_counter()
@@ -90,7 +92,8 @@ async def execute(args):
                 module = f"automation.cases.{identifier}"
                 scenario = importlib.import_module(module + ".scenario")
                 checks = importlib.import_module(module + ".checks")
-                async with open_session(args.url, args.headed, args.timeout_ms, artifacts) as session:
+                async with open_session(args.url, args.headed, args.timeout_ms, artifacts,
+                                        browser_channel=args.browser) as session:
                     artifacts.complete_step("preparation")
                     info["environments"][identifier] = session.environment
                     write_json(run / "run.json", info)
@@ -131,7 +134,7 @@ async def execute(args):
                         result["status"] = "passed" if result["baseline"]["status"] in ("passed", "not_requested") else "failed"
                     except Exception:
                         try:
-                            await session.page.screenshot(path=artifacts.root / "images/error.png", scale="css", timeout=5000)
+                            artifacts.save_image("error", await session.page.screenshot(scale="css", timeout=5000))
                         except Exception:
                             pass
                         raise
@@ -152,7 +155,7 @@ async def execute(args):
     return 0 if summary["status"] == "passed" else 1
 
 
-def main(argv=None):
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="教材作成とリグレッション確認")
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument("--case")
@@ -164,15 +167,23 @@ def main(argv=None):
     display.add_argument("--headed", action="store_true")
     display.add_argument("--headless", action="store_true", help="ヘッドレス実行（既定）")
     parser.add_argument("--timeout-ms", type=float, default=30000)
+    parser.add_argument("--browser", choices=("chrome", "chromium"), default="chrome",
+                        help="通常はChrome。ColabではPlaywright付属のChromiumを指定する。")
     parser.add_argument("--name", help="一教材の保存名を変更する。既定はcase.jsonのexport_name。")
     args = parser.parse_args(argv)
     if not math.isfinite(args.timeout_ms) or args.timeout_ms <= 0:
         parser.error("--timeout-msは正の有限数で指定してください。")
     args.mode = args.mode or ("regression" if args.suite == "regression" else "generate")
+    return args
+
+
+def main(argv=None):
+    args = parse_args(argv)
     try:
         return asyncio.run(execute(args))
     except (ValueError, OSError) as error:
-        parser.exit(2, str(error) + "\n")
+        print(str(error), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

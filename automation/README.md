@@ -6,13 +6,37 @@
 
 底角定理はユーザーによる実行で全体成功の報告を受けている。今回追加した正三角形の教材については、Pythonプログラム・Chrome・テスト・ビルドを実行していない。
 
+## Google Colabでの実行
+
+`colab_autorun.ipynb` をColabへアップロードし、CPUランタイムで上から順に実行する。現在のソースを持ち込むため、先にPCのリポジトリールートで次のコマンドを実行する。
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.colab_package
+```
+
+`tmp/sakuzu-colab.zip` を生成する。作図に必要なソースと `public/` の資材をまとめ、未コミットの変更も含める。`.git`、仮想環境、`node_modules`、過去の実行結果、ドットで始まる設定ファイルは含めない。ZIPの作成先を変える場合は `--output` を指定する。
+
+ノートブックの各セルは、ZIPのアップロード・展開、Node.js 22／npm依存パッケージ／Playwright／Chromium／日本語フォントの導入、教材実行、結果ZIPのダウンロードを行う。ViteとブラウザーはColab内の同じ環境で動作し、PC側の開発サーバーは不要。ビルドも不要。
+
+```python
+from automation.colab import run_case, archive_results
+
+result = await run_case("geometry.equilateral_triangle_angles", show_images=True)
+```
+
+画像を取得するたびに教材ID・画像名とPNGをセル出力へ追加表示する。`premise`、`proved`、`completed`、正三角形の `first-application` に加え、失敗時に取得できた `error` も表示する。保存済み画像の表示だけで、AIによる解析は行わない。`show_images=False` で画像表示を省略できる。Colabはイベントループが動作中なので、セルでは `asyncio.run()` や `!python` を使わず、上記の `await` で実行する。
+
+実行終了時は既存の端末要約に相当するテキストとHTMLを生成し、起動したViteを停止する。結果は `result.run_dir` に保存する。最後のセルでZIPをダウンロードし、展開後の `index.html` を開けば、HTMLと画像・JSON・ログへのリンクを利用できる。Colabの一時ディスクから結果を持ち帰るため、ランタイム終了前にダウンロードする。
+
+同じランタイムで教材実行セルを繰り返すと別の結果フォルダーへ保存する。ソースZIPを更新するときはランタイムを再起動して、準備からやり直す。ColabのChromiumとWindowsのChromeは別の表示環境として記録する。リグレッション比較にはColabで採用した基準を使う。`run_case(..., mode="regression")` で実行できる。Colabでの実行確認はまだ行っていない。
+
 ## 人が実行結果を確認する方法
 
 ランナーの終了時に、教材ごとの結果、作図・証明・保存・図形JSON再読込・検査・基準比較の成否を端末へ表示する。検査に失敗した場合は、対象・期待値・実際の値・差・許容値も表示する。保存に成功して後の検査で失敗した場合も、保存の完了と全体の失敗を分けて表示する。
 
 各実行フォルダーへ `summary.txt` と `report.html` を生成し、過去の実行一覧を `tmp/autorun/index.html` へ保存する。端末に表示された `report.html` をブラウザーで開けば、失敗箇所、検査の詳細、通信エラー、定理JSON・途中のJSON・画像・ログへのリンクを一か所で確認できる。例外の全文と実行環境は折り畳んで表示する。
 
-HTMLに画像を埋め込んで自動表示する処理や、AIで画像を解析する処理はない。画像は必要な場合だけリンクから人が開いて確認する。既存のローカルPythonによる画像差分比較は、regressionモードで引き続き利用できる。
+HTMLに画像を埋め込んで自動表示する処理や、AIで画像を解析する処理はない。HTMLでは画像を必要な場合だけリンクから人が開いて確認する。Colabでは別途、取得時の画像表示を選べる。既存のローカルPythonによる画像差分比較は、regressionモードで引き続き利用できる。
 
 過去の実行結果からも、教材やChromeを再実行せずにレポートだけ生成できる。
 
@@ -42,6 +66,8 @@ npm.cmd run dev -- --port 5175 --strictPort
 ```
 
 `--url`、`--timeout-ms`、一教材の場合は `--name` を指定できる。URLは、このリポジトリーを配信するローカルのVite開発サーバーを指定する。保存先の分離を使うため、変更後のサーバーを使うこと。ビルドは不要。
+
+通常のブラウザーはChrome。Playwright付属のChromiumを使う場合は `--browser chromium` を指定する。Colab用の入口ではChromiumを自動選択する。
 
 ## 底角定理を使う正三角形の教材
 
@@ -74,6 +100,9 @@ npm.cmd run dev -- --port 5175 --strictPort
 | `common/artifacts.py` | 実行IDと出力、ソースと環境の記録 |
 | `common/comparison.py` | ID参照の正規化、構造と画像の比較 |
 | `report.py` | 端末要約、HTMLレポート、過去の実行一覧の生成 |
+| `colab_autorun.ipynb` | Colab用の準備・途中画像表示・実行・ダウンロードの入口 |
+| `colab.py` | ノートブックからawaitで実行、Viteの起動・停止、画像表示と結果ZIPの作成 |
+| `colab_package.py` | 現在のソースをColabへアップロードするZIPの作成 |
 | `cases/.../case.json` | 教材ID、題名、保存名、移行元、依存定理、実装状態 |
 | `cases/.../scenario.py` | 教材ごとの前提作図、目標設定、証明操作、保存 |
 | `cases/.../checks.py` | 教材ごとの前提・結論・導出履歴、ラベルと再読込の検査 |

@@ -23,9 +23,11 @@ class Session:
 
 
 @asynccontextmanager
-async def open_session(url: str, headed: bool, timeout_ms: float, artifacts: Artifacts):
+async def open_session(url: str, headed: bool, timeout_ms: float, artifacts: Artifacts,
+                       browser_channel: str = "chrome"):
     async with async_playwright() as playwright:
-        browser = await playwright.chromium.launch(channel="chrome", headless=not headed)
+        browser = await playwright.chromium.launch(
+            channel=None if browser_channel == "chromium" else browser_channel, headless=not headed)
         try:
             context = await browser.new_context(**SETTINGS)
             try:
@@ -48,7 +50,7 @@ async def open_session(url: str, headed: bool, timeout_ms: float, artifacts: Art
                 try:
                     yield Session(page, api, {"python": platform.python_version(), "platform": platform.platform(),
                         "playwright": version("playwright"), "chrome": browser.version,
-                        "headed": headed, **SETTINGS})
+                        "browser": browser_channel, "headed": headed, **SETTINGS})
                 finally:
                     await api.dispose()
             finally:

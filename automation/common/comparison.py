@@ -29,7 +29,7 @@ def normalized(documents: dict) -> dict:
 
 def environment_key(environment: dict) -> dict:
     keys = ("chrome", "playwright", "platform", "headed", "viewport", "device_scale_factor", "locale", "timezone_id")
-    return {key: environment[key] for key in keys}
+    return {"browser": environment.get("browser", "chrome"), **{key: environment[key] for key in keys}}
 
 
 def compare(case_id: str, artifacts, environment: dict) -> dict:
@@ -38,7 +38,7 @@ def compare(case_id: str, artifacts, environment: dict) -> dict:
     if not index.exists():
         return {"status": "missing", "message": "確認済み基準がありません。generateの結果を確認し、automation.baselineで採用してください。"}
     baseline = read_json(index)
-    if baseline["environment"] != environment_key(environment):
+    if {"browser": "chrome", **baseline["environment"]} != environment_key(environment):
         write_json(artifacts.root / "diff/environment.json",
                    {"expected": baseline["environment"], "actual": environment_key(environment)})
         return {"status": "environment_mismatch"}

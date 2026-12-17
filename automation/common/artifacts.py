@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+from typing import Callable
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -50,7 +51,7 @@ def new_run() -> Path:
 
 
 class Artifacts:
-    def __init__(self, run: Path, case_id: str):
+    def __init__(self, run: Path, case_id: str, *, image_callback: Callable[[Path], None] | None = None):
         self.run = run
         self.root = run / "cases" / case_id
         for folder in ("images", "shapes", "diff"):
@@ -63,6 +64,17 @@ class Artifacts:
         self.current_step: str | None = None
         self.check_details: list[dict] = []
         self.saved_path: str | None = None
+        self.image_callback = image_callback
+
+    def save_image(self, label: str, data: bytes) -> Path:
+        path = self.root / "images" / f"{label}.png"
+        path.write_bytes(data)
+        if self.image_callback:
+            try:
+                self.image_callback(path)
+            except Exception as error:
+                self.log(f"画像は保存済みですが、ノートブックへの表示に失敗しました: {error}")
+        return path
 
     def log(self, message: str):
         print(message, flush=True)

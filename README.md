@@ -4,6 +4,8 @@
 
 PythonのPlaywrightから操作する場合は、[AutoRunAPIの使い方](docs/autorun-api.md)を参照してください。作図ツールの選択、クリック・キー・文字入力、画面PNG、証明済み定理の新規保存を提供します。
 
+Google Colabで教材の自動作成と途中画像の表示を行う場合は、[自動実行の手順](automation/README.md#google-colabでの実行)と [Colab用ノートブック](automation/colab_autorun.ipynb)を参照してください。
+
 教材単位の作成・実行履歴・リグレッション確認は[自動実行プログラム](automation/README.md)を参照してください。底角定理を移行済みです。
 
 作図画面の「図形JSON保存」でプロパティを保存し、「Open JSON」で復元できます。従来の操作履歴JSONもOpen JSONから読み込めます。プロパティJSONには作図手順がないため、読込後は「図形JSON保存」で再保存します。対応クラスと未対応の構成は[図形JSONの仕様](plane/docs/plane_spec.md#shape-json)を参照してください。
