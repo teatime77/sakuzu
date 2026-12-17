@@ -1,5 +1,6 @@
 /**
- * 独立した作図アプリの起点HTML・モジュール別名・静的出力を定義するVite設定。
+ * @file vite.config.ts
+ * @brief 独立した作図アプリの起点HTML・モジュール別名・静的出力を定義するVite設定。
  */
 import { defineConfig } from "vite";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { localFilesPlugin } from "./tools/local-files-plugin";
 
 /**
- * 処理の起点となるルート。
+ * @brief 処理の起点となるルート。
  */
 const root = fileURLToPath(new URL(".", import.meta.url));
 

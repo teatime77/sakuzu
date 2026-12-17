@@ -1,5 +1,6 @@
 /**
- * 平行四辺形・ひし形を扱う。登録済みの幾何関係と選択された対象を使う。
+ * @file plane/ts/deduction/quadrilateral.ts
+ * @brief 平行四辺形・ひし形を扱う。登録済みの幾何関係と選択された対象を使う。
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
@@ -14,21 +15,22 @@ import type { Point, Shape } from "../shape";
 import { AbstractLine, Quadrilateral } from "../shape";
 import { Statement } from "../statement";
 /**
- * 三角形・四角形の種類を判定した命題の基底。
+ * @brief 三角形・四角形の種類を判定した命題の基底。
  */
 export abstract class TriangleQuadrilateralDetector extends Statement {
     /**
-     * 判定した図形の種類。
+     * @brief 判定した図形の種類。
      */
     shapeClass! : TriangleQuadrilateralClass;
 }
 
 /**
- * 選択した四角形の種類を表す判定の基底。
+ * @brief 選択した四角形の種類を表す判定の基底。
  */
 abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
     /**
-     * 判定対象として選択された四角形を返す。
+     * @brief 判定対象として選択された四角形を返す。
+     * @return 判定対象として選択された四角形。
      */
     quadrilateral() : Quadrilateral {
         assert(this.selectedShapes.length == 1 && this.selectedShapes[0] instanceof Quadrilateral);
@@ -36,14 +38,15 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
     }
 
     /**
-     * 登録済みの関係で平行四辺形に該当するかを判定する。
+     * @brief 登録済みの関係で平行四辺形に該当するかを判定する。
+     * @return 登録済みの関係で平行四辺形に該当するかを表す真偽値。
      */
     isParallelogram() : boolean {
         return this.shapeClass == TriangleQuadrilateralClass.parallelogram || this.shapeClass == TriangleQuadrilateralClass.rhombus;
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -52,13 +55,19 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         assert(this.selectedShapes.length == 1 && this.selectedShapes[0] instanceof Quadrilateral);
         const quadrilateral = this.selectedShapes[0] as Quadrilateral;
 
-        const shapes = this.auxiliaryShapes.filter(x => x.mode != ShapeMode.none) as Shape[];
+        const shapes = this.auxiliaryShapes.filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 図形要素の処理対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.mode != ShapeMode.none) as Shape[];
         for(const shape of shapes){
             let p1 : Point;
             let p2 : Point;
@@ -91,26 +100,40 @@ abstract class QuadrilateralClassifier extends TriangleQuadrilateralDetector {
 }
 
 /**
- * 四角形が平行四辺形であることを表す命題。
+ * @brief 四角形が平行四辺形であることを表す命題。
  */
 export class ParallelogramClassifier extends QuadrilateralClassifier {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("ParallelogramClassifier"),
             className: "ParallelogramClassifier",
             reason: this.reason,
-            shapes: this.selectedShapes.map(x => x.id),
-            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            shapes: this.selectedShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
             ...(Number.isFinite(this.shapeClass) ? {shapeClass: this.shapeClass} : {}),
         };
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return this.textReading(TT("this is a parallelogram."));
@@ -118,26 +141,40 @@ export class ParallelogramClassifier extends QuadrilateralClassifier {
 }
 
 /**
- * 四角形がひし形であることを表す命題。
+ * @brief 四角形がひし形であることを表す命題。
  */
 export class RhombusClassifier extends ParallelogramClassifier {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("RhombusClassifier"),
             className: "RhombusClassifier",
             reason: this.reason,
-            shapes: this.selectedShapes.map(x => x.id),
-            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            shapes: this.selectedShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
             ...(Number.isFinite(this.shapeClass) ? {shapeClass: this.shapeClass} : {}),
         };
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return this.textReading(TT("this is a rhombus."));
@@ -147,7 +184,11 @@ export class RhombusClassifier extends ParallelogramClassifier {
 console.log(`Loaded: quadrilateral`);
 
 /**
- * 指定理由に必要な等長・平行・等角の登録を調べ、四角形の判定を生成する。
+ * @brief 指定理由に必要な等長・平行・等角の登録を調べ、四角形の判定を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param points 対象の点を順に並べた配列。
+ * @param reason 成立根拠を表す理由番号。
+ * @return 指定理由に必要な等長・平行・等角の登録を調べ、四角形の判定。
  */
 export function makeQuadrilateralClassifier(env: Env, points : Point[], reason : ParallelogramReason | RhombusReason ) : ParallelogramClassifier | RhombusClassifier | undefined{
     let equalSideLengthSymbolsA : LengthSymbol[] | undefined;
@@ -184,8 +225,20 @@ export function makeQuadrilateralClassifier(env: Env, points : Point[], reason :
         }
     }
 
-    const lines = range(4).map(i => getCommonLineOfPoints(env, points[i], points[(i + 1) % 4])) as AbstractLine[];
-    if(lines.some(x => x == undefined)){
+    const lines = range(4).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 処理対象の直線。取得・生成できない場合はundefined。
+         */
+        i => getCommonLineOfPoints(env, points[i], points[(i + 1) % 4])) as AbstractLine[];
+    if(lines.some(
+        /**
+         * @brief 条件に一致する要素があるかを判定する。
+         * @param x 直線の処理対象。
+         * @return 条件に一致する要素があるかを表す真偽値。
+         */
+        x => x == undefined)){
         throw new MyError();
     }
 
@@ -226,12 +279,24 @@ export function makeQuadrilateralClassifier(env: Env, points : Point[], reason :
             let auxiliaryShapes : MathEntity[];
 
             if(parallelLinesA != undefined && equalSideLengthSymbolsA != undefined){
-                assert(range(2).every(i => parallelLinesA[i] == equalSideLengthSymbolsA[i].line));
+                assert(range(2).every(
+                    /**
+                     * @brief 各要素が共通条件を満たすかを判定する。
+                     * @param i 処理対象の数値または添字。
+                     * @return 各要素が共通条件を満たすかを表す真偽値。
+                     */
+                    i => parallelLinesA[i] == equalSideLengthSymbolsA[i].line));
 
                 auxiliaryShapes = equalSideLengthSymbolsA;
             }
             else if(parallelLinesB != undefined && equalSideLengthSymbolsB != undefined){
-                assert(range(2).every(i => parallelLinesB[i] == equalSideLengthSymbolsB[i].line));
+                assert(range(2).every(
+                    /**
+                     * @brief 各要素が共通条件を満たすかを判定する。
+                     * @param i 処理対象の数値または添字。
+                     * @return 各要素が共通条件を満たすかを表す真偽値。
+                     */
+                    i => parallelLinesB[i] == equalSideLengthSymbolsB[i].line));
 
                 auxiliaryShapes = equalSideLengthSymbolsB;
             }

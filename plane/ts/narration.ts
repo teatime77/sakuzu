@@ -1,4 +1,7 @@
-/** 理由と補助図形の読み上げ・強調表示。 */
+/**
+ * @file plane/ts/narration.ts
+ * @brief 理由と補助図形の読み上げ・強調表示。
+ */
 import type { AbstractSpeech } from "@i18n";
 import { assert, sleep } from "@i18n";
 import { reasonMsg } from "./deduction/reasons";
@@ -6,7 +9,10 @@ import { ParallelogramReason, RhombusReason, ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
 
 /**
- * 説明文の読み上げと、依存元・対象の順の強調表示を進める。
+ * @brief 説明文の読み上げと、依存元・対象の順の強調表示を進める。
+ * @param shape 処理対象の図形。
+ * @param speech 読み上げる内容と発話状態。
+ * @param lines 処理対象の文字列の各行。
  */
 export async function speakAndHighlight(shape : MathEntity, speech : AbstractSpeech, lines : string[]){
     await speech.speak(lines.shift()!.trim());
@@ -33,7 +39,9 @@ export async function speakAndHighlight(shape : MathEntity, speech : AbstractSpe
 }
 
 /**
- * 理由番号に対応する説明を音声へ渡す。
+ * @brief 理由番号に対応する説明を音声へ渡す。
+ * @param speech 読み上げる内容と発話状態。
+ * @param reason 成立根拠を表す理由番号。
  */
 export async function speakReason(speech : AbstractSpeech, reason : number) {
     const reason_msg = reasonMsg(reason);
@@ -41,7 +49,9 @@ export async function speakReason(speech : AbstractSpeech, reason : number) {
 }
 
 /**
- * 理由に応じた補助図形を順に強調表示する。
+ * @brief 理由に応じた補助図形を順に強調表示する。
+ * @param reason 成立根拠を表す理由番号。
+ * @param auxiliaryShapes 理由や補助条件を表す図形の並び。
  */
 export async function showAuxiliaryShapes(reason : number, auxiliaryShapes : MathEntity[]){
     switch(reason){
@@ -63,7 +73,12 @@ export async function showAuxiliaryShapes(reason : number, auxiliaryShapes : Mat
 
     case ParallelogramReason.one_opposite_sides_are_parallel_and_equal:
     case RhombusReason.all_sides_are_equal:
-        auxiliaryShapes.forEach(x => x.setMode(ShapeMode.depend));
+        auxiliaryShapes.forEach(
+            /**
+             * @brief 選択・依存・対象などの表示モードを設定する。
+             * @param x 図形要素の処理対象。
+             */
+            x => x.setMode(ShapeMode.depend));
         break;
 
     default:

@@ -1,5 +1,6 @@
 /**
- * 定理の図形照合の手動実行用検証スクリプト。ソース読込用フックと小さな作図データを用意する。
+ * @file tools/test-theorem-graph-matching.mjs
+ * @brief 定理の図形照合の手動実行用検証スクリプト。ソース読込用フックと小さな作図データを用意する。
  */
 // 実際の図形・関係・探索モジュールをNodeで検査する。DOMと描画は起動しない。
 import assert from "node:assert/strict";
@@ -10,28 +11,42 @@ import {fileURLToPath, pathToFileURL} from "node:url";
 import ts from "typescript";
 
 /**
- * 処理の起点となるルート。
+ * @brief 処理の起点となるルート。
  */
 const root = fileURLToPath(new URL("../", import.meta.url));
 /**
- * 検証スクリプトで解決するTypeScriptのモジュール別名。
+ * @brief 検証スクリプトで解決するTypeScriptのモジュール別名。
  */
 const aliases = {"@i18n": "i18n/ts", "@parser": "parser/ts", "@algebra": "algebra/ts", "@layout": "layout/ts"};
 registerHooks({
     /**
-     * 別名と相対importをローカルのTypeScriptパスへ解決するNodeの読込フック。
+     * @brief 別名と相対importをローカルのTypeScriptパスへ解決するNodeの読込フック。
+     * @param specifier Nodeが解決するimportの指定子。
+     * @param context 次のNode読込フックへ渡す実行コンテキスト。
+     * @param next 解決や読込を引き継ぐ次のNodeフック。
+     * @return 解決したモジュールURLとフック処理の完了指定。
      */
     resolve(specifier, context, next) {
         let file;
         for (const [alias, directory] of Object.entries(aliases)) if (specifier === alias) file = path.join(root, directory, "index.ts");
         if (!file && specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {
             const base = fileURLToPath(new URL(specifier, context.parentURL));
-            file = [base, base + ".ts", base.replace(/\.js$/, ".ts"), path.join(base, "index.ts")].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+            file = [base, base + ".ts", base.replace(/\.js$/, ".ts"), path.join(base, "index.ts")].find(
+                /**
+                 * @brief 検索条件に一致する要素を判定する。
+                 * @param candidate 処理対象の文字列。
+                 * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
         }
         return file ? {url: pathToFileURL(file).href, shortCircuit: true} : next(specifier, context);
     },
     /**
-     * TypeScriptを実行用JavaScriptへ変換してNodeのローダーへ返す検証用フック。
+     * @brief TypeScriptを実行用JavaScriptへ変換してNodeのローダーへ返す検証用フック。
+     * @param url 参照するURL。
+     * @param context 次のNode読込フックへ渡す実行コンテキスト。
+     * @param next 解決や読込を引き継ぐ次のNodeフック。
+     * @return 実行用JavaScriptのソースとモジュール形式。
      */
     load(url, context, next) {
         if (!url.endsWith(".ts")) return next(url, context);
@@ -43,75 +58,121 @@ registerHooks({
 });
 
 /**
- * 検証用の作図環境クラス。
+ * @brief 検証用の作図環境クラス。
  */
 const {Env} = await import("../plane/ts/env.ts");
 /**
- * 検証データの生成と図形関係の登録に使うクラス・関数。
+ * @brief 検証データの生成と図形関係の登録に使うクラス・関数。
  */
 const {Point, LineByPoints} = await import("../plane/ts/shape.ts");
 /**
- * 検証データの生成と図形関係の登録に使うクラス・関数。
+ * @brief 検証データの生成と図形関係の登録に使うクラス・関数。
  */
 const {Angle, LengthSymbol} = await import("../plane/ts/dimension_symbol.ts");
 /**
- * 検証用の点と直線の所属登録処理。
+ * @brief 検証用の点と直線の所属登録処理。
  */
 const {addPointOnLines} = await import("../plane/ts/relations.ts");
 /**
- * 検証用の二次元座標の値。
+ * @brief 検証用の二次元座標の値。
  */
 const {Vec2} = await import("../i18n/ts/vector.ts");
 /**
- * 図形照合の状態・伝播・判定・表示と検証に使う公開API。
+ * @brief 図形照合の状態・伝播・判定・表示と検証に使う公開API。
  */
 const {TheoremGraphMatcher, TheoremMatchingOrder, TheoremMatchState, TheoremMatchPropagator,
     TheoremMatchingPresenter, createTheoremMatchingGraph, validateTheoremMatchSolution} = await import("../plane/ts/theorem/theorem_graph_matching.ts");
 /**
- * 表示変換を加えない単位アフィン変換。
+ * @brief 表示変換を加えない単位アフィン変換。
  */
 const identity = [1,0,0,1,0,0];
 /**
- * 各入力例を照合する判定器。
+ * @brief 各入力例を照合する判定器。
  */
 const matcher = new TheoremGraphMatcher();
 
 /**
- * DOMの代わりに小さなビューを持つ作図環境と、点・直線の生成関数を用意する。
+ * @brief DOMの代わりに小さなビューを持つ作図環境と、点・直線の生成関数を用意する。
+ * @return 作図環境と検証用の点・直線・角・寸法記号の生成関数。
  */
 function drawing() {
     const env = new Env();
     env.view = {shapes: [], relationLogs: [], changed: new Set(),
         /**
-         * 検証用ビューで所有される要素も集め、重複を除いて返す。
+         * @brief 検証用ビューで所有される要素も集め、重複を除いて返す。
+         * @return 取得または生成した値の配列。
          */
         allShapes() {
-        const result = []; this.shapes.forEach(shape => shape.getAllShapes(result)); return [...new Set(result)];
+        const result = []; this.shapes.forEach(
+            /**
+             * @brief 自身と所有する数学的要素を指定配列へ追加する。
+             * @param shape 処理対象の図形。
+             */
+            shape => shape.getAllShapes(result)); return [...new Set(result)];
     }};
     /**
-     * 検証用の図形をビューへ追加して返す。
+     * @brief 検証用の図形をビューへ追加して返す。
+     * @param shape 処理対象の図形。
+     * @return 取得または生成した値。
      */
     const add = shape => {env.view.shapes.push(shape); return shape;};
     return {env,
+        /**
+         * @brief 検証用の点を作図環境へ追加して返す。
+         * @param x 横方向の座標成分。
+         * @param y 縦方向の座標成分。
+         * @return 取得または生成した値。
+         */
         point: (x,y) => add(new Point(env, {position: new Vec2(x,y)})),
+        /**
+         * @brief 検証用の二点を結ぶ直線を追加し、所属関係を登録して返す。
+         * @param a 一つ目の端点。
+         * @param b 二つ目の端点。
+         * @return 取得または生成した値。
+         */
         line: (a,b) => {const line = add(new LineByPoints(env, {pointA: a, pointB: b, lineKind: 0})); line.setRelations(); return line;},
+        /**
+         * @brief 検証用の二直線と腕の向きから角を追加して返す。
+         * @param a 一つ目の支持線。
+         * @param da 一つ目の支持線に沿う角の腕の向き。
+         * @param b 二つ目の支持線。
+         * @param db 二つ目の支持線に沿う角の腕の向き。
+         * @return 取得または生成した値。
+         */
         angle: (a,da,b,db) => add(new Angle(env, {angleMark: 1, lineA: a, directionA: da, lineB: b, directionB: db})),
+        /**
+         * @brief 検証用の二点間の寸法記号を追加して返す。
+         * @param a 一つ目の端点。
+         * @param b 二つ目の端点。
+         * @return 取得または生成した値。
+         */
         length: (a,b) => add(new LengthSymbol(env, {pointA: a, pointB: b, lengthKind: 0})),
     };
 }
 /**
- * 値を入力するinput要素。
+ * @brief 二つの検証用作図から、グラフと事前対応をまとめた探索入力を作る。
+ * @param a 定理側として使う検証用作図。
+ * @param b 対応先として使う検証用作図。
+ * @param anchors 探索開始前に固定する図形IDの対応。
+ * @param transforms 定理側と作図側の表示変換。
+ * @return 二つのグラフ・固定対応・表示順序をまとめた照合入力。
  */
 function input(a,b,anchors = [], transforms = [identity,identity]) {
     return {graphA: createTheoremMatchingGraph(a.env), graphB: createTheoremMatchingGraph(b.env), anchors,
         order: new TheoremMatchingOrder(...transforms)};
 }
 /**
- * リンクやダウンロードに用いるa要素。
+ * @brief 定理側と作図側の図形IDを一組の事前対応として記録する。
+ * @param a 定理側の図形。
+ * @param b 作図側の対応する図形。
+ * @param kind 事前対応する図形の種別。
+ * @return 定理側と作図側のIDと図形種別を持つ固定対応。
  */
 const anchor = (a,b,kind = "point") => ({kind,theoremId:a.id,drawingId:b.id});
 /**
- * 向きを必要に応じて反転させた、三点三辺の検証データを生成する。
+ * @brief 向きを必要に応じて反転させた、三点三辺の検証データを生成する。
+ * @param mirror 三角形の左右を反転して作るかどうか。
+ * @return 三点・三辺を持つ検証用作図。
  */
 function triangle(mirror = false) {
     const d = drawing(), a = d.point(0,0), b = d.point(mirror ? -3 : 3,0), c = d.point(mirror ? -1 : 1,2);
@@ -119,11 +180,19 @@ function triangle(mirror = false) {
     return {...d,a,b,c,ab,ac,bc};
 }
 /**
- * 対象の整合条件を確認する。
+ * @brief 対象の整合条件を確認する。
+ * @param result 検査対象の照合結果。
+ * @param data 処理対象の入力データ。
+ * @return 取得または生成した値。
  */
 function verify(result, data) {
     const solutions = result.status === "unique" ? [result.solution] : result.status === "ambiguous" ? result.solutions : [];
-    solutions.forEach(solution => assert.deepEqual(validateTheoremMatchSolution(data,solution),[]));
+    solutions.forEach(
+        /**
+         * @brief 列挙した各要素に処理を適用する。
+         * @param solution 検査または表示する一つの図形対応の解。
+         */
+        solution => assert.deepEqual(validateTheoremMatchSolution(data,solution),[]));
     return result;
 }
 
@@ -201,15 +270,42 @@ function verify(result, data) {
 // 頂点を通る線の循環順序。4本のうち一部だけを逆転した対応を拒否する。
 {
     /**
-     * 一つの中心と四本の辺を持つ検証データを生成する。
+     * @brief 一つの中心と四本の辺を持つ検証データを生成する。
+     * @return 中心点・四つの端点・四本の線を持つ検証用作図。
      */
     function star() {
-        const d=drawing(),center=d.point(0,0),tips=[[2,0],[2,1],[0,2],[-1,2]].map(([x,y])=>d.point(x,y));
-        const lines=tips.map(tip=>d.line(center,tip)); return {...d,center,tips,lines};
+        const d=drawing(),center=d.point(0,0),tips=[[2,0],[2,1],[0,2],[-1,2]].map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param arg1 列挙したキーと値、または添字と要素の組。
+             * @return 取得または生成した値。
+             */
+            ([x,y])=>d.point(x,y));
+        const lines=tips.map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param tip コールバックに渡された対象の要素。
+             * @return 取得または生成した値。
+             */
+            tip=>d.line(center,tip)); return {...d,center,tips,lines};
     }
-    const a=star(),b=star(),anchors=[anchor(a.center,b.center),...a.tips.map((tip,i)=>anchor(tip,b.tips[i]))];
+    const a=star(),b=star(),anchors=[anchor(a.center,b.center),...a.tips.map(
+        /**
+         * @brief リンクやダウンロードに用いるa要素。
+         * @param tip コールバックに渡された対象の要素。
+         * @param i 処理対象の数値または添字。
+         * @return リンクやダウンロードに用いるa要素結果。
+         */
+        (tip,i)=>anchor(tip,b.tips[i]))];
     assert.equal(matcher.search(input(a,b,anchors)).status,"unique");
-    const invalid=[anchor(a.center,b.center),...a.tips.map((tip,i)=>anchor(tip,b.tips[[0,2,1,3][i]]))];
+    const invalid=[anchor(a.center,b.center),...a.tips.map(
+        /**
+         * @brief リンクやダウンロードに用いるa要素。
+         * @param tip コールバックに渡された対象の要素。
+         * @param i 処理対象の数値または添字。
+         * @return リンクやダウンロードに用いるa要素結果。
+         */
+        (tip,i)=>anchor(tip,b.tips[[0,2,1,3][i]]))];
     assert.equal(matcher.search(input(a,b,invalid)).status,"no_match");
 }
 // 記号も単射。点・線が同じでも記号の対応が違えば相異なる完全解に数える。
@@ -245,24 +341,67 @@ function verify(result, data) {
 
 // 小さいグラフでは全単射を列挙し、探索で有効な完全解を落としていないことを確認する。
 /**
- * 少数の点や直線の全単射候補を列挙し、探索結果との照合に使う。
+ * @brief 少数の点や直線の全単射候補を列挙し、探索結果との照合に使う。
+ * @param sources 対応元の候補の並び。
+ * @param targets 対応先の候補の並び。
+ * @param pairs 確定済みの一対一対応。
+ * @return 取得または生成した値。
  */
 function* injections(sources,targets,pairs=[]) {
     if (!sources.length) {yield new Map(pairs); return;}
-    for (const target of targets) yield* injections(sources.slice(1),targets.filter(x=>x!==target),[...pairs,[sources[0],target]]);
+    for (const target of targets) yield* injections(sources.slice(1),targets.filter(
+        /**
+         * @brief 抽出条件を満たす要素を判定する。
+         * @param x 1番目の比較・演算対象。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x=>x!==target),[...pairs,[sources[0],target]]);
 }
 /**
- * 点と直線のID対応を整列し、解の比較用の文字列表現を返す。
+ * @brief 点と直線のID対応を整列し、解の比較用の文字列表現を返す。
+ * @param solution 検査または表示する一つの図形対応の解。
+ * @return 解の比較用の文字列表現。
  */
-const key = solution => JSON.stringify([solution.pointPairs,solution.linePairs].map(pairs=>[...pairs].map(([a,b])=>[a.id,b.id]).sort()));
+const key = solution => JSON.stringify([solution.pointPairs,solution.linePairs].map(
+    /**
+     * @brief 各要素を対応する値へ変換する。
+     * @param pairs 確定済みの一対一対応。
+     * @return 処理対象の要素を並べた配列。
+     */
+    pairs=>[...pairs].map(
+    /**
+     * @brief 各要素を対応する値へ変換する。
+     * @param arg1 列挙したキーと値、または添字と要素の組。
+     * @return 取得または生成した値の配列。
+     */
+    ([a,b])=>[a.id,b.id]).sort()));
 for (let sample=0;sample<8;sample++) {
-    const a=drawing(),b=drawing(),pa=[[0,0],[2,0],[0,2]].map(([x,y])=>a.point(x,y)),pb=[[0,0],[3,0],[0,3],[2,2]].map(([x,y])=>b.point(x,y));
+    const a=drawing(),b=drawing(),pa=[[0,0],[2,0],[0,2]].map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param arg1 列挙したキーと値、または添字と要素の組。
+         * @return 取得または生成した値。
+         */
+        ([x,y])=>a.point(x,y)),pb=[[0,0],[3,0],[0,3],[2,2]].map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param arg1 列挙したキーと値、または添字と要素の組。
+         * @return 取得または生成した値。
+         */
+        ([x,y])=>b.point(x,y));
     a.line(pa[0],pa[1]); if(sample&1)a.line(pa[0],pa[2]); if(sample&2)a.line(pa[1],pa[2]);
     b.line(pb[0],pb[1]); b.line(pb[0],pb[2]); b.line(pb[1],pb[2]); if(sample&4)b.line(pb[1],pb[3]);
     const data=input(a,b),expected=new Set();
     for (const pointPairs of injections(data.graphA.points,data.graphB.points)) for (const linePairs of injections(data.graphA.lines,data.graphB.lines)) {
         for(let mask=0;mask<2**linePairs.size;mask++) {
-            const solution={pointPairs,linePairs,lineDirections:new Map([...linePairs.keys()].map((line,i)=>[line,mask&(1<<i)?-1:1])),rayPairs:[],anglePairs:new Map(),lengthPairs:new Map()};
+            const solution={pointPairs,linePairs,lineDirections:new Map([...linePairs.keys()].map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param line 処理対象の直線。
+                 * @param i 処理対象の数値または添字。
+                 * @return 処理結果を定義された順序で格納した組。
+                 */
+                (line,i)=>[line,mask&(1<<i)?-1:1])),rayPairs:[],anglePairs:new Map(),lengthPairs:new Map()};
             if(!validateTheoremMatchSolution(data,solution).length){expected.add(key(solution));break;}
         }
     }

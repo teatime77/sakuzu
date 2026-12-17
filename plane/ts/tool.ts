@@ -1,8 +1,11 @@
 /**
- * クリック・選択・ドラッグを図形や命題へ変換する作図ツール群。画面への登録はtool_context.tsへ公開する。
+ * @file plane/ts/tool.ts
+ * @brief クリック・選択・ドラッグを図形や命題へ変換する作図ツール群。画面への登録はtool_context.tsへ公開する。
  */
 import type { Env } from "./env";
-/** 作図ツール、選択・解除・リセットと、使用するクラスの一覧。 */
+/**
+ * @brief 作図ツール、選択・解除・リセットと、使用するクラスの一覧。
+ */
 import { initHashTerm, setHashTerm, simplify } from "@algebra";
 import { assert, last, msg, MyError, permutation, TT, Vec2 } from "@i18n";
 import { fgColor, Grid } from "@layout";
@@ -45,60 +48,77 @@ import type { IShapesSelector } from "./tool_context";
 import { makeToolByType, setToolList } from "./tool_context";
 import type { View } from "./view";
 /**
- * 対象がShapeEquationBuilderのインスタンスかを判定する。
+ * @brief 対象がShapeEquationBuilderのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がShapeEquationBuilderのインスタンスかを表す真偽値。
  */
 export function isShapeEquationBuilder(obj : any) : obj is ShapeEquationBuilder {
     return obj instanceof ShapeEquationBuilder;
 }
 
 /**
- * 対象がExprTransformBuilderのインスタンスかを判定する。
+ * @brief 対象がExprTransformBuilderのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がExprTransformBuilderのインスタンスかを表す真偽値。
  */
 export function isExprTransformBuilder(obj : any) : obj is ExprTransformBuilder {
     return obj instanceof ExprTransformBuilder;
 }
 
 /**
- * 対象がMotionBuilderのインスタンスかを判定する。
+ * @brief 対象がMotionBuilderのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がMotionBuilderのインスタンスかを表す真偽値。
  */
 export function isMotionBuilder(obj : any) : obj is MotionBuilder {
     return obj instanceof MotionBuilder;
 }
 
 /**
- * 指定個数の同種図形を選ぶ選択器の基底。
+ * @brief 指定個数の同種図形を選ぶ選択器の基底。
  */
 abstract class shapesSelector implements IShapesSelector{
     /**
-     * 選択を完了するために必要な図形数。
+     * @brief 選択を完了するために必要な図形数。
      */
     numShapes : number;
     /**
-     * 処理・関係の対象となる図形の並び。
+     * @brief 処理・関係の対象となる図形の並び。
      */
     shapes     : Shape[] = [];
 
     /**
-     * shapesSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief shapesSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env この対象が所属する作図環境。
+     * @param numShapes 必要な図形の個数。
      */
-    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, numShapes : number){
+    constructor(
+        /**
+         * @brief この対象が所属する作図環境。
+         */
+         readonly env: Env, numShapes : number){
         this.numShapes = numShapes;
     }
 
     /**
-     * 選択できる図形の種類に一致するかを判定する派生クラスの契約。
+     * @brief 選択できる図形の種類に一致するかを判定する派生クラスの契約。
+     * @param shape 処理対象の図形。
+     * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
      */
     abstract isInstanceof(shape : Shape | undefined) : boolean;
 
     /**
-     * 選択中の図形列を空にする。
+     * @brief 選択中の図形列を空にする。
      */
     clear() : void {
         this.shapes = [];
     }
 
     /**
-     * 指定個数の同種図形を選ぶ選択器の基底として、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 指定個数の同種図形を選ぶ選択器の基底として、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.isInstanceof(shape)){
@@ -107,14 +127,21 @@ abstract class shapesSelector implements IShapesSelector{
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
-        this.shapes.forEach(x => x.draw());
+        this.shapes.forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 図形の処理対象。
+             */
+            x => x.draw());
     }
 
     /**
-     * 選択数が必要な図形数と一致するかを返す。
+     * @brief 選択数が必要な図形数と一致するかを返す。
+     * @return 選択数が必要な図形数と一致するかを表す真偽値。
      */
     done() : boolean {
         return this.shapes.length == this.numShapes;
@@ -122,11 +149,13 @@ abstract class shapesSelector implements IShapesSelector{
 }
 
 /**
- * 直線を指定個数選ぶ選択器。
+ * @brief 直線を指定個数選ぶ選択器。
  */
 export class LinesSelector extends shapesSelector {
     /**
-     * 直線の基底型に属する図形かを判定する。
+     * @brief 直線の基底型に属する図形かを判定する。
+     * @param shape 処理対象の図形。
+     * @return 直線の基底型に属する図形かを表す真偽値。
      */
     isInstanceof(shape : Shape | undefined) : boolean {
         return  isAbstractLine(shape);
@@ -134,11 +163,13 @@ export class LinesSelector extends shapesSelector {
 }
 
 /**
- * 円・円弧を指定個数選ぶ選択器。
+ * @brief 円・円弧を指定個数選ぶ選択器。
  */
 export class CircleArcsSelector extends shapesSelector {
     /**
-     * 円・円弧の型に属する図形かを判定する。
+     * @brief 円・円弧の型に属する図形かを判定する。
+     * @param shape 処理対象の図形。
+     * @return 円・円弧の型に属する図形かを表す真偽値。
      */
     isInstanceof(shape : Shape | undefined) : boolean {
         return  isCircleArc(shape);
@@ -146,31 +177,37 @@ export class CircleArcsSelector extends shapesSelector {
 }
 
 /**
- * 頂点の選択から多角形を確定する選択器。
+ * @brief 頂点の選択から多角形を確定する選択器。
  */
 export class PolygonsSelector {
     /**
-     * 作成する多角形の頂点数。
+     * @brief 作成する多角形の頂点数。
      */
     numVertices : number;
     /**
-     * 図形を構成する点の並び。
+     * @brief 図形を構成する点の並び。
      */
     points  : Point[] = [];
     /**
-     * 選択した頂点から確定した多角形。
+     * @brief 選択した頂点から確定した多角形。
      */
     polygon? : Polygon;
 
     /**
-     * PolygonsSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief PolygonsSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env この対象が所属する作図環境。
+     * @param numVertices 必要な頂点の個数。
      */
-    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, numVertices : number){
+    constructor(
+        /**
+         * @brief この対象が所属する作図環境。
+         */
+         readonly env: Env, numVertices : number){
         this.numVertices = numVertices;
     }
 
     /**
-     * 選択した頂点と確定した多角形を解除する。
+     * @brief 選択した頂点と確定した多角形を解除する。
      */
     clear(){
         this.points    = [];
@@ -178,7 +215,10 @@ export class PolygonsSelector {
     }
 
     /**
-     * 頂点の選択から多角形を確定する選択器として、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 頂点の選択から多角形を確定する選択器として、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if( isPoint(shape)){
@@ -208,14 +248,16 @@ export class PolygonsSelector {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         this.env.view!.drawPartialPolygon(this.points, ShapeMode.depend);
     }
 
     /**
-     * 頂点の選択から多角形が確定したかを返す。
+     * @brief 頂点の選択から多角形が確定したかを返す。
+     * @return 頂点の選択から多角形が確定したかを表す真偽値。
      */
     done() : boolean {
         return this.polygon != undefined;
@@ -223,38 +265,44 @@ export class PolygonsSelector {
 }
 
 /**
- * 対応する頂点順を持つ二つの三角形を選ぶ選択器。
+ * @brief 対応する頂点順を持つ二つの三角形を選ぶ選択器。
  */
 export class TrianglePairSelector {
     /**
-     * 入力中の頂点から多角形を選ぶ補助選択器。
+     * @brief 入力中の頂点から多角形を選ぶ補助選択器。
      */
     selector: PolygonsSelector;
     /**
-     * 一つ目に確定した三角形。
+     * @brief 一つ目に確定した三角形。
      */
     triangleA? : Triangle;
     /**
-     * 二つ目に確定した三角形。
+     * @brief 二つ目に確定した三角形。
      */
     triangleB? : Triangle;
 
     /**
-     * TrianglePairSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TrianglePairSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env この対象が所属する作図環境。
      */
-    constructor(/** この対象が所属する作図環境。 */ readonly env: Env){
+    constructor(
+        /**
+         * @brief この対象が所属する作図環境。
+         */
+         readonly env: Env){
         this.selector = new PolygonsSelector(env, 3);
     }
 
     /**
-     * 確定した二つの三角形を選択順で返す。
+     * @brief 確定した二つの三角形を選択順で返す。
+     * @return 確定した二つの三角形。順序は選択順。
      */
     triangles() : [Triangle, Triangle] {
         return [ this.triangleA!, this.triangleB! ];
     }
 
     /**
-     * 作成中の多角形と二つの三角形の選択を解除する。
+     * @brief 作成中の多角形と二つの三角形の選択を解除する。
      */
     clear(){
         this.selector.clear();
@@ -263,7 +311,10 @@ export class TrianglePairSelector {
     }
 
     /**
-     * 対応する頂点順を持つ二つの三角形を選ぶ選択器として、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 対応する頂点順を持つ二つの三角形を選ぶ選択器として、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         this.selector.click(view, position, shape);
@@ -282,28 +333,42 @@ export class TrianglePairSelector {
     }
 
     /**
-     * 二つの三角形がともに確定したかを返す。
+     * @brief 二つの三角形がともに確定したかを返す。
+     * @return 二つの三角形がともに確定したかを表す真偽値。
      */
     done() : boolean {
         return this.triangleA != undefined && this.triangleB != undefined;
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         this.selector.drawTool(view);
-        [this.triangleA, this.triangleB].filter(x => x != undefined).forEach(x => x.draw());
+        [this.triangleA, this.triangleB].filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x != undefined).forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.draw());
     }
 
 }
 
 /**
- * 四頂点の四角形を選ぶ選択器。
+ * @brief 四頂点の四角形を選ぶ選択器。
  */
 export class QuadrilateralSelector extends PolygonsSelector {
     /**
-     * QuadrilateralSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief QuadrilateralSelectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
      */
     constructor(env: Env){
         super(env, 4);
@@ -311,60 +376,84 @@ export class QuadrilateralSelector extends PolygonsSelector {
 }
 
 /**
- * 作図環境に所属し、入力から図形を生成するツールの基底。
+ * @brief 作図環境に所属し、入力から図形を生成するツールの基底。
  */
 export class Builder {
     /**
-     * Builderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Builderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env この対象が所属する作図環境。
      */
-    constructor(/** この対象が所属する作図環境。 */ readonly env: Env) {}
+    constructor(
+        /**
+         * @brief この対象が所属する作図環境。
+         */
+         readonly env: Env) {}
 
 
     /**
-     * 図形の作成手順が完了したかどうか。
+     * @brief 図形の作成手順が完了したかどうか。
      */
     done : boolean = false;
 
 
     /**
-     * ツール初期化の拡張点。基底では処理しない。
+     * @brief ツール初期化の拡張点。基底では処理しない。
      */
     async init(){
     }
 
     /**
-     * クリック処理の拡張点。基底では処理しない。
+     * @brief クリック処理の拡張点。基底では処理しない。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
     }
 
     /**
-     * 作成中の結果を確定し、ツールの終了処理を行う。
+     * @brief 作成中の結果を確定し、ツールの終了処理を行う。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     async finish(view : View){
         throw new MyError();
     }
 
     /**
-     * 派生クラス向けのpointerdown処理の拡張点。現実装では処理しない。
+     * @brief 派生クラス向けのpointerdown処理の拡張点。現実装では処理しない。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
     }
 
     /**
-     * 派生クラス向けのpointermove処理の拡張点。現実装では処理しない。
+     * @brief 派生クラス向けのpointermove処理の拡張点。現実装では処理しない。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
     }
 
     /**
-     * 派生クラス向けのpointerup処理の拡張点。現実装では処理しない。
+     * @brief 派生クラス向けのpointerup処理の拡張点。現実装では処理しない。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
     }
 
     /**
-     * 対象の現在位置を返す。
+     * @brief 対象の現在位置を返す。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
+     * @return 現在の位置。
      */
     getPosition(position : Vec2, shape : Shape | undefined) : Vec2 {
         if( isPoint(shape)){
@@ -376,7 +465,11 @@ export class Builder {
     }
 
     /**
-     * 既存の点を再利用するか新しい点を作り、必要なら直線・円弧へ拘束してクリック記録へ結び付ける。
+     * @brief 既存の点を再利用するか新しい点を作り、必要なら直線・円弧へ拘束してクリック記録へ結び付ける。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
+     * @return 対象の点。
      */
     makePointOnClick(view : View, position : Vec2, shape : Shape | undefined) : Point {
         if( isPoint(shape)){
@@ -401,13 +494,15 @@ export class Builder {
     }
 
     /**
-     * 作成途中の描画の拡張点。基底では処理しない。
+     * @brief 作成途中の描画の拡張点。基底では処理しない。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
     }
 
     /**
-     * 直前操作に図形・関係履歴の位置を保存し、結果を確定してツール状態を初期化する。
+     * @brief 直前操作に図形・関係履歴の位置を保存し、結果を確定してツール状態を初期化する。
+     * @param shape 処理対象の図形。
      */
     resetTool(shape : MathEntity | undefined){
         if(this.env.view!.operations.length != 0){
@@ -430,7 +525,8 @@ export class Builder {
     }
 
     /**
-     * 通常の図形一覧へまだ追加していない要素を返す。基底では空配列。
+     * @brief 通常の図形一覧へまだ追加していない要素を返す。基底では空配列。
+     * @return 処理対象の描画図形の配列。
      */
     pendingShapes() : Shape[] {
         return [];
@@ -438,33 +534,36 @@ export class Builder {
 }
 
 /**
- * 図形の選択・移動と表示範囲の移動を行うツール。
+ * @brief 図形の選択・移動と表示範囲の移動を行うツール。
  */
 export class SelectionTool extends Builder {
     /**
-     * ドラッグ開始時のcanvas内のピクセル位置。
+     * @brief ドラッグ開始時のcanvas内のピクセル位置。
      */
     downOffset : Vec2 | undefined;
 
     /**
-     * 現在ドラッグ・編集する対象の図形。
+     * @brief 現在ドラッグ・編集する対象の図形。
      */
     selectedShape : Shape | undefined;
     /**
-     * ドラッグ開始時の表示範囲の下限。
+     * @brief ドラッグ開始時の表示範囲の下限。
      */
     minSave : Vec2 | undefined;
     /**
-     * ドラッグ開始時の表示範囲の上限。
+     * @brief ドラッグ開始時の表示範囲の上限。
      */
     maxSave : Vec2 | undefined;
     /**
-     * 移動前の点の位置。Motionの変更記録に使う。
+     * @brief 移動前の点の位置。Motionの変更記録に使う。
      */
     oldPosition? : Vec2;
 
     /**
-     * 図形の選択・移動と表示範囲の移動を行うツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 図形の選択・移動と表示範囲の移動を行うツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         msg(`selection click:${position}`);
@@ -477,7 +576,11 @@ export class SelectionTool extends Builder {
     }
 
     /**
-     * ドラッグ開始位置・選択図形・表示範囲を保持し、図形へ押下を通知する。
+     * @brief ドラッグ開始位置・選択図形・表示範囲を保持し、図形へ押下を通知する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         msg(`selection pointerdown:${position}`);
@@ -498,7 +601,11 @@ export class SelectionTool extends Builder {
     }
 
     /**
-     * ドラッグの差分で図形または表示範囲を動かし、属性表示を更新する。
+     * @brief ドラッグの差分で図形または表示範囲を動かし、属性表示を更新する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
 
@@ -513,7 +620,12 @@ export class SelectionTool extends Builder {
                 view.min = this.minSave!.sub(diff);
                 view.max = this.maxSave!.sub(diff);
 
-                view.allRealShapes().forEach(x => x.updateCaption());
+                view.allRealShapes().forEach(
+                    /**
+                     * @brief 名前表示の位置更新の拡張点。
+                     * @param x 図形の処理対象。
+                     */
+                    x => x.updateCaption());
             }
             else{
 
@@ -529,7 +641,11 @@ export class SelectionTool extends Builder {
     }
 
     /**
-     * 図形のドラッグを終了し、Motion作成中なら移動前後の位置を記録する。
+     * @brief 図形のドラッグを終了し、Motion作成中なら移動前後の位置を記録する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         msg(`selection pointerup:${position}`);
@@ -546,31 +662,38 @@ export class SelectionTool extends Builder {
 }
 
 /**
- * 矩形内の図形をまとめて選択する編集ツール。
+ * @brief 矩形内の図形をまとめて選択する編集ツール。
  */
 export class RangeTool extends Builder {
     /**
-     * 矩形内の対象として選ばれた図形。
+     * @brief 矩形内の対象として選ばれた図形。
      */
     selections : Shape[] = [];
     /**
-     * 矩形選択の開始位置。
+     * @brief 矩形選択の開始位置。
      */
     downPosition? : Vec2;
     /**
-     * 矩形選択中の移動先。
+     * @brief 矩形選択中の移動先。
      */
     movePosition? : Vec2;
 
     /**
-     * 矩形内の図形をまとめて選択する編集ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 矩形内の図形をまとめて選択する編集ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         msg("range click");
     }
 
     /**
-     * 矩形選択の開始位置を保持し、前回の選択を解除する。
+     * @brief 矩形選択の開始位置を保持し、前回の選択を解除する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         msg("range down");
@@ -581,7 +704,11 @@ export class RangeTool extends Builder {
     }
 
     /**
-     * 押下中の矩形を更新し、含まれる点や寸法記号などを選択する。
+     * @brief 押下中の矩形を更新し、含まれる点や寸法記号などを選択する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         msg(`move ${event.buttons}`)
@@ -607,7 +734,11 @@ export class RangeTool extends Builder {
     }
 
     /**
-     * 矩形で選んだ対象の共通属性を表示する。
+     * @brief 矩形で選んだ対象の共通属性を表示する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         msg("range up");
@@ -618,7 +749,8 @@ export class RangeTool extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view: View): void {
         if(this.downPosition == undefined || this.movePosition == undefined){
@@ -630,11 +762,14 @@ export class RangeTool extends Builder {
 }
 
 /**
- * クリックした位置へ点を作るツール。
+ * @brief クリックした位置へ点を作るツール。
  */
 export class PointBuilder extends Builder {
     /**
-     * クリックした位置へ点を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief クリックした位置へ点を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape == undefined ||  isAbstractLine(shape) ||  isCircle(shape)){
@@ -653,16 +788,19 @@ export class PointBuilder extends Builder {
 }
 
 /**
- * 二点を選んで中点を作るツール。
+ * @brief 二点を選んで中点を作るツール。
  */
 export class MidpointBuilder extends Builder {
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point | undefined;
 
     /**
-     * 二点を選んで中点を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二点を選んで中点を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.pointA == undefined){
@@ -696,20 +834,23 @@ export class MidpointBuilder extends Builder {
 }
 
 /**
- * 中心と円周上の点を選んで円を作るツール。
+ * @brief 中心と円周上の点を選んで円を作るツール。
  */
 export class CircleByPointBuilder extends Builder {
     /**
-     * 円・円弧・楕円の中心点。
+     * @brief 円・円弧・楕円の中心点。
      */
     center? : Point;
     /**
-     * 対象の位置。
+     * @brief 対象の位置。
      */
     position? : Vec2;
 
     /**
-     * 中心と円周上の点を選んで円を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 中心と円周上の点を選んで円を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.center == undefined){
@@ -732,7 +873,11 @@ export class CircleByPointBuilder extends Builder {
     }
 
     /**
-     * 仮表示する円周上の位置を更新し、再描画を要求する。
+     * @brief 仮表示する円周上の位置を更新し、再描画を要求する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         this.position = position;
@@ -740,7 +885,8 @@ export class CircleByPointBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         if(this.center != undefined){
@@ -752,20 +898,23 @@ export class CircleByPointBuilder extends Builder {
 }
 
 /**
- * 中心と寸法記号を使って半径を指定する円のツール。
+ * @brief 中心と寸法記号を使って半径を指定する円のツール。
  */
 export class CircleByRadiusBuilder extends Builder {
     /**
-     * 円・円弧・楕円の中心点。
+     * @brief 円・円弧・楕円の中心点。
      */
     center?   : Point;
     /**
-     * 対象の位置。
+     * @brief 対象の位置。
      */
     position? : Vec2;
 
     /**
-     * 中心と寸法記号を使って半径を指定する円のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 中心と寸法記号を使って半径を指定する円のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.center == undefined){
@@ -790,7 +939,11 @@ export class CircleByRadiusBuilder extends Builder {
     }
 
     /**
-     * 中心が決まった後に、仮表示する半径の端を更新する。
+     * @brief 中心が決まった後に、仮表示する半径の端を更新する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         if(this.center != undefined){
@@ -801,7 +954,8 @@ export class CircleByRadiusBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         if(this.center != undefined){
@@ -812,24 +966,27 @@ export class CircleByRadiusBuilder extends Builder {
 }
 
 /**
- * 中心・横軸点・縦半径を順に指定する楕円のツール。
+ * @brief 中心・横軸点・縦半径を順に指定する楕円のツール。
  */
 export class EllipseBuilder extends Builder {
     /**
-     * 円・円弧・楕円の中心点。
+     * @brief 円・円弧・楕円の中心点。
      */
     center : Point | undefined;
     /**
-     * 楕円の横軸を定める点。
+     * @brief 楕円の横軸を定める点。
      */
     xPoint : Point | undefined;
     /**
-     * 楕円の縦軸方向の半径。
+     * @brief 楕円の縦軸方向の半径。
      */
     radiusY = 0;
 
     /**
-     * 中心・横軸点・縦半径を順に指定する楕円のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 中心・横軸点・縦半径を順に指定する楕円のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.center == undefined){
@@ -855,7 +1012,11 @@ export class EllipseBuilder extends Builder {
     }
 
     /**
-     * 中心と横軸が決まった後に、移動位置から縦半径を計算する。
+     * @brief 中心と横軸が決まった後に、移動位置から縦半径を計算する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         if(this.center != undefined && this.xPoint != undefined){
@@ -864,7 +1025,9 @@ export class EllipseBuilder extends Builder {
     }
 
     /**
-     * 移動位置から横軸への射影点までの距離を縦半径として返す。
+     * @brief 移動位置から横軸への射影点までの距離を縦半径として返す。
+     * @param position 対象位置の二次元座標。
+     * @return 計算または取得した数値。
      */
     getRadiusY(position : Vec2) : number {
         if(this.center == undefined || this.xPoint == undefined){
@@ -879,24 +1042,27 @@ export class EllipseBuilder extends Builder {
 }
 
 /**
- * 中心と二つの端点を順に選ぶ円弧のツール。
+ * @brief 中心と二つの端点を順に選ぶ円弧のツール。
  */
 export class ArcByPointBuilder extends Builder {
     /**
-     * 円・円弧・楕円の中心点。
+     * @brief 円・円弧・楕円の中心点。
      */
     center : Point | undefined;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point | undefined;
     /**
-     * 作成途中の図形を仮表示する直近の位置。
+     * @brief 作成途中の図形を仮表示する直近の位置。
      */
     lastPosition : Vec2 | undefined;
 
     /**
-     * 中心と二つの端点を順に選ぶ円弧のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 中心と二つの端点を順に選ぶ円弧のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.center == undefined){
@@ -926,7 +1092,11 @@ export class ArcByPointBuilder extends Builder {
     }
 
     /**
-     * 仮の終了位置を更新し、円弧の再描画を要求する。
+     * @brief 仮の終了位置を更新し、円弧の再描画を要求する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         this.lastPosition = position;
@@ -934,10 +1104,22 @@ export class ArcByPointBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view: View): void {
-        [this.center, this.pointA].filter(x => x != undefined).forEach(x => x.draw());
+        [this.center, this.pointA].filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x != undefined).forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 点の処理対象。
+             */
+            x => x.draw());
         if(this.pointA != undefined){
 
             const radius = this.center!.position.distance(this.pointA.position)
@@ -949,32 +1131,35 @@ export class ArcByPointBuilder extends Builder {
 }
 
 /**
- * 円または寸法記号を半径の参照元にする円弧のツール。
+ * @brief 円または寸法記号を半径の参照元にする円弧のツール。
  */
 export class ArcByRadiusBuilder extends Builder {
     /**
-     * 円・円弧・楕円の中心点。
+     * @brief 円・円弧・楕円の中心点。
      */
     center?   : Point;
     /**
-     * 半径や長さの参照元となる寸法記号。
+     * @brief 半径や長さの参照元となる寸法記号。
      */
     lengthSymbol? : LengthSymbol;
     /**
-     * 定義の参照元となる円。
+     * @brief 定義の参照元となる円。
      */
     circle? : CircleArc;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA? : Point;
     /**
-     * 対象の位置。
+     * @brief 対象の位置。
      */
     position? : Vec2;
 
     /**
-     * 円または寸法記号を半径の参照元にする円弧のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 円または寸法記号を半径の参照元にする円弧のツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if( isLengthSymbol(shape)){
@@ -1028,7 +1213,11 @@ export class ArcByRadiusBuilder extends Builder {
     }
 
     /**
-     * 開始点が決まった後に、仮の終了位置を更新する。
+     * @brief 開始点が決まった後に、仮の終了位置を更新する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         if(this.pointA != undefined){
@@ -1038,10 +1227,22 @@ export class ArcByRadiusBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view: View): void {
-        [this.center, this.lengthSymbol, this.circle, this.pointA].filter(x => x != undefined).forEach(x => x.draw());
+        [this.center, this.lengthSymbol, this.circle, this.pointA].filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x != undefined).forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.draw());
 
         if((this.lengthSymbol != undefined || this.circle != undefined) && this.center != undefined && this.pointA != undefined){
             const radius = (this.lengthSymbol != undefined ? this.lengthSymbol.length(): this.circle!.radius());
@@ -1052,20 +1253,23 @@ export class ArcByRadiusBuilder extends Builder {
 }
 
 /**
- * 二点を選んで直線を作るツール。
+ * @brief 二点を選んで直線を作るツール。
  */
 export class LineByPointsBuilder extends Builder {
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA? : Point;
     /**
-     * 対象の位置。
+     * @brief 対象の位置。
      */
     position? : Vec2;
 
     /**
-     * 二点を選んで直線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二点を選んで直線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.pointA == undefined){
@@ -1099,7 +1303,11 @@ export class LineByPointsBuilder extends Builder {
     }
 
     /**
-     * 既存の点または移動位置を仮の終点として保持する。
+     * @brief 既存の点または移動位置を仮の終点として保持する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         if(this.pointA != undefined){
@@ -1117,7 +1325,8 @@ export class LineByPointsBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         if(this.pointA != undefined){
@@ -1129,37 +1338,41 @@ export class LineByPointsBuilder extends Builder {
 }
 
 /**
- * 二点を端点とする線分を作るツール。
+ * @brief 二点を端点とする線分を作るツール。
  */
 export class LineSegmentBuilder extends LineByPointsBuilder {
 }
 
 /**
- * 頂点を順に指定して多角形を作るツール。
+ * @brief 頂点を順に指定して多角形を作るツール。
  */
 export class PolygonBuilder extends Builder {
     /**
-     * 図形を構成する点の並び。
+     * @brief 図形を構成する点の並び。
      */
     points : Point[] = [];
     /**
-     * 図形を構成する直線の並び。
+     * @brief 図形を構成する直線の並び。
      */
     lines  : AbstractLine[] = [];
     /**
-     * 作成途中の図形を仮表示する直近の位置。
+     * @brief 作成途中の図形を仮表示する直近の位置。
      */
     lastPosition : Vec2 | undefined;
 
     /**
-     * 確定前の頂点を、選択・描画に使える図形として返す。
+     * @brief 確定前の頂点を、選択・描画に使える図形として返す。
+     * @return 処理対象の描画図形の配列。
      */
     pendingShapes() : Shape[] {
         return this.points;
     }
 
     /**
-     * 頂点を順に指定して多角形を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 頂点を順に指定して多角形を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
 
@@ -1194,7 +1407,11 @@ export class PolygonBuilder extends Builder {
     }
 
     /**
-     * 選択済みの頂点があれば、次の辺の仮の終点を更新する。
+     * @brief 選択済みの頂点があれば、次の辺の仮の終点を更新する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         if(this.points.length != 0){
@@ -1205,12 +1422,18 @@ export class PolygonBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view: View): void {
         if(this.points.length != 0 && this.lastPosition != undefined){
 
-            this.points.forEach(x => x.draw());
+            this.points.forEach(
+                /**
+                 * @brief この図形の表示内容を作図ビューへ描画する。
+                 * @param x 点の処理対象。
+                 */
+                x => x.draw());
 
             for(const [idx, point] of this.points.entries()){
                 let position : Vec2;
@@ -1229,20 +1452,23 @@ export class PolygonBuilder extends Builder {
 }
 
 /**
- * 参照直線と通過点を選んで平行線を作るツール。
+ * @brief 参照直線と通過点を選んで平行線を作るツール。
  */
 export class ParallelLineBuilder extends Builder {
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line  : AbstractLine | undefined;
     /**
-     * 定義または操作の対象となる点。
+     * @brief 定義または操作の対象となる点。
      */
     point : Point | undefined;
 
     /**
-     * 参照直線と通過点を選んで平行線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 参照直線と通過点を選んで平行線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if( isPoint(shape)){
@@ -1268,27 +1494,34 @@ export class ParallelLineBuilder extends Builder {
     }
 
     /**
-     * 派生クラス向けのpointermove処理の拡張点。現実装では処理しない。
+     * @brief 派生クラス向けのpointermove処理の拡張点。現実装では処理しない。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
     }
 }
 
 /**
- * 参照直線と点を使う垂線の作成ツール。
+ * @brief 参照直線と点を使う垂線の作成ツール。
  */
 export class PerpendicularBuilder extends Builder {
     /**
-     * 定義または操作の対象となる点。
+     * @brief 定義または操作の対象となる点。
      */
     point : Point | undefined;
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line  : AbstractLine | undefined;
 
     /**
-     * 参照直線と点を使う垂線の作成ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 参照直線と点を使う垂線の作成ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.point == undefined &&  isPoint(shape)){
@@ -1314,20 +1547,23 @@ export class PerpendicularBuilder extends Builder {
 }
 
 /**
- * 参照直線に垂直で指定点を通る直線を作るツール。
+ * @brief 参照直線に垂直で指定点を通る直線を作るツール。
  */
 export class PerpendicularLineBuilder extends Builder {
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line   : AbstractLine | undefined;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point | undefined;
 
     /**
-     * 参照直線に垂直で指定点を通る直線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 参照直線に垂直で指定点を通る直線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if( isAbstractLine(shape)){
@@ -1359,16 +1595,19 @@ export class PerpendicularLineBuilder extends Builder {
 }
 
 /**
- * 選択した直線・円弧の組から交点を作るツール。
+ * @brief 選択した直線・円弧の組から交点を作るツール。
  */
 export class IntersectionBuilder extends Builder {
     /**
-     * 交点作成で最初に選んだ直線または円弧。
+     * @brief 交点作成で最初に選んだ直線または円弧。
      */
     shape1 : AbstractLine | CircleArc | undefined;
 
     /**
-     * 選択した直線・円弧の組から交点を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 選択した直線・円弧の組から交点を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if( isAbstractLine(shape) ||  isCircleArc(shape)){
@@ -1420,20 +1659,23 @@ export class IntersectionBuilder extends Builder {
 }
 
 /**
- * 円と点を選び、接線を作るツール。
+ * @brief 円と点を選び、接線を作るツール。
  */
 export class CirclePointTangentBuilder extends Builder {
     /**
-     * 定義の参照元となる円。
+     * @brief 定義の参照元となる円。
      */
     circle : Circle | undefined;
     /**
-     * 定義または操作の対象となる点。
+     * @brief 定義または操作の対象となる点。
      */
     point  : Point  | undefined;
 
     /**
-     * 円と点を選び、接線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 円と点を選び、接線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape instanceof Circle){
@@ -1458,16 +1700,19 @@ export class CirclePointTangentBuilder extends Builder {
 }
 
 /**
- * 二円を選び、共通接線を作るツール。
+ * @brief 二円を選び、共通接線を作るツール。
  */
 export class CircleCircleTangentBuilder extends Builder {
     /**
-     * 定義の参照元となる円。
+     * @brief 定義の参照元となる円。
      */
     circle : Circle | undefined;
 
     /**
-     * 二円を選び、共通接線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二円を選び、共通接線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape instanceof Circle){
@@ -1487,20 +1732,23 @@ export class CircleCircleTangentBuilder extends Builder {
 }
 
 /**
- * 二直線と選択位置から角の向きを決めるツールの基底。
+ * @brief 二直線と選択位置から角の向きを決めるツールの基底。
  */
 abstract class AbstractAngleBuilder extends Builder {
     /**
-     * 角を定めるために最初に選んだ直線。
+     * @brief 角を定めるために最初に選んだ直線。
      */
     line1 : AbstractLine | undefined;
     /**
-     * 最初の直線で向きを指定した位置。
+     * @brief 最初の直線で向きを指定した位置。
      */
     pos1  : Vec2 | undefined;
 
     /**
-     * 二直線と選択位置から角の向きを決めるツールの基底として、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二直線と選択位置から角の向きを決めるツールの基底として、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape instanceof AbstractLine){
@@ -1564,36 +1812,39 @@ abstract class AbstractAngleBuilder extends Builder {
 }
 
 /**
- * 二直線の角を表示する記号を作るツール。
+ * @brief 二直線の角を表示する記号を作るツール。
  */
 export class AngleBuilder extends AbstractAngleBuilder {
 }
 
 /**
- * 指定した角の二等分線を作るツール。
+ * @brief 指定した角の二等分線を作るツール。
  */
 export class AngleBisectorBuilder extends AbstractAngleBuilder {
 }
 
 /**
- * 二点を選び、ずらす量を指定して寸法線を作るツール。
+ * @brief 二点を選び、ずらす量を指定して寸法線を作るツール。
  */
 export class DimensionLineBuilder extends Builder {
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point | undefined;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point | undefined;
     /**
-     * 端点を確定し、ずらす量を調整中の寸法線。
+     * @brief 端点を確定し、ずらす量を調整中の寸法線。
      */
     dimLine : DimensionLine | undefined;
 
     /**
-     * 二点を選び、ずらす量を指定して寸法線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二点を選び、ずらす量を指定して寸法線を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(this.dimLine == undefined){
@@ -1627,7 +1878,11 @@ export class DimensionLineBuilder extends Builder {
     }
 
     /**
-     * 寸法線が作成中なら、線分の法線方向への移動量を反映する。
+     * @brief 寸法線が作成中なら、線分の法線方向への移動量を反映する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         if(this.dimLine != undefined){
@@ -1639,7 +1894,8 @@ export class DimensionLineBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view: View): void {
         if(this.dimLine != undefined){
@@ -1649,12 +1905,15 @@ export class DimensionLineBuilder extends Builder {
 }
 
 /**
- * 二点間の長さを示す寸法記号を作るツール。
+ * @brief 二点間の長さを示す寸法記号を作るツール。
  */
 export class LengthSymbolBuilder extends LineByPointsBuilder {
 
     /**
-     * 二点間の長さを示す寸法記号を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二点間の長さを示す寸法記号を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape instanceof LineByPoints){
@@ -1691,11 +1950,14 @@ export class LengthSymbolBuilder extends LineByPointsBuilder {
 }
 
 /**
- * 入力した文字を作図へ配置するツール。
+ * @brief 入力した文字を作図へ配置するツール。
  */
 export class TextBlockBuilder extends Builder {
     /**
-     * 入力した文字を作図へ配置するツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 入力した文字を作図へ配置するツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         const text_block = new TextBlock(this.env, { text : "Text", isTex : false, offset : position });
@@ -1707,11 +1969,11 @@ export class TextBlockBuilder extends Builder {
 }
 
 /**
- * 入力した等式を仮定として追加するツール。
+ * @brief 入力した等式を仮定として追加するツール。
  */
 export class AssumptionBuilder extends Builder {
     /**
-     * 等式の入力を求め、取り消されなければ解析して仮定を生成する。
+     * @brief 等式の入力を求め、取り消されなければ解析して仮定を生成する。
      */
     async init(){
         const view = this.env.view!;
@@ -1731,20 +1993,22 @@ export class AssumptionBuilder extends Builder {
 }
 
 /**
- * 既存命題の対象図形を指定するツール。
+ * @brief 既存命題の対象図形を指定するツール。
  */
 export class StatementBuilder extends Builder {
     /**
-     * 図形の指定を編集する対象の命題。
+     * @brief 図形の指定を編集する対象の命題。
      */
     statement : Statement;
     /**
-     * Ctrl操作などで明示的に指定した補助図形。
+     * @brief Ctrl操作などで明示的に指定した補助図形。
      */
     specifiedShapes : Shape[] = [];
 
     /**
-     * StatementBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief StatementBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param statement 処理対象の命題または導出結果。
      */
     constructor(env: Env, statement? : Statement){
         super(env);
@@ -1763,7 +2027,11 @@ export class StatementBuilder extends Builder {
     }
 
     /**
-     * Ctrl選択した補助図形やクリック対象を命題の選択へ反映する。
+     * @brief Ctrl選択した補助図形やクリック対象を命題の選択へ反映する。
+     * @param event 操作位置や入力内容を持つイベント。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async clickWithMouseEvent(event : MouseEvent, view : View, position : Vec2, shape : MathEntity | undefined){
         if(shape != undefined){
@@ -1788,7 +2056,12 @@ export class StatementBuilder extends Builder {
 
                         this.statement.selectedShapes.push(... this.specifiedShapes);
 
-                        this.specifiedShapes.forEach(x => x.setMode(ShapeMode.none));
+                        this.specifiedShapes.forEach(
+                            /**
+                             * @brief 選択・依存・対象などの表示モードを設定する。
+                             * @param x 図形の処理対象。
+                             */
+                            x => x.setMode(ShapeMode.none));
                         this.specifiedShapes = [];
                     }
                     else{
@@ -1815,16 +2088,19 @@ export class StatementBuilder extends Builder {
 }
 
 /**
- * 二つの三角形を選んで合同・相似を判定する共通ツール。
+ * @brief 二つの三角形を選んで合同・相似を判定する共通ツール。
  */
 abstract class TriangleCongruenceSimilarityBuilder extends Builder {
     /**
-     * 合同・相似の対応を指定する二三角形の選択器。
+     * @brief 合同・相似の対応を指定する二三角形の選択器。
      */
     trianglePairSelector = new TrianglePairSelector(this.env);
 
     /**
-     * 二つの三角形を選んで合同・相似を判定する共通ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二つの三角形を選んで合同・相似を判定する共通ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         this.trianglePairSelector.click(view, position, shape);
@@ -1847,31 +2123,40 @@ abstract class TriangleCongruenceSimilarityBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         this.trianglePairSelector.drawTool(view);
     }
 
     /**
-     * 選択した二三角形から合同または相似を作る派生クラスの契約。
+     * @brief 選択した二三角形から合同または相似を作る派生クラスの契約。
+     * @param A 一つ目の三角形。
+     * @param B 二つ目の三角形。
+     * @return 図形の関係を表す命題。取得・生成できない場合はundefined。
      */
     abstract makeTriangleCongruenceSimilarity(A : Triangle, B : Triangle) : Statement | undefined;
 }
 
 /**
- * 二つの三角形を選んで合同条件を調べるツール。
+ * @brief 二つの三角形を選んで合同条件を調べるツール。
  */
 export class TriangleCongruenceBuilder extends TriangleCongruenceSimilarityBuilder {
     /**
-     * TriangleCongruenceBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TriangleCongruenceBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param triangleCongruence 三角形の合同を示す導出結果。
      */
     constructor(env: Env, triangleCongruence? : TriangleCongruence){
         super(env);
     }
 
     /**
-     * 選択した二三角形の合同条件を判定する。
+     * @brief 選択した二三角形の合同条件を判定する。
+     * @param A 一つ目の三角形。
+     * @param B 二つ目の三角形。
+     * @return 図形の関係を表す命題。取得・生成できない場合はundefined。
      */
     makeTriangleCongruenceSimilarity(A : Triangle, B : Triangle) : Statement | undefined {
         return makeTriangleCongruence(this.env, A, B);
@@ -1879,18 +2164,23 @@ export class TriangleCongruenceBuilder extends TriangleCongruenceSimilarityBuild
 }
 
 /**
- * 二つの三角形を選んで相似条件を調べるツール。
+ * @brief 二つの三角形を選んで相似条件を調べるツール。
  */
 export class TriangleSimilarityBuilder extends TriangleCongruenceSimilarityBuilder {
     /**
-     * TriangleSimilarityBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TriangleSimilarityBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param triangleSimilarity 三角形の相似を示す導出結果。
      */
     constructor(env: Env, triangleSimilarity? : TriangleSimilarity){
         super(env);
     }
 
     /**
-     * 選択した二三角形の相似条件を判定する。
+     * @brief 選択した二三角形の相似条件を判定する。
+     * @param A 一つ目の三角形。
+     * @param B 二つ目の三角形。
+     * @return 図形の関係を表す命題。取得・生成できない場合はundefined。
      */
     makeTriangleCongruenceSimilarity(A : Triangle, B : Triangle) : Statement | undefined {
         return makeTriangleSimilarity(this.env, A, B);
@@ -1898,43 +2188,45 @@ export class TriangleSimilarityBuilder extends TriangleCongruenceSimilarityBuild
 }
 
 /**
- * 理由と寸法記号を選んで等長を導くツール。
+ * @brief 理由と寸法記号を選んで等長を導くツール。
  */
 export class LengthEqualityBuilder extends Builder {
     /**
-     * 一つ目の寸法記号。
+     * @brief 一つ目の寸法記号。
      */
     lengthSymbolA? : LengthSymbol;
     /**
-     * 二つ目の寸法記号。
+     * @brief 二つ目の寸法記号。
      */
     lengthSymbolB? : LengthSymbol;
     /**
-     * 等長を導くために選択した理由。
+     * @brief 等長を導くために選択した理由。
      */
     lengthEqualityReason : LengthEqualityReason | undefined;
 
     /**
-     * 合同・相似の対応を指定する二三角形の選択器。
+     * @brief 合同・相似の対応を指定する二三角形の選択器。
      */
     trianglePairSelector : TrianglePairSelector | undefined;
 
     /**
-     * LengthEqualityBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LengthEqualityBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param lengthEquality 等長を示す導出結果。
      */
     constructor(env: Env, lengthEquality? : LengthEquality){
         super(env);
     }
 
     /**
-     * 等長を導く理由をメニューから選ぶ。
+     * @brief 等長を導く理由をメニューから選ぶ。
      */
     async init(){
         this.lengthEqualityReason = await showMenu(this.env, LengthEqualityReason);
     }
 
     /**
-     * 二つの寸法記号と選択理由を初期化する。
+     * @brief 二つの寸法記号と選択理由を初期化する。
      */
     clear(){
         this.lengthSymbolA = undefined;
@@ -1943,7 +2235,10 @@ export class LengthEqualityBuilder extends Builder {
     }
 
     /**
-     * 理由と寸法記号を選んで等長を導くツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 理由と寸法記号を選んで等長を導くツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let lengthEquality : LengthEquality | undefined;
@@ -2026,7 +2321,8 @@ export class LengthEqualityBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         if(this.trianglePairSelector != undefined){
@@ -2037,43 +2333,45 @@ export class LengthEqualityBuilder extends Builder {
 }
 
 /**
- * 理由と角を選んで等角を導くツール。
+ * @brief 理由と角を選んで等角を導くツール。
  */
 export class AngleEqualityBuilder extends Builder {
     /**
-     * 一つ目に選択した角。
+     * @brief 一つ目に選択した角。
      */
     angleA? : Angle;
     /**
-     * 二つ目に選択した角。
+     * @brief 二つ目に選択した角。
      */
     angleB? : Angle;
     /**
-     * 等角を導くために選択した理由。
+     * @brief 等角を導くために選択した理由。
      */
     angleEqualityReason : AngleEqualityReason = AngleEqualityReason.none;
 
     /**
-     * 合同・相似の対応を指定する二三角形の選択器。
+     * @brief 合同・相似の対応を指定する二三角形の選択器。
      */
     trianglePairSelector : TrianglePairSelector | undefined;
 
     /**
-     * AngleEqualityBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AngleEqualityBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param angleEquality 等角を示す導出結果。
      */
     constructor(env: Env, angleEquality? : AngleEquality){
         super(env);
     }
 
     /**
-     * 等角を導く理由をメニューから選ぶ。
+     * @brief 等角を導く理由をメニューから選ぶ。
      */
     async init(){
         this.angleEqualityReason = await showMenu(this.env, AngleEqualityReason);
     }
 
     /**
-     * 二角・理由・補助の三角形選択を初期化する。
+     * @brief 二角・理由・補助の三角形選択を初期化する。
      */
     clear(){
         this.angleA = undefined;
@@ -2083,7 +2381,10 @@ export class AngleEqualityBuilder extends Builder {
     }
 
     /**
-     * 理由と角を選んで等角を導くツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 理由と角を選んで等角を導くツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let angleEquality : AngleEquality | undefined;
@@ -2167,7 +2468,8 @@ export class AngleEqualityBuilder extends Builder {
     }
 
     /**
-     * 選択中の図形と作成途中の補助表示を描画する。
+     * @brief 選択中の図形と作成途中の補助表示を描画する。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     drawTool(view : View){
         if(this.trianglePairSelector != undefined){
@@ -2178,31 +2480,31 @@ export class AngleEqualityBuilder extends Builder {
 }
 
 /**
- * 理由と対象を選んで二直線の平行を導くツール。
+ * @brief 理由と対象を選んで二直線の平行を導くツール。
  */
 export class ParallelDetectorBuilder extends Builder {
     /**
-     * 平行を導くために選択した理由。
+     * @brief 平行を導くために選択した理由。
      */
     parallelReason? : ParallelReason;
     /**
-     * 定義に用いる一つ目の直線。
+     * @brief 定義に用いる一つ目の直線。
      */
     lineA? : AbstractLine;
     /**
-     * 平行の判定理由に使う選択済みの角。
+     * @brief 平行の判定理由に使う選択済みの角。
      */
     angles : Angle[] = [];
 
     /**
-     * 平行を導く理由をメニューから選ぶ。
+     * @brief 平行を導く理由をメニューから選ぶ。
      */
     async init(){
         this.parallelReason = await showMenu(this.env, ParallelReason);
     }
 
     /**
-     * 選択直線と角の入力を初期化する。
+     * @brief 選択直線と角の入力を初期化する。
      */
     clear(){
         this.lineA = undefined;
@@ -2210,7 +2512,10 @@ export class ParallelDetectorBuilder extends Builder {
     }
 
     /**
-     * 理由と対象を選んで二直線の平行を導くツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 理由と対象を選んで二直線の平行を導くツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let detector : ParallelDetector | undefined;
@@ -2261,20 +2566,23 @@ export class ParallelDetectorBuilder extends Builder {
 }
 
 /**
- * 選択した寸法または角へ等しさの拘束を作るツール。
+ * @brief 選択した寸法または角へ等しさの拘束を作るツール。
  */
 export class EqualityConstraintBuilder extends Builder {
     /**
-     * 一つ目の寸法記号。
+     * @brief 一つ目の寸法記号。
      */
     lengthSymbolA? : LengthSymbol;
     /**
-     * 一つ目に選択した角。
+     * @brief 一つ目に選択した角。
      */
     angleA? : Angle;
 
     /**
-     * 選択した寸法または角へ等しさの拘束を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 選択した寸法または角へ等しさの拘束を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let constraint : Constraint | undefined;
@@ -2317,16 +2625,19 @@ export class EqualityConstraintBuilder extends Builder {
 }
 
 /**
- * 二直線を選び、平行・垂直の拘束を作る共通ツール。
+ * @brief 二直線を選び、平行・垂直の拘束を作る共通ツール。
  */
 abstract class ParallelPerpendicularLineBuilder extends Builder {
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line  : AbstractLine | undefined;
 
     /**
-     * 二直線を選び、平行・垂直の拘束を作る共通ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 二直線を選び、平行・垂直の拘束を作る共通ツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape instanceof AbstractLine){
@@ -2366,42 +2677,42 @@ abstract class ParallelPerpendicularLineBuilder extends Builder {
 }
 
 /**
- * 二直線へ平行の拘束を作るツール。
+ * @brief 二直線へ平行の拘束を作るツール。
  */
 export class ParallelConstraintBuilder extends ParallelPerpendicularLineBuilder {
 }
 
 /**
- * 二直線へ垂直の拘束を作るツール。
+ * @brief 二直線へ垂直の拘束を作るツール。
  */
 export class PerpendicularConstraintBuilder extends ParallelPerpendicularLineBuilder {
 }
 
 /**
- * 図形の種類を判定するツールの基底。
+ * @brief 図形の種類を判定するツールの基底。
  */
 abstract class ClassifierBuilder extends Builder {
 }
 
 /**
- * 図形の種類・理由・頂点を選んで判定命題を作るツール。
+ * @brief 図形の種類・理由・頂点を選んで判定命題を作るツール。
  */
 export class QuadrilateralClassifierBuilder extends ClassifierBuilder {
     /**
-     * 判定対象として選択した図形の種類。
+     * @brief 判定対象として選択した図形の種類。
      */
     shapeType! : ShapeType;
     /**
-     * 成立根拠を表す理由番号。
+     * @brief 成立根拠を表す理由番号。
      */
     reason : ParallelogramReason | RhombusReason | IsoscelesTriangleReason | undefined;
     /**
-     * 図形を構成する点の並び。
+     * @brief 図形を構成する点の並び。
      */
     points : Point[] = [];
 
     /**
-     * 判定する図形の種類を選び、その種類に対応する理由を選ぶ。
+     * @brief 判定する図形の種類を選び、その種類に対応する理由を選ぶ。
      */
     async init(){
         this.shapeType = await showMenu(this.env, ShapeType);
@@ -2425,7 +2736,10 @@ export class QuadrilateralClassifierBuilder extends ClassifierBuilder {
     }
 
     /**
-     * 図形の種類・理由・頂点を選んで判定命題を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 図形の種類・理由・頂点を選んで判定命題を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape instanceof Point){
@@ -2461,7 +2775,9 @@ export class QuadrilateralClassifierBuilder extends ClassifierBuilder {
 }
 
 /**
- * 等式の一方がπ、他方が二角の和なら補角関係を登録する。
+ * @brief 等式の一方がπ、他方が二角の和なら補角関係を登録する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param root 探索または変形を開始する数式のルート。
  */
 function checkSupplementaryAngles(env: Env, root : App){
     if(root.isRootEq()){
@@ -2469,12 +2785,42 @@ function checkSupplementaryAngles(env: Env, root : App){
             if(side1 instanceof RefVar && side1.name == "pi"){
                 if(side2.isAdd()){
                     const add = side2 as App;
-                    if(add.args.length == 2 && add.args.every(x => x instanceof RefVar)){
-                        const all_angles = env.view!.allRealShapes().filter(x => isAngle(x)) as Angle[];
+                    if(add.args.length == 2 && add.args.every(
+                        /**
+                         * @brief 各要素が共通条件を満たすかを判定する。
+                         * @param x 数式の項の処理対象。
+                         * @return 各要素が共通条件を満たすかを表す真偽値。
+                         */
+                        x => x instanceof RefVar)){
+                        const all_angles = env.view!.allRealShapes().filter(
+                            /**
+                             * @brief 抽出条件を満たす要素を判定する。
+                             * @param x 図形の処理対象。
+                             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                             */
+                            x => isAngle(x)) as Angle[];
                         const refs = add.args as RefVar[];
 
-                        const angles = refs.map(x => all_angles.find(y => y.name == x.name));
-                        if(angles.every(x => x != undefined)){
+                        const angles = refs.map(
+                            /**
+                             * @brief 各要素を対応する値へ変換する。
+                             * @param x 1番目の比較・演算対象。
+                             * @return 対象の角。取得・生成できない場合はundefined。
+                             */
+                            x => all_angles.find(
+                            /**
+                             * @brief 検索条件に一致する要素を判定する。
+                             * @param y 角の処理対象。
+                             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                             */
+                            y => y.name == x.name));
+                        if(angles.every(
+                            /**
+                             * @brief 各要素が共通条件を満たすかを判定する。
+                             * @param x 1番目の比較・演算対象。
+                             * @return 各要素が共通条件を満たすかを表す真偽値。
+                             */
+                            x => x != undefined)){
                             // msg(`check-Supplementary-Angles ${angles[0].name} ${angles[1].name}`);
                             addSupplementaryAngles(env, angles[0], angles[1]);
                         }
@@ -2486,7 +2832,9 @@ function checkSupplementaryAngles(env: Env, root : App){
 }
 
 /**
- * 数式を読み上げ付きで整理し、表示と対応する補角関係を更新する。
+ * @brief 数式を読み上げ付きで整理し、表示と対応する補角関係を更新する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param eqText 処理対象の数式表示。
  */
 async function simplifyEquationTextBlock(env: Env, eqText : EquationTextBlock){
     const textBlock = eqText.textBlock;
@@ -2500,27 +2848,30 @@ async function simplifyEquationTextBlock(env: Env, eqText : EquationTextBlock){
 }
 
 /**
- * 理由と図形を選んで図形に関する等式を作るツール。
+ * @brief 理由と図形を選んで図形に関する等式を作るツール。
  */
 export class ShapeEquationBuilder extends Builder {
     /**
-     * 成立根拠を表す理由番号。
+     * @brief 成立根拠を表す理由番号。
      */
     reason : ShapeEquationReason = ShapeEquationReason.none;
     /**
-     * 処理・関係の対象となる図形の並び。
+     * @brief 処理・関係の対象となる図形の並び。
      */
     shapes : Shape[] = [];
 
     /**
-     * 図形の等式を導く理由をメニューから選ぶ。
+     * @brief 図形の等式を導く理由をメニューから選ぶ。
      */
     async init(){
         this.reason  = await showMenu(this.env, ShapeEquationReason);
     }
 
     /**
-     * 理由と図形を選んで図形に関する等式を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 理由と図形を選んで図形に関する等式を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape == undefined || this.shapes.includes(shape)){
@@ -2571,7 +2922,8 @@ export class ShapeEquationBuilder extends Builder {
     }
 
     /**
-     * 作成中の結果を確定し、ツールの終了処理を行う。
+     * @brief 作成中の結果を確定し、ツールの終了処理を行う。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     async finish(view : View){
         // msg(`finish shapes ${this.shapes.length}`);
@@ -2590,57 +2942,65 @@ export class ShapeEquationBuilder extends Builder {
 }
 
 /**
- * 数式内の項と理由を選んで変形を実行するツール。
+ * @brief 数式内の項と理由を選んで変形を実行するツール。
  */
 export class ExprTransformBuilder extends Builder {
     /**
-     * 成立根拠を表す理由番号。
+     * @brief 成立根拠を表す理由番号。
      */
     reason : ExprTransformReason = ExprTransformReason.none;
     /**
-     * 選択または変形の対象となる数式の項。
+     * @brief 選択または変形の対象となる数式の項。
      */
     terms : Term[] = [];
     /**
-     * 数式変形で選択した項に対応する文字ブロック。
+     * @brief 数式変形で選択した項に対応する文字ブロック。
      */
     textBlocks : TextBlock[] = [];
     /**
-     * 関係を説明する数式文字列。
+     * @brief 関係を説明する数式文字列。
      */
     mathText : string | null = null;
     /**
-     * 処理の起点となるルート。
+     * @brief 処理の起点となるルート。
      */
     root : App | undefined;
     /**
-     * 基準からずらす量。
+     * @brief 基準からずらす量。
      */
     shift : number = 0;
 
     /**
-     * 実行する数式変形をメニューから選ぶ。
+     * @brief 実行する数式変形をメニューから選ぶ。
      */
     async init(){
         this.reason  = await showMenu(this.env, ExprTransformReason);
     }
 
     /**
-     * 数式内の項と理由を選んで変形を実行するツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 数式内の項と理由を選んで変形を実行するツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         // msg(`click eq ${this.terms.length}`);
     }
 
     /**
-     * 数式変形ツールのダブルクリックを診断出力する。
+     * @brief 数式変形ツールのダブルクリックを診断出力する。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async dblclick(view : View, position : Vec2, shape : Shape | undefined){
         msg(`dblclick eq ${this.terms.length}`);
     }
 
     /**
-     * 選択項と文字ブロックを重複なしで保持し、変形種別ごとの入力を進める。
+     * @brief 選択項と文字ブロックを重複なしで保持し、変形種別ごとの入力を進める。
+     * @param term 処理対象の数式の項。
+     * @param textBlock 処理対象の文字・数式表示。
      */
     async termClick(term : Term, textBlock : TextBlock){
         // msg(`term click ${this.terms.length}`);
@@ -2669,14 +3029,23 @@ export class ExprTransformBuilder extends Builder {
     }
 
     /**
-     * 変形種別に応じて、選択する項を含む辺または対象項の矩形を返す。
+     * @brief 変形種別に応じて、選択する項を含む辺または対象項の矩形を返す。
+     * @param termRects 各項の表示位置と矩形の並び。
+     * @param srcTermRect 移動元の項の表示領域。
+     * @return 変形種別に応じて、選択する項を含む辺または対象項の矩形。
      */
     getDstTermRect(termRects : TermRect[], srcTermRect : TermRect) : TermRect {
         if(this.reason == ExprTransformReason.add_equation){
             for(let term = srcTermRect.term; term.parent != null; term = term.parent){
                 if(term.parent.isEq()){
 
-                    const dstTermRect = termRects.find(x => x.term == term);
+                    const dstTermRect = termRects.find(
+                        /**
+                         * @brief 検索条件に一致する要素を判定する。
+                         * @param x 1番目の比較・演算対象。
+                         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        x => x.term == term);
                     if(dstTermRect == undefined){
                         throw new MyError();
                     }
@@ -2691,7 +3060,13 @@ export class ExprTransformBuilder extends Builder {
         }
         else if(this.reason == ExprTransformReason.dividing_equation){
             const root = srcTermRect.term.getRoot();
-            const dstTermRect = termRects.find(x => x.term == root);
+            const dstTermRect = termRects.find(
+                /**
+                 * @brief 検索条件に一致する要素を判定する。
+                 * @param x 1番目の比較・演算対象。
+                 * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x.term == root);
             if(dstTermRect == undefined){
                 throw new MyError();
             }
@@ -2706,7 +3081,13 @@ export class ExprTransformBuilder extends Builder {
                 const side = srcTermRect.term.getEqSide();
                 if(side != null){
 
-                    dstTermRect = termRects.find(x => x.term == side);
+                    dstTermRect = termRects.find(
+                        /**
+                         * @brief 検索条件に一致する要素を判定する。
+                         * @param x 1番目の比較・演算対象。
+                         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        x => x.term == side);
                 }
             }
             else{
@@ -2717,7 +3098,13 @@ export class ExprTransformBuilder extends Builder {
                     setHashTerm([], dst_term);
                     if(src_term.hash == dst_term.hash){
 
-                        dstTermRect = termRects.find(x => x.term == dst_term);
+                        dstTermRect = termRects.find(
+                            /**
+                             * @brief 検索条件に一致する要素を判定する。
+                             * @param x 1番目の比較・演算対象。
+                             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                             */
+                            x => x.term == dst_term);
                         if(dstTermRect != undefined){
                             break;
                         }
@@ -2740,7 +3127,8 @@ export class ExprTransformBuilder extends Builder {
     }
 
     /**
-     * 作成中の結果を確定し、ツールの終了処理を行う。
+     * @brief 作成中の結果を確定し、ツールの終了処理を行う。
+     * @param view 図形の表示・座標変換を担当するビュー。
      */
     async finish(view : View){
         // msg(`finish terms ${this.terms.length}`);
@@ -2749,7 +3137,12 @@ export class ExprTransformBuilder extends Builder {
         let exprTransform : ExprTransform | undefined;
 
         msg(`expr:${enumToImgName.get(this.reason)}`)
-        this.terms.forEach(x => msg(`${x.getRoot().str()}[${x.str()}]`));
+        this.terms.forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 数式の項の処理対象。
+             */
+            x => msg(`${x.getRoot().str()}[${x.str()}]`));
         switch(this.reason){
         case ExprTransformReason.transposition:
             // msg("Expr-Transform-Reason.transposition");
@@ -2805,27 +3198,30 @@ export class ExprTransformBuilder extends Builder {
 }
 
 /**
- * 理由と図形を選んで主張を作るツール。
+ * @brief 理由と図形を選んで主張を作るツール。
  */
 export class PropositionBuilder extends Builder {
     /**
-     * 成立根拠を表す理由番号。
+     * @brief 成立根拠を表す理由番号。
      */
     reason : PropositionReason = PropositionReason.none;
     /**
-     * 処理・関係の対象となる図形の並び。
+     * @brief 処理・関係の対象となる図形の並び。
      */
     shapes : (Angle | LengthSymbol)[] = [];
 
     /**
-     * 作成する主張の理由をメニューから選ぶ。
+     * @brief 作成する主張の理由をメニューから選ぶ。
      */
     async init(){
         this.reason  = await showMenu(this.env, PropositionReason);
     }
 
     /**
-     * 理由と図形を選んで主張を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @brief 理由と図形を選んで主張を作るツールとして、クリック位置と図形から選択・生成の手順を進める。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param position 対象位置の二次元座標。
+     * @param shape 処理対象の図形。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
         if(shape == undefined || this.shapes.includes(shape as any)){
@@ -2876,16 +3272,17 @@ export class PropositionBuilder extends Builder {
 }
 
 /**
- * 点を移動した前後の値をアニメーションへ記録するツール。
+ * @brief 点を移動した前後の値をアニメーションへ記録するツール。
  */
 export class MotionBuilder extends SelectionTool {
     /**
-     * 点の移動を属性変更として記録するMotion。
+     * @brief 点の移動を属性変更として記録するMotion。
      */
     animation : Motion;
 
     /**
-     * MotionBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief MotionBuilderの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
      */
     constructor(env: Env){
         super(env);
@@ -2900,7 +3297,9 @@ export class MotionBuilder extends SelectionTool {
 console.log(`Loaded: tool`);
 
 /**
- * 直前のツール選択まで未確定操作を戻し、ツールを初期状態へ切り替える。
+ * @brief 直前のツール選択まで未確定操作を戻し、ツールを初期状態へ切り替える。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param view 図形の表示・座標変換を担当するビュー。
  */
 export async function Builder__builderResetTool(env: Env, view : View){
     while(view.operations.length != 0){
@@ -2909,7 +3308,12 @@ export async function Builder__builderResetTool(env: Env, view : View){
         }
         view.operations.pop();
     }
-    view.operations.forEach(x => msg(x.dump()));
+    view.operations.forEach(
+        /**
+         * @brief 列挙した各要素に処理を適用する。
+         * @param x 1番目の比較・演算対象。
+         */
+        x => msg(x.dump()));
 
     env.tool.Builder__tool!.resetTool(undefined);
 
@@ -2917,7 +3321,8 @@ export async function Builder__builderResetTool(env: Env, view : View){
 }
 
 /**
- * 直前のツール選択より後に記録した未確定操作を取り除く。
+ * @brief 直前のツール選択より後に記録した未確定操作を取り除く。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
  */
 export function Builder__cancelTool(env: Env){
     const view = env.view!;
@@ -2932,7 +3337,10 @@ export function Builder__cancelTool(env: Env){
 }
 
 /**
- * 定理の一時操作を終了し、名前でツールを生成して必要なら選択を記録する。
+ * @brief 定理の一時操作を終了し、名前でツールを生成して必要なら選択を記録する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param tool_name 選択するツールの名前。
+ * @param record_operation 操作履歴へ記録するかどうか。
  */
 export async function Builder__setToolByName(env: Env, tool_name : string, record_operation : boolean){
     env.theoremCorrespondence?.controller.closePreview();
@@ -2948,12 +3356,20 @@ export async function Builder__setToolByName(env: Env, tool_name : string, recor
 
     await env.tool.Builder__tool.init();
     if(tool_name == "RangeTool"){
-        msg(`dump:\n${env.view!.operations.map(x => x.dump()).join("\n")}`);
+        msg(`dump:\n${env.view!.operations.map(
+            /**
+             * @brief 操作の記録内容を診断用の文字列で返す。
+             * @param x 1番目の比較・演算対象。
+             * @return 生成または取得した文字列。
+             */
+            x => x.dump()).join("\n")}`);
     }
 }
 
 /**
- * 命題の型に対応したツールを取り付け、既存の対象から編集を始める。
+ * @brief 命題の型に対応したツールを取り付け、既存の対象から編集を始める。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param shape 処理対象の図形。
  */
 export function Builder__setToolByShape(env: Env, shape : Statement) : void {
     env.theoremCorrespondence?.controller.closePreview();
@@ -2976,7 +3392,7 @@ export function Builder__setToolByShape(env: Env, shape : Statement) : void {
 }
 
 /**
- * 通常の作図で使うツール・画像名・説明・対応クラスの一覧。
+ * @brief 通常の作図で使うツール・画像名・説明・対応クラスの一覧。
  */
 const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ SelectionTool             , "selection"          , TT("selection")          , [  ] ],
@@ -3012,7 +3428,7 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
 ];
 
 /**
- * 編集モードだけに追加するツールの一覧。
+ * @brief 編集モードだけに追加するツールの一覧。
  */
 const edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ RangeTool                 , "range"              , TT("range")              , [  ] ],
@@ -3024,7 +3440,9 @@ const edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][]
     [ MotionBuilder             , "animation"          , TT("animation")          , [ Motion ] ],
 ];
 
-/** ツール一覧の登録は、画面を生成する前に一度行う。 */
+/**
+ * @brief ツール一覧の登録は、画面を生成する前に一度行う。
+ */
 export function initializeToolCatalog(): void {
     setToolList(tool_list, edit_tool_list);
 }

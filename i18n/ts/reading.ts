@@ -1,84 +1,85 @@
 /**
- * 翻訳データと読み上げ句の構造を扱う。音声合成の実行はspeech.tsが担当する。
+ * @file i18n/ts/reading.ts
+ * @brief 翻訳データと読み上げ句の構造を扱う。音声合成の実行はspeech.tsが担当する。
  */
 
 import { assert, fetchText, msg, MyError, parseURL, range } from "./util.js";
 
 
 /**
- * 起動URLのオリジン。
+ * @brief 起動URLのオリジン。
  */
 let urlOrigin : string;
 /**
- * 起動URLのクエリパラメーター。
+ * @brief 起動URLのクエリパラメーター。
  */
 let urlParams : Map<string, string>;
 /**
- * 翻訳ファイルを読む際の基準URL。
+ * @brief 翻訳ファイルを読む際の基準URL。
  */
 let urlBase   : string;
 
 /**
- * URLから選択した編集・再生モード。
+ * @brief URLから選択した編集・再生モード。
  */
 export let appMode : AppMode;
 /**
- * ブラウザー識別情報からEdgeと判断したかどうか。
+ * @brief ブラウザー識別情報からEdgeと判断したかどうか。
  */
 export let isEdge : boolean = false;
 
 /**
- * 作成画面と再生画面を区別する起動モード。
+ * @brief 作成画面と再生画面を区別する起動モード。
  */
 export enum AppMode {
     /**
-     * 教材を作成・編集するモード。
+     * @brief 教材を作成・編集するモード。
      */
     edit,
     /**
-     * 教材を再生するモード。
+     * @brief 教材を再生するモード。
      */
     play,
 }
 
 /**
- * 字幕とUI翻訳に使う3文字の言語コード。
+ * @brief 字幕とUI翻訳に使う3文字の言語コード。
  */
 export let textLanguageCode : string = "eng";
 
 /**
- * 読み上げ引数の記号に使うラテン大文字列。
+ * @brief 読み上げ引数の記号に使うラテン大文字列。
  */
 export let  upperLatinLetters : string;
 /**
- * ラテン小文字の一覧。
+ * @brief ラテン小文字の一覧。
  */
 export let  lowerLatinLetters : string;
 /**
- * ラテン大文字と小文字を連結した一覧。
+ * @brief ラテン大文字と小文字を連結した一覧。
  */
 export let  latinLetters : string;
 
 /**
- * ギリシャ大文字の一覧。
+ * @brief ギリシャ大文字の一覧。
  */
 export let  upperGreekLetters : string;
 /**
- * ギリシャ小文字の一覧。
+ * @brief ギリシャ小文字の一覧。
  */
 export let  lowerGreekLetters : string;
 
 /**
- * 英語原文から翻訳IDへの対応。
+ * @brief 英語原文から翻訳IDへの対応。
  */
 export let EngTextToId : Map<string, number>;
 /**
- * 現在言語の文から翻訳IDへの対応。
+ * @brief 現在言語の文から翻訳IDへの対応。
  */
 let TextToId : Map<string, number>;
 
 /**
- * 表示名・3文字言語コード・引用符の組の一覧。
+ * @brief 表示名・3文字言語コード・引用符の組の一覧。
  */
 const languages : ([string, string, [string,string]])[] = [
     [ "اَلْعَرَبِيَّةُ", "ara", ['"', '"']],
@@ -96,13 +97,13 @@ const languages : ([string, string, [string,string]])[] = [
 ];
 
 /**
- * 翻訳に見つからなかった英語原文を重複なしで記録する。
+ * @brief 翻訳に見つからなかった英語原文を重複なしで記録する。
  */
 const engTexts : string[] = [];
 
 /**
-Quotation mark
-    https://en.wikipedia.org/wiki/Quotation_mark
+ * @brief Quotation mark
+ *     https://en.wikipedia.org/wiki/Quotation_mark
  */
 let quotationMarks = new Map<string, [string, string]>([
 ]);
@@ -162,19 +163,26 @@ Internet users by language
 */
 
 /**
- * 英語原文から現在の表示言語の翻訳文への対応表。
+ * @brief 英語原文から現在の表示言語の翻訳文への対応表。
  */
 let translationMap : Map<string, string> = new Map<string, string>();
 /**
- * 読み込んだ翻訳のID上限。
+ * @brief 読み込んだ翻訳のID上限。
  */
 let maxTranslationId : number;
 
 /**
- * 翻訳で参照する言語コードを設定する。
+ * @brief 翻訳で参照する言語コードを設定する。
+ * @param code3 3文字の言語コード。
  */
 export function setTextLanguageCode(code3 : string){
-    const code3s = languages.map(x => x[1]);
+    const code3s = languages.map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param x 1番目の比較・演算対象。
+         * @return 生成または取得した文字列。
+         */
+        x => x[1]);
     if(code3.includes(code3)){
         textLanguageCode = code3;
     }
@@ -184,7 +192,7 @@ export function setTextLanguageCode(code3 : string){
 }
 
 /**
- * 読み上げ引数や文字判定に使うラテン・ギリシャ文字列を初期化する。
+ * @brief 読み上げ引数や文字判定に使うラテン・ギリシャ文字列を初期化する。
  */
 function initLetters(){
     const A = "A".charCodeAt(0);
@@ -194,12 +202,48 @@ function initLetters(){
     const alpha = "α".charCodeAt(0);
 
 
-    upperLatinLetters = range(26).map(i => String.fromCharCode(A + i)).join("");
-    lowerLatinLetters = range(26).map(i => String.fromCharCode(a + i)).join("");
+    upperLatinLetters = range(26).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 生成または取得した文字列。
+         */
+        i => String.fromCharCode(A + i)).join("");
+    lowerLatinLetters = range(26).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 生成または取得した文字列。
+         */
+        i => String.fromCharCode(a + i)).join("");
     latinLetters = upperLatinLetters + lowerLatinLetters;
 
-    upperGreekLetters = range(24).filter(i => i != 17).map(i => String.fromCharCode(Alpha + i)).join("");
-    lowerGreekLetters = range(24).filter(i => i != 17).map(i => String.fromCharCode(alpha + i)).join("");
+    upperGreekLetters = range(24).filter(
+        /**
+         * @brief 抽出条件を満たす要素を判定する。
+         * @param i 処理対象の数値または添字。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        i => i != 17).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 生成または取得した文字列。
+         */
+        i => String.fromCharCode(Alpha + i)).join("");
+    lowerGreekLetters = range(24).filter(
+        /**
+         * @brief 抽出条件を満たす要素を判定する。
+         * @param i 処理対象の数値または添字。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        i => i != 17).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 生成または取得した文字列。
+         */
+        i => String.fromCharCode(alpha + i)).join("");
 
     // msg(upperLatinLetters);
     // msg(lowerLatinLetters);
@@ -208,7 +252,9 @@ function initLetters(){
 }
 
 /**
- * 英語原文から現在言語の訳を返す。英語指定や未登録文は原文を返す。
+ * @brief 英語原文から現在言語の訳を返す。英語指定や未登録文は原文を返す。
+ * @param text 処理対象の文字列。
+ * @return 英語原文から現在言語の訳。
  */
 export function TT(text : string) : string {
     text = text.trim();
@@ -229,7 +275,9 @@ export function TT(text : string) : string {
 }
 
 /**
- * 現在言語の文字列に対応する翻訳IDを返す。
+ * @brief 現在言語の文字列に対応する翻訳IDを返す。
+ * @param text 処理対象の文字列。
+ * @return 計算または取得した数値。取得・生成できない場合はundefined。
  */
 export function getIdFromText(text : string) : number | undefined {
     return TextToId.get(text);
@@ -237,7 +285,8 @@ export function getIdFromText(text : string) : number | undefined {
 
 
 /**
- * 現在言語の引用符の組を返す。未登録なら二重引用符を使う。
+ * @brief 現在言語の引用符の組を返す。未登録なら二重引用符を使う。
+ * @return 処理結果を定義された順序で格納した組。
  */
 function getQuotationMarks() : [string, string]{
     const marks = quotationMarks.get(textLanguageCode);
@@ -250,7 +299,9 @@ function getQuotationMarks() : [string, string]{
 }
 
 /**
- * 引数記号を現在言語の引用表現へ変換する。
+ * @brief 引数記号を現在言語の引用表現へ変換する。
+ * @param text 処理対象の文字列。
+ * @return 生成または取得した文字列。
  */
 export function token(text : string) : string {
     if(textLanguageCode == "ara"){
@@ -270,90 +321,102 @@ export function token(text : string) : string {
 }
 
 /**
- * 読み上げ開始・終了待機と文字位置通知の共通契約。
+ * @brief 読み上げ開始・終了待機と文字位置通知の共通契約。
  */
 export abstract class  AbstractSpeech {
     /**
-     * 最後に生成した読み上げインスタンス。
+     * @brief 最後に生成した読み上げインスタンス。
      */
     static one : AbstractSpeech;
 
     /**
-     * 最後に通知された読み上げ文字位置。
+     * @brief 最後に通知された読み上げ文字位置。
      */
     prevCharIndex = 0;
     /**
-     * 読み上げが進行中かどうか。
+     * @brief 読み上げが進行中かどうか。
      */
     speaking : boolean = false;
 
     /**
-     * 読み上げ文字位置を通知するコールバック。
+     * @brief 読み上げ文字位置を通知するコールバック。
      */
-    callback : ((idx:number)=>void) | undefined;
+    callback : (
+        /**
+         * @brief 呼出元から値を受け取る関数の型を定義する。
+         * @param idx 対象要素の添字。
+         */
+        (idx:number)=>void) | undefined;
     /**
-     * 指定した文字列の読み上げを開始する。
+     * @brief 指定した文字列の読み上げを開始する。
+     * @param text 処理対象の文字列。
      */
     abstract speak(text : string) : Promise<void>;
     /**
-     * 読み上げが終了または取り消されるまで待つ。
+     * @brief 読み上げが終了または取り消されるまで待つ。
      */
     abstract waitEnd() : Promise<void>;
     /**
-     * 読み上げを開始し、終了するまで待つ。
+     * @brief 読み上げを開始し、終了するまで待つ。
+     * @param text 処理対象の文字列。
      */
     abstract speak_waitEnd(text : string) : Promise<void>;
 }
 
 /**
- * 読み上げ構造の取得と強調表示に対応する対象。
+ * @brief 読み上げ構造の取得と強調表示に対応する対象。
  */
 export interface Readable {
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading;
     /**
-     * 対象の強調表示を指定した状態へ切り替える。
+     * @brief 対象の強調表示を指定した状態へ切り替える。
+     * @param on 機能を有効にするかどうか。
      */
     highlight(on : boolean) : void;
 }
 
 /**
- * 入れ子の読み上げ句と、結合後の文字位置を保持する。
+ * @brief 入れ子の読み上げ句と、結合後の文字位置を保持する。
  */
 export class Reading {
     /**
-     * この読み上げ句に対応する表示対象。
+     * @brief この読み上げ句に対応する表示対象。
      */
     readable : Readable;
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string;
     /**
-     * 処理対象となる引数の並び。
+     * @brief 処理対象となる引数の並び。
      */
     args : Readable[];
     /**
-     * 引数に対応する子の読み上げ構造。
+     * @brief 引数に対応する子の読み上げ構造。
      */
     children : Reading[];
     /**
-     * 原文を文字列片と子の読み上げ句へ分解した並び。
+     * @brief 原文を文字列片と子の読み上げ句へ分解した並び。
      */
     phrases : (string | Reading)[] = [];
     /**
-     * 対象区間の開始位置。
+     * @brief 対象区間の開始位置。
      */
     start : number = NaN;
     /**
-     * 対象区間の終了位置。
+     * @brief 対象区間の終了位置。
      */
     end   : number = NaN;
 
     /**
-     * Readingの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Readingの初期状態を、定義に必要な引数と参照から設定する。
+     * @param readable 読み上げる数式または語句。
+     * @param text 処理対象の文字列。
+     * @param args 関数または演算子に渡す引数の並び。
      */
     constructor(readable : Readable, text : string, args : Readable[]){
         this.readable = readable;
@@ -361,11 +424,17 @@ export class Reading {
         this.text = text;
 
         this.args = args;
-        this.children = args.map(x => x.reading());
+        this.children = args.map(
+            /**
+             * @brief 読み上げに用いる構造を返す。
+             * @param x 1番目の比較・演算対象。
+             * @return 読み上げに用いる構造。
+             */
+            x => x.reading());
     }
 
     /**
-     * 引用された引数記号の位置で文を分け、子の読み上げ句を挿入する。
+     * @brief 引用された引数記号の位置で文を分け、子の読み上げ句を挿入する。
      */
     setPhrases(){
         if(this.children.length == 0){
@@ -373,12 +442,37 @@ export class Reading {
             this.phrases = [ this.text ];
         }
         else{
-            const quotes = range(this.children.length).map(i => token( upperLatinLetters.charAt(i) ));
-            const positions = quotes.map(x => this.text.indexOf(x));
-            assert(positions.every(i => i != -1));
+            const quotes = range(this.children.length).map(
+                /**
+                 * @brief 引数記号を現在言語の引用表現へ変換する。
+                 * @param i 処理対象の数値または添字。
+                 * @return 生成または取得した文字列。
+                 */
+                i => token( upperLatinLetters.charAt(i) ));
+            const positions = quotes.map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param x 1番目の比較・演算対象。
+                 * @return 計算または取得した数値。
+                 */
+                x => this.text.indexOf(x));
+            assert(positions.every(
+                /**
+                 * @brief 各要素が共通条件を満たすかを判定する。
+                 * @param i 処理対象の数値または添字。
+                 * @return 各要素が共通条件を満たすかを表す真偽値。
+                 */
+                i => i != -1));
 
             const index_positions = Array.from(positions.entries());
-            index_positions.sort((a, b)=> a[1] - b[1]);
+            index_positions.sort(
+                /**
+                 * @brief 並べ替えのために二つの要素の順序を比較する。
+                 * @param a 1番目の比較・演算対象。
+                 * @param b 2番目の比較・演算対象。
+                 * @return 計算または取得した数値。
+                 */
+                (a, b)=> a[1] - b[1]);
 
             let pos = 0;
             for(const [index, position] of index_positions){
@@ -399,7 +493,8 @@ export class Reading {
     }
 
     /**
-     * 結合後の文における各読み上げ句の開始・終了位置を求める。
+     * @brief 結合後の文における各読み上げ句の開始・終了位置を求める。
+     * @param start 対象区間の開始値。
      */
     setStartEnd(start : number) {
         if(this.children.length == 0){
@@ -423,7 +518,8 @@ export class Reading {
     }
 
     /**
-     * 入れ子の読み上げ構造をたどり、文字列片を指定配列へ追加する。
+     * @brief 入れ子の読み上げ構造をたどり、文字列片を指定配列へ追加する。
+     * @param texts 処理対象の文字列の並び。
      */
     getAllTexts(texts: string[]){
         if(this.children.length == 0){
@@ -444,7 +540,8 @@ export class Reading {
     }
 
     /**
-     * 句の構造と文字位置を設定し、全体の読み上げ文字列を返す。
+     * @brief 句の構造と文字位置を設定し、全体の読み上げ文字列を返す。
+     * @return 全体の読み上げ文字列。
      */
     prepareReading() : string {
         this.setPhrases();
@@ -459,15 +556,22 @@ export class Reading {
     }
 
     /**
-     * 自身と子孫の読み上げ句を指定配列へ追加する。
+     * @brief 自身と子孫の読み上げ句を指定配列へ追加する。
+     * @param readings 読み上げ表現の並び。
      */
     getAllReadingsSub(readings: Reading[]){
         readings.push(this);
-        this.children.forEach(x => x.getAllReadingsSub(readings));
+        this.children.forEach(
+            /**
+             * @brief 自身と子孫の読み上げ句を指定配列へ追加する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.getAllReadingsSub(readings));
     }
 
     /**
-     * 自身と子孫の読み上げ句を配列で返す。
+     * @brief 自身と子孫の読み上げ句を配列で返す。
+     * @return 語句と引数を組み合わせた読み上げ表現の配列。
      */
     getAllReadings() : Reading[] {
         const readings: Reading[] = [];
@@ -479,7 +583,9 @@ export class Reading {
 }
 
 /**
- * 翻訳ファイルを読み、IDと文字列の双方向の対応表を返す。
+ * @brief 翻訳ファイルを読み、IDと文字列の双方向の対応表を返す。
+ * @param lang_code 使用する言語コード。
+ * @return 非同期処理の完了時に得られる、処理結果を定義された順序で格納した組。
  */
 async function getTranslationMap(lang_code : string) : Promise<[Map<number, string>, Map<string, number>]> {
     const url = `${urlBase}/../i18n/translation/${lang_code}.txt?ver=${Date.now()}`;
@@ -517,7 +623,9 @@ async function getTranslationMap(lang_code : string) : Promise<[Map<number, stri
     return [id_to_text, text_to_id];
 }
 
-/** 翻訳の読込成功後にマップを置き換え、言語切替時に前の言語の訳を残さない。 */
+/**
+ * @brief 翻訳の読込成功後にマップを置き換え、言語切替時に前の言語の訳を残さない。
+ */
 export async function loadTranslationMap() {
     const [id_to_text1, text_to_id1] = await getTranslationMap("eng");
     EngTextToId = text_to_id1;
@@ -547,7 +655,7 @@ export async function loadTranslationMap() {
 }
 
 /**
- * ブラウザーの識別情報を確認し、Edge判定と診断出力を行う。
+ * @brief ブラウザーの識別情報を確認し、Edge判定と診断出力を行う。
  */
 function checkBrowser(){
     if((navigator as any).userAgentData != undefined){
@@ -564,7 +672,7 @@ function checkBrowser(){
 }
 
 /**
- * URL・文字一覧・引用符・翻訳ファイルを読み、現在の表示言語を初期化する。
+ * @brief URL・文字一覧・引用符・翻訳ファイルを読み、現在の表示言語を初期化する。
  */
 export async function initI18n(){
     checkBrowser();

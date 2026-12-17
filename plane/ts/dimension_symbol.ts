@@ -1,5 +1,6 @@
 /**
- * 角・寸法線・寸法記号のモデルと描画。等角・等長の登録はrelations.tsと連携する。
+ * @file plane/ts/dimension_symbol.ts
+ * @brief 角・寸法線・寸法記号のモデルと描画。等角・等長の登録はrelations.tsと連携する。
  */
 import type { MathEntityJSON } from "./shape_json";
 import type { Env } from "./env";
@@ -13,11 +14,12 @@ import { Mylist, addEqualLengths, angleKey, getCommonLineOfPoints, getCommonPoin
 import type { AbstractLine, ArcByRadius, CircleByRadius, Point } from "./shape";
 import { Shape, pairKey } from "./shape";
 /**
- * 二直線の向きと交点で定まる角の表示記号。
+ * @brief 二直線の向きと交点で定まる角の表示記号。
  */
 export class Angle extends Shape {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -34,67 +36,69 @@ export class Angle extends Shape {
     }
 
     /**
-     * 等角の区別に用いる表示記号番号。
+     * @brief 等角の区別に用いる表示記号番号。
      */
     angleMark!  : number;
     /**
-     * 定義に用いる一つ目の直線。
+     * @brief 定義に用いる一つ目の直線。
      */
     lineA       : AbstractLine;
     /**
-     * 一つ目の直線について選択した向き。
+     * @brief 一つ目の直線について選択した向き。
      */
     directionA  : number;
     /**
-     * 一つ目の辺に対応する方向ベクトル。
+     * @brief 一つ目の辺に対応する方向ベクトル。
      */
     eA          : Vec2;
 
     /**
-     * 定義に用いる二つ目の直線。
+     * @brief 定義に用いる二つ目の直線。
      */
     lineB       : AbstractLine;
     /**
-     * 二つ目の直線について選択した向き。
+     * @brief 二つ目の直線について選択した向き。
      */
     directionB  : number;
     /**
-     * 二つ目の辺に対応する方向ベクトル。
+     * @brief 二つ目の辺に対応する方向ベクトル。
      */
     eB          : Vec2;
 
     /**
-     * 角の頂点となる交点。
+     * @brief 角の頂点となる交点。
      */
     intersection! : Point;
 
     /**
-     * 外角を表示するかどうか。
+     * @brief 外角を表示するかどうか。
      */
     outerAngle : boolean = false;
 
     /**
-     * Angleの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Angleの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 等角の区別に用いる表示記号番号。
+         * @brief 等角の区別に用いる表示記号番号。
          */
         angleMark : number,
         /**
-         * 定義に用いる一つ目の直線。
+         * @brief 定義に用いる一つ目の直線。
          */
         lineA : AbstractLine,
         /**
-         * 一つ目の直線について選択した向き。
+         * @brief 一つ目の直線について選択した向き。
          */
         directionA : number,
         /**
-         * 定義に用いる二つ目の直線。
+         * @brief 定義に用いる二つ目の直線。
          */
         lineB : AbstractLine,
         /**
-         * 二つ目の直線について選択した向き。
+         * @brief 二つ目の直線について選択した向き。
          */
         directionB : number }){
         super(env, obj);
@@ -119,7 +123,8 @@ export class Angle extends Shape {
 
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -128,7 +133,8 @@ export class Angle extends Shape {
     }
 
     /**
-     * 名前を更新し、名前を表示する文字ブロックへ反映する。
+     * @brief 名前を更新し、名前を表示する文字ブロックへ反映する。
+     * @param name 対象を識別する名前。
      */
     setName(name : string){
         super.setName(name);
@@ -136,7 +142,8 @@ export class Angle extends Shape {
     }
 
     /**
-     * 角記号の番号を設定し、直角記号なら直角の関係を登録する。
+     * @brief 角記号の番号を設定し、直角記号なら直角の関係を登録する。
+     * @param angle_mark 角を区別する表示記号の番号。
      */
     setAngleMark(angle_mark : number){
         this.angleMark = angle_mark;
@@ -146,21 +153,24 @@ export class Angle extends Shape {
     }
 
     /**
-     * 直角記号を持つ角かを判定する。
+     * @brief 直角記号を持つ角かを判定する。
+     * @return 直角記号を持つ角かを表す真偽値。
      */
     isRightAngle() : boolean {
         return this.angleMark == NotationState.Angle__RightAngleMark;
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.lineA, this.lineB ];
     }
 
     /**
-     * 指定した二直線の向きから開始角・終了角をラジアンで返す。
+     * @brief 指定した二直線の向きから開始角・終了角をラジアンで返す。
+     * @return 開始角と終了角。単位はラジアン。
      */
     startEndAngle() : [number, number] {
         const e1 = this.lineA.e.mul(this.directionA);
@@ -173,14 +183,17 @@ export class Angle extends Shape {
     }
 
     /**
-     * 外角の表示に加える半径の増分を返す。
+     * @brief 外角の表示に加える半径の増分を返す。
+     * @return 外角の表示に加える半径の増分。
      */
     radiusPlus(){
         return this.outerAngle ? Angle__outerAngleScale * this.env.angleRadius! : 0;
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         const distance = this.intersection.position.distance(position);
@@ -211,19 +224,25 @@ export class Angle extends Shape {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         const idx = this.env.view!.shapes.indexOf(this);
         let shapes = (idx == -1 ? this.env.view!.shapes : this.env.view!.shapes.slice(0, idx));
 
-        this.outerAngle = shapes.some(x => x instanceof Angle && this.intersection == x.intersection && (this.commonLineAA(x) || this.commonLineBB(x)) );
+        this.outerAngle = shapes.some(
+            /**
+             * @brief 条件に一致する要素があるかを判定する。
+             * @param x 図形要素の処理対象。
+             * @return 条件に一致する要素があるかを表す真偽値。
+             */
+            x => x instanceof Angle && this.intersection == x.intersection && (this.commonLineAA(x) || this.commonLineBB(x)) );
 
         this.setCaptionPosition();
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         assert(this.angleMark < Angle__numMarks);
@@ -254,7 +273,7 @@ export class Angle extends Shape {
     }
 
     /**
-     * 角の両辺の中間方向へ名前の表示を配置する。
+     * @brief 角の両辺の中間方向へ名前の表示を配置する。
      */
     setCaptionPosition(){
         if(this.caption == undefined){
@@ -284,14 +303,15 @@ export class Angle extends Shape {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         return new Reading(this, TT('Draw an angle.'), []);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -301,28 +321,35 @@ export class Angle extends Shape {
     }
 
     /**
-     * 角を構成する二つの直線を返す。
+     * @brief 角を構成する二つの直線を返す。
+     * @return 処理結果を定義された順序で格納した組。
      */
     lines() : [AbstractLine, AbstractLine] {
         return [this.lineA, this.lineB];
     }
 
     /**
-     * 双方の一つ目の直線と向きが一致するかを判定する。
+     * @brief 双方の一つ目の直線と向きが一致するかを判定する。
+     * @param angle 処理対象の角。
+     * @return 双方の一つ目の直線と向きが一致するかを表す真偽値。
      */
     commonLineAA(angle : Angle) : boolean {
         return this.lineA == angle.lineA && this.directionA == angle.directionA;
     }
 
     /**
-     * 自身の二つ目と相手の一つ目の直線・向きが一致するかを判定する。
+     * @brief 自身の二つ目と相手の一つ目の直線・向きが一致するかを判定する。
+     * @param angle 処理対象の角。
+     * @return 自身の二つ目と相手の一つ目の直線・向きが一致するかを表す真偽値。
      */
     commonLineBA(angle : Angle) : boolean {
         return this.lineB == angle.lineA && this.directionB == angle.directionA;
     }
 
     /**
-     * 双方の二つ目の直線と向きが一致するかを判定する。
+     * @brief 双方の二つ目の直線と向きが一致するかを判定する。
+     * @param angle 処理対象の角。
+     * @return 双方の二つ目の直線と向きが一致するかを表す真偽値。
      */
     commonLineBB(angle : Angle) : boolean {
         return this.lineB == angle.lineB && this.directionB == angle.directionB;
@@ -330,11 +357,12 @@ export class Angle extends Shape {
 }
 
 /**
- * 二点間の寸法を、ずらした補助線と名前で表示する図形。
+ * @brief 二点間の寸法を、ずらした補助線と名前で表示する図形。
  */
 export class DimensionLine extends Shape {
     /**
-     * 端点・ずらす量・専用ラベルを保存し、計算済みの法線と中心は保存しない。
+     * @brief 端点・ずらす量・専用ラベルを保存し、計算済みの法線と中心は保存しない。
+     * @return 図形の属性と参照を保存するJSONデータ。
      */
     override toJson(): MathEntityJSON {
         if (!this.caption) {
@@ -351,57 +379,59 @@ export class DimensionLine extends Shape {
         };
     }
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point;
     /**
-     * 基準からずらす量。
+     * @brief 基準からずらす量。
      */
     shift  : number;
 
     /**
-     * 二つの端点を結ぶ線分の単位法線ベクトル。
+     * @brief 二つの端点を結ぶ線分の単位法線ベクトル。
      */
     normal! : Vec2;
     /**
-     * 寸法線を法線方向へずらす変位。
+     * @brief 寸法線を法線方向へずらす変位。
      */
     shiftVec! : Vec2;
     /**
-     * ずらす量を反映した寸法線の中心位置。
+     * @brief ずらす量を反映した寸法線の中心位置。
      */
     center! : Vec2;
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string = "";
 
     /**
-     * DimensionLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief DimensionLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 図形に添える名前・説明の表示。
+         * @brief 図形に添える名前・説明の表示。
          */
         caption : TextBlock,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB : Point,
         /**
-         * 基準からずらす量。
+         * @brief 基準からずらす量。
          */
         shift : number,
         /**
-         * 保存した文字属性。省略時は通常作図の既定値を使う。
+         * @brief 保存した文字属性。省略時は通常作図の既定値を使う。
          */
         text?: string }){
         super(env, obj);
@@ -416,7 +446,8 @@ export class DimensionLine extends Shape {
 
 
     /**
-     * 寸法線をずらす量を更新し、位置を再計算して再描画を要求する。
+     * @brief 寸法線をずらす量を更新し、位置を再計算して再描画を要求する。
+     * @param shift 基準位置からずらす量。
      */
     setShift(shift : number){
         this.shift = shift;
@@ -425,7 +456,8 @@ export class DimensionLine extends Shape {
     }
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -434,14 +466,15 @@ export class DimensionLine extends Shape {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.pointA, this.pointB ];
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         const A = this.pointA.position;
@@ -456,7 +489,7 @@ export class DimensionLine extends Shape {
     }
 
     /**
-     * 寸法文字の大きさを測り、寸法線の中心へ名前を配置する。
+     * @brief 寸法文字の大きさを測り、寸法線の中心へ名前を配置する。
      */
     updateCaption(){
         const [text_width, text_height] = this.caption!.getSize();
@@ -467,7 +500,7 @@ export class DimensionLine extends Shape {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         if(this.caption == undefined){
@@ -483,8 +516,9 @@ export class DimensionLine extends Shape {
     }
 
     /**
-     * 寸法線と補助線の四線分を返す。描画と平行記号の占有領域計算で共有する。
+     * @brief 寸法線と補助線の四線分を返す。描画と平行記号の占有領域計算で共有する。
      * ずらし量0では補助線を延長せず、0除算による非有限な座標を作らない。
+     * @return 処理結果を定義された順序で格納した組。
      */
     drawingSegments(): [Vec2, Vec2][] {
         const A = this.pointA.position;
@@ -508,11 +542,12 @@ export class DimensionLine extends Shape {
 }
 
 /**
- * 二点間の長さと等長の表示記号を結び付ける図形。
+ * @brief 二点間の長さと等長の表示記号を結び付ける図形。
  */
 export class LengthSymbol extends Shape {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -526,40 +561,42 @@ export class LengthSymbol extends Shape {
 
 
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point;
     /**
-     * 寸法記号の表示種類。
+     * @brief 寸法記号の表示種類。
      */
     lengthKind : number;
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line? : AbstractLine;
     /**
-     * 定義の参照元となる円。
+     * @brief 定義の参照元となる円。
      */
     circle? : CircleByRadius | ArcByRadius;
 
     /**
-     * LengthSymbolの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LengthSymbolの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB : Point,
         /**
-         * 寸法記号の表示種類。
+         * @brief 寸法記号の表示種類。
          */
         lengthKind : number }){
         super(env, obj);
@@ -575,7 +612,8 @@ export class LengthSymbol extends Shape {
 
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -585,14 +623,16 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.pointA, this.pointB ];
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -600,7 +640,8 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 二つの端点の中間位置を返す。
+     * @brief 二つの端点の中間位置を返す。
+     * @return 二つの端点の中間位置。
      */
     center() : Vec2 {
         const A = this.pointA.position;
@@ -610,7 +651,9 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         const center = this.center();
@@ -619,7 +662,8 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 二つの定義点の距離を返す。
+     * @brief 二つの定義点の距離を返す。
+     * @return 二つの定義点の距離。
      */
     length() : number {
         const A = this.pointA.position;
@@ -629,10 +673,18 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 登録済みの等長集合に相手の寸法記号が含まれるかを判定する。
+     * @brief 登録済みの等長集合に相手の寸法記号が含まれるかを判定する。
+     * @param lengthSymbol 長さを表す寸法記号。
+     * @return 登録済みの等長集合に相手の寸法記号が含まれるかを表す真偽値。
      */
     isEqual(lengthSymbol : LengthSymbol) : boolean {
-        const equal_length_set = this.env.relations.equalLengths.find(x => x.has(this));
+        const equal_length_set = this.env.relations.equalLengths.find(
+            /**
+             * @brief 内部の集合が指定値を含むかを返す。
+             * @param x 1番目の比較・演算対象。
+             * @return 内部の集合が指定値を含むかを表す真偽値。
+             */
+            x => x.has(this));
         if(equal_length_set != undefined){
             return equal_length_set.has(lengthSymbol);
         }
@@ -641,7 +693,7 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         this.env.view!.drawLine(this, this.pointA.position, this.pointB.position);
@@ -652,8 +704,9 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 寸法記号の印を構成する線分を返す。支持する線分自体は含めない。
+     * @brief 寸法記号の印を構成する線分を返す。支持する線分自体は含めない。
      * 描画とparallel_marks.tsの重なり判定で同じ座標を使い、寸法記号の配置は変更しない。
+     * @return 処理結果を定義された順序で格納した組。
      */
     markSegments(): [Vec2, Vec2][] {
         const tick_half_length = fromXPixScale(this.env, 10);
@@ -703,12 +756,18 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 同一直線上の寸法記号から、中点を共有する等長の候補を探す。
+     * @brief 同一直線上の寸法記号から、中点を共有する等長の候補を探す。
      */
     findEqualLengthByMidPoint(){
         const all_shapes = this.env.view!.allShapes();
 
-        const length_symbols = all_shapes.filter(x => x instanceof LengthSymbol && x != this && x.line == this.line) as LengthSymbol[];
+        const length_symbols = all_shapes.filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 図形要素の処理対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof LengthSymbol && x != this && x.line == this.line) as LengthSymbol[];
         if(length_symbols.length == 0){
             // msg(`no length-symbol:${this.id}`);
 
@@ -721,7 +780,13 @@ export class LengthSymbol extends Shape {
 
             const points = this.points().concat(length_symbol.points());
 
-            const mid_points = all_shapes.filter(x => x instanceof Midpoint && areSetsEqual([x, x.pointA, x.pointB], points)) as Midpoint[];
+            const mid_points = all_shapes.filter(
+                /**
+                 * @brief 抽出条件を満たす要素を判定する。
+                 * @param x 図形要素の処理対象。
+                 * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x instanceof Midpoint && areSetsEqual([x, x.pointA, x.pointB], points)) as Midpoint[];
             for(const mid_point of mid_points){
                 if(this.points().includes(mid_point) && length_symbol.points().includes(mid_point)){
                     addEqualLengths(this.env, this, length_symbol);
@@ -733,14 +798,15 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return this.textReading(TT("Draw a length symbol."));
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -759,7 +825,13 @@ export class LengthSymbol extends Shape {
             const circles = Mylist(this.env.relations.centerOfCircleArcs.get(center));
             if(circles.length != 0){
 
-                this.circle = circles.find(x => x.includesPoint(point)) as CircleByRadius | ArcByRadius;
+                this.circle = circles.find(
+                    /**
+                     * @brief 所属環境の登録済み関係で、この図形上の点かを判定する。
+                     * @param x 1番目の比較・演算対象。
+                     * @return 所属環境の登録済み関係で、この図形上の点かを表す真偽値。
+                     */
+                    x => x.includesPoint(point)) as CircleByRadius | ArcByRadius;
                 if(this.circle != undefined){
                     break;
                 }
@@ -770,7 +842,8 @@ export class LengthSymbol extends Shape {
     }
 
     /**
-     * 寸法を定義する二つの端点を返す。
+     * @brief 寸法を定義する二つの端点を返す。
+     * @return 二つの点を順に持つ組。
      */
     points() : [Point, Point] {
         return [this.pointA, this.pointB];
@@ -781,26 +854,44 @@ export class LengthSymbol extends Shape {
 console.log(`Loaded: dimension-symbol`);
 
 /**
- * 対象がAngleのインスタンスかを判定する。
+ * @brief 対象がAngleのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がAngleのインスタンスかを表す真偽値。
  */
 export function isAngle(obj : any) : obj is Angle {
     return obj instanceof Angle;
 }
 
 /**
- * 対象がLengthSymbolのインスタンスかを判定する。
+ * @brief 対象がLengthSymbolのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がLengthSymbolのインスタンスかを表す真偽値。
  */
 export function isLengthSymbol(obj : any) : obj is LengthSymbol {
     return obj instanceof LengthSymbol;
 }
 
 /**
- * 既存の名前や記号に合わせて二角の等角記号を統一する。
+ * @brief 既存の名前や記号に合わせて二角の等角記号を統一する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angles 処理対象の角の並び。
  */
 export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
-    assert(angles.length == 2 && angles.every(x => isAngle(x)));
+    assert(angles.length == 2 && angles.every(
+        /**
+         * @brief 対象がAngleのインスタンスかを判定する。
+         * @param x 角の処理対象。
+         * @return 対象がAngleのインスタンスかを表す真偽値。
+         */
+        x => isAngle(x)));
 
-    const named_angle = angles.find(x => x.name != "");
+    const named_angle = angles.find(
+        /**
+         * @brief 検索条件に一致する要素を判定する。
+         * @param x 角の処理対象。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.name != "");
     if(named_angle != undefined){
         for(const angle of angles){
             if(angle != named_angle){
@@ -817,57 +908,153 @@ export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
             if(angle1.lineA == angle2.lineB && angle1.lineB == angle2.lineA){
 
                 // msg("Angle Equality:Since the two angles bisect the line, they are right angles.");
-                angles.forEach(x => x.setAngleMark(NotationState.Angle__RightAngleMark));
+                angles.forEach(
+                    /**
+                     * @brief 角記号の番号を設定し、直角記号なら直角の関係を登録する。
+                     * @param x 角の処理対象。
+                     */
+                    x => x.setAngleMark(NotationState.Angle__RightAngleMark));
                 return;
             }
         }
     }
 
-    if(angles.some(x => x.isRightAngle())){
+    if(angles.some(
+        /**
+         * @brief 直角記号を持つ角かを判定する。
+         * @param x 角の処理対象。
+         * @return 直角記号を持つ角かを表す真偽値。
+         */
+        x => x.isRightAngle())){
         // msg("Angle Equality:Since one angle is a right angle, the other angle is also a right angle.");
-        angles.forEach(x => x.setAngleMark(NotationState.Angle__RightAngleMark));
+        angles.forEach(
+            /**
+             * @brief 角記号の番号を設定し、直角記号なら直角の関係を登録する。
+             * @param x 角の処理対象。
+             */
+            x => x.setAngleMark(NotationState.Angle__RightAngleMark));
     }
     else{
 
-        const max_angleMark = Math.max(... angles.map(x => x.angleMark));
+        const max_angleMark = Math.max(... angles.map(
+            /**
+             * @brief 等角の区別に用いる表示記号番号を取り出す。
+             * @param x 角の処理対象。
+             * @return 計算または取得した数値。
+             */
+            x => x.angleMark));
         if(max_angleMark != NotationState.Angle__DefaultAngleMark){
-            angles.forEach(x => x.angleMark = max_angleMark);
+            angles.forEach(
+                /**
+                 * @brief 列挙した各要素に処理を適用する。
+                 * @param x 角の処理対象。
+                 * @return 計算または取得した数値。
+                 */
+                x => x.angleMark = max_angleMark);
         }
         else{
-            const all_angles = env.view!.allShapes().filter(x => isAngle(x));
+            const all_angles = env.view!.allShapes().filter(
+                /**
+                 * @brief 対象がAngleのインスタンスかを判定する。
+                 * @param x 図形要素の処理対象。
+                 * @return 対象がAngleのインスタンスかを表す真偽値。
+                 */
+                x => isAngle(x));
             if(all_angles.length == 0){
 
-                angles.forEach(x => x.angleMark = NotationState.Angle__DefaultAngleMark + 1);
+                angles.forEach(
+                    /**
+                     * @brief 列挙した各要素に処理を適用する。
+                     * @param x 角の処理対象。
+                     * @return 計算または取得した数値。
+                     */
+                    x => x.angleMark = NotationState.Angle__DefaultAngleMark + 1);
             }
             else{
 
-                const max_all_angleMark = Math.max(... all_angles.map(x => x.angleMark));
-                angles.forEach(x => x.angleMark = max_all_angleMark + 1);
+                const max_all_angleMark = Math.max(... all_angles.map(
+                    /**
+                     * @brief 等角の区別に用いる表示記号番号を取り出す。
+                     * @param x 角の処理対象。
+                     * @return 計算または取得した数値。
+                     */
+                    x => x.angleMark));
+                angles.forEach(
+                    /**
+                     * @brief 列挙した各要素に処理を適用する。
+                     * @param x 角の処理対象。
+                     * @return 計算または取得した数値。
+                     */
+                    x => x.angleMark = max_all_angleMark + 1);
             }
         }
     }
 }
 
 /**
- * 既存の表示種類に合わせて寸法記号の等長表示を統一する。
+ * @brief 既存の表示種類に合わせて寸法記号の等長表示を統一する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbols 長さを表す寸法記号の並び。
  */
 export function LengthSymbol__setEqualLengthKinds(env: Env, lengthSymbols : LengthSymbol[]){
-    assert(lengthSymbols.every(x => isLengthSymbol(x)));
+    assert(lengthSymbols.every(
+        /**
+         * @brief 対象がLengthSymbolのインスタンスかを判定する。
+         * @param x 寸法記号の処理対象。
+         * @return 対象がLengthSymbolのインスタンスかを表す真偽値。
+         */
+        x => isLengthSymbol(x)));
 
-    const max_lengthKind = Math.max(... lengthSymbols.map(x => x.lengthKind));
+    const max_lengthKind = Math.max(... lengthSymbols.map(
+        /**
+         * @brief 寸法記号の表示種類を取り出す。
+         * @param x 寸法記号の処理対象。
+         * @return 計算または取得した数値。
+         */
+        x => x.lengthKind));
     if(max_lengthKind != NotationState.LengthSymbol__DefaultLengthKind){
-        lengthSymbols.forEach(x => x.lengthKind = max_lengthKind);
+        lengthSymbols.forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 寸法記号の処理対象。
+             * @return 計算または取得した数値。
+             */
+            x => x.lengthKind = max_lengthKind);
     }
     else{
-        const all_lengthSymbols = env.view!.allShapes().filter(x => isLengthSymbol(x));
+        const all_lengthSymbols = env.view!.allShapes().filter(
+            /**
+             * @brief 対象がLengthSymbolのインスタンスかを判定する。
+             * @param x 図形要素の処理対象。
+             * @return 対象がLengthSymbolのインスタンスかを表す真偽値。
+             */
+            x => isLengthSymbol(x));
         if(all_lengthSymbols.length == 0){
 
-            lengthSymbols.forEach(x => x.lengthKind = NotationState.LengthSymbol__DefaultLengthKind + 1);
+            lengthSymbols.forEach(
+                /**
+                 * @brief 列挙した各要素に処理を適用する。
+                 * @param x 寸法記号の処理対象。
+                 * @return 計算または取得した数値。
+                 */
+                x => x.lengthKind = NotationState.LengthSymbol__DefaultLengthKind + 1);
         }
         else{
 
-            const max_all_lengthKind = Math.max(... all_lengthSymbols.map(x => x.lengthKind));
-            lengthSymbols.forEach(x => x.lengthKind = max_all_lengthKind + 1);
+            const max_all_lengthKind = Math.max(... all_lengthSymbols.map(
+                /**
+                 * @brief 寸法記号の表示種類を取り出す。
+                 * @param x 寸法記号の処理対象。
+                 * @return 計算または取得した数値。
+                 */
+                x => x.lengthKind));
+            lengthSymbols.forEach(
+                /**
+                 * @brief 列挙した各要素に処理を適用する。
+                 * @param x 寸法記号の処理対象。
+                 * @return 計算または取得した数値。
+                 */
+                x => x.lengthKind = max_all_lengthKind + 1);
         }
     }
 }

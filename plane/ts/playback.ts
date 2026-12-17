@@ -1,10 +1,13 @@
 /**
- * 操作記録を実行して作図を再現し、図形の説明と表示を進める。
+ * @file plane/ts/playback.ts
+ * @brief 操作記録を実行して作図を再現し、図形の説明と表示を進める。
  */
 import { getPlayMode, setPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { Sys } from "./env";
-/** 操作記録の再生と、要素ごとの読み上げ・強調表示。 */
+/**
+ * @brief 操作記録の再生と、要素ごとの読み上げ・強調表示。
+ */
 import type { AbstractSpeech, Reading } from "@i18n";
 import { assert, isEdge, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
 import { makeNodeTextByApp, parseMath, showFlow } from "@parser";
@@ -27,7 +30,9 @@ import { isStatement } from "./statement";
 import { Builder__setToolByName, isExprTransformBuilder } from "./tool";
 import type { View } from "./view";
 /**
- * 完全な操作履歴を持つ作図で再生を開始する。他環境の再生と重なる場合は拒否する。
+ * @brief 完全な操作履歴を持つ作図で再生を開始する。他環境の再生と重なる場合は拒否する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param play_mode 読み上げや待機を制御する再生モード。
  */
 export async function playBack(env: Env, play_mode : PlayMode){
     if (!env.operationHistoryComplete) throw new MyError("プロパティJSONから読み込んだ作図は操作再生できません。");
@@ -69,36 +74,43 @@ export async function playBack(env: Env, play_mode : PlayMode){
 }
 
 /**
- * 操作列の読取位置と図形との対応を持つ再生処理。
+ * @brief 操作列の読取位置と図形との対応を持つ再生処理。
  */
 export class PlayBack {
 
 
     /**
-     * 図形の表示と座標変換を担当する作図ビュー。
+     * @brief 図形の表示と座標変換を担当する作図ビュー。
      */
     private view : View;
     /**
-     * 作図の入力を順に並べた操作記録。
+     * @brief 作図の入力を順に並べた操作記録。
      */
     private operations : Operation[];
     /**
-     * 配列または操作列の現在位置。
+     * @brief 配列または操作列の現在位置。
      */
     private index : number;
     /**
-     * 生成した図形から対応する操作位置への表。
+     * @brief 生成した図形から対応する操作位置への表。
      */
     shapeToIndex = new Map<MathEntity,number>();
     /**
-     * 再生処理が確認した時点のビューの図形数。
+     * @brief 再生処理が確認した時点のビューの図形数。
      */
     private viewShapesLength : number;
 
     /**
-     * PlayBackの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief PlayBackの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env この対象が所属する作図環境。
+     * @param view 図形の表示・座標変換を担当するビュー。
+     * @param operations 順に実行または保存する操作の並び。
      */
-    constructor(/** この対象が所属する作図環境。 */ readonly env: Env, view : View, operations : Operation[]){
+    constructor(
+        /**
+         * @brief この対象が所属する作図環境。
+         */
+         readonly env: Env, view : View, operations : Operation[]){
         this.view = view;
         this.operations = operations.slice();
         this.index = 0;
@@ -106,14 +118,16 @@ export class PlayBack {
     }
 
     /**
-     * 操作列を末尾まで消費したかを返す。
+     * @brief 操作列を末尾まで消費したかを返す。
+     * @return 操作列を末尾まで消費したかを表す真偽値。
      */
     done() : boolean {
         return this.operations.length == this.index;
     }
 
     /**
-     * 次の操作を取得し、再生開始位置・図形と操作の対応を更新する。
+     * @brief 次の操作を取得し、再生開始位置・図形と操作の対応を更新する。
+     * @return 取得または生成した操作。
      */
     next() : Operation {
         if(this.index == this.env.playback.PlayBack__startIndex && getPlayMode(this.env) == PlayMode.fastForward){
@@ -132,14 +146,15 @@ export class PlayBack {
     }
 
     /**
-     * 読取位置を進めずに次の操作を返す。
+     * @brief 読取位置を進めずに次の操作を返す。
+     * @return 読取位置を進めずに次の操作。
      */
     peek() : Operation {
         return this.operations[this.index];
     }
 
     /**
-     * 操作を順にツールへ渡し、生成された図形の描画と読み上げを進める。
+     * @brief 操作を順にツールへ渡し、生成された図形の描画と読み上げを進める。
      */
     async play(){
         this.env.playback.View__isPlayBack = true;
@@ -211,7 +226,13 @@ export class PlayBack {
                 await this.env.tool.Builder__tool!.finish(view);
             }
             else if(operation instanceof PropertySetting){
-                const shape = view.allShapes().find(x => x.id == operation.id)!;
+                const shape = view.allShapes().find(
+                    /**
+                     * @brief 検索条件に一致する要素を判定する。
+                     * @param x 図形要素の処理対象。
+                     * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    x => x.id == operation.id)!;
                 if(shape == undefined){
                     msg(`no shape for Property-Setting:${operation.id}`);
                     throw new MyError();
@@ -237,11 +258,28 @@ export class PlayBack {
                     shape.getAllShapes(sub_shapes);
                     sub_shapes = unique(sub_shapes);
 
-                    sub_shapes.forEach(x => x.show());
+                    sub_shapes.forEach(
+                        /**
+                         * @brief 対象を画面に表示する。
+                         * @param x 図形の処理対象。
+                         */
+                        x => x.show());
                     new_shapes = unique(new_shapes.concat(sub_shapes));
 
-                    const named_sub_shapes = sub_shapes.filter(x => isShape(x) && x.name != "") as Shape[];
-                    named_sub_shapes.forEach(x => named_all_shape_map.set(x.name, x));
+                    const named_sub_shapes = sub_shapes.filter(
+                        /**
+                         * @brief 抽出条件を満たす要素を判定する。
+                         * @param x 図形の処理対象。
+                         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        x => isShape(x) && x.name != "") as Shape[];
+                    named_sub_shapes.forEach(
+                        /**
+                         * @brief 列挙した各要素に処理を適用する。
+                         * @param x 図形の処理対象。
+                         * @return 対象のキーと値を組み合わせた対応表。
+                         */
+                        x => named_all_shape_map.set(x.name, x));
 
                     // shape.allShapes().forEach(x => x.show());
 
@@ -261,7 +299,12 @@ export class PlayBack {
             view.dirty = true;
         }
 
-        new_shapes.forEach(x => {x.show(); x.setMode(ShapeMode.none); });
+        new_shapes.forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 図形要素の処理対象。
+             */
+            x => {x.show(); x.setMode(ShapeMode.none); });
 
         this.env.playback.View__isPlayBack = false;
 
@@ -271,7 +314,12 @@ export class PlayBack {
 }
 
 /**
- * 対象の種類に応じて理由・数式・読み上げ句を表示し、関連図形を強調する。
+ * @brief 対象の種類に応じて理由・数式・読み上げ句を表示し、関連図形を強調する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param speech 読み上げる内容と発話状態。
+ * @param all_shapes 処理対象となるすべての図形。
+ * @param named_all_shape_map 名前から図形を引く対応表。
+ * @param shape 処理対象の図形。
  */
 export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], named_all_shape_map : Map<string, Shape>, shape : MathEntity){
     showProperty(env, shape, 0);
@@ -306,9 +354,20 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
             const readings = root_reading.getAllReadings();
 
             msg(`reading:${shape.constructor.name} ${text}`);
-            msg("    " + readings.map(x => `[${x.start}->${x.end}:${x.text}]`).join(" "));
+            msg("    " + readings.map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param x 1番目の比較・演算対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => `[${x.start}->${x.end}:${x.text}]`).join(" "));
 
-            speech.callback = (idx : number)=>{
+            speech.callback =
+                /**
+                 * @brief callbackイベントに応じた処理を実行する。
+                 * @param idx 対象要素の添字。
+                 */
+                (idx : number)=>{
                 for(const reading of readings){
                     if(reading.start <= idx){
 
@@ -329,7 +388,12 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
 
     await speech.waitEnd();
 
-    Array.from(highlighted.values()).forEach(x => x.readable.highlight(false));
+    Array.from(highlighted.values()).forEach(
+        /**
+         * @brief 対象の強調表示を指定した状態へ切り替える。
+         * @param x 1番目の比較・演算対象。
+         */
+        x => x.readable.highlight(false));
     speech.callback = undefined;
 
     if( isShapeEquation(shape) ||  isExprTransform(shape)){
@@ -365,5 +429,10 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
         await showFlow(speech, term, shape.latexBox.div, named_all_shape_map);
     }
 
-    all_shapes.forEach(x => {x.setMode(ShapeMode.none); });
+    all_shapes.forEach(
+        /**
+         * @brief 列挙した各要素に処理を適用する。
+         * @param x 図形要素の処理対象。
+         */
+        x => {x.setMode(ShapeMode.none); });
 }

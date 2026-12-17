@@ -1,5 +1,6 @@
 /**
- * 直線の平行を扱う。登録済みの幾何関係と選択された対象を使う。
+ * @file plane/ts/deduction/parallel_detector.ts
+ * @brief 直線の平行を扱う。登録済みの幾何関係と選択された対象を使う。
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
@@ -12,36 +13,56 @@ import { AbstractLine } from "../shape";
 import { Statement } from "../statement";
 
 /**
- * 二直線の平行を、理由と補助図形とともに表す命題。
+ * @brief 二直線の平行を、理由と補助図形とともに表す命題。
  */
 export class ParallelDetector extends Statement {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("ParallelDetector"),
             className: "ParallelDetector",
             reason: this.reason,
-            shapes: this.selectedShapes.map(x => x.id),
-            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            shapes: this.selectedShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
         };
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return this.textReading(TT("these two lines are parallel."));
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(){
         super.setRelations();
-        assert(this.selectedShapes.length == 2 && this.selectedShapes.every(x => x instanceof AbstractLine));
+        assert(this.selectedShapes.length == 2 && this.selectedShapes.every(
+            /**
+             * @brief 各要素が共通条件を満たすかを判定する。
+             * @param x 図形要素の処理対象。
+             * @return 各要素が共通条件を満たすかを表す真偽値。
+             */
+            x => x instanceof AbstractLine));
         const [ lineA, lineB ] = this.selectedShapes as AbstractLine[];
         addParallelLines(this.env, lineA, lineB);
     }
@@ -50,7 +71,11 @@ export class ParallelDetector extends Statement {
 console.log(`Loaded: parallel-detector`);
 
 /**
- * 選択した直線が登録済みの平行四辺形に対応すれば平行の命題を生成する。
+ * @brief 選択した直線が登録済みの平行四辺形に対応すれば平行の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lineA 一つ目の直線。
+ * @param lineB 二つ目の直線。
+ * @return 平行を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeParallelDetectorByParallelogram(env: Env, lineA : AbstractLine, lineB : AbstractLine) : ParallelDetector | undefined {
     const lines = [lineA, lineB];
@@ -72,7 +97,11 @@ export function makeParallelDetectorByParallelogram(env: Env, lineA : AbstractLi
 }
 
 /**
- * 交点が異なる等角の組から、対応する二直線が平行という命題を生成する。
+ * @brief 交点が異なる等角の組から、対応する二直線が平行という命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 平行を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeParallelDetectorByCorrespondingAlternateAnglesEqual(env: Env, angleA : Angle, angleB : Angle) : ParallelDetector | undefined {
     if(angleA.intersection != angleB.intersection && isEqualAngle(env, angleA, angleB)){
@@ -103,7 +132,11 @@ export function makeParallelDetectorByCorrespondingAlternateAnglesEqual(env: Env
 }
 
 /**
- * 選択角の共有直線と向きから平行の命題を生成する。補角の登録自体は検査しない。
+ * @brief 選択角の共有直線と向きから平行の命題を生成する。補角の登録自体は検査しない。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 平行を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeParallelDetectorBySupplementaryAngles(env: Env, angleA : Angle, angleB : Angle) : ParallelDetector | undefined {
     for(const [angle1, angle2] of permutation([angleA, angleB])){

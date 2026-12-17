@@ -1,5 +1,6 @@
 /**
- * 数式変形を扱う。登録済みの幾何関係と選択された対象を使う。
+ * @file plane/ts/deduction/expr_transform.ts
+ * @brief 数式変形を扱う。登録済みの幾何関係と選択された対象を使う。
  */
 import type { Env } from "../env";
 import { addEquations, divideEquation, substitute, transpose } from "@algebra";
@@ -20,12 +21,14 @@ import type { Angle } from "../dimension_symbol";
 import { addEqualAngles } from "../relations";
 
 /**
- * 数式変形の理由・選択項・変形後の式と表示を持つ要素。
+ * @brief 数式変形の理由・選択項・変形後の式と表示を持つ要素。
  */
 export class ExprTransform extends MathEntity implements EquationTextBlock {
     /**
-     * 結果と選択項を共通の数式参照表へ保存する。部分式が他の数式と共有されていても複製しない。
+     * @brief 結果と選択項を共通の数式参照表へ保存する。部分式が他の数式と共有されていても複製しない。
      * 文書全体の参照表を必要とするため、getShapeDocumentから保存器を渡して呼ぶ。
+     * @param math 数式と共有参照を保存する書込器。
+     * @return 図形の属性と参照を保存するJSONデータ。
      */
     override toJson(math?: MathGraphWriter): MathEntityJSON {
         if (!math) {
@@ -37,50 +40,64 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
             reason: this.reason,
             equation: this.equation.str(),
             equationTerm: math.reference(this.equation),
-            terms: this.terms.map(term => math.reference(term)),
-            equalAngles: this.equalAngles.map(angle => angle.id),
+            terms: this.terms.map(
+                /**
+                 * @brief 参照番号を先に割り当ててから辺を保存し、親参照や複製元の循環にも対応する。
+                 * @param term 処理対象の数式の項。
+                 * @return 計算または取得した数値。
+                 */
+                term => math.reference(term)),
+            equalAngles: this.equalAngles.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param angle 処理対象の角。
+                 * @return 生成または取得した文字列。
+                 */
+                angle => angle.id),
             textBlock: this.textBlock.id,
         };
     }
     /**
-     * 成立根拠を表す理由番号。
+     * @brief 成立根拠を表す理由番号。
      */
     reason : ExprTransformReason;
     /**
-     * 対象の関係を表す数式。
+     * @brief 対象の関係を表す数式。
      */
     equation : App;
     /**
-     * 選択または変形の対象となる数式の項。
+     * @brief 選択または変形の対象となる数式の項。
      */
     terms : Term[];
     /**
-     * 等式から登録した等角。後の名前変更に依存せず保存・復元するため参照を保持する。
+     * @brief 等式から登録した等角。後の名前変更に依存せず保存・復元するため参照を保持する。
      */
     equalAngles: Angle[];
     /**
-     * 説明や数式を表示する文字ブロック。
+     * @brief 説明や数式を表示する文字ブロック。
      */
     textBlock : TextBlock;
 
     /**
-     * ExprTransformの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ExprTransformの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 成立根拠を表す理由番号。
+         * @brief 成立根拠を表す理由番号。
          */
         reason : ExprTransformReason,
         /**
-         * 対象の関係を表す数式。
+         * @brief 対象の関係を表す数式。
          */
         equation : App,
         /**
-         * 選択または変形の対象となる数式の項。
+         * @brief 選択または変形の対象となる数式の項。
          */
         terms : Term[],
         /**
-         * 等式の導出時に同じ関係へ登録した角。
+         * @brief 等式の導出時に同じ関係へ登録した角。
          */
         equalAngles?: Angle[] } ){
         super(env, obj);
@@ -92,7 +109,8 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     }
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -101,7 +119,8 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -110,7 +129,7 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     }
 
     /**
-     * 保存した結果に属する等角を登録する。式の再証明や、現在の名前からの推測は行わない。
+     * @brief 保存した結果に属する等角を登録する。式の再証明や、現在の名前からの推測は行わない。
      */
     override setRelations(): void {
         super.setRelations();
@@ -120,7 +139,8 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
@@ -128,7 +148,8 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     }
 
     /**
-     * 記録した変形理由を指定の音声へ渡す。
+     * @brief 記録した変形理由を指定の音声へ渡す。
+     * @param speech 読み上げる内容と発話状態。
      */
     async speakExprTransform(speech : AbstractSpeech){
         const text = reasonMsg(this.reason);
@@ -137,14 +158,14 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
     }
 
     /**
-     * 対象を画面に表示する。
+     * @brief 対象を画面に表示する。
      */
     show(){
         this.textBlock.show();
     }
 
     /**
-     * 対象を画面から非表示にする。
+     * @brief 対象を画面から非表示にする。
      */
     hide(){
         this.textBlock.hide();
@@ -154,14 +175,21 @@ export class ExprTransform extends MathEntity implements EquationTextBlock {
 console.log(`Loaded: expr-transform`);
 
 /**
- * 対象がExprTransformのインスタンスかを判定する。
+ * @brief 対象がExprTransformのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がExprTransformのインスタンスかを表す真偽値。
  */
 export function isExprTransform(obj : any) : obj is ExprTransform {
     return obj instanceof ExprTransform;
 }
 
 /**
- * 選択項を複製した式で移項し、結果と理由を持つ変形要素を返す。
+ * @brief 選択項を複製した式で移項し、結果と理由を持つ変形要素を返す。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param term 処理対象の数式の項。
+ * @param textBlock 処理対象の文字・数式表示。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、結果と理由を持つ変形要素。
  */
 export async function makeExprTransformByTransposition(env: Env, term : Term, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform>{
     const [equation, term_cp] = term.cloneRoot();
@@ -180,7 +208,12 @@ export async function makeExprTransformByTransposition(env: Env, term : Term, te
     a = e , b = e ⇒ a = b
 */
 /**
- * 同じ式に等しい変数の等式を集め、変数どうしの等式を生成する。
+ * @brief 同じ式に等しい変数の等式を集め、変数どうしの等式を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param terms 処理対象の数式の項の並び。
+ * @param textBlocks 処理対象の文字・数式表示の並び。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、数式変形を示す導出結果。取得・生成できない場合はundefined。
  */
 export async function makeExprTransformByEquality(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const refvars : RefVar[] = [];
@@ -221,9 +254,20 @@ export async function makeExprTransformByEquality(env: Env, terms : Term[], text
         renderKatexSub(textBlocks[idx].div, roots[idx].tex());
     }
     await sleep(1000);
-    refvars.forEach(x => x.colorName = undefined);
+    refvars.forEach(
+        /**
+         * @brief 列挙した各要素に処理を適用する。
+         * @param x 1番目の比較・演算対象。
+         */
+        x => x.colorName = undefined);
 
-    const text = refvars.map(x => x.name).join(" = ");
+    const text = refvars.map(
+        /**
+         * @brief 対象を識別・表示する名前を取り出す。
+         * @param x 1番目の比較・演算対象。
+         * @return 生成または取得した文字列。
+         */
+        x => x.name).join(" = ");
     const equation = parseMath(text) as App;
 
     const equalAngles = setEqualShapes(env, refvars);
@@ -239,10 +283,21 @@ export async function makeExprTransformByEquality(env: Env, terms : Term[], text
 }
 
 /**
- * 選択した等式を辺ごとに加算し、変形結果を生成する。
+ * @brief 選択した等式を辺ごとに加算し、変形結果を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param terms 処理対象の数式の項の並び。
+ * @param textBlocks 処理対象の文字・数式表示の並び。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、数式変形を示す導出結果。取得・生成できない場合はundefined。
  */
 export async function makeExprTransformByAddEquation(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
-    const divs = textBlocks.map(x => x.div);
+    const divs = textBlocks.map(
+        /**
+         * @brief 表示に用いるdiv要素を取り出す。
+         * @param x 1番目の比較・演算対象。
+         * @return 生成または取得したdiv要素。
+         */
+        x => x.div);
     const equation = await addEquations(terms, divs, speech);
 
     const exprTransform = new ExprTransform(env, {
@@ -255,7 +310,12 @@ export async function makeExprTransformByAddEquation(env: Env, terms : Term[], t
 }
 
 /**
- * 選択した等式を使って項を代入し、変形結果を生成する。
+ * @brief 選択した等式を使って項を代入し、変形結果を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param terms 処理対象の数式の項の並び。
+ * @param textBlocks 処理対象の文字・数式表示の並び。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、数式変形を示す導出結果。取得・生成できない場合はundefined。
  */
 export async function makeExprTransformBySubstitution(env: Env, terms : Term[], textBlocks : TextBlock[], speech : Speech) : Promise<ExprTransform | undefined> {
     const equation = await substitute(terms[0], terms[1], textBlocks[0].div, textBlocks[1].div, speech);
@@ -270,7 +330,13 @@ export async function makeExprTransformBySubstitution(env: Env, terms : Term[], 
 }
 
 /**
- * 入力した式で等式の両辺を割り、変形結果を生成する。
+ * @brief 入力した式で等式の両辺を割り、変形結果を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param root 探索または変形を開始する数式のルート。
+ * @param mathText 関係を説明する数式文字列。
+ * @param textBlock 処理対象の文字・数式表示。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、数式変形を示す導出結果。取得・生成できない場合はundefined。
  */
 export async function makeExprTransformByDividingEquation(env: Env, root : App, mathText : string, textBlock : TextBlock, speech : Speech) : Promise<ExprTransform | undefined> {
     const term = parseMath(mathText);

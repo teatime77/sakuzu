@@ -1,9 +1,13 @@
-/** 推論理由の説明・画像・教材への対応と使用記録。 */
+/**
+ * @file plane/ts/deduction/reasons.ts
+ * @brief 推論理由の説明・画像・教材への対応と使用記録。
+ */
 import { MyError, TT } from "@i18n";
 import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType, TriangleCongruenceReason, TriangleQuadrilateralClass, TriangleSimilarityReason } from "../enums";
 
 /**
- * 理由番号と現在言語の読み上げ説明を対応付ける。
+ * @brief 理由番号と現在言語の読み上げ説明を対応付ける。
+ * @return 対象のキーと値を組み合わせた対応表。
  */
 function makeReasonMsgMap(){
     return new Map<number, string>([
@@ -64,12 +68,14 @@ function makeReasonMsgMap(){
 }
 
 /**
- * 理由番号から読み上げ説明を引く遅延初期化の表。
+ * @brief 理由番号から読み上げ説明を引く遅延初期化の表。
  */
 let reasonMsgMap : Map<number, string> | undefined;
 
 /**
- * 理由番号の説明を返す。説明が定義されていなければ例外を送出する。
+ * @brief 理由番号の説明を返す。説明が定義されていなければ例外を送出する。
+ * @param reason 成立根拠を表す理由番号。
+ * @return 理由番号の説明。
  */
 export function reasonMsg(reason : number) : string {
     if(reasonMsgMap == undefined){
@@ -85,7 +91,7 @@ export function reasonMsg(reason : number) : string {
 }
 
 /**
- * 推論理由から関連教材のIDへの対応。証明済み状態は表さない。
+ * @brief 推論理由から関連教材のIDへの対応。証明済み状態は表さない。
  */
 export const reasonToDoc = new Map<number, number>([
     [ ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi, 18 ],
@@ -108,7 +114,7 @@ export const reasonToDoc = new Map<number, number>([
 ]);
 
 /**
- * 操作・理由の番号からボタン画像の名前への対応。
+ * @brief 操作・理由の番号からボタン画像の名前への対応。
  */
 export const enumToImgName = new Map<number, string>([
     [ TriangleCongruenceReason.side_side_side, "side_side_side" ],

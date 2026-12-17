@@ -1,5 +1,6 @@
 /**
- * 主張入力の宣言案から実装済みAPIを参照する窓口。
+ * @file plane/ts/theorem/theorem_claim_extensions.d.ts
+ * @brief 主張入力の宣言案から実装済みAPIを参照する窓口。
  * 各宣言と仕様コメントの正本は再公開元の実装ファイルに置く。
  */
 export type {

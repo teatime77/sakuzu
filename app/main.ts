@@ -1,9 +1,8 @@
 /**
- * sakuzuの独立起動とブラウザーの操作部品を接続する。
+ * @file app/main.ts
+ * @brief sakuzuの独立起動とブラウザーの操作部品を接続する。
  * 作図・制約・推論・保存・再生の本体はplane/tsの公開APIを使う。
- * JSONファイルとローカル教材を既存の読込・再生へ渡す。
- * lessons.tsが起動時の教材グラフを作り、playback-control.tsが再生と停止を共有する。
- * 相対画像・翻訳URLのため画面はplane/index.htmlで開く。mode未指定は編集とする。
+ * 教材グラフはlessons.ts、再生の排他と停止はplayback-control.tsが担当する。
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $anchor, $button, $flex, $grid, Layout, saveBlob } from "@layout";
@@ -16,13 +15,19 @@ import { DrawingLibrary } from "./drawings";
 import "katex/dist/katex.min.css";
 import "./plane.css";
 
-/** 作図本体の例外を変更せず、独立起動時の失敗を利用者へ通知する。 */
+/**
+ * @brief 作図本体の例外を変更せず、独立起動時の失敗を利用者へ通知する。
+ * @param error 通知する例外またはエラー値。
+ */
 function reportError(error: unknown): void {
     console.error(error);
     alert(error instanceof Error ? error.message || error.name : String(error));
 }
 
-/** 既存の画面部品を並べ、初期化後にローカル教材のグラフを表示する。 */
+/**
+ * @brief 既存の画面部品を並べ、初期化後にローカル教材のグラフを表示する。
+ * @details 相対画像・翻訳URLを使うためplane/index.htmlで起動する。URLのmodeが未指定なら編集モードを設定する。
+ */
 async function start(): Promise<void> {
     const url = new URL(location.href);
     if (!url.searchParams.has("mode")) {
@@ -51,6 +56,9 @@ async function start(): Promise<void> {
                 text: "教材グラフ",
                 icon: 6,
                 title: "教材の関連図を開く",
+                /**
+                 * @brief 教材の関連図を開く操作を処理する。
+                 */
                 click: async () => {
                     lessons.show();
                 }
@@ -59,6 +67,9 @@ async function start(): Promise<void> {
                 text: "Open JSON",
                 icon: 7,
                 title: "図形または作図操作のJSONファイルを読み込む",
+                /**
+                 * @brief 図形または作図操作のJSONファイルを読み込む操作を処理する。
+                 */
                 click: async () => {
                     if (!isPlaying()) {
                         openFile.click();
@@ -70,6 +81,9 @@ async function start(): Promise<void> {
                 text: "作図を保存",
                 icon: 9,
                 title: "現在の作図に名前を付けて保存する",
+                /**
+                 * @brief 現在の作図に名前を付けて保存する操作を処理する。
+                 */
                 click: async () => {
                     try { drawings.openSave(); }
                     catch (error) { reportError(error); }
@@ -79,12 +93,18 @@ async function start(): Promise<void> {
                 text: "作図一覧",
                 icon: 10,
                 title: "保存済みの作図を一覧から選んで読み込む",
+                /**
+                 * @brief 保存済みの作図を一覧から選んで読み込む操作を処理する。
+                 */
                 click: async () => { await drawings.openList(); }
             }),
             $button({
                 text: "図形JSON保存",
                 icon: 11,
                 title: "現在の図形の状態をJSONファイルとして保存する",
+                /**
+                 * @brief 現在の図形の状態をJSONファイルとして保存する操作を処理する。
+                 */
                 click: async () => {
                     if (isPlaying()) return;
                     try {
@@ -98,6 +118,9 @@ async function start(): Promise<void> {
                 text: "Play",
                 icon: 12,
                 title: "作図操作を通常モードで再生する",
+                /**
+                 * @brief 作図操作を通常モードで再生する操作を処理する。
+                 */
                 click: async () => {
                     try {
                         await replay(env, PlayMode.normal);
@@ -111,6 +134,9 @@ async function start(): Promise<void> {
                 text: "Fast forward",
                 icon: 13,
                 title: "作図操作を早送りで再生する",
+                /**
+                 * @brief 作図操作を早送りで再生する操作を処理する。
+                 */
                 click: async () => {
                     if (Sys.playbackEnv === env) {
                         setPlayMode(env, PlayMode.fastForward);
@@ -129,6 +155,9 @@ async function start(): Promise<void> {
                 text: "Stop",
                 icon: 14,
                 title: "作図操作の再生と読み上げを停止する",
+                /**
+                 * @brief 作図操作の再生と読み上げを停止する操作を処理する。
+                 */
                 click: async () => {
                     stop(env);
                 }
@@ -162,13 +191,22 @@ async function start(): Promise<void> {
     initRelations(env);
     env.theoremSave = new TheoremSaveController(env, "public/theorems", writeTextFile);
 
-    openFile.addEventListener("change", async () => {
+    openFile.addEventListener("change",
+        /**
+         * @brief 通知されたイベントに応じて画面または状態を更新する。
+         */
+        async () => {
         const file = openFile.files?.[0];
         if (file === undefined || isPlaying() || getPlayMode(env) !== PlayMode.stop) {
             return;
         }
         try {
-            await runPlayback(env, async shouldStop => {
+            await runPlayback(env,
+                /**
+                 * @brief 呼出先から渡された値に応じて処理を実行する。
+                 * @param shouldStop 対象環境の破棄や停止要求を判定する処理。
+                 */
+                async shouldStop => {
                 const data = JSON.parse(await file.text());
                 if (shouldStop()) {
                     return;
@@ -196,7 +234,11 @@ async function start(): Promise<void> {
             openFile.value = "";
         }
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide",
+        /**
+         * @brief 通知されたイベントに応じて画面または状態を更新する。
+         */
+        () => {
         stop(env);
         for (const instance of [...Sys.envs]) instance.dispose();
         disposeSpeech();

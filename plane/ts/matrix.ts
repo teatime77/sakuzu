@@ -1,19 +1,21 @@
 /**
- * 少数の連立一次方程式を解く行列計算。
+ * @file plane/ts/matrix.ts
+ * @brief 少数の連立一次方程式を解く行列計算。
  */
 import { range, Vec2 } from "@i18n";
 
 /**
- * 数値の行列を保持する基底。実際の行列寸法は派生クラスが定める。
+ * @brief 数値の行列を保持する基底。実際の行列寸法は派生クラスが定める。
  */
 export class Mat {
     /**
-     * 行ごとの数値配列。外側が行、内側が列。
+     * @brief 行ごとの数値配列。外側が行、内側が列。
      */
     dt: (number[])[];
 
     /**
-     * Matの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Matの初期状態を、定義に必要な引数と参照から設定する。
+     * @param dt 行列の各行の値。
      */
     constructor(dt: (number[])[] | undefined = undefined){
         this.dt = this.zeroDt();
@@ -29,29 +31,45 @@ export class Mat {
     }
 
     /**
-     * 基底では寸法が決まらないため、行数・列数としてNaNを返す。
+     * @brief 基底では寸法が決まらないため、行数・列数としてNaNを返す。
+     * @return 計算または取得した数値の配列。
      */
     dim(){
         return [ NaN, NaN];
     }
 
     /**
-     * 同じ行列寸法を持つ0の二次元配列を生成する。
+     * @brief 同じ行列寸法を持つ0の二次元配列を生成する。
+     * @return 処理対象の要素を並べた配列。
      */
     zeroDt(){
         let [nrow, ncol] = this.dim();
-        return range(nrow).map(x => range(ncol).map(y => 0) );
+        return range(nrow).map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param x 1番目の比較・演算対象。
+             * @return 計算または取得した数値の配列。
+             */
+            x => range(ncol).map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param y 1番目の比較・演算対象。
+             * @return 計算または取得した数値。
+             */
+            y => 0) );
     }
 
     /**
-     * 同じ寸法の0配列からMat2を生成する。
+     * @brief 同じ寸法の0配列からMat2を生成する。
+     * @return 演算結果の行列。
      */
     zeros() : Mat {
         return new Mat2(this.zeroDt());
     }
 
     /**
-     * 現在値を持つ独立したコピーを作る。
+     * @brief 現在値を持つ独立したコピーを作る。
+     * @return 演算結果の二行二列の行列。
      */
     copy() : Mat2{
         let [nrow, ncol] = this.dim();
@@ -67,7 +85,9 @@ export class Mat {
     }
 
     /**
-     * スカラーなら全成分への積、行列なら行列積を新しい行列として返す。
+     * @brief スカラーなら全成分への積、行列なら行列積を新しい行列として返す。
+     * @param x 演算対象の行列。
+     * @return 演算結果の行列。
      */
     mul(x : Mat | number) : Mat {
         let [nrow, ncol] = this.dim();
@@ -103,32 +123,37 @@ export class Mat {
 }
 
 /**
- * 二行二列の行列。行列式・逆行列・ベクトルとの積を扱う。
+ * @brief 二行二列の行列。行列式・逆行列・ベクトルとの積を扱う。
  */
 export class Mat2 extends Mat {
     /**
-     * 行数2・列数2の組を返す。
+     * @brief 行数2・列数2の組を返す。
+     * @return 計算または取得した数値の配列。
      */
     dim(){
         return [2,2];
     }
 
     /**
-     * 二行二列の行列式を返す。
+     * @brief 二行二列の行列式を返す。
+     * @return 二行二列の行列式。
      */
     det(){
         return this.dt[0][0] * this.dt[1][1] - this.dt[0][1] * this.dt[1][0];
     }
 
     /**
-     * この行列を指定した二次元ベクトルへ掛ける。
+     * @brief この行列を指定した二次元ベクトルへ掛ける。
+     * @param v 演算対象の二次元座標またはベクトル。
+     * @return 計算または生成した二次元ベクトル。
      */
     dot(v:Vec2) : Vec2{
         return new Vec2(this.dt[0][0] * v.x + this.dt[0][1] * v.y, this.dt[1][0] * v.x + this.dt[1][1] * v.y);
     }
 
     /**
-     * 行列式を使って逆行列を生成する。非零条件はconsole.assertで確認する。
+     * @brief 行列式を使って逆行列を生成する。非零条件はconsole.assertで確認する。
+     * @return 演算結果の二行二列の行列。
      */
     inv() : Mat2 {
         const det = this.det();

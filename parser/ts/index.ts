@@ -1,5 +1,6 @@
 /**
- * 数式の字句解析・構文木・TeX表示の公開APIをまとめる。
+ * @file parser/ts/index.ts
+ * @brief 数式の字句解析・構文木・TeX表示の公開APIをまとめる。
  */
 
 export { texName, isGreek, Parser, parseMath, Variable, Rational, Term, ConstNum, App, Binding, RefVar, operator, Path } from "./parser.js";

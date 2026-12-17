@@ -1,5 +1,6 @@
 /**
- * 角の等しさを扱う。登録済みの幾何関係と選択された対象を使う。
+ * @file plane/ts/deduction/angle_equality.ts
+ * @brief 角の等しさを扱う。登録済みの幾何関係と選択された対象を使う。
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
@@ -18,11 +19,12 @@ import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
 /**
- * 二角の等しさを、理由と補助図形とともに表す命題。
+ * @brief 二角の等しさを、理由と補助図形とともに表す命題。
  */
 export class AngleEquality extends Statement {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -30,34 +32,48 @@ export class AngleEquality extends Statement {
             className: "AngleEquality",
             reason: this.reason,
             ...(this.theorem ? {theorem: this.theorem} : {}),
-            shapes: this.selectedShapes.map(x => x.id),
-            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            shapes: this.selectedShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
         };
     }
 
     /**
-     * AngleEqualityの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AngleEqualityの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 成立根拠を表す理由番号。
+         * @brief 成立根拠を表す理由番号。
          */
         reason? : number,
         /**
-         * 理由や補助条件を示す図形の並び。
+         * @brief 理由や補助条件を示す図形の並び。
          */
         auxiliaryShapes? : MathEntity[],
         /**
-         * 処理・関係の対象となる図形の並び。
+         * @brief 処理・関係の対象となる図形の並び。
          */
         shapes : MathEntity[],
         /**
-         * 関係を説明する数式文字列。
+         * @brief 関係を説明する数式文字列。
          */
         mathText? : string,
         /**
-         * 保存済み定理の適用根拠。
+         * @brief 保存済み定理の適用根拠。
          */
         theorem?: TheoremEvidenceJSON }){
         super(env, obj);
@@ -67,7 +83,8 @@ export class AngleEquality extends Statement {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         if (this.theorem) {
@@ -77,7 +94,7 @@ export class AngleEquality extends Statement {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -87,7 +104,8 @@ export class AngleEquality extends Statement {
     }
 
     /**
-     * 対象の整合条件を確認する。
+     * @brief 対象の整合条件を確認する。
+     * @return 等角を示す導出結果。取得・生成できない場合はundefined。
      */
     verify() : AngleEquality | undefined {
         let angleEquality : AngleEquality | undefined;
@@ -145,7 +163,11 @@ export class AngleEquality extends Statement {
 console.log(`Loaded: angle-equality`);
 
 /**
- * 登録済みの合同三角形に対応する角なら、等角の命題を生成する。
+ * @brief 登録済みの合同三角形に対応する角なら、等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 等角を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeAngleEqualityByCongruentTriangles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     const triangleAB = findTrianglePairByAngles(angleA, angleB, env.relations.congruentTriangles);
@@ -172,7 +194,11 @@ export function makeAngleEqualityByCongruentTriangles(env: Env, angleA : Angle, 
 }
 
 /**
- * 登録済みの相似三角形に対応する角なら、等角の命題を生成する。
+ * @brief 登録済みの相似三角形に対応する角なら、等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 等角を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeAngleEqualityBySimilarTriangles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     const triangleAB = findTrianglePairByAngles(angleA, angleB, env.relations.similarTriangles);
@@ -193,12 +219,22 @@ export function makeAngleEqualityBySimilarTriangles(env: Env, angleA : Angle, an
 }
 
 /**
- * 登録済みの二等辺三角形の底角に対応すれば等角の命題を生成する。
+ * @brief 登録済みの二等辺三角形の底角に対応すれば等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 等角を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeAngleEqualityByIsoscelesTriangleBaseAngles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     for(const [angle1, angle2] of permutation([angleA, angleB])){
         if(angle1.lineA == angle2.lineB && angle1.directionA == - angle2.directionB){
-            const triangle = env.relations.isoscelesTriangle.find(x => x.points[1] == angle1.intersection && x.points[2] == angle2.intersection);
+            const triangle = env.relations.isoscelesTriangle.find(
+                /**
+                 * @brief 検索条件に一致する要素を判定する。
+                 * @param x 1番目の比較・演算対象。
+                 * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x.points[1] == angle1.intersection && x.points[2] == angle2.intersection);
             if(triangle == undefined){
                 return undefined;
             }
@@ -220,7 +256,11 @@ export function makeAngleEqualityByIsoscelesTriangleBaseAngles(env: Env, angleA 
 }
 
 /**
- * 交点・直線・向きが対頂角の条件に合えば等角の命題を生成する。
+ * @brief 交点・直線・向きが対頂角の条件に合えば等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 等角を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeAngleEqualityByVertical_angles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     if(angleA.intersection == angleB.intersection){
@@ -252,7 +292,11 @@ export function makeAngleEqualityByVertical_angles(env: Env, angleA : Angle, ang
 }
 
 /**
- * 共通の横断線と登録済みの平行関係から等角の命題を生成する。
+ * @brief 共通の横断線と登録済みの平行関係から等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @return 等角を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeAngleEqualityByParallelLines(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
 
@@ -262,10 +306,22 @@ export function makeAngleEqualityByParallelLines(env: Env, angleA : Angle, angle
         return undefined;
     }
 
-    const cross_line = angle_lines.find(x => [ angleA.lineA, angleA.lineB ].includes(x) && [angleB.lineA, angleB.lineB].includes(x));
+    const cross_line = angle_lines.find(
+        /**
+         * @brief 検索条件に一致する要素を判定する。
+         * @param x 直線の処理対象。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => [ angleA.lineA, angleA.lineB ].includes(x) && [angleB.lineA, angleB.lineB].includes(x));
     assert(cross_line != undefined);
 
-    const parallel_lines = angle_lines.filter(x => x != cross_line);
+    const parallel_lines = angle_lines.filter(
+        /**
+         * @brief 抽出条件を満たす要素を判定する。
+         * @param x 直線の処理対象。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x != cross_line);
     assert(parallel_lines.length == 2);
 
     if(! isParallel(env, parallel_lines[0], parallel_lines[1])){
@@ -312,7 +368,12 @@ export function makeAngleEqualityByParallelLines(env: Env, angleA : Angle, angle
 }
 
 /**
- * 指定した二等分線を理由に、二角の等角の命題を生成する。
+ * @brief 指定した二等分線を理由に、二角の等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @param angle_bisector 対象の角の二等分線。
+ * @return 等角を示す導出結果。
  */
 export function makeAngleEqualityByAngleBisector(env: Env, angleA : Angle, angleB : Angle, angle_bisector : AngleBisector) : AngleEquality {
     const [ lineA, lineB ] = [ angleA.lineA, angleB.lineB ];
@@ -325,7 +386,12 @@ export function makeAngleEqualityByAngleBisector(env: Env, angleA : Angle, angle
 }
 
 /**
- * 登録済みの平行四辺形の対角に当たれば等角の命題を生成する。
+ * @brief 登録済みの平行四辺形の対角に当たれば等角の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param angleA 一つ目の角。
+ * @param angleB 二つ目の角。
+ * @param parallelogram 判定対象の四角形。
+ * @return 等角を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeAngleEqualityByParallelogramOppositeAngles(env: Env, angleA : Angle, angleB : Angle, parallelogram : Quadrilateral) : AngleEquality | undefined {
     if(! parallelogram.isParallelogram()){

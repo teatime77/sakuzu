@@ -1,12 +1,19 @@
-/** 座標・角度・数値の計算。図形を受け取る処理も、図形のクラスを実行時には参照しない。 */
+/**
+ * @file plane/ts/geometry_math.ts
+ * @brief 座標・角度・数値の計算。図形を受け取る処理も、図形のクラスを実行時には参照しない。
+ */
 import { assert, MyError, Vec2 } from "@i18n";
 import { Mat2 } from "./matrix";
 import type { AbstractLine } from "./shape";
 
-// Coordinate calculations only. Shape state, registration and UI belong to callers.
-// The projection formulas assume unit vectors for e and normal.
+// 図形の状態変更・関係登録・画面操作は呼出側が担当する。
 /**
- * 基準点と単位方向ベクトルへ指定位置を射影し、垂線の足の座標を返す。
+ * @brief 基準点と単位方向ベクトルへ指定位置を射影し、垂線の足の座標を返す。
+ * @details 方向ベクトルeは単位ベクトルであることを前提に射影する。
+ * @param position 対象位置の二次元座標。
+ * @param pos1 直線の基準点。
+ * @param e 直線の単位方向ベクトル。
+ * @return 垂線の足の座標。
  */
 export function calcFootFrom2Pos(position : Vec2, pos1 : Vec2, e : Vec2) : Vec2 {
     const v = position.sub(pos1);
@@ -18,14 +25,23 @@ export function calcFootFrom2Pos(position : Vec2, pos1 : Vec2, e : Vec2) : Vec2 
 }
 
 /**
- * 法線と基準点から直線までの垂直距離を返す。法線の長さは呼出側が定める。
+ * @brief 法線と基準点から直線までの垂直距離を返す。法線の長さは呼出側が定める。
+ * @details 単位法線を渡すと作図座標の距離になる。単位化は行わず、法線の長さに比例した値を返す。
+ * @param normal 距離計算に使う法線ベクトル。
+ * @param pointA 一つ目の点。
+ * @param position 対象位置の二次元座標。
+ * @return 法線と基準点から直線までの垂直距離。
  */
 export function distanceFromLine(normal : Vec2, pointA : Vec2, position : Vec2) : number {
     return Math.abs( normal.dot(position.sub(pointA)) );
 }
 
 /**
- * 中心・半径・円外の点から、二つの接点の座標を計算する。
+ * @brief 中心・半径・円外の点から、二つの接点の座標を計算する。
+ * @param center 円または回転の中心。
+ * @param radius 円または円弧の半径。
+ * @param position 対象位置の二次元座標。
+ * @return 円外の指定位置から引いた二本の接線の接点座標。
  */
 export function calcCirclePointTangent(center : Vec2, radius : number, position : Vec2) : [Vec2, Vec2] {
     const center_point_distance = center.distance(position);
@@ -48,14 +64,20 @@ export function calcCirclePointTangent(center : Vec2, radius : number, position 
 }
 
 /**
- * 指定位置から直線へ下ろした垂線の足を計算する。
+ * @brief 指定位置から直線へ下ろした垂線の足を計算する。
+ * @param position 対象位置の二次元座標。
+ * @param line 処理対象の直線。
+ * @return 計算または生成した二次元ベクトル。
  */
 export function calcFootOfPerpendicular(position:Vec2, line: AbstractLine) : Vec2 {
     return calcFootFrom2Pos(position, line.pointA.position, line.e);
 }
 
 /**
- * 二直線を再計算し、方向ベクトルの連立方程式から交点を求める。
+ * @brief 二直線を再計算し、方向ベクトルの連立方程式から交点を求める。
+ * @param l1 一つ目の直線。
+ * @param l2 二つ目の直線。
+ * @return 計算または生成した二次元ベクトル。
  */
 export function calcLineLineIntersection(l1 : AbstractLine, l2 : AbstractLine) : Vec2 {
     l1.calc();
@@ -86,18 +108,26 @@ export function calcLineLineIntersection(l1 : AbstractLine, l2 : AbstractLine) :
 }
 
 /**
- * ラジアンを度へ変換する。
+ * @brief ラジアンを度へ変換する。
+ * @param radian 変換元の角度。単位はラジアン。
+ * @return 度に変換した角度。
  */
 export function toDegree(radian : number) : number {
     return radian * 180 / Math.PI;
 }
 
 /**
- * 角度を相対位置へ変換し、開始角から終了角までの範囲内かを判定する。
+ * @brief 角度を相対位置へ変換し、開始角から終了角までの範囲内かを判定する。
+ * @param start 対象区間の開始値。単位は度。
+ * @param theta 判定する角度。単位は度。
+ * @param end 対象区間の終了値。単位は度。
+ * @return 角度を相対位置へ変換し、開始角から終了角までの範囲内かを表す真偽値。
  */
 export function inRange(start : number, theta : number, end : number) : boolean {
     /**
-     * 負の角度へ180を加えて範囲判定用の値にそろえる。
+     * @brief 負の角度へ180を加えて範囲判定用の値にそろえる。
+     * @param x 演算または判定の対象となる数値。
+     * @return 計算または取得した数値。
      */
     const f = (x:number)=>{ return 0 <= x ? x : 180 + x };
 
@@ -105,7 +135,9 @@ export function inRange(start : number, theta : number, end : number) : boolean 
     [ theta, end ] = [ theta - start, end - start ];
 
     /**
-     * 負の相対角度へ360を加えて一周分の範囲へそろえる。
+     * @brief 負の相対角度へ360を加えて一周分の範囲へそろえる。
+     * @param x 演算または判定の対象となる数値。
+     * @return 計算または取得した数値。
      */
     const g = (x:number)=>{ return 0 <= x ? x : 360 + x };
     [theta, end] = [ g(theta), g(end)];
@@ -115,7 +147,13 @@ export function inRange(start : number, theta : number, end : number) : boolean 
 }
 
 /**
- * 元の区間内の比率を、変換先の区間の数値へ写す。
+ * @brief 元の区間内の比率を、変換先の区間の数値へ写す。
+ * @param src_min 変換元の区間の下限。
+ * @param src_val 変換元の区間内の値。
+ * @param src_max 変換元の区間の上限。
+ * @param dst_min 変換先の区間の下限。
+ * @param dst_max 変換先の区間の上限。
+ * @return 変換先の区間へ写した値。
  */
 export function linear(src_min : number, src_val : number, src_max : number, dst_min : number, dst_max : number) : number {
     const ratio = (src_val - src_min) / (src_max - src_min);
@@ -125,7 +163,10 @@ export function linear(src_min : number, src_val : number, src_max : number, dst
 }
 
 /**
- * 二点を含む矩形の最小x・最小y・最大x・最大yを返す。
+ * @brief 二点を含む矩形の最小x・最小y・最大x・最大yを返す。
+ * @param p1 一つ目の座標。
+ * @param p2 二つ目の座標。
+ * @return 矩形の最小x・最小y・最大x・最大y。
  */
 export function MinMaxXY(p1 : Vec2, p2 : Vec2) : [number,number,number,number] {
     const min_x = Math.min(p1.x, p2.x);
@@ -138,14 +179,20 @@ export function MinMaxXY(p1 : Vec2, p2 : Vec2) : [number,number,number,number] {
 }
 
 /**
- * 負の角度へ一周分を加える。繰り返しの剰余処理は行わない。
+ * @brief 負の角度へ一周分を加える。繰り返しの剰余処理は行わない。
+ * @param theta 判定または正規化する角度。単位はラジアン。
+ * @return 負の角度に一周分を加えた値。単位はラジアン。
  */
 function normalizeAngle(theta : number) : number {
     return 0 <= theta ? theta : theta + 2 * Math.PI;
 }
 
 /**
- * 開始角からの相対角を使い、円弧の角度範囲内かを判定する。
+ * @brief 開始角からの相対角を使い、円弧の角度範囲内かを判定する。
+ * @param start 対象区間の開始値。単位はラジアン。
+ * @param theta 判定または正規化する角度。単位はラジアン。
+ * @param end 対象区間の終了値。単位はラジアン。
+ * @return 開始角からの相対角を使い、円弧の角度範囲内かを表す真偽値。
  */
 export function isBetweenAngles(start : number, theta : number, end : number ){
     theta  = normalizeAngle(theta - start);

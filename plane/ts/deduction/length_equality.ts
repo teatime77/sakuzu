@@ -1,5 +1,6 @@
 /**
- * 長さの等しさを扱う。登録済みの幾何関係と選択された対象を使う。
+ * @file plane/ts/deduction/length_equality.ts
+ * @brief 長さの等しさを扱う。登録済みの幾何関係と選択された対象を使う。
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
@@ -18,11 +19,12 @@ import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
 /**
- * 二つの寸法記号の等長を、理由と補助図形とともに表す命題。
+ * @brief 二つの寸法記号の等長を、理由と補助図形とともに表す命題。
  */
 export class LengthEquality extends Statement {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -30,34 +32,48 @@ export class LengthEquality extends Statement {
             className: "LengthEquality",
             reason: this.reason,
             ...(this.theorem ? {theorem: this.theorem} : {}),
-            shapes: this.selectedShapes.map(x => x.id),
-            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            shapes: this.selectedShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
         };
     }
 
     /**
-     * LengthEqualityの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LengthEqualityの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 成立根拠を表す理由番号。
+         * @brief 成立根拠を表す理由番号。
          */
         reason? : number,
         /**
-         * 理由や補助条件を示す図形の並び。
+         * @brief 理由や補助条件を示す図形の並び。
          */
         auxiliaryShapes? : MathEntity[],
         /**
-         * 処理・関係の対象となる図形の並び。
+         * @brief 処理・関係の対象となる図形の並び。
          */
         shapes : MathEntity[],
         /**
-         * 関係を説明する数式文字列。
+         * @brief 関係を説明する数式文字列。
          */
         mathText? : string,
         /**
-         * 保存済み定理の適用根拠。
+         * @brief 保存済み定理の適用根拠。
          */
         theorem?: TheoremEvidenceJSON }){
         super(env, obj);
@@ -66,7 +82,8 @@ export class LengthEquality extends Statement {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         if (this.theorem) {
@@ -76,7 +93,7 @@ export class LengthEquality extends Statement {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -86,7 +103,8 @@ export class LengthEquality extends Statement {
     }
 
     /**
-     * 対象の整合条件を確認する。
+     * @brief 対象の整合条件を確認する。
+     * @return 等長を示す導出結果。取得・生成できない場合はundefined。
      */
     verify() : LengthEquality | undefined {
         let lengthEquality : LengthEquality | undefined;
@@ -163,14 +181,20 @@ export class LengthEquality extends Statement {
 console.log(`Loaded: length-equality`);
 
 /**
- * 対象がLengthEqualityのインスタンスかを判定する。
+ * @brief 対象がLengthEqualityのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がLengthEqualityのインスタンスかを表す真偽値。
  */
 export function isLengthEquality(obj : any) : obj is LengthEquality {
     return obj instanceof LengthEquality;
 }
 
 /**
- * 登録済みの合同三角形の対応辺なら等長の命題を生成する。
+ * @brief 登録済みの合同三角形の対応辺なら等長の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByCongruentTriangles(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     const triangleAB = findTrianglePairByLengthSymbols(lengthSymbolA, lengthSymbolB, env.relations.congruentTriangles);
@@ -193,7 +217,11 @@ export function makeEqualLengthByCongruentTriangles(env: Env, lengthSymbolA : Le
 }
 
 /**
- * 同じ半径として登録された円弧の寸法記号なら等長の命題を生成する。
+ * @brief 同じ半径として登録された円弧の寸法記号なら等長の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByRadiiEqual(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     if(lengthSymbolA.circle != undefined && lengthSymbolB.circle != undefined && areEqualCircleArcs(env, lengthSymbolA.circle, lengthSymbolB.circle)){
@@ -209,7 +237,12 @@ export function makeEqualLengthByRadiiEqual(env: Env, lengthSymbolA : LengthSymb
 }
 
 /**
- * 二つの寸法が同じ円の半径になるなら等長の命題を生成する。
+ * @brief 二つの寸法が同じ円の半径になるなら等長の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @param circle 処理対象の円または円弧。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByCommonCircle(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, circle : CircleArc) : LengthEquality | undefined {
     const ABC = getCommonPoint(lengthSymbolA, lengthSymbolB);
@@ -231,7 +264,12 @@ export function makeEqualLengthByCommonCircle(env: Env, lengthSymbolA : LengthSy
 }
 
 /**
- * 平行関係と寸法の端点を照合し、平行線間の等長の命題を生成する。
+ * @brief 平行関係と寸法の端点を照合し、平行線間の等長の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @param parallel_lines 平行関係の対象となる直線の並び。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByParallelLines(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, parallel_lines : AbstractLine[]) : LengthEquality | undefined {
     if(!isParallel(env, parallel_lines[0], parallel_lines[1])){
@@ -263,7 +301,11 @@ export function makeEqualLengthByParallelLines(env: Env, lengthSymbolA : LengthS
 }
 
 /**
- * 登録済みの平行四辺形の対辺なら等長の命題を生成する。
+ * @brief 登録済みの平行四辺形の対辺なら等長の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByParallelogramOppositeSides(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     let points = [ lengthSymbolA.pointA, lengthSymbolA.pointB, lengthSymbolB.pointA, lengthSymbolB.pointB];
@@ -289,7 +331,11 @@ export function makeEqualLengthByParallelogramOppositeSides(env: Env, lengthSymb
 }
 
 /**
- * 平行四辺形の対角線とその交点から、二等分された等長の命題を生成する。
+ * @brief 平行四辺形の対角線とその交点から、二等分された等長の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByParallelogramDiagonalBisection(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     const parallelograms = getParallelogramsByDiagonalLengthSymbols(env, lengthSymbolA, lengthSymbolB);
@@ -297,9 +343,21 @@ export function makeEqualLengthByParallelogramDiagonalBisection(env: Env, length
         const diagonal_intersection = parallelogram.diagonalIntersection();
         if(diagonal_intersection != undefined){
             let lengthSymbol_points_pair = [lengthSymbolA.points(), lengthSymbolB.points()];
-            if(lengthSymbol_points_pair.every(x => x.includes(diagonal_intersection))){
+            if(lengthSymbol_points_pair.every(
+                /**
+                 * @brief 各要素が共通条件を満たすかを判定する。
+                 * @param x 1番目の比較・演算対象。
+                 * @return 各要素が共通条件を満たすかを表す真偽値。
+                 */
+                x => x.includes(diagonal_intersection))){
 
-                let lengthSymbol_vertices = lengthSymbol_points_pair.map(x=> x[0] == diagonal_intersection ? x[1] : x[0]);
+                let lengthSymbol_vertices = lengthSymbol_points_pair.map(
+                    /**
+                     * @brief 各要素を対応する値へ変換する。
+                     * @param x 1番目の比較・演算対象。
+                     * @return 対象の点。
+                     */
+                    x=> x[0] == diagonal_intersection ? x[1] : x[0]);
 
                 if(areSetsEqual(lengthSymbol_vertices, [parallelogram.points[0], parallelogram.points[2]]) ||
                    areSetsEqual(lengthSymbol_vertices, [parallelogram.points[1], parallelogram.points[3]]) ){
@@ -319,7 +377,11 @@ export function makeEqualLengthByParallelogramDiagonalBisection(env: Env, length
 }
 
 /**
- * 二つの寸法が同じ等長集合に登録済みなら、その関係を示す命題を生成する。
+ * @brief 二つの寸法が同じ等長集合に登録済みなら、その関係を示す命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param lengthSymbolA 一つ目の長さを表す寸法記号。
+ * @param lengthSymbolB 二つ目の長さを表す寸法記号。
+ * @return 等長を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeEqualLengthByEquivalenceClass(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     if(lengthSymbolA.isEqual(lengthSymbolB)){

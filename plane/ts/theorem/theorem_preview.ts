@@ -1,4 +1,7 @@
-/** 専用Envによる定理の表示と、図形・ラベルをまとめた画面変換。 */
+/**
+ * @file plane/ts/theorem/theorem_preview.ts
+ * @brief 専用Envによる定理の表示と、図形・ラベルをまとめた画面変換。
+ */
 import { Vec2 } from "@i18n";
 import { $grid, setButtonIcon } from "@layout";
 import type { Grid } from "@layout";
@@ -11,38 +14,41 @@ import { loadShapesJSON } from "../shape_storage";
 import type { TheoremDocumentJSON } from "./theorem_document";
 import type { TheoremBrowserController } from "./theorem_browser";
 
-/** 画面中央を原点とする直交変換。反転ボタンは現在の表示の上下・左右を反転する。 */
+/**
+ * @brief 画面中央を原点とする直交変換。反転ボタンは現在の表示の上下・左右を反転する。
+ */
 export class TheoremPreviewTransform {
     /**
-     * 表示変換の横方向成分のx係数。
+     * @brief 表示変換の横方向成分のx係数。
      */
     private a = 1;
     /**
-     * 表示変換の縦方向成分のx係数。
+     * @brief 表示変換の縦方向成分のx係数。
      */
     private b = 0;
     /**
-     * 表示変換の横方向成分のy係数。
+     * @brief 表示変換の横方向成分のy係数。
      */
     private c = 0;
     /**
-     * 表示変換の縦方向成分のy係数。
+     * @brief 表示変換の縦方向成分のy係数。
      */
     private d = 1;
     /**
-     * 表示変換の線形成分を単位行列へ戻す。
+     * @brief 表示変換の線形成分を単位行列へ戻す。
      */
     reset(): void { this.a = this.d = 1; this.b = this.c = 0; }
     /**
-     * 表示変換を左右反転する。
+     * @brief 表示変換を左右反転する。
      */
     flipHorizontal(): void { this.a *= -1; this.c *= -1; }
     /**
-     * 表示変換を上下反転する。
+     * @brief 表示変換を上下反転する。
      */
     flipVertical(): void { this.b *= -1; this.d *= -1; }
     /**
-     * ラジアン指定の回転を現在の表示変換へ合成する。
+     * @brief ラジアン指定の回転を現在の表示変換へ合成する。
+     * @param angle 対象の角度。
      */
     rotate(angle: number): void {
         const cosine = Math.cos(angle), sine = Math.sin(angle);
@@ -50,26 +56,44 @@ export class TheoremPreviewTransform {
         this.a = cosine * a - sine * b; this.b = sine * a + cosine * b;
         this.c = cosine * c - sine * d; this.d = sine * c + cosine * d;
     }
-    /** 回転後も画面の四隅が表示枠に収まる倍率。モデル座標は変更しない。 */
+    /**
+     * @brief 回転後も画面の四隅が表示枠に収まる倍率。モデル座標は変更しない。
+     * @param width 対象領域の横幅。
+     * @param height 対象領域の高さ。
+     * @return 計算または取得した数値。
+     */
     private scale(width: number, height: number): number {
         return Math.min(1, width / (Math.abs(this.a) * width + Math.abs(this.c) * height), height / (Math.abs(this.b) * width + Math.abs(this.d) * height));
     }
     /**
-     * 中央基準の線形変換と縮尺を使い、canvas位置を表示位置へ変換する。
+     * @brief 中央基準の線形変換と縮尺を使い、canvas位置を表示位置へ変換する。
+     * @param point 対象の点。
+     * @param width 対象領域の横幅。
+     * @param height 対象領域の高さ。
+     * @return 計算または生成した二次元ベクトル。
      */
     toScreen(point: Vec2, width: number, height: number): Vec2 {
         const x = point.x - width / 2, y = point.y - height / 2, scale = this.scale(width, height);
         return new Vec2(width / 2 + scale * (this.a * x + this.c * y), height / 2 + scale * (this.b * x + this.d * y));
     }
     /**
-     * 表示変換の逆行列と縮尺からcanvas内の元の位置を求める。
+     * @brief 表示変換の逆行列と縮尺からcanvas内の元の位置を求める。
+     * @param point 対象の点。
+     * @param width 対象領域の横幅。
+     * @param height 対象領域の高さ。
+     * @return 計算または生成した二次元ベクトル。
      */
     fromScreen(point: Vec2, width: number, height: number): Vec2 {
         const scale = this.scale(width, height), x = (point.x - width / 2) / scale, y = (point.y - height / 2) / scale;
         const determinant = this.a * this.d - this.b * this.c;
         return new Vec2(width / 2 + (this.d * x - this.c * y) / determinant, height / 2 + (-this.b * x + this.a * y) / determinant);
     }
-    /** 中央を軸にした反転・回転・枠に収める倍率を、平行移動を含む行列として固定する。 */
+    /**
+     * @brief 中央を軸にした反転・回転・枠に収める倍率を、平行移動を含む行列として固定する。
+     * @param width 対象領域の横幅。
+     * @param height 対象領域の高さ。
+     * @return モデル座標からcanvasのピクセル座標への変換。
+     */
     snapshot(width: number, height: number): CanvasDisplayTransform {
         if (![width, height].every(Number.isFinite) || width <= 0 || height <= 0) throw new Error("表示枠には正の大きさが必要です。");
         const scale = this.scale(width, height);
@@ -79,7 +103,10 @@ export class TheoremPreviewTransform {
         return Object.freeze(matrix);
     }
     /**
-     * 現在の線形変換と縮尺をCSSのmatrix表現で返す。
+     * @brief 現在の線形変換と縮尺をCSSのmatrix表現で返す。
+     * @param width 対象領域の横幅。
+     * @param height 対象領域の高さ。
+     * @return 生成または取得した文字列。
      */
     css(width: number, height: number): string {
         const scale = this.scale(width, height);
@@ -87,145 +114,157 @@ export class TheoremPreviewTransform {
     }
 }
 
-/** 作図を操作できる、画面右下に固定したプレビューポップアップ。 */
+/**
+ * @brief 作図を操作できる、画面右下に固定したプレビューポップアップ。
+ */
 export class TheoremPreviewPane {
     /**
-     * この対象が属する作図環境。
+     * @brief この対象が属する作図環境。
      */
     readonly env = new Env();
     /**
-     * この環境の画面部品。
+     * @brief この環境の画面部品。
      */
     readonly plane: Plane;
     /**
-     * 処理の起点となるルート。
+     * @brief 処理の起点となるルート。
      */
     readonly root: Grid;
     /**
-     * プレビューの回転・反転を保持する表示変換。
+     * @brief プレビューの回転・反転を保持する表示変換。
      */
     readonly transform = new TheoremPreviewTransform();
     /**
-     * 定理の説明と主張を表示する領域。
+     * @brief 定理の説明と主張を表示する領域。
      */
     private readonly description = document.createElement("div");
     /**
-     * 操作の進行や状態を知らせる表示要素。
+     * @brief 操作の進行や状態を知らせる表示要素。
      */
     private readonly status = document.createElement("p");
     /**
-     * 定理と作図の対応の組を表示するリスト。
+     * @brief 定理と作図の対応の組を表示するリスト。
      */
     private readonly pairs = document.createElement("ol");
     /**
-     * ダイアログの内容として表示するUI部品。
+     * @brief ダイアログの内容として表示するUI部品。
      */
     private readonly content = document.createElement("div");
     /**
-     * プレビューのサイズ変更を開始する操作部品。
+     * @brief プレビューのサイズ変更を開始する操作部品。
      */
     private readonly resizeHandle = document.createElement("button");
     /**
-     * この対象に登録したイベントをまとめて解除する制御器。
+     * @brief この対象に登録したイベントをまとめて解除する制御器。
      */
     private readonly events = new AbortController();
     /**
-     * 画面とモデルの操作をまとめる制御器。
+     * @brief 画面とモデルの操作をまとめる制御器。
      */
     private controller?: TheoremBrowserController;
     /**
-     * 一意な対応を使って前提確認・結論登録へ進むボタン。
+     * @brief 一意な対応を使って前提確認・結論登録へ進むボタン。
      */
-    private readonly applyButton = this.button("定理を適用", () => this.controller?.applySelectedTheorem(), 28, "前提を確認して保存済み定理を作図に適用する");
+    private readonly applyButton = this.button("定理を適用",
+        /**
+         * @brief 一意な対応で前提を確認し、適用を一回の取り消し可能な操作として確定する。
+         * @return 一意な対応で前提を確認し、適用を一回の取り消し可能な操作として確定した結果。
+         */
+        () => this.controller?.applySelectedTheorem(), 28, "前提を確認して保存済み定理を作図に適用する");
     /**
-     * プレビューEnvと画面の初期化完了を待つPromise。
+     * @brief プレビューEnvと画面の初期化完了を待つPromise。
      */
     private ready?: Promise<void>;
     /**
-     * プレビューへの図形読込を順に実行する待機列。
+     * @brief プレビューへの図形読込を順に実行する待機列。
      */
     private loadQueue = Promise.resolve();
     /**
-     * 古い非同期の表示更新を無効にする世代番号。
+     * @brief 古い非同期の表示更新を無効にする世代番号。
      */
     private generation = 0;
     /**
-     * 終了処理が済んでいるかどうか。
+     * @brief 終了処理が済んでいるかどうか。
      */
     private disposed = false;
     /**
-     * 回転ドラッグのポインターID・開始位置・直前位置・移動状態。
+     * @brief 回転ドラッグのポインターID・開始位置・直前位置・移動状態。
      */
     private drag?: {
         /**
-         * 参照や識別に用いるID。
+         * @brief 参照や識別に用いるID。
          */
         id: number;
         /**
-         * 横方向の座標成分。
+         * @brief 横方向の座標成分。
          */
         x: number;
         /**
-         * 縦方向の座標成分。
+         * @brief 縦方向の座標成分。
          */
         y: number;
         /**
-         * 直前のポインターの横位置。
+         * @brief 直前のポインターの横位置。
          */
         lastX: number;
         /**
-         * 直前のポインターの縦位置。
+         * @brief 直前のポインターの縦位置。
          */
         lastY: number;
         /**
-         * クリックを超えるドラッグ移動が始まったかどうか。
+         * @brief クリックを超えるドラッグ移動が始まったかどうか。
          */
         moved: boolean };
     /**
-     * ドラッグ直後のクリックを選択へ渡さないための状態。
+     * @brief ドラッグ直後のクリックを選択へ渡さないための状態。
      */
     private suppressClick = false;
     /**
-     * 利用者が指定したプレビューの幅と高さ。
+     * @brief 利用者が指定したプレビューの幅と高さ。
      */
     private popupSize?: {
         /**
-         * 表示領域の横幅。
+         * @brief 表示領域の横幅。
          */
         width: number;
         /**
-         * 表示領域の高さ。
+         * @brief 表示領域の高さ。
          */
         height: number };
     /**
-     * サイズ変更のポインターIDと開始時の位置・寸法。
+     * @brief サイズ変更のポインターIDと開始時の位置・寸法。
      */
     private resizing?: {
         /**
-         * 参照や識別に用いるID。
+         * @brief 参照や識別に用いるID。
          */
         id: number;
         /**
-         * 横方向の座標成分。
+         * @brief 横方向の座標成分。
          */
         x: number;
         /**
-         * 縦方向の座標成分。
+         * @brief 縦方向の座標成分。
          */
         y: number;
         /**
-         * 表示領域の横幅。
+         * @brief 表示領域の横幅。
          */
         width: number;
         /**
-         * 表示領域の高さ。
+         * @brief 表示領域の高さ。
          */
         height: number };
 
     /**
-     * TheoremPreviewPaneの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TheoremPreviewPaneの初期状態を、定義に必要な引数と参照から設定する。
+     * @param host プレビュー画面を取り付ける親要素。
      */
-    constructor(/** プレビュー画面を取り付ける親要素。 */ readonly host: HTMLElement) {
+    constructor(
+        /**
+         * @brief プレビュー画面を取り付ける親要素。
+         */
+         readonly host: HTMLElement) {
         this.env.readOnly = true;
         this.plane = new Plane(this.env);
         this.root = $grid({ columns: "720px", rows: "360px", children: [this.plane.canvas_block] });
@@ -246,14 +285,45 @@ export class TheoremPreviewPane {
         });
         const controls = document.createElement("div");
         controls.className = "icon-toolbar";
-        controls.append(this.button("上下反転", () => { this.transform.flipVertical(); this.updateTransform(); }, 34, "定理の図を上下に反転する"),
-            this.button("左右反転", () => { this.transform.flipHorizontal(); this.updateTransform(); }, 35, "定理の図を左右に反転する"),
-            this.button("表示をリセット", () => { this.transform.reset(); this.updateTransform(); }, 36, "定理の図の回転・反転を元に戻す"),
-            this.button("対応を探索", () => { void this.controller?.searchGraph(); }, 37, "定理と作図の図形の対応を探索する"),
+        controls.append(this.button("上下反転",
+            /**
+             * @brief 呼出先から渡された値に応じて処理を実行する。
+             */
+            () => { this.transform.flipVertical(); this.updateTransform(); }, 34, "定理の図を上下に反転する"),
+            this.button("左右反転",
+                /**
+                 * @brief 呼出先から渡された値に応じて処理を実行する。
+                 */
+                () => { this.transform.flipHorizontal(); this.updateTransform(); }, 35, "定理の図を左右に反転する"),
+            this.button("表示をリセット",
+                /**
+                 * @brief 呼出先から渡された値に応じて処理を実行する。
+                 */
+                () => { this.transform.reset(); this.updateTransform(); }, 36, "定理の図の回転・反転を元に戻す"),
+            this.button("対応を探索",
+                /**
+                 * @brief 呼出先から渡された値に応じて処理を実行する。
+                 */
+                () => { void this.controller?.searchGraph(); }, 37, "定理と作図の図形の対応を探索する"),
             this.applyButton,
-            this.button("探索結果を解除", () => this.controller?.invalidateMatching(), 38, "探索結果の表示と追加指定の待機を取り消す"),
-            this.button("作図画面へ", () => this.controller?.drawingEnv.root?.div.scrollIntoView({ block: "start", inline: "nearest" }), 39, "作図画面の位置へ移動する"),
-            this.button("対応指定を終了", () => this.controller?.closePreview(), 40, "プレビューを閉じて対応指定を終了する"));
+            this.button("探索結果を解除",
+                /**
+                 * @brief 表示や事前対応の変更時に、結果と追加指定の待機を取り消す。
+                 * @return 表示や事前対応の変更時に、結果と追加指定の待機を取り消す結果。
+                 */
+                () => this.controller?.invalidateMatching(), 38, "探索結果の表示と追加指定の待機を取り消す"),
+            this.button("作図画面へ",
+                /**
+                 * @brief 呼出先から渡された値に応じて処理を実行する。
+                 * @return 呼出先から渡された値に応じて処理を実行した結果。
+                 */
+                () => this.controller?.drawingEnv.root?.div.scrollIntoView({ block: "start", inline: "nearest" }), 39, "作図画面の位置へ移動する"),
+            this.button("対応指定を終了",
+                /**
+                 * @brief 照合・非同期読込・選択を無効化し、プレビューを隠して通常作図へ戻る。
+                 * @return 照合・非同期読込・選択を無効化し、プレビューを隠して通常作図へ戻る結果。
+                 */
+                () => this.controller?.closePreview(), 40, "プレビューを閉じて対応指定を終了する"));
         const help = document.createElement("p");
         help.textContent = "定理側の寸法記号・角度・点をクリックし、作図側の同じ種類をクリックしてください。画面のドラッグで中央を軸に回転します。";
         this.status.setAttribute("role", "status");
@@ -261,12 +331,23 @@ export class TheoremPreviewPane {
         this.host.append(this.content, this.resizeHandle);
         Object.assign(this.root.div.style, { position: "relative", overflow: "hidden", border: "0", padding: "0", touchAction: "none" });
         Object.assign(this.plane.canvas_block.div.style, { position: "absolute", left: "0", top: "0", border: "0", padding: "0", transformOrigin: "50% 50%" });
-        this.env.canvasPixelFromEvent = event => {
+        this.env.canvasPixelFromEvent =
+            /**
+             * @brief canvasPixelFromEventイベントに応じた処理を実行する。
+             * @param event 操作位置や入力内容を持つイベント。
+             * @return 計算または生成した二次元ベクトル。
+             */
+            event => {
             const rect = this.root.div.getBoundingClientRect();
             return this.transform.fromScreen(new Vec2(event.clientX - rect.left, event.clientY - rect.top), this.root.div.clientWidth, this.root.div.clientHeight);
         };
         const signal = this.events.signal;
-        this.resizeHandle.addEventListener("pointerdown", event => {
+        this.resizeHandle.addEventListener("pointerdown",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param event 操作位置や入力内容を持つイベント。
+             */
+            event => {
             if (event.button !== 0 || !event.isPrimary) return;
             this.cancelDrag();
             const style = getComputedStyle(this.host);
@@ -274,7 +355,12 @@ export class TheoremPreviewPane {
             this.resizeHandle.setPointerCapture(event.pointerId);
             event.preventDefault(); event.stopPropagation();
         }, { signal });
-        this.resizeHandle.addEventListener("pointermove", event => {
+        this.resizeHandle.addEventListener("pointermove",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param event 操作位置や入力内容を持つイベント。
+             */
+            event => {
             const resizing = this.resizing;
             if (!resizing || resizing.id !== event.pointerId) return;
             this.popupSize = {
@@ -285,22 +371,38 @@ export class TheoremPreviewPane {
             event.preventDefault(); event.stopPropagation();
         }, { signal });
         /**
-         * 同じポインターの操作終了なら、サイズ変更の捕捉と状態を解除する。
+         * @brief 同じポインターの操作終了なら、サイズ変更の捕捉と状態を解除する。
+         * @param event 操作位置や入力内容を持つイベント。
          */
         const endResize = (event: PointerEvent): void => {
             if (this.resizing?.id === event.pointerId) this.cancelResize();
         };
         window.addEventListener("pointerup", endResize, { capture: true, signal });
         window.addEventListener("pointercancel", endResize, { capture: true, signal });
-        this.resizeHandle.addEventListener("lostpointercapture", () => { this.resizing = undefined; }, { signal });
-        this.root.div.addEventListener("pointerdown", event => {
+        this.resizeHandle.addEventListener("lostpointercapture",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             */
+            () => { this.resizing = undefined; }, { signal });
+        this.root.div.addEventListener("pointerdown",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param event 操作位置や入力内容を持つイベント。
+             */
+            event => {
             if (event.button !== 0 || !event.isPrimary) return;
             this.suppressClick = false;
             this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, moved: false };
         }, { capture: true, signal });
-        this.root.div.addEventListener("pointermove", event => this.rotateDrag(event), { capture: true, signal });
+        this.root.div.addEventListener("pointermove",
+            /**
+             * @brief 移動しきい値を超えたドラッグを画面中央基準の回転へ反映する。
+             * @param event 操作位置や入力内容を持つイベント。
+             */
+            event => this.rotateDrag(event), { capture: true, signal });
         /**
-         * 回転ドラッグを終了し、移動があれば直後のクリックを抑止する。
+         * @brief 回転ドラッグを終了し、移動があれば直後のクリックを抑止する。
+         * @param event 操作位置や入力内容を持つイベント。
          */
         const endDrag = (event: PointerEvent): void => {
             if (this.drag?.id !== event.pointerId) return;
@@ -310,41 +412,82 @@ export class TheoremPreviewPane {
         };
         window.addEventListener("pointerup", endDrag, { capture: true, signal });
         window.addEventListener("pointercancel", endDrag, { capture: true, signal });
-        window.addEventListener("blur", () => { this.cancelDrag(); this.cancelResize(); }, { signal });
-        this.root.div.addEventListener("click", event => {
+        window.addEventListener("blur",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             */
+            () => { this.cancelDrag(); this.cancelResize(); }, { signal });
+        this.root.div.addEventListener("click",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param event 操作位置や入力内容を持つイベント。
+             */
+            event => {
             if (!this.suppressClick) return;
             this.suppressClick = false;
             event.preventDefault(); event.stopImmediatePropagation();
         }, { capture: true, signal });
-        window.addEventListener("resize", () => { requestAnimationFrame(() => { if (!this.disposed && !this.host.hidden) this.layout(); }); }, { signal });
+        window.addEventListener("resize",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             */
+            () => { requestAnimationFrame(
+            /**
+             * @brief 次の描画タイミングで表示を更新する。
+             */
+            () => { if (!this.disposed && !this.host.hidden) this.layout(); }); }, { signal });
     }
 
     /**
-     * 対応指定と判定を操作する制御器を接続する。
+     * @brief 対応指定と判定を操作する制御器を接続する。
+     * @param controller 操作対象の定理画面を管理する制御器。
      */
     connect(controller: TheoremBrowserController): void { this.controller = controller; }
 
-    /** モデルから表示枠内への変換。探索はこのコピーを使い、CSSの文字列を解釈しない。 */
+    /**
+     * @brief モデルから表示枠内への変換。探索はこのコピーを使い、CSSの文字列を解釈しない。
+     * @return モデル座標からcanvasのピクセル座標への変換。
+     */
     captureDisplayTransform(): CanvasDisplayTransform {
         if (this.disposed || this.host.hidden) throw new Error("定理の図形を表示してください。");
         return composeDisplayTransforms(this.transform.snapshot(this.root.div.clientWidth, this.root.div.clientHeight),
             getCanvasDisplayTransform(this.env));
     }
 
-    /** 反転・回転・リサイズ・表示範囲の変更後に、古い探索結果を使わないための照合。 */
+    /**
+     * @brief 反転・回転・リサイズ・表示範囲の変更後に、古い探索結果を使わないための照合。
+     * @param snapshot 復元するcanvasの表示変換。
+     * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isDisplayTransformCurrent(snapshot: CanvasDisplayTransform): boolean {
         if (this.disposed || this.host.hidden || !this.env.view) return false;
         try {
             const current = this.captureDisplayTransform();
-            return current.every((value, index) => value === snapshot[index]);
+            return current.every(
+                /**
+                 * @brief 各要素が共通条件を満たすかを判定する。
+                 * @param value 判定・変換・設定の対象となる値。
+                 * @param index 対象要素の添字。
+                 * @return 各要素が共通条件を満たすかを表す真偽値。
+                 */
+                (value, index) => value === snapshot[index]);
         }
         catch { return false; }
     }
 
     /**
-     * 指定した画像・説明・操作を持つプレビューのボタンを生成する。
+     * @brief 指定した画像・説明・操作を持つプレビューのボタンを生成する。
+     * @param text 処理対象の文字列。
+     * @param action 実行する処理。
+     * @param icon ツール画像を指定するアイコン番号。
+     * @param description 対象を説明する文字列。
+     * @return 生成または取得したbutton要素。
      */
-    private button(text: string, action: () => void, icon: number, description: string): HTMLButtonElement {
+    private button(text: string, action:
+        /**
+         * @brief 呼出元から値を受け取る関数の型を定義する。
+         */
+        () => void, icon: number, description: string): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
         setButtonIcon(button, icon, `${text}：${description}`);
@@ -353,7 +496,8 @@ export class TheoremPreviewPane {
     }
 
     /**
-     * 移動しきい値を超えたドラッグを画面中央基準の回転へ反映する。
+     * @brief 移動しきい値を超えたドラッグを画面中央基準の回転へ反映する。
+     * @param event 操作位置や入力内容を持つイベント。
      */
     private rotateDrag(event: PointerEvent): void {
         const drag = this.drag;
@@ -373,7 +517,7 @@ export class TheoremPreviewPane {
     }
 
     /**
-     * 既存の照合を無効化し、canvas領域へCSSの表示変換を適用する。
+     * @brief 既存の照合を無効化し、canvas領域へCSSの表示変換を適用する。
      */
     private updateTransform(): void {
         this.controller?.invalidateMatching();
@@ -381,7 +525,7 @@ export class TheoremPreviewPane {
     }
 
     /**
-     * ウィンドウとポップアップの寸法に合わせてプレビューの配置を更新する。
+     * @brief ウィンドウとポップアップの寸法に合わせてプレビューの配置を更新する。
      */
     private layout(): void {
         const width = Math.max(1, Math.min(this.popupSize?.width ?? 720, window.innerWidth - 50));
@@ -394,10 +538,21 @@ export class TheoremPreviewPane {
         this.updateTransform();
     }
 
-    /** 専用Envだけへ開始図形を復元する。非同期表示は順に実行し、古い要求は表示しない。 */
+    /**
+     * @brief 専用Envだけへ開始図形を復元する。非同期表示は順に実行し、古い要求は表示しない。
+     * @param theorem 適用または検査する定理文書。
+     */
     show(theorem: TheoremDocumentJSON): Promise<void> {
         const generation = ++this.generation;
-        const action = this.loadQueue.catch(() => {}).then(async () => {
+        const action = this.loadQueue.catch(
+            /**
+             * @brief 非同期処理の失敗を受け取って処理する。
+             */
+            () => {}).then(
+            /**
+             * @brief 非同期処理の結果を受け取り、後続処理を実行する。
+             */
+            async () => {
             if (this.disposed || generation !== this.generation) return;
             this.transform.reset();
             this.host.hidden = false;
@@ -420,24 +575,35 @@ export class TheoremPreviewPane {
     }
 
     /**
-     * 選択・対応・照合結果・エラーを説明とボタンへ反映する。
+     * @brief 選択・対応・照合結果・エラーを説明とボタンへ反映する。
      */
     update(): void {
         if (!this.controller) return;
         this.applyButton.disabled = !this.controller.canApply;
         const pending = this.controller.pendingTheoremTarget;
         this.status.textContent = this.controller.errorMessage ?? this.controller.matchingMessage ?? (pending ? `定理側 [${pending.id}] を選択中です。作図側をクリックしてください。` : "定理側の対象を選んでください。対応の指定後、「対応を探索」を押してください。");
-        this.pairs.replaceChildren(...this.controller.correspondences.map(pair => {
+        this.pairs.replaceChildren(...this.controller.correspondences.map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param pair 定理側と作図側の図形の対応。
+             * @return 各要素を対応する値へ変換した結果。
+             */
+            pair => {
             const item = document.createElement("li");
             item.className = "icon-correspondence";
             item.append(`${pair.kind === "point" ? "点" : pair.kind === "angle" ? "角度" : "寸法記号"}: 定理 [${pair.theoremId}] → 作図 [${pair.drawingId}] `,
-                this.button("解除", () => this.controller?.removeCorrespondence(pair.theoremId), 41, "この一組の対応を削除する"));
+                this.button("解除",
+                    /**
+                     * @brief 指定した定理要素の対応を外し、照合結果と表示を更新する。
+                     * @return 指定した定理要素の対応を外し、照合結果と表示を更新した結果。
+                     */
+                    () => this.controller?.removeCorrespondence(pair.theoremId), 41, "この一組の対応を削除する"));
             return item;
         }));
     }
 
     /**
-     * 回転ドラッグの状態とポインター捕捉を解除する。
+     * @brief 回転ドラッグの状態とポインター捕捉を解除する。
      */
     private cancelDrag(): void {
         const drag = this.drag;
@@ -445,7 +611,7 @@ export class TheoremPreviewPane {
         if (drag && this.root.div.hasPointerCapture(drag.id)) this.root.div.releasePointerCapture(drag.id);
     }
     /**
-     * サイズ変更の状態とポインター捕捉を解除する。
+     * @brief サイズ変更の状態とポインター捕捉を解除する。
      */
     private cancelResize(): void {
         const resizing = this.resizing;
@@ -453,16 +619,24 @@ export class TheoremPreviewPane {
         if (resizing && this.resizeHandle.hasPointerCapture(resizing.id)) this.resizeHandle.releasePointerCapture(resizing.id);
     }
     /**
-     * 対象を画面から非表示にする。
+     * @brief 対象を画面から非表示にする。
      */
     hide(): void { this.generation++; this.cancelDrag(); this.cancelResize(); this.host.hidden = true; }
     /**
-     * 入力イベントと画面を取り除き、初期化完了後も含めてプレビューEnvを終了する。
+     * @brief 入力イベントと画面を取り除き、初期化完了後も含めてプレビューEnvを終了する。
      */
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true; this.hide(); this.events.abort();
-        if (this.ready) void this.ready.then(() => this.env.dispose(), () => this.env.dispose());
+        if (this.ready) void this.ready.then(
+            /**
+             * @brief 再生・音声・イベント・補助画面を終了し、DOMと共有環境一覧からこの作図を外す。
+             */
+            () => this.env.dispose(),
+            /**
+             * @brief 再生・音声・イベント・補助画面を終了し、DOMと共有環境一覧からこの作図を外す。
+             */
+            () => this.env.dispose());
         else this.env.dispose();
         this.host.remove();
     }

@@ -1,5 +1,6 @@
 /**
- * HTML部品とグリッド配置を組み合わせるUI部品群。寸法計算はi18n/ts/ui.tsを使う。
+ * @file layout/ts/main.ts
+ * @brief HTML部品とグリッド配置を組み合わせるUI部品群。寸法計算はi18n/ts/ui.tsを使う。
  */
 
 import { assert, MyError, Vec2, msg, $div, AbstractUI, pixUI, initGrid, setMinSizeGrid, layoutGrid } from "@i18n";
@@ -13,210 +14,213 @@ import { makeControlIcon, setButtonIcon } from "./icon_button";
 
 
 /**
- * マウス操作を受け取り、非同期処理の完了を返す関数。
+ * @brief マウス操作を受け取り、非同期処理の完了を返す関数。
+ * @param ev この処理を起動したイベント。
  */
 type MouseEventCallback = (ev : MouseEvent)=>Promise<void>;
 /**
- * DOMイベントを受け取り、非同期処理の完了を返す関数。
+ * @brief DOMイベントを受け取り、非同期処理の完了を返す関数。
+ * @param ev この処理を起動したイベント。
  */
 type EventCallback = (ev : Event)=>Promise<void>;
 
 /**
- * 画面で使う標準の文字色。
+ * @brief 画面で使う標準の文字色。
  */
 export const fgColor = "white";
 /**
- * 画面で使う標準の背景色。
+ * @brief 画面で使う標準の背景色。
  */
 export const bgColor = "#003000";
 // export const bgColor = "black";
 
 /**
- * 共通モーダルダイアログの表示先。
+ * @brief 共通モーダルダイアログの表示先。
  */
 export let modalDlg : HTMLDivElement;
 
 /**
- * 文字計測の寸法に加える余裕。
+ * @brief 文字計測の寸法に加える余裕。
  */
 const TextSizeFill = 8;
 /**
- * 入力要素に設定する内側の余白。
+ * @brief 入力要素に設定する内側の余白。
  */
 const inputPadding = 4;
 
 /**
- * 部品を並べる方向。
+ * @brief 部品を並べる方向。
  */
 enum Orientation {
     /**
-     * 横方向に並べる指定。
+     * @brief 横方向に並べる指定。
      */
     horizontal,
     /**
-     * 縦方向に並べる指定。
+     * @brief 縦方向に並べる指定。
      */
     vertical,
 }
 
 /**
- * HTML部品の表示属性と配置・イベント設定。
+ * @brief HTML部品の表示属性と配置・イベント設定。
  */
 export interface Attr extends AbstractUIAttr {
     /**
-     * ボタン画像の番号。
+     * @brief ボタン画像の番号。
      */
     icon? : number;
     /**
-     * 操作や表示対象を説明する文字列。
+     * @brief 操作や表示対象を説明する文字列。
      */
     title? : string;
     /**
-     * 参照や識別に用いるID。
+     * @brief 参照や識別に用いるID。
      */
     id? : string;
     /**
-     * 部品へ設定するCSSクラス名。
+     * @brief 部品へ設定するCSSクラス名。
      */
     className? : string;
     /**
-     * この対象を含む親への参照。
+     * @brief この対象を含む親への参照。
      */
     parent? : Block;
     /**
-     * このUI部品に対応付ける任意のモデル値。
+     * @brief このUI部品に対応付ける任意のモデル値。
      */
     obj? : any;
     /**
-     * 対象を識別・表示する名前。
+     * @brief 対象を識別・表示する名前。
      */
     name? : string;
     /**
-     * 部品の配置に使うCSSのposition指定。
+     * @brief 部品の配置に使うCSSのposition指定。
      */
     position? : string;
     /**
-     * 部品の外側の余白のCSS指定。
+     * @brief 部品の外側の余白のCSS指定。
      */
     margin? : string;
     /**
-     * 描画に用いる色。
+     * @brief 描画に用いる色。
      */
     color? : string;
     /**
-     * 部品の背景色のCSS指定。
+     * @brief 部品の背景色のCSS指定。
      */
     backgroundColor? : string;
     /**
-     * 部品の枠線のCSS指定。
+     * @brief 部品の枠線のCSS指定。
      */
     borderStyle? : string;
     /**
-     * 部品の縦方向の揃え方。
+     * @brief 部品の縦方向の揃え方。
      */
     verticalAlign? : string;
     /**
-     * 部品の横方向の揃え方。
+     * @brief 部品の横方向の揃え方。
      */
     horizontalAlign? : string;
     /**
-     * 部品内の文字の揃え方。
+     * @brief 部品内の文字の揃え方。
      */
     textAlign? : string;
     /**
-     * 部品の文字サイズのCSS指定。
+     * @brief 部品の文字サイズのCSS指定。
      */
     fontSize? : string;
     /**
-     * 表示領域の横幅。
+     * @brief 表示領域の横幅。
      */
     width? : string;
     /**
-     * 表示領域の高さ。
+     * @brief 表示領域の高さ。
      */
     height? : string;
     /**
-     * 操作を無効にするかどうか。
+     * @brief 操作を無効にするかどうか。
      */
     disabled? : boolean;
     /**
-     * 部品の可視状態のCSS指定。
+     * @brief 部品の可視状態のCSS指定。
      */
     visibility? : string;
 }
 
 /**
- * HTML部品の属性・寸法・配置を共通に扱う基底クラス。
+ * @brief HTML部品の属性・寸法・配置を共通に扱う基底クラス。
  */
 export abstract class UI extends AbstractUI {
     /**
-     * 部品の識別番号を割り当てる共通カウンター。
+     * @brief 部品の識別番号を割り当てる共通カウンター。
      */
     static count : number = 0;
 
     /**
-     * 生成時に割り当てる部品の識別番号。
+     * @brief 生成時に割り当てる部品の識別番号。
      */
     idx : number;
     /**
-     * 参照や識別に用いるID。
+     * @brief 参照や識別に用いるID。
      */
     id? : string;
     /**
-     * 部品へ設定するCSSクラス名。
+     * @brief 部品へ設定するCSSクラス名。
      */
     className? : string;
     /**
-     * この対象を含む親への参照。
+     * @brief この対象を含む親への参照。
      */
     parent? : Block;
     /**
-     * このUI部品に対応付ける任意のモデル値。
+     * @brief このUI部品に対応付ける任意のモデル値。
      */
     obj? : any;
     /**
-     * 対象を識別・表示する名前。
+     * @brief 対象を識別・表示する名前。
      */
     name? : string;
     /**
-     * 部品の配置に使うCSSのposition指定。
+     * @brief 部品の配置に使うCSSのposition指定。
      */
     position? : string;
     /**
-     * 部品の外側の余白のCSS指定。
+     * @brief 部品の外側の余白のCSS指定。
      */
     margin? : string;
     /**
-     * 部品の背景色のCSS指定。
+     * @brief 部品の背景色のCSS指定。
      */
     backgroundColor? : string;
     /**
-     * 部品の枠線のCSS指定。
+     * @brief 部品の枠線のCSS指定。
      */
     borderStyle? : string;
     /**
-     * 部品の縦方向の揃え方。
+     * @brief 部品の縦方向の揃え方。
      */
     verticalAlign? : string;
     /**
-     * 部品の横方向の揃え方。
+     * @brief 部品の横方向の揃え方。
      */
     horizontalAlign? : string;
     /**
-     * 部品内の文字の揃え方。
+     * @brief 部品内の文字の揃え方。
      */
     textAlign? : string;
     /**
-     * 部品の文字サイズのCSS指定。
+     * @brief 部品の文字サイズのCSS指定。
      */
     fontSize? : string;
     /**
-     * 部品の可視状態のCSS指定。
+     * @brief 部品の可視状態のCSS指定。
      */
     visibility? : string;
 
     /**
-     * UIの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief UIの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr){
         super();
@@ -247,35 +251,39 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * 横幅が固定指定されているかを返す。
+     * @brief 横幅が固定指定されているかを返す。
+     * @return 横幅が固定指定されているかを表す真偽値。
      */
     hasFixedSizeX() : boolean {
         return this.fixedSize != undefined && !isNaN(this.fixedSize.x);
     }
 
     /**
-     * 高さが固定指定されているかを返す。
+     * @brief 高さが固定指定されているかを返す。
+     * @return 高さが固定指定されているかを表す真偽値。
      */
     hasFixedSizeY() : boolean {
         return this.fixedSize != undefined && !isNaN(this.fixedSize.y);
     }
 
     /**
-     * 基底UIでは位置の直接取得・設定に対応しないため例外を送出する。
+     * @brief 基底UIでは位置の直接取得・設定に対応しないため例外を送出する。
      */
     getPosition() : Vec2 {
         throw new MyError();
     }
 
     /**
-     * 基底UIでは位置の直接取得・設定に対応しないため例外を送出する。
+     * @brief 基底UIでは位置の直接取得・設定に対応しないため例外を送出する。
+     * @param position 対象位置の二次元座標。
      */
     setPosition(position : Vec2) : void {
         throw new MyError();
     }
 
     /**
-     * 指定属性を表示要素のスタイルへ反映し、この部品を返す。
+     * @brief 指定属性を表示要素のスタイルへ反映し、この部品を返す。
+     * @return この部品。
      */
     setStyle() : UI {
         const ele = this.html();
@@ -342,12 +350,14 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     abstract html() : HTMLElement;
 
     /**
-     * 横方向の枠と余白の合計を返す。
+     * @brief 横方向の枠と余白の合計を返す。
+     * @return 横方向の枠と余白の合計。
      */
     borderWidthPadding() : number {
         let n : number = 0;
@@ -364,7 +374,7 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * 固定寸法またはHTML要素の寸法から最小寸法を設定する。
+     * @brief 固定寸法またはHTML要素の寸法から最小寸法を設定する。
      */
     setMinSize() : void {
         let width : number | undefined;
@@ -404,7 +414,8 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * 配置に必要な最小寸法を返す。
+     * @brief 配置に必要な最小寸法を返す。
+     * @return 配置に必要な最小寸法。
      */
     getMinSize() : Vec2 {
         if(this.minSize.isNaN()){
@@ -415,7 +426,9 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * 指定した横・縦の値を位置へ反映する。
+     * @brief 指定した横・縦の値を位置へ反映する。
+     * @param x 横方向の座標成分。
+     * @param y 縦方向の座標成分。
      */
     setXY(x : number, y : number){
         const html = this.html();
@@ -427,7 +440,8 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * 最小寸法と固定寸法を考慮し、HTML要素へ割当寸法を設定する。
+     * @brief 最小寸法と固定寸法を考慮し、HTML要素へ割当寸法を設定する。
+     * @param size 横幅と高さ。
      */
     setSize(size : Vec2){
         if(size == undefined){
@@ -463,13 +477,17 @@ export abstract class UI extends AbstractUI {
     }
 
     /**
-     * 選択状態を表示する派生部品向けの拡張点。基底では処理しない。
+     * @brief 選択状態を表示する派生部品向けの拡張点。基底では処理しない。
+     * @param selected 選択状態にするかどうか。
      */
     selectUI(selected : boolean){
     }
 
     /**
-     * 割当寸法を設定し、横方向の中央揃えを考慮してHTML要素を配置する。
+     * @brief 割当寸法を設定し、横方向の中央揃えを考慮してHTML要素を配置する。
+     * @param pos 対象位置の二次元座標。
+     * @param size 横幅と高さ。
+     * @param nest 再帰処理または表示のネストの深さ。
      */
     layout(pos : Vec2, size : Vec2, nest : number){
         this.setSize(size);
@@ -481,20 +499,21 @@ export abstract class UI extends AbstractUI {
 }
 
 /**
- * 文字列と文字の描画寸法を扱う部品の基底クラス。
+ * @brief 文字列と文字の描画寸法を扱う部品の基底クラス。
  */
 export abstract class AbstractText extends UI {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string;
 
     /**
-     * AbstractTextの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AbstractTextの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string }){
         super(data);
@@ -502,14 +521,16 @@ export abstract class AbstractText extends UI {
     }
 
     /**
-     * 保持する文字列を更新する。DOMの描画は派生クラスが行う。
+     * @brief 保持する文字列を更新する。DOMの描画は派生クラスが行う。
+     * @param text 処理対象の文字列。
      */
     setText(text : string){
         this.text = text;
     }
 
     /**
-     * 現在のフォントで文字列を描いた場合の寸法をcanvasで測る。
+     * @brief 現在のフォントで文字列を描いた場合の寸法をcanvasで測る。
+     * @return 現在のフォントで測定した文字列の幅と高さ。単位はピクセル。
      */
     getTextSize() : Vec2 {
         const canvas = document.createElement('canvas');
@@ -532,20 +553,21 @@ export abstract class AbstractText extends UI {
 }
 
 /**
- * 文字列をspanへ表示するラベル。
+ * @brief 文字列をspanへ表示するラベル。
  */
 export class Label extends AbstractText {
     /**
-     * 文字や子要素をまとめるspan要素。
+     * @brief 文字や子要素をまとめるspan要素。
      */
     span : HTMLSpanElement;
 
     /**
-     * Labelの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Labelの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string }){
         super(data);
@@ -557,7 +579,8 @@ export class Label extends AbstractText {
     }
 
     /**
-     * ラベルのspan要素を返す。
+     * @brief ラベルのspan要素を返す。
+     * @return ラベルのspan要素。
      */
     html() : HTMLElement {
         return this.span;
@@ -565,20 +588,21 @@ export class Label extends AbstractText {
 }
 
 /**
- * divへ文字を表示する部品の基底クラス。
+ * @brief divへ文字を表示する部品の基底クラス。
  */
 export abstract class TextDiv extends AbstractText {
     /**
-     * 表示に用いるdiv要素。
+     * @brief 表示に用いるdiv要素。
      */
     div : HTMLDivElement;
 
     /**
-     * TextDivの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TextDivの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string }){
         super(data);
@@ -589,28 +613,30 @@ export abstract class TextDiv extends AbstractText {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.div;
     }
 
     /**
-     * 対象を画面に表示する。
+     * @brief 対象を画面に表示する。
      */
     show(){
         this.div.style.display = "";
     }
 
     /**
-     * 対象を画面から非表示にする。
+     * @brief 対象を画面から非表示にする。
      */
     hide(){
         this.div.style.display = "none";
     }
 
     /**
-     * 表示要素の枠線色を更新する。
+     * @brief 表示要素の枠線色を更新する。
+     * @param color 描画に使用する色。
      */
     setBorderColor(color : string){
         this.div.style.borderColor = color;
@@ -618,15 +644,16 @@ export abstract class TextDiv extends AbstractText {
 }
 
 /**
- * HTML文字列を表示するテキスト部品。
+ * @brief HTML文字列を表示するテキスト部品。
  */
 export class TextBox extends TextDiv {
     /**
-     * TextBoxの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TextBoxの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string }){
         super(data);
@@ -634,7 +661,8 @@ export class TextBox extends TextDiv {
     }
 
     /**
-     * 保持する文字列とdivのHTML内容を更新する。
+     * @brief 保持する文字列とdivのHTML内容を更新する。
+     * @param text 処理対象の文字列。
      */
     setText(text : string){
         super.setText(text);
@@ -642,7 +670,7 @@ export class TextBox extends TextDiv {
     }
 
     /**
-     * 表示文字列を空にする。
+     * @brief 表示文字列を空にする。
      */
     clearText(){
         this.setText("");
@@ -650,31 +678,37 @@ export class TextBox extends TextDiv {
 }
 
 /**
- * KaTeXで数式を描画する文字部品。
+ * @brief KaTeXで数式を描画する文字部品。
  */
 export class LaTeXBox extends TextDiv {
     /**
-     * クリック時に呼び出す処理。
+     * @brief クリック時に呼び出す処理。
      */
     click? : MouseEventCallback;
 
     /**
-     * LaTeXBoxの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LaTeXBoxの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string,
         /**
-         * クリック時に呼び出す処理。
+         * @brief クリック時に呼び出す処理。
          */
         click? : MouseEventCallback }){
         super(data);
         this.div.innerHTML = data.text;
         this.click = data.click;
 
-        this.div.addEventListener("click", async (ev:MouseEvent)=>{
+        this.div.addEventListener("click",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param ev この処理を起動したイベント。
+             */
+            async (ev:MouseEvent)=>{
             if(this.click != undefined){
                 await this.click(ev);
             }
@@ -682,7 +716,8 @@ export class LaTeXBox extends TextDiv {
     }
 
     /**
-     * 指定属性を表示要素のスタイルへ反映し、この部品を返す。
+     * @brief 指定属性を表示要素のスタイルへ反映し、この部品を返す。
+     * @return この部品。
      */
     setStyle() : UI {
         super.setStyle();
@@ -693,7 +728,8 @@ export class LaTeXBox extends TextDiv {
     }
 
     /**
-     * 保持する文字列を更新し、KaTeXで描画し直す。
+     * @brief 保持する文字列を更新し、KaTeXで描画し直す。
+     * @param text 処理対象の文字列。
      */
     setText(text : string){
         super.setText(text);
@@ -702,24 +738,26 @@ export class LaTeXBox extends TextDiv {
 }
 
 /**
- * 入力要素と変更通知を共通に扱う基底クラス。
+ * @brief 入力要素と変更通知を共通に扱う基底クラス。
  */
 abstract class AbstractInput extends UI {
     /**
-     * 値を入力するinput要素。
+     * @brief 値を入力するinput要素。
      */
     input : HTMLInputElement;
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
+     * @param ev この処理を起動したイベント。
      */
     change? : (ev : Event)=>Promise<void>;
 
     /**
-     * AbstractInputの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AbstractInputの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 入力が変わったときに呼び出す処理。
+         * @brief 入力が変わったときに呼び出す処理。
          */
         change? : EventCallback }){
         super(data);
@@ -730,7 +768,12 @@ abstract class AbstractInput extends UI {
 
         if(this instanceof InputText){
 
-            this.input.addEventListener("input", async (ev : Event)=>{
+            this.input.addEventListener("input",
+                /**
+                 * @brief 通知されたイベントに応じて画面または状態を更新する。
+                 * @param ev この処理を起動したイベント。
+                 */
+                async (ev : Event)=>{
                 msg("input event");
                 if(this.change != undefined){
                     await this.change(ev);
@@ -739,7 +782,12 @@ abstract class AbstractInput extends UI {
         }
         else{
 
-            this.input.addEventListener("change", async (ev : Event)=>{
+            this.input.addEventListener("change",
+                /**
+                 * @brief 通知されたイベントに応じて画面または状態を更新する。
+                 * @param ev この処理を起動したイベント。
+                 */
+                async (ev : Event)=>{
                 msg("change event");
                 if(this.change != undefined){
                     await this.change(ev);
@@ -749,7 +797,8 @@ abstract class AbstractInput extends UI {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.input;
@@ -757,20 +806,21 @@ abstract class AbstractInput extends UI {
 }
 
 /**
- * 文字入力を受け付ける部品。
+ * @brief 文字入力を受け付ける部品。
  */
 export class InputText extends AbstractInput {
 
     /**
-     * InputTextの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief InputTextの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string,
         /**
-         * 入力が変わったときに呼び出す処理。
+         * @brief 入力が変わったときに呼び出す処理。
          */
         change? : EventCallback }){
         super(data);
@@ -781,19 +831,20 @@ export class InputText extends AbstractInput {
 
 
 /**
- * 色を選択する入力部品。
+ * @brief 色を選択する入力部品。
  */
 export class InputColor extends AbstractInput {
     /**
-     * InputColorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief InputColorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string,
         /**
-         * 入力が変わったときに呼び出す処理。
+         * @brief 入力が変わったときに呼び出す処理。
          */
         change? : EventCallback }){
         super(data);
@@ -802,31 +853,32 @@ export class InputColor extends AbstractInput {
 }
 
 /**
- * 数値入力と範囲入力に共通する値・上限設定。
+ * @brief 数値入力と範囲入力に共通する値・上限設定。
  */
 class InputNumberRange extends AbstractInput {
     /**
-     * InputNumberRangeの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief InputNumberRangeの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 対象が保持する値。
+         * @brief 対象が保持する値。
          */
         value? : number,
         /**
-         * 数値入力で増減させる刻み幅。
+         * @brief 数値入力で増減させる刻み幅。
          */
         step? : number,
         /**
-         * maxとは独立に保持する表示範囲の下限。
+         * @brief maxとは独立に保持する表示範囲の下限。
          */
         min? : number,
         /**
-         * minとは独立に保持する表示範囲の上限。
+         * @brief minとは独立に保持する表示範囲の上限。
          */
         max? : number,
         /**
-         * 入力が変わったときに呼び出す処理。
+         * @brief 入力が変わったときに呼び出す処理。
          */
         change? : EventCallback }){
         super(data);
@@ -859,21 +911,24 @@ class InputNumberRange extends AbstractInput {
     }
 
     /**
-     * 入力部品の現在値を更新する。
+     * @brief 入力部品の現在値を更新する。
+     * @param value 判定・変換・設定の対象となる値。
      */
     setValue(value : number){
         this.input.value = `${value}`;
     }
 
     /**
-     * 入力部品の現在値を返す。
+     * @brief 入力部品の現在値を返す。
+     * @return 入力部品の現在値。
      */
     getValue() : number {
         return parseFloat(this.input.value);
     }
 
     /**
-     * 数値入力の上限を更新する。
+     * @brief 数値入力の上限を更新する。
+     * @param max_value 値の上限。
      */
     setMax(max_value : number){
         this.input.max = `${max_value}`;
@@ -881,30 +936,31 @@ class InputNumberRange extends AbstractInput {
 }
 
 /**
- * 数値を直接入力する部品。
+ * @brief 数値を直接入力する部品。
  */
 export class InputNumber extends InputNumberRange {
 }
 
 /**
- * オン・オフを選択するチェックボックス。
+ * @brief オン・オフを選択するチェックボックス。
  */
 export class CheckBox extends AbstractInput {
     /**
-     * 文字や子要素をまとめるspan要素。
+     * @brief 文字や子要素をまとめるspan要素。
      */
     span  : HTMLSpanElement;
 
     /**
-     * CheckBoxの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief CheckBoxの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text : string,
         /**
-         * 入力が変わったときに呼び出す処理。
+         * @brief 入力が変わったときに呼び出す処理。
          */
         change? : EventCallback }){
         // 56pxのボタンと次の部品までの4pxを、既存Layoutの一枠に収める。
@@ -932,14 +988,16 @@ export class CheckBox extends AbstractInput {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.span;
     }
 
     /**
-     * チェックボックスがオンかどうかを返す。
+     * @brief チェックボックスがオンかどうかを返す。
+     * @return チェックボックスがオンかどうかを表す真偽値。
      */
     checked() : boolean {
         return this.input.checked;
@@ -947,40 +1005,41 @@ export class CheckBox extends AbstractInput {
 }
 
 /**
- * 複数行の文字列を入力する部品。
+ * @brief 複数行の文字列を入力する部品。
  */
 export class TextArea extends UI {
     /**
-     * 複数行文字列の表示・入力部品。
+     * @brief 複数行文字列の表示・入力部品。
      */
     textArea : HTMLTextAreaElement;
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
      */
     change? : EventCallback;
 
     /**
-     * TextAreaの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TextAreaの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 対象が保持する値。
+         * @brief 対象が保持する値。
          */
         value? : string,
         /**
-         * 複数行入力欄の表示列数。
+         * @brief 複数行入力欄の表示列数。
          */
         cols? : number,
         /**
-         * 各行の高さ指定。px・%・内容に応じる*を使う。
+         * @brief 各行の高さ指定。px・%・内容に応じる*を使う。
          */
         rows? : number,
         /**
-         * 未入力時に表示する入力例。
+         * @brief 未入力時に表示する入力例。
          */
         placeholder? : string,
         /**
-         * 入力が変わったときに呼び出す処理。
+         * @brief 入力が変わったときに呼び出す処理。
          */
         change? : EventCallback }){
         super(data);
@@ -1004,7 +1063,12 @@ export class TextArea extends UI {
             this.textArea.placeholder = data.placeholder;
         }
 
-        this.textArea.addEventListener("input", async (ev : Event)=>{
+        this.textArea.addEventListener("input",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param ev この処理を起動したイベント。
+             */
+            async (ev : Event)=>{
             if(this.change != undefined){
                 await this.change(ev);
             }
@@ -1012,21 +1076,24 @@ export class TextArea extends UI {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.textArea;
     }
 
     /**
-     * 入力部品の現在値を返す。
+     * @brief 入力部品の現在値を返す。
+     * @return 入力部品の現在値。
      */
     getValue() : string {
         return this.textArea.value;
     }
 
     /**
-     * 入力部品の現在値を更新する。
+     * @brief 入力部品の現在値を更新する。
+     * @param text 処理対象の文字列。
      */
     setValue(text : string){
         this.textArea.value = text;
@@ -1034,36 +1101,37 @@ export class TextArea extends UI {
 }
 
 /**
- * URLまたはローカルFileから画像を表示する部品。
+ * @brief URLまたはローカルFileから画像を表示する部品。
  */
 export class Img extends UI {
     /**
-     * 画像の参照URL。
+     * @brief 画像の参照URL。
      */
     imgUrl : string;
     /**
-     * 画像を表示するimg要素。
+     * @brief 画像を表示するimg要素。
      */
     img : HTMLImageElement;
     /**
-     * クリック時に呼び出す処理。
+     * @brief クリック時に呼び出す処理。
      */
     click? : MouseEventCallback;
 
     /**
-     * Imgの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Imgの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 画像の参照URL。
+         * @brief 画像の参照URL。
          */
         imgUrl : string,
         /**
-         * 画像データの読込元となるローカルファイル。
+         * @brief 画像データの読込元となるローカルファイル。
          */
         file? : File,
         /**
-         * クリック時に呼び出す処理。
+         * @brief クリック時に呼び出す処理。
          */
         click? : MouseEventCallback }){
         super(data);
@@ -1083,7 +1151,12 @@ export class Img extends UI {
         if(data.click != undefined){
             this.click = data.click;
 
-            this.img.addEventListener("click", async (ev:MouseEvent)=>{
+            this.img.addEventListener("click",
+                /**
+                 * @brief 通知されたイベントに応じて画面または状態を更新する。
+                 * @param ev この処理を起動したイベント。
+                 */
+                async (ev:MouseEvent)=>{
                 if(this.click != undefined){
                     await this.click(ev);
                 }
@@ -1092,14 +1165,16 @@ export class Img extends UI {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.img;
     }
 
     /**
-     * 表示画像の参照URLを更新する。
+     * @brief 表示画像の参照URLを更新する。
+     * @param url 参照するURL。
      */
     setImgUrl(url : string){
         this.img.src = url;
@@ -1109,45 +1184,46 @@ export class Img extends UI {
 }
 
 /**
- * 文字・画像・アイコンを持つボタンの基底クラス。
+ * @brief 文字・画像・アイコンを持つボタンの基底クラス。
  */
 abstract class AbstractButton extends UI {
     /**
-     * ボタン内の画像の周囲へ置く余白。
+     * @brief ボタン内の画像の周囲へ置く余白。
      */
     static imgMargin = 2;
 
     /**
-     * 対象が保持する値。
+     * @brief 対象が保持する値。
      */
     value?  : string;
     /**
-     * 操作を受け付けるbutton要素。
+     * @brief 操作を受け付けるbutton要素。
      */
     button : HTMLButtonElement;
     /**
-     * 画像を表示するimg要素。
+     * @brief 画像を表示するimg要素。
      */
     img? : HTMLImageElement;
 
     /**
-     * AbstractButtonの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AbstractButtonの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 参照や識別に用いるID。
+         * @brief 参照や識別に用いるID。
          */
         id? : string,
         /**
-         * 対象が保持する値。
+         * @brief 対象が保持する値。
          */
         value? : string,
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text? : string,
         /**
-         * リンクまたは表示画像の参照先。
+         * @brief リンクまたは表示画像の参照先。
          */
         url? : string }){
         super(data.icon === undefined ? data : { ...data, width: "60px", height: "60px" });
@@ -1181,7 +1257,8 @@ abstract class AbstractButton extends UI {
     }
 
     /**
-     * 表示画像の参照URLを更新する。
+     * @brief 表示画像の参照URLを更新する。
+     * @param url 参照するURL。
      */
     setImgUrl(url : string){
         this.img!.src = url;
@@ -1189,38 +1266,44 @@ abstract class AbstractButton extends UI {
 }
 
 /**
- * クリック処理を呼び出すボタン。
+ * @brief クリック処理を呼び出すボタン。
  */
 export class Button extends AbstractButton {
     /**
-     * クリック時に呼び出す処理。
+     * @brief クリック時に呼び出す処理。
      */
     click? : MouseEventCallback;
 
     /**
-     * Buttonの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Buttonの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 対象が保持する値。
+         * @brief 対象が保持する値。
          */
         value? : string,
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text? : string,
         /**
-         * リンクまたは表示画像の参照先。
+         * @brief リンクまたは表示画像の参照先。
          */
         url? : string,
         /**
-         * クリック時に呼び出す処理。
+         * @brief クリック時に呼び出す処理。
          */
         click? : MouseEventCallback }){
         super(data);
         this.click = data.click;
 
-        this.button.addEventListener("click", async (ev:MouseEvent)=>{
+        this.button.addEventListener("click",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param ev この処理を起動したイベント。
+             */
+            async (ev:MouseEvent)=>{
             if(this.click != undefined){
                 await this.click(ev);
             }
@@ -1228,7 +1311,8 @@ export class Button extends AbstractButton {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.button;
@@ -1236,24 +1320,25 @@ export class Button extends AbstractButton {
 }
 
 /**
- * リンクとファイルダウンロードに使う部品。
+ * @brief リンクとファイルダウンロードに使う部品。
  */
 export class Anchor extends UI {
     /**
-     * リンクやダウンロードに用いるa要素。
+     * @brief リンクやダウンロードに用いるa要素。
      */
     anchor : HTMLAnchorElement;
 
     /**
-     * Anchorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Anchorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text? : string,
         /**
-         * リンクまたは表示画像の参照先。
+         * @brief リンクまたは表示画像の参照先。
          */
         url? : string }){
         super(data);
@@ -1262,7 +1347,8 @@ export class Anchor extends UI {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.anchor;
@@ -1270,31 +1356,32 @@ export class Anchor extends UI {
 }
 
 /**
- * 親の部品内で一つを選択するボタン。
+ * @brief 親の部品内で一つを選択するボタン。
  */
 export class RadioButton extends AbstractButton {
     /**
-     * RadioButtonの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief RadioButtonの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 参照や識別に用いるID。
+         * @brief 参照や識別に用いるID。
          */
         id? : string,
         /**
-         * 対象が保持する値。
+         * @brief 対象が保持する値。
          */
         value : string,
         /**
-         * 操作や表示対象を説明する文字列。
+         * @brief 操作や表示対象を説明する文字列。
          */
         title? : string,
         /**
-         * 表示または処理の対象となる文字列。
+         * @brief 表示または処理の対象となる文字列。
          */
         text? : string,
         /**
-         * リンクまたは表示画像の参照先。
+         * @brief リンクまたは表示画像の参照先。
          */
         url? : string }){
         super(data);
@@ -1308,14 +1395,16 @@ export class RadioButton extends AbstractButton {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.button;
     }
 
     /**
-     * 親の選択を解除して選択状態を更新し、枠線と変更通知を反映する。
+     * @brief 親の選択を解除して選択状態を更新し、枠線と変更通知を反映する。
+     * @param selected 選択状態にするかどうか。
      */
     selectUI(selected : boolean){
         if(this.parent == undefined){
@@ -1349,57 +1438,71 @@ export class RadioButton extends AbstractButton {
 }
 
 /**
- * 子部品の所属とHTML要素をまとめるコンテナー。
+ * @brief 子部品の所属とHTML要素をまとめるコンテナー。
  */
 export class Block extends UI {
     /**
-     * 表示に用いるdiv要素。
+     * @brief 表示に用いるdiv要素。
      */
     div : HTMLDivElement;
     /**
-     * この対象に含まれる子要素。
+     * @brief この対象に含まれる子要素。
      */
     children : UI[];
     /**
-     * このコンテナー内で選択中の部品。
+     * @brief このコンテナー内で選択中の部品。
      */
     selectedUI? : UI;
 
     /**
-     * 子部品の選択変更を通知する処理。
+     * @brief 子部品の選択変更を通知する処理。
+     * @param ui 操作対象の画面部品。
      */
     onChange? : (ui:UI)=>void;
 
     /**
-     * Blockの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Blockの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * この対象に含まれる子要素。
+         * @brief この対象に含まれる子要素。
          */
         children : UI[] }){
         super(data);
         this.div = document.createElement("div");
 
         this.children = [];
-        data.children.forEach(x => this.addChild(x));
+        data.children.forEach(
+            /**
+             * @brief 親への参照と子配列を登録し、子のHTML要素を取り付ける。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => this.addChild(x));
 
         if(this.children.length != 0 && this.children[0] instanceof RadioButton){
             this.children[0].selectUI(true);
         }
 
-        this.children.forEach(x => this.div.append(x.html()));
+        this.children.forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => this.div.append(x.html()));
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.div;
     }
 
     /**
-     * 親への参照と子配列を登録し、子のHTML要素を取り付ける。
+     * @brief 親への参照と子配列を登録し、子のHTML要素を取り付ける。
+     * @param child 追加または削除する子部品。
      */
     addChild(child : UI){
         child.parent = this;
@@ -1409,14 +1512,20 @@ export class Block extends UI {
 
         if(child instanceof RadioButton){
 
-            child.button.addEventListener("click", (ev:MouseEvent)=>{
+            child.button.addEventListener("click",
+                /**
+                 * @brief 通知されたイベントに応じて画面または状態を更新する。
+                 * @param ev この処理を起動したイベント。
+                 */
+                (ev:MouseEvent)=>{
                 child.selectUI(true);
             });
         }
     }
 
     /**
-     * 末尾の子を配列とDOMから外して返す。空ならundefined。
+     * @brief 末尾の子を配列とDOMから外して返す。空ならundefined。
+     * @return 対象の画面部品。取得・生成できない場合はundefined。
      */
     popChild() : UI | undefined {
         if(this.children.length == 0){
@@ -1432,7 +1541,8 @@ export class Block extends UI {
     }
 
     /**
-     * 登録済みの子を配列とDOMから外す。
+     * @brief 登録済みの子を配列とDOMから外す。
+     * @param child 追加または削除する子部品。
      */
     removeChild(child : UI){
         const idx = this.children.indexOf(child);
@@ -1445,7 +1555,8 @@ export class Block extends UI {
     }
 
     /**
-     * 自身と子孫のUI部品を配列で返す。
+     * @brief 自身と子孫のUI部品を配列で返す。
+     * @return 対象の画面部品の配列。
      */
     getAllUI() : UI[] {
         let uis : UI[] = [ this ];
@@ -1462,37 +1573,62 @@ export class Block extends UI {
     }
 
     /**
-     * 自身と子孫のHTML要素を配列で返す。
+     * @brief 自身と子孫のHTML要素を配列で返す。
+     * @return 対象のHTML要素の配列。
      */
     getAllHtml() : HTMLElement[] {
         const uis = this.getAllUI();
-        return uis.map(x => x.html());
+        return uis.map(
+            /**
+             * @brief この部品を表示するHTML要素を返す。
+             * @param x 1番目の比較・演算対象。
+             * @return この部品を表示するHTML要素。
+             */
+            x => x.html());
     }
 
     /**
-     * 自身と子孫から指定IDのHTML要素を探す。
+     * @brief 自身と子孫から指定IDのHTML要素を探す。
+     * @param id 対象を識別するID。
+     * @return 対象のHTML要素。取得・生成できない場合はundefined。
      */
     getElementById(id : string) : HTMLElement | undefined {
-        return this.getAllHtml().find(x => x.id == id);
+        return this.getAllHtml().find(
+            /**
+             * @brief 検索条件に一致する要素を判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.id == id);
     }
 
     /**
-     * 子孫を含めて指定IDのUI部品を探す。
+     * @brief 子孫を含めて指定IDのUI部品を探す。
+     * @param id 対象を識別するID。
+     * @return 対象の画面部品。取得・生成できない場合はundefined。
      */
     $(id : string){
         return this.getUIById(id);
     }
 
     /**
-     * 自身と子孫から指定IDのUI部品を探す。
+     * @brief 自身と子孫から指定IDのUI部品を探す。
+     * @param id 対象を識別するID。
+     * @return 対象の画面部品。取得・生成できない場合はundefined。
      */
     getUIById(id : string) : UI | undefined {
         const uis = this.getAllUI();
-        return uis.find(x => x.id == id);
+        return uis.find(
+            /**
+             * @brief 検索条件に一致する要素を判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.id == id);
     }
 
     /**
-     * 子部品の配列と表示内容を空にする。
+     * @brief 子部品の配列と表示内容を空にする。
      */
     clear(){
         this.children = [];
@@ -1501,65 +1637,68 @@ export class Block extends UI {
 }
 
 /**
- * レイアウト指定のautoを内部表現の*へ置き換える。
+ * @brief レイアウト指定のautoを内部表現の*へ置き換える。
+ * @param s 処理対象の文字列。
+ * @return 生成または取得した文字列。取得・生成できない場合はundefined。
  */
 function autoToAst(s : string | undefined) : string | undefined {
     return s == undefined ? s : s.replaceAll("auto", "*");
 }
 
 /**
- * 行列指定に従って子部品を配置するコンテナー。
+ * @brief 行列指定に従って子部品を配置するコンテナー。
  */
 export class Grid extends Block implements IGrid {
     /**
-     * 各列の幅指定。px・%・内容に応じる*を使う。
+     * @brief 各列の幅指定。px・%・内容に応じる*を使う。
      */
     columns! : string[];
     /**
-     * 各行の高さ指定。px・%・内容に応じる*を使う。
+     * @brief 各行の高さ指定。px・%・内容に応じる*を使う。
      */
     rows! : string[];
 
     /**
-     * 列ごとの最小幅の保持領域。
+     * @brief 列ごとの最小幅の保持領域。
      */
     minWidths : number[] = [];
     /**
-     * 行ごとの高さの保持領域。
+     * @brief 行ごとの高さの保持領域。
      */
     heights! : number[];
 
     /**
-     * グリッドの列数。
+     * @brief グリッドの列数。
      */
     numCols : number = NaN;
     /**
-     * グリッドの行数。
+     * @brief グリッドの行数。
      */
     numRows : number = NaN;
     /**
-     * 各列へ割り当てる固定幅。
+     * @brief 各列へ割り当てる固定幅。
      */
     columnsPix : number[] = [];
     /**
-     * 各行へ割り当てる固定高さ。
+     * @brief 各行へ割り当てる固定高さ。
      */
     rowsPix    : number[] = [];
 
     /**
-     * Gridの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Gridの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 各列の幅指定。px・%・内容に応じる*を使う。
+         * @brief 各列の幅指定。px・%・内容に応じる*を使う。
          */
         columns?: string,
         /**
-         * 各行の高さ指定。px・%・内容に応じる*を使う。
+         * @brief 各行の高さ指定。px・%・内容に応じる*を使う。
          */
         rows? : string,
         /**
-         * この対象に含まれる子要素。
+         * @brief この対象に含まれる子要素。
          */
         children : UI[] }){
         super(data);
@@ -1569,21 +1708,23 @@ export class Grid extends Block implements IGrid {
     }
 
     /**
-     * レイアウト計算の対象となる子部品を返す。
+     * @brief レイアウト計算の対象となる子部品を返す。
+     * @return 対象の配置要素の配列。
      */
     absChildren() : AbstractUI[] {
         return this.children;
     }
 
     /**
-     * 共通のグリッド計算で子部品を含む最小寸法を更新する。
+     * @brief 共通のグリッド計算で子部品を含む最小寸法を更新する。
      */
     setMinSize() : void {
         setMinSizeGrid(this);
     }
 
     /**
-     * 配置に必要な最小寸法を返す。
+     * @brief 配置に必要な最小寸法を返す。
+     * @return 配置に必要な最小寸法。
      */
     getMinSize() : Vec2 {
         this.setMinSize();
@@ -1591,7 +1732,10 @@ export class Grid extends Block implements IGrid {
     }
 
     /**
-     * 自身の寸法・位置を設定してから子部品をグリッドへ配置する。
+     * @brief 自身の寸法・位置を設定してから子部品をグリッドへ配置する。
+     * @param pos 対象位置の二次元座標。
+     * @param size 横幅と高さ。
+     * @param nest 再帰処理または表示のネストの深さ。
      */
     layout(pos : Vec2, size : Vec2, nest : number){
         super.layout(pos, size, nest);
@@ -1599,16 +1743,28 @@ export class Grid extends Block implements IGrid {
     }
 
     /**
-     * 最小寸法を再計算し、画面寸法に合わせてルートを配置し直す。
+     * @brief 最小寸法を再計算し、画面寸法に合わせてルートを配置し直す。
      */
     updateRootLayout(){
-        this.getAllUI().forEach(x => x.minSize = Vec2.fromXY(NaN, NaN));
+        this.getAllUI().forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 1番目の比較・演算対象。
+             * @return 計算または生成した二次元ベクトル。
+             */
+            x => x.minSize = Vec2.fromXY(NaN, NaN));
         const size = this.getMinSize();
 
         let x : number;
         let y : number;
 
-        if(this.columns != undefined && this.columns.some(x => x.endsWith("%"))){
+        if(this.columns != undefined && this.columns.some(
+            /**
+             * @brief 条件に一致する要素があるかを判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 条件に一致する要素があるかを表す真偽値。
+             */
+            x => x.endsWith("%"))){
 
             size.x = window.innerWidth;
             x = 0;
@@ -1618,7 +1774,13 @@ export class Grid extends Block implements IGrid {
             x = Math.max(0, 0.5 * (window.innerWidth  - size.x));
         }
 
-        if(this.rows != undefined && this.rows.some(x => x.endsWith("%"))){
+        if(this.rows != undefined && this.rows.some(
+            /**
+             * @brief 条件に一致する要素があるかを判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 条件に一致する要素があるかを表す真偽値。
+             */
+            x => x.endsWith("%"))){
 
             size.y = window.innerHeight;
             y = 0;
@@ -1633,45 +1795,46 @@ export class Grid extends Block implements IGrid {
 }
 
 /**
- * 横または縦一列に子部品を配置するグリッド。
+ * @brief 横または縦一列に子部品を配置するグリッド。
  */
 export class Flex extends Grid {
     /**
-     * 一列配置のコンテナーに与える初期幅。
+     * @brief 一列配置のコンテナーに与える初期幅。
      */
     static initialWidth = "300px";
     /**
-     * 内容と外枠の間の余白。
+     * @brief 内容と外枠の間の余白。
      */
     static padding = 2;
 
     /**
-     * 子部品を並べる方向。省略時は横方向。
+     * @brief 子部品を並べる方向。省略時は横方向。
      */
     private readonly direction : string;
     /**
-     * 並べる方向と直交する軸の寸法指定。再配置時も呼出元の指定を保つ。
+     * @brief 並べる方向と直交する軸の寸法指定。再配置時も呼出元の指定を保つ。
      */
     private readonly crossAxisSize : string | undefined;
 
     /**
-     * Flexの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Flexの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 子部品を並べる方向。rowは横一列、columnは縦一列。
+         * @brief 子部品を並べる方向。rowは横一列、columnは縦一列。
          */
         direction?: string,
         /**
-         * 各列の幅指定。px・%・内容に応じる*を使う。
+         * @brief 各列の幅指定。px・%・内容に応じる*を使う。
          */
         columns?: string,
         /**
-         * 各行の高さ指定。px・%・内容に応じる*を使う。
+         * @brief 各行の高さ指定。px・%・内容に応じる*を使う。
          */
         rows? : string,
         /**
-         * この対象に含まれる子要素。
+         * @brief この対象に含まれる子要素。
          */
         children : UI[] }){
         const direction = data.direction ?? "row";
@@ -1687,11 +1850,16 @@ export class Flex extends Grid {
         this.crossAxisSize = crossAxisSize;
 
         this.div.style.width = Flex.initialWidth;
-        this.children.forEach(x => this.div.append(x.html()));
+        this.children.forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => this.div.append(x.html()));
     }
 
     /**
-     * 現在の子部品から行・列番号と行列数を作り直して最小寸法を求める。
+     * @brief 現在の子部品から行・列番号と行列数を作り直して最小寸法を求める。
      * 作図履歴の追加・Undo・Redo・クリアでも一列の配置を保つ。
      * 空の縦一列は0行とし、空文字の高さ指定を作らない。
      */
@@ -1708,43 +1876,58 @@ export class Flex extends Grid {
 }
 
 /**
- * ラジオボタンの並びと選択変更通知を扱う。
+ * @brief ラジオボタンの並びと選択変更通知を扱う。
  */
 export class SelectionList extends Grid {
     /**
-     * 現在選択中の項目の添字。
+     * @brief 現在選択中の項目の添字。
      */
     selectedIndex : number = NaN;
     /**
-     * 選択した項目の添字を通知する処理。
+     * @brief 選択した項目の添字を通知する処理。
+     * @param index 対象要素の添字。
      */
     selectionChanged? : (index:number)=>void;
 
     /**
-     * SelectionListの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief SelectionListの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * 選択肢を横・縦のどちらへ並べるか。
+         * @brief 選択肢を横・縦のどちらへ並べるか。
          */
         orientation? : Orientation,
         /**
-         * この対象に含まれる子要素。
+         * @brief この対象に含まれる子要素。
          */
         children : RadioButton[],
         /**
-         * 現在選択中の項目の添字。
+         * @brief 現在選択中の項目の添字。
          */
         selectedIndex? : number,
         /**
-         * 選択した項目の添字を通知する処理。
+         * @brief 選択した項目の添字を通知する処理。
+         * @param index 対象要素の添字。
          */
         selectionChanged? : (index:number)=>void }){
         if(data.orientation == Orientation.vertical){
-            (data as any).rows    = data.children.map(_ => "auto").join(" ");
+            (data as any).rows    = data.children.map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param _ コールバックに渡された対象の要素。
+                 * @return 生成または取得した文字列。
+                 */
+                _ => "auto").join(" ");
         }
         else{
-            (data as any).columns = data.children.map(_ => "auto").join(" ");
+            (data as any).columns = data.children.map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param _ コールバックに渡された対象の要素。
+                 * @return 生成または取得した文字列。
+                 */
+                _ => "auto").join(" ");
         }
         super(data);
 
@@ -1758,7 +1941,12 @@ export class SelectionList extends Grid {
         }
 
         for(const [idx, ui] of this.children.entries()){
-            ui.html().addEventListener("click", (ev : MouseEvent)=>{
+            ui.html().addEventListener("click",
+                /**
+                 * @brief 通知されたイベントに応じて画面または状態を更新する。
+                 * @param ev この処理を起動したイベント。
+                 */
+                (ev : MouseEvent)=>{
                 msg(`selection-Changed[${idx}]`);
                 this.selectedIndex = idx;
                 if(this.selectionChanged != undefined){
@@ -1769,7 +1957,8 @@ export class SelectionList extends Grid {
     }
 
     /**
-     * 指定属性を表示要素のスタイルへ反映し、この部品を返す。
+     * @brief 指定属性を表示要素のスタイルへ反映し、この部品を返す。
+     * @return この部品。
      */
     setStyle() : UI {
         super.setStyle();
@@ -1784,32 +1973,33 @@ export class SelectionList extends Grid {
 }
 
 /**
- * 内容部品を指定ホストへ表示するモーダル画面。
+ * @brief 内容部品を指定ホストへ表示するモーダル画面。
  */
 export class Dialog extends UI {
     /**
-     * 表示に用いるdiv要素。
+     * @brief 表示に用いるdiv要素。
      */
     div : HTMLDivElement;
     /**
-     * ダイアログの内容として表示するUI部品。
+     * @brief ダイアログの内容として表示するUI部品。
      */
     content : UI;
     /**
-     * ダイアログを取り付ける親要素。
+     * @brief ダイアログを取り付ける親要素。
      */
     private readonly host?: HTMLElement;
 
     /**
-     * Dialogの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Dialogの初期状態を、定義に必要な引数と参照から設定する。
+     * @param data 生成する画面部品の属性とイベント処理。
      */
     constructor(data : Attr & {
         /**
-         * ダイアログの内容として表示するUI部品。
+         * @brief ダイアログの内容として表示するUI部品。
          */
         content : UI,
         /**
-         * ダイアログを取り付ける親要素。
+         * @brief ダイアログを取り付ける親要素。
          */
         host?: HTMLElement }){
         super(data);
@@ -1824,14 +2014,17 @@ export class Dialog extends UI {
     }
 
     /**
-     * この部品を表示するHTML要素を返す。
+     * @brief この部品を表示するHTML要素を返す。
+     * @return この部品を表示するHTML要素。
      */
     html() : HTMLElement {
         return this.div;
     }
 
     /**
-     * 指定した横・縦の値を位置へ反映する。
+     * @brief 指定した横・縦の値を位置へ反映する。
+     * @param x 横方向の座標成分。
+     * @param y 縦方向の座標成分。
      */
     setXY(x : number, y : number){
         this.div.style.marginLeft = `${x}px`;
@@ -1839,7 +2032,9 @@ export class Dialog extends UI {
     }
 
     /**
-     * 内容を配置し、ダイアログの寸法と画面上の位置を設定する。
+     * @brief 内容を配置し、ダイアログの寸法と画面上の位置を設定する。
+     * @param pageX ポインターのページ内x座標。
+     * @param pageY ポインターのページ内y座標。
      */
     showStyle(pageX : 0, pageY : 0){
         const size = this.content.getMinSize();
@@ -1854,14 +2049,15 @@ export class Dialog extends UI {
     }
 
     /**
-     * 指定ホストへ取り付けられているかを返す。
+     * @brief 指定ホストへ取り付けられているかを返す。
+     * @return 指定ホストへ取り付けられているかを表す真偽値。
      */
     open() : boolean {
         return this.div.parentElement == (this.host ?? modalDlg);
     }
 
     /**
-     * ダイアログを外し、ホストに子がなければホストも非表示にする。
+     * @brief ダイアログを外し、ホストに子がなければホストも非表示にする。
      */
     close(){
         const host = this.host ?? modalDlg;
@@ -1870,7 +2066,7 @@ export class Dialog extends UI {
     }
 
     /**
-     * ホストへダイアログを取り付け、内容を配置して表示する。
+     * @brief ホストへダイアログを取り付け、内容を配置して表示する。
      */
     showModal(){
     /*
@@ -1892,20 +2088,22 @@ export class Dialog extends UI {
 }
 
 /**
- * ルートグリッドの取り付けとリサイズ時の再配置を管理する。
+ * @brief ルートグリッドの取り付けとリサイズ時の再配置を管理する。
  */
 export class Layout {
     /**
-     * 処理の起点となるルート。
+     * @brief 処理の起点となるルート。
      */
     static root : Grid;
     /**
-     * 登録したイベントの解除をまとめる制御器。
+     * @brief 登録したイベントの解除をまとめる制御器。
      */
     private static listeners?: AbortController;
 
     /**
-     * ルートを親要素へ取り付け、リサイズに応じて再配置する。
+     * @brief ルートを親要素へ取り付け、リサイズに応じて再配置する。
+     * @param root 画面全体の配置を管理するルート部品。
+     * @param parentElement 部品の取付先となる親要素。
      */
     static initLayout(root : Grid, parentElement : HTMLElement = document.body){
         Layout.listeners?.abort();
@@ -1915,7 +2113,12 @@ export class Layout {
         parentElement.append(root.div);
         Layout.root.updateRootLayout();
 
-        window.addEventListener("resize", (ev : UIEvent)=>{
+        window.addEventListener("resize",
+            /**
+             * @brief 通知されたイベントに応じて画面または状態を更新する。
+             * @param ev この処理を起動したイベント。
+             */
+            (ev : UIEvent)=>{
             Layout.root.updateRootLayout();
         }, { signal: Layout.listeners.signal });
 
@@ -1923,7 +2126,7 @@ export class Layout {
     }
 
     /**
-     * リサイズイベントを解除し、ルート要素を画面から取り外す。
+     * @brief リサイズイベントを解除し、ルート要素を画面から取り外す。
      */
     static dispose(): void {
         Layout.listeners?.abort();
@@ -1932,7 +2135,10 @@ export class Layout {
 }
 
 /**
- * BlobのURLをリンクへ設定し、JSONファイルのダウンロードを開始する。
+ * @brief BlobのURLをリンクへ設定し、JSONファイルのダウンロードを開始する。
+ * @param anchor ファイル保存に用いるリンク部品。
+ * @param name 対象を識別する名前。
+ * @param blob 保存するファイルのデータ。
  */
 export function saveBlob(anchor : Anchor, name : string, blob : Blob){
     // a 要素の href 属性に Object URL をセット
@@ -1947,307 +2153,342 @@ export function saveBlob(anchor : Anchor, name : string, blob : Blob){
 }
 
 /**
- * 文字列をspanへ表示するラベルを指定属性で生成し、スタイルを適用して返す。
+ * @brief 文字列をspanへ表示するラベルを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成したラベル。
  */
 export function $label(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string }) : Label {
     return new Label(data).setStyle() as Label;
 }
 
 /**
- * 文字入力を受け付ける部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief 文字入力を受け付ける部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した文字入力欄。
  */
 export function $input_text(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string,
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
      */
     change? : EventCallback }) : InputText {
     return new InputText(data).setStyle() as InputText;
 }
 
 /**
- * 色を選択する入力部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief 色を選択する入力部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した色入力欄。
  */
 export function $input_color(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string,
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
      */
     change? : EventCallback }) : InputColor {
     return new InputColor(data).setStyle() as InputColor;
 }
 
 /**
- * 数値を直接入力する部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief 数値を直接入力する部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した数値入力欄。
  */
 export function $input_number(data : Attr & {
     /**
-     * 対象が保持する値。
+     * @brief 対象が保持する値。
      */
     value? : number,
     /**
-     * 数値入力で増減させる刻み幅。
+     * @brief 数値入力で増減させる刻み幅。
      */
     step? : number,
     /**
-     * maxとは独立に保持する表示範囲の下限。
+     * @brief maxとは独立に保持する表示範囲の下限。
      */
     min? : number,
     /**
-     * minとは独立に保持する表示範囲の上限。
+     * @brief minとは独立に保持する表示範囲の上限。
      */
     max? : number,
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
      */
     change? : EventCallback }) : InputNumber {
     return new InputNumber(data).setStyle() as InputNumber;
 }
 
 /**
- * オン・オフを選択するチェックボックスを指定属性で生成し、スタイルを適用して返す。
+ * @brief オン・オフを選択するチェックボックスを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成したチェックボックス。
  */
 export function $checkbox(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string,
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
      */
     change? : EventCallback }) : CheckBox {
     return new CheckBox(data).setStyle() as CheckBox;
 }
 
 /**
- * 複数行の文字列を入力する部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief 複数行の文字列を入力する部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した複数行入力欄。
  */
 export function $textarea(data : Attr & {
     /**
-     * 対象が保持する値。
+     * @brief 対象が保持する値。
      */
     value? : string,
     /**
-     * 複数行入力欄の表示列数。
+     * @brief 複数行入力欄の表示列数。
      */
     cols? : number,
     /**
-     * 各行の高さ指定。px・%・内容に応じる*を使う。
+     * @brief 各行の高さ指定。px・%・内容に応じる*を使う。
      */
     rows? : number,
     /**
-     * 未入力時に表示する入力例。
+     * @brief 未入力時に表示する入力例。
      */
     placeholder? : string,
     /**
-     * 入力が変わったときに呼び出す処理。
+     * @brief 入力が変わったときに呼び出す処理。
      */
     change? : EventCallback }) : TextArea {
     return new TextArea(data).setStyle() as TextArea;
 }
 
 /**
- * URLまたはローカルFileから画像を表示する部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief URLまたはローカルFileから画像を表示する部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した画像部品。
  */
 export function $img(data : Attr & {
     /**
-     * 画像の参照URL。
+     * @brief 画像の参照URL。
      */
     imgUrl : string,
     /**
-     * 画像データの読込元となるローカルファイル。
+     * @brief 画像データの読込元となるローカルファイル。
      */
     file? : File,
     /**
-     * クリック時に呼び出す処理。
+     * @brief クリック時に呼び出す処理。
      */
     click? : MouseEventCallback }) : Img {
     return new Img(data).setStyle() as Img;
 }
 
 /**
- * クリック処理を呼び出すボタンを指定属性で生成し、スタイルを適用して返す。
+ * @brief クリック処理を呼び出すボタンを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成または取得したボタン部品。
  */
 export function $button(data : Attr & {
     /**
-     * 対象が保持する値。
+     * @brief 対象が保持する値。
      */
     value? : string,
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text? : string,
     /**
-     * リンクまたは表示画像の参照先。
+     * @brief リンクまたは表示画像の参照先。
      */
     url? : string,
     /**
-     * クリック時に呼び出す処理。
+     * @brief クリック時に呼び出す処理。
      */
     click? : MouseEventCallback }) : Button {
     return new Button(data).setStyle() as Button;
 }
 
 /**
- * リンクとファイルダウンロードに使う部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief リンクとファイルダウンロードに使う部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成したリンク部品。
  */
 export function $anchor(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text? : string,
     /**
-     * リンクまたは表示画像の参照先。
+     * @brief リンクまたは表示画像の参照先。
      */
     url? : string }) : Anchor {
     return new Anchor(data).setStyle() as Anchor;
 }
 
 /**
- * 親の部品内で一つを選択するボタンを指定属性で生成し、スタイルを適用して返す。
+ * @brief 親の部品内で一つを選択するボタンを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した選択ボタン。
  */
 export function $radio(data : Attr & {
     /**
-     * 参照や識別に用いるID。
+     * @brief 参照や識別に用いるID。
      */
     id? : string,
     /**
-     * 対象が保持する値。
+     * @brief 対象が保持する値。
      */
     value : string,
     /**
-     * 操作や表示対象を説明する文字列。
+     * @brief 操作や表示対象を説明する文字列。
      */
     title? : string,
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text? : string,
     /**
-     * リンクまたは表示画像の参照先。
+     * @brief リンクまたは表示画像の参照先。
      */
     url? : string }) : RadioButton {
     return new RadioButton(data).setStyle() as RadioButton;
 }
 
 /**
- * HTML文字列を表示するテキスト部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief HTML文字列を表示するテキスト部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した文字表示部品。
  */
 export function $textbox(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string }) : TextBox {
     return new TextBox(data).setStyle() as TextBox;
 }
 
 /**
- * KaTeXで数式を描画する文字部品を指定属性で生成し、スタイルを適用して返す。
+ * @brief KaTeXで数式を描画する文字部品を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 数式表示部品。
  */
 export function $latex(data : Attr & {
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text : string,
     /**
-     * クリック時に呼び出す処理。
+     * @brief クリック時に呼び出す処理。
      */
     click? : MouseEventCallback }) : LaTeXBox {
     return new LaTeXBox(data).setStyle() as LaTeXBox;
 }
 
 /**
- * 子部品の所属とHTML要素をまとめるコンテナーを指定属性で生成し、スタイルを適用して返す。
+ * @brief 子部品の所属とHTML要素をまとめるコンテナーを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した表示ブロック。
  */
 export function $block(data : Attr & {
     /**
-     * この対象に含まれる子要素。
+     * @brief この対象に含まれる子要素。
      */
     children : UI[] }) : Block {
     return new Block(data).setStyle() as Block;
 }
 
 /**
- * 行列指定に従って子部品を配置するコンテナーを指定属性で生成し、スタイルを適用して返す。
+ * @brief 行列指定に従って子部品を配置するコンテナーを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成したグリッド部品。
  */
 export function $grid(data : Attr & {
     /**
-     * 各列の幅指定。px・%・内容に応じる*を使う。
+     * @brief 各列の幅指定。px・%・内容に応じる*を使う。
      */
     columns?: string,
     /**
-     * 各行の高さ指定。px・%・内容に応じる*を使う。
+     * @brief 各行の高さ指定。px・%・内容に応じる*を使う。
      */
     rows? : string,
     /**
-     * この対象に含まれる子要素。
+     * @brief この対象に含まれる子要素。
      */
     children : UI[] }) : Grid {
     return new Grid(data).setStyle() as Grid;
 }
 
 /**
- * ラジオボタンの並びと選択変更通知を扱うを指定属性で生成し、スタイルを適用して返す。
+ * @brief ラジオボタンの並びと選択変更通知を扱うを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成した選択リスト。
  */
 export function $selection(data : Attr & {
     /**
-     * 選択肢を横・縦のどちらへ並べるか。
+     * @brief 選択肢を横・縦のどちらへ並べるか。
      */
     orientation? : Orientation,
     /**
-     * この対象に含まれる子要素。
+     * @brief この対象に含まれる子要素。
      */
     children : RadioButton[],
     /**
-     * 現在選択中の項目の添字。
+     * @brief 現在選択中の項目の添字。
      */
     selectedIndex? : number,
     /**
-     * 選択した項目の添字を通知する処理。
+     * @brief 選択した項目の添字を通知する処理。
+     * @param index 対象要素の添字。
      */
     selectionChanged? : (index:number)=>void }) : SelectionList {
     return new SelectionList(data).setStyle() as SelectionList;
 }
 
 /**
- * 横または縦一列に子部品を配置するグリッドを指定属性で生成し、スタイルを適用して返す。
+ * @brief 横または縦一列に子部品を配置するグリッドを指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成したフレックス配置部品。
  */
 export function $flex(data : Attr & {
     /**
-     * 直線の向きを表すベクトル。
+     * @brief 直線の向きを表すベクトル。
      */
     direction?: string,
     /**
-     * この対象に含まれる子要素。
+     * @brief この対象に含まれる子要素。
      */
     children : UI[] }) : Flex {
     return new Flex(data).setStyle() as Flex;
 }
 
 /**
- * 内容部品を指定ホストへ表示するモーダル画面を指定属性で生成し、スタイルを適用して返す。
+ * @brief 内容部品を指定ホストへ表示するモーダル画面を指定属性で生成し、スタイルを適用して返す。
+ * @param data 生成する画面部品の属性とイベント処理。
+ * @return 生成したダイアログ。
  */
 export function $dialog(data : Attr & {
     /**
-     * ダイアログの内容として表示するUI部品。
+     * @brief ダイアログの内容として表示するUI部品。
      */
     content : UI,
     /**
-     * ダイアログを取り付ける親要素。
+     * @brief ダイアログを取り付ける親要素。
      */
     host?: HTMLElement,
     /**
-     * 確定操作のクリック処理。
+     * @brief 確定操作のクリック処理。
      */
     okClick? : MouseEventCallback }) : Dialog {
     return new Dialog(data).setStyle() as Dialog;

@@ -1,8 +1,11 @@
 /**
- * 数式と文字ブロックを併せ持つ対象を判定する。
+ * @file plane/ts/equation_text.ts
+ * @brief 数式と文字ブロックを併せ持つ対象を判定する。
  */
 import type { Env } from "./env";
-/** 数式を持つ要素の共通型と、その数式を表示する文字の生成。 */
+/**
+ * @brief 数式を持つ要素の共通型と、その数式を表示する文字の生成。
+ */
 import { Vec2 } from "@i18n";
 import type { App } from "@parser";
 import type { AngleEqualityConstraint } from "./constraint";
@@ -12,26 +15,30 @@ import type { EquationProposition } from "./deduction/proposition";
 import { TextBlock } from "./json";
 import type { Assumption } from "./statement";
 /**
- * 数式とその文字表示を所有する対応済みクラスの共用体。
+ * @brief 数式とその文字表示を所有する対応済みクラスの共用体。
  */
 export type EquationTextBlockClass = AngleEqualityConstraint | Assumption | ExprTransform | ShapeEquation | EquationProposition;
 
 /**
- * 数式とその表示用文字ブロックを持つ対象の契約。
+ * @brief 数式とその表示用文字ブロックを持つ対象の契約。
  */
 export interface EquationTextBlock {
     /**
-     * 対象の関係を表す数式。
+     * @brief 対象の関係を表す数式。
      */
     equation  : App;
     /**
-     * 説明や数式を表示する文字ブロック。
+     * @brief 説明や数式を表示する文字ブロック。
      */
     textBlock : TextBlock;
 }
 
 /**
- * 数式のTeXを表示する文字ブロックを生成し、現在の本文位置へ配置する。
+ * @brief 数式のTeXを表示する文字ブロックを生成し、現在の本文位置へ配置する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param parent 対象を所有する親オブジェクト。
+ * @param equation 処理対象の数式。
+ * @return 文字または数式を表示するブロック。
  */
 export function makeEquationTextBlock(env: Env, parent : EquationTextBlockClass, equation : App) : TextBlock {
     const view = env.view!;

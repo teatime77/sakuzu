@@ -1,5 +1,6 @@
 /**
- * 数式文字列を、構文解析で使うトークン列へ分解する。
+ * @file parser/ts/lex.ts
+ * @brief 数式文字列を、構文解析で使うトークン列へ分解する。
  */
 
 import { isProof, pathSep } from "./parser.js";
@@ -8,102 +9,102 @@ import { assert } from "./parser_util.js";
 
 
 /**
- * 字句解析で識別するトークンの大分類。
+ * @brief 字句解析で識別するトークンの大分類。
  */
 export enum TokenType{
     /**
-     * 種類を確定できないトークン。
+     * @brief 種類を確定できないトークン。
      */
     unknown,
 
     // 識別子
     /**
-     * 識別子のトークン。
+     * @brief 識別子のトークン。
      */
     identifier,
 
     // クラス
     /**
-     * クラス名のトークン分類。
+     * @brief クラス名のトークン分類。
      */
     Class,
 
     // 数値
     /**
-     * 数値のトークン。
+     * @brief 数値のトークン。
      */
     Number,
 
     // 記号
     /**
-     * 演算子や区切り記号のトークン。
+     * @brief 演算子や区切り記号のトークン。
      */
     symbol,
 
     // 予約語
     /**
-     * 予約語のトークン。
+     * @brief 予約語のトークン。
      */
     reservedWord,
 
     // #n.m
     /**
-     * 式の位置を表すパストークン。
+     * @brief 式の位置を表すパストークン。
      */
     path,
 
     // End Of Text
     /**
-     * 入力の末尾を表すトークン。
+     * @brief 入力の末尾を表すトークン。
      */
     eot,
 
     // 指定なし
     /**
-     * 種類を指定しないトークン分類。
+     * @brief 種類を指定しないトークン分類。
      */
     any,
 
     // 行コメント
     /**
-     * 行コメントのトークン分類。
+     * @brief 行コメントのトークン分類。
      */
     lineComment,
 
     // ブロックコメント
     /**
-     * ブロックコメントのトークン分類。
+     * @brief ブロックコメントのトークン分類。
      */
     blockComment,
 
     // 改行
     /**
-     * 改行のトークン。
+     * @brief 改行のトークン。
      */
     newLine,
 
     // 文字列
     /**
-     * 文字列のトークン。
+     * @brief 文字列のトークン。
      */
     String,
 
     // 文字
     /**
-     * 文字のトークン分類。
+     * @brief 文字のトークン分類。
      */
     character,
 
     // 不正
     /**
-     * 不正な字句のトークン分類。
+     * @brief 不正な字句のトークン分類。
      */
     illegal
 }
 
 
 /**
- * 字句解析で照合する演算子・区切り記号の一覧。二文字の記号を一文字より先に判定する。
+ * @brief 字句解析で照合する演算子・区切り記号の一覧。二文字の記号を一文字より先に判定する。
  */
 var SymbolTable : Array<string> = new  Array<string> (
     ",",
@@ -157,7 +158,7 @@ var SymbolTable : Array<string> = new  Array<string> (
 );
 
 /**
- * 識別子と区別する予約語の集合。
+ * @brief 識別子と区別する予約語の集合。
  */
 var KeywordMap : Set<string> = new  Set<string> ([
     "let"
@@ -165,20 +166,24 @@ var KeywordMap : Set<string> = new  Set<string> ([
 );
 
 /**
- * 字句解析で使う識別子名の一覧。
+ * @brief 字句解析で使う識別子名の一覧。
  */
 var IdList : Array<string> = new  Array<string> (
 );
 
 /**
- * 一文字のUnicode文字かを判定する。
+ * @brief 一文字のUnicode文字かを判定する。
+ * @param s 処理対象の文字列。
+ * @return 一文字のUnicode文字かを表す真偽値。
  */
 export function isUnicodeLetter(s : string) : boolean {
     return /^\p{L}$/u.test(s);
 }
 
 /**
- * 識別子の先頭に使える文字・下線・対応する図形記号かを判定する。
+ * @brief 識別子の先頭に使える文字・下線・対応する図形記号かを判定する。
+ * @param s 処理対象の文字列。
+ * @return 識別子の先頭に使える文字・下線・対応する図形記号かを表す真偽値。
  */
 export function isLetter(s : string) : boolean {
     const symbols = ["∞", "∠"];
@@ -186,71 +191,81 @@ export function isLetter(s : string) : boolean {
 }
 
 /**
- * 一文字の十進数字かを判定する。
+ * @brief 一文字の十進数字かを判定する。
+ * @param s 処理対象の文字列。
+ * @return 一文字の十進数字かを表す真偽値。
  */
 function isDigit(s : string) : boolean {
     return s.length == 1 && "0123456789".indexOf(s) != -1;
 }
 
 /**
- * 識別子の続きに使える文字または数字かを判定する。
+ * @brief 識別子の続きに使える文字または数字かを判定する。
+ * @param s 処理対象の文字列。
+ * @return 識別子の続きに使える文字または数字かを表す真偽値。
  */
 function isIdLetter(s : string) : boolean {
     return isLetter(s) || isDigit(s);
 }
 
 /**
- * 文字で始まる名前、または@の直後に文字が続く名前かを判定する。
+ * @brief 文字で始まる名前、または@の直後に文字が続く名前かを判定する。
+ * @param s 処理対象の文字列。
+ * @return 文字で始まる名前、または@の直後に文字が続く名前かを表す真偽値。
  */
 export function isLetterOrAt(s : string) : boolean {
     return isLetter(s[0]) || 2 <= s.length && s[0] == "@" && isLetter(s[1]);
 }
 
 /**
- * 数値トークンなどの細分類。
+ * @brief 数値トークンなどの細分類。
  */
 export enum TokenSubType {
     /**
-     * 種類を確定できないトークン。
+     * @brief 種類を確定できないトークン。
      */
     unknown,
     /**
-     * 整数として読む数値トークン。
+     * @brief 整数として読む数値トークン。
      */
     integer,
     /**
-     * 単精度数値の細分類。
+     * @brief 単精度数値の細分類。
      */
     float,
     /**
-     * 倍精度数値の細分類。
+     * @brief 倍精度数値の細分類。
      */
     double
 }
 
 /**
- * 字句の種類・原文・入力内の文字位置。
+ * @brief 字句の種類・原文・入力内の文字位置。
  */
 export class Token{
     /**
-     * トークンの大分類。
+     * @brief トークンの大分類。
      */
     typeTkn:TokenType;
     /**
-     * トークンの細分類。
+     * @brief トークンの細分類。
      */
     subType:TokenSubType;
     /**
-     * 表示または処理の対象となる文字列。
+     * @brief 表示または処理の対象となる文字列。
      */
     text:string;
     /**
-     * 対応する原文内の文字位置。
+     * @brief 対応する原文内の文字位置。
      */
     charPos:number;
 
     /**
-     * Tokenの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Tokenの初期状態を、定義に必要な引数と参照から設定する。
+     * @param type トークンの大分類。
+     * @param sub_type トークンの詳細な種類。
+     * @param text 処理対象の文字列。
+     * @param char_pos 原文中の文字位置。
      */
     public constructor(type : TokenType, sub_type : TokenSubType, text : string, char_pos : number){
         //console.log("" + TokenType[type] + " " + TokenSubType[sub_type] + " " + text + " " + char_pos);
@@ -262,7 +277,9 @@ export class Token{
 }
 
 /**
- * 空白を読み飛ばし、識別子・数値・記号・文字列などを文字位置付きで列挙する。
+ * @brief 空白を読み飛ばし、識別子・数値・記号・文字列などを文字位置付きで列挙する。
+ * @param text 処理対象の文字列。
+ * @return 解析位置の字句トークンの配列。
  */
 export function lexicalAnalysis(text : string) : Token[] {
     const tokens : Token[] = [];

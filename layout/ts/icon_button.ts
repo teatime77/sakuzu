@@ -1,7 +1,12 @@
 /**
- * 番号付き画像を使うアイコンボタンの表示とアクセシビリティを設定する。
+ * @file layout/ts/icon_button.ts
+ * @brief 番号付き画像を使うアイコンボタンの表示とアクセシビリティを設定する。
  */
-/** 番号付き操作アイコンの表示。イベントや選択状態は呼出元で管理する。 */
+/**
+ * @brief 番号付き操作アイコンの表示。イベントや選択状態は呼出元で管理する。
+ * @param number 処理対象の数値。
+ * @return 生成または取得したimg要素。
+ */
 export function makeControlIcon(number: number): HTMLImageElement {
     const image = document.createElement("img");
     image.src = new URL(`../plane/images/buttons/No.${number}.png`, location.href).href;
@@ -16,7 +21,11 @@ export function makeControlIcon(number: number): HTMLImageElement {
 }
 
 /**
- * 番号付き画像をボタンへ設定し、操作説明をtitleとaria-labelへ反映する。
+ * @brief 番号付き画像をボタンへ設定し、操作説明をtitleとaria-labelへ反映する。
+ * @param button イベントを取り付ける操作要素。
+ * @param number 処理対象の数値。
+ * @param description 対象を説明する文字列。
+ * @return 生成または取得したimg要素。
  */
 export function setButtonIcon(button: HTMLElement, number: number, description: string): HTMLImageElement {
     button.classList.add("icon-button");

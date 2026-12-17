@@ -1,8 +1,11 @@
 /**
- * 作図の共通サービスと各Envの画面を初期化する。下位モデルとUIの接続をここへ集約する。
+ * @file plane/ts/bootstrap.ts
+ * @brief 作図の共通サービスと各Envの画面を初期化する。下位モデルとUIの接続をここへ集約する。
  */
 import type { Env } from "./env";
-/** 作図画面の起動と、モデル・画面操作の接続。 */
+/**
+ * @brief 作図画面の起動と、モデル・画面操作の接続。
+ */
 import { msg } from "@i18n";
 import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
@@ -22,7 +25,9 @@ import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolBySh
 import { setToolActions } from "./tool_context";
 import { View } from "./view";
 
-/** モデルと画面の接続を、画面生成前に明示的に初期化する。 */
+/**
+ * @brief モデルと画面の接続を、画面生成前に明示的に初期化する。
+ */
 export function initializePlaneServices(): void {
     initializeToolCatalog();
     setTextBlockServices({ setCaptionEvent, getEquationOfTextBlock, texClickOfTextBlock, getTextOfTextBlock });
@@ -33,7 +38,10 @@ export function initializePlaneServices(): void {
 }
 
 /**
- * 未初期化のEnvと対応するPlaneを接続し、作図ビュー・補助画面・イベントを準備する。
+ * @brief 未初期化のEnvと対応するPlaneを接続し、作図ビュー・補助画面・イベントを準備する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param plane 初期化または接続する作図画面。
+ * @param root 画面全体の配置を管理するルート部品。
  */
 export async function initPlane(env: Env, plane : Plane, root : Grid){
     if (env.view || env.disposed || plane.env !== env) throw new Error("Invalid plane environment.");
@@ -48,7 +56,12 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     env.quadrilateralSelector = new QuadrilateralSelector(env);
     initPlay(env);
 
-    plane.tool_block.onChange = async (ui : UI)=>{
+    plane.tool_block.onChange =
+        /**
+         * @brief Changeイベントに応じた処理を実行する。
+         * @param ui 操作対象の画面部品。
+         */
+        async (ui : UI)=>{
         const button = ui as RadioButton;
 
         const tool_name = button.button.value;
@@ -58,10 +71,26 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     const canvas = makeCanvas(env, plane.canvas_block.div);
 
     const view = new View(env, canvas);
-    root.div.addEventListener("pointerdown", () => env.activate(), {capture: true, signal: view.eventSignal});
-    root.div.addEventListener("focusin", () => env.activate(), {signal: view.eventSignal});
-    env.modalHost.addEventListener("pointerdown", () => env.activate(), {capture: true, signal: view.eventSignal});
-    env.modalHost.addEventListener("focusin", () => env.activate(), {signal: view.eventSignal});
+    root.div.addEventListener("pointerdown",
+        /**
+         * @brief 破棄されていなければ、この環境をキーボード入力などの対象にする。
+         */
+        () => env.activate(), {capture: true, signal: view.eventSignal});
+    root.div.addEventListener("focusin",
+        /**
+         * @brief 破棄されていなければ、この環境をキーボード入力などの対象にする。
+         */
+        () => env.activate(), {signal: view.eventSignal});
+    env.modalHost.addEventListener("pointerdown",
+        /**
+         * @brief 破棄されていなければ、この環境をキーボード入力などの対象にする。
+         */
+        () => env.activate(), {capture: true, signal: view.eventSignal});
+    env.modalHost.addEventListener("focusin",
+        /**
+         * @brief 破棄されていなければ、この環境をキーボード入力などの対象にする。
+         */
+        () => env.activate(), {signal: view.eventSignal});
 
     viewEvent(env, view);
 
@@ -71,18 +100,35 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
 }
 
 /**
- * canvasのクリック・ポインター・ホイール入力をViewへ接続し、ビューの寿命で解除する。
+ * @brief canvasのクリック・ポインター・ホイール入力をViewへ接続し、ビューの寿命で解除する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param view 図形の表示・座標変換を担当するビュー。
  */
 export function viewEvent(env: Env, view : View){
-    view.canvas.addEventListener("click"      , async (ev : MouseEvent)=>{
+    view.canvas.addEventListener("click"      ,
+        /**
+         * @brief 通知されたイベントに応じて画面または状態を更新する。
+         * @param ev この処理を起動したイベント。
+         */
+        async (ev : MouseEvent)=>{
         await view.click(ev);
     }, { signal: view.eventSignal });
 
-    view.canvas.addEventListener("dblclick"   , async (ev : MouseEvent)=>{
+    view.canvas.addEventListener("dblclick"   ,
+        /**
+         * @brief 通知されたイベントに応じて画面または状態を更新する。
+         * @param ev この処理を起動したイベント。
+         */
+        async (ev : MouseEvent)=>{
         await view.dblclick(ev);
     }, { signal: view.eventSignal });
 
-    view.canvas.addEventListener("contextmenu", async (ev : MouseEvent)=>{
+    view.canvas.addEventListener("contextmenu",
+        /**
+         * @brief 通知されたイベントに応じて画面または状態を更新する。
+         * @param ev この処理を起動したイベント。
+         */
+        async (ev : MouseEvent)=>{
         msg("contextmenu");
         ev.stopPropagation();
         ev.preventDefault();
@@ -95,7 +141,12 @@ export function viewEvent(env: Env, view : View){
         }
     }, { signal: view.eventSignal });
 
-    document.addEventListener('keydown', async (ev : KeyboardEvent) => {
+    document.addEventListener('keydown',
+        /**
+         * @brief 通知されたイベントに応じて画面または状態を更新する。
+         * @param ev この処理を起動したイベント。
+         */
+        async (ev : KeyboardEvent) => {
         if(Sys.activeEnv !== env || env.playback.View__isPlayBack){
             return;
         }

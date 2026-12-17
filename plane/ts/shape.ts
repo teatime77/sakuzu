@@ -1,5 +1,6 @@
 /**
- * 点・直線・円弧・多角形のモデル。定義元への依存と図形JSONへの変換を各図形が持つ。
+ * @file plane/ts/shape.ts
+ * @brief 点・直線・円弧・多角形のモデル。定義元への依存と図形JSONへの変換を各図形が持つ。
  */
 import type { Env } from "./env";
 import { areSetsEqual, MyError, range, Reading, token, TT, Vec2 } from "@i18n";
@@ -15,111 +16,148 @@ import type { EntityJSONProperties, MathEntityJSON } from "./shape_json";
 import { MathEntity, TextBlock } from "./json";
 import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints } from "./relations";
 /**
- * 対象がTriangleのインスタンスかを判定する。
+ * @brief 対象がTriangleのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がTriangleのインスタンスかを表す真偽値。
  */
 export function isTriangle(obj : any) : obj is Triangle {
     return obj instanceof Triangle;
 }
 
 /**
- * 対象がPointのインスタンスかを判定する。
+ * @brief 対象がPointのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がPointのインスタンスかを表す真偽値。
  */
 export function isPoint(obj : any) : obj is Point {
     return obj instanceof Point;
 }
 
 /**
- * 対象がPolygonのインスタンスかを判定する。
+ * @brief 対象がPolygonのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がPolygonのインスタンスかを表す真偽値。
  */
 export function isPolygon(obj : any) : obj is Polygon {
     return obj instanceof Polygon;
 }
 
 /**
- * 対象がShapeのインスタンスかを判定する。
+ * @brief 対象がShapeのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がShapeのインスタンスかを表す真偽値。
  */
 export function isShape(obj : any) : obj is Shape {
     return obj instanceof Shape;
 }
 
 /**
- * 対象がAbstractLineのインスタンスかを判定する。
+ * @brief 対象がAbstractLineのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がAbstractLineのインスタンスかを表す真偽値。
  */
 export function isAbstractLine(obj : any) : obj is AbstractLine {
     return obj instanceof AbstractLine;
 }
 
 /**
- * 対象がCircleArcのインスタンスかを判定する。
+ * @brief 対象がCircleArcのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がCircleArcのインスタンスかを表す真偽値。
  */
 export function isCircleArc(obj : any) : obj is CircleArc {
     return obj instanceof CircleArc;
 }
 
 /**
- * 対象がCircleのインスタンスかを判定する。
+ * @brief 対象がCircleのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がCircleのインスタンスかを表す真偽値。
  */
 export function isCircle(obj : any) : obj is Circle {
     return obj instanceof Circle;
 }
 
 /**
- * 二つの要素IDを小さい順に並べ、順序に依存しない組のキーを返す。
+ * @brief 二つの要素IDを小さい順に並べ、順序に依存しない組のキーを返す。
+ * @param a 一つ目の表示要素。
+ * @param b 二つ目の表示要素。
+ * @return 二つの要素IDを小さい順に並べ、順序に依存しない組のキー。
  */
 export function pairKey(a : Widget, b : Widget) : string {
     return a.id <= b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`;
 }
 
 /**
- * 原点に新しい点を生成する。
+ * @brief 原点に新しい点を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @return 対象の点。
  */
 export function Point__zero(env: Env) : Point {
     return Point__fromArgs(env, Vec2.zero());
 }
 
 /**
- * 中心から二つの点へ向かう角度を求め、円弧に使う順序へ調整する。
+ * @brief 中心から二つの点へ向かう角度を求め、円弧に使う順序へ調整する。
+ * @param center 円または回転の中心。
+ * @param pointA 一つ目の点。
+ * @param pointB 二つ目の点。
+ * @return 円弧の開始角と終了角。単位はラジアン。
  */
 export function Arc__getAngles(center : Point | Vec2, pointA : Point | Vec2, pointB : Point | Vec2) : [number, number] {
     const center_pos = ( isPoint(center) ? center.position : center);
     const pointA_pos = ( isPoint(pointA) ? pointA.position : pointA);
     const pointB_pos = ( isPoint(pointB) ? pointB.position : pointB);
 
-    return [pointA_pos, pointB_pos].map(p => p.sub(center_pos)).map(v => Math.atan2(v.y, v.x)) as [number, number];
+    return [pointA_pos, pointB_pos].map(
+        /**
+         * @brief 成分ごとの差を新しいベクトルで返す。
+         * @param p 1番目の比較・演算対象。
+         * @return 計算または生成した二次元ベクトル。
+         */
+        p => p.sub(center_pos)).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param v 演算または変換の対象となる値の並び。
+         * @return 計算または取得した数値。
+         */
+        v => Math.atan2(v.y, v.x)) as [number, number];
 }
 
 /**
- * 色・名前・拘束と、canvasへの描画を持つ図形の基底。
+ * @brief 色・名前・拘束と、canvasへの描画を持つ図形の基底。
  */
 export abstract class Shape extends MathEntity {
     /**
-     * 対象を識別・表示する名前。
+     * @brief 対象を識別・表示する名前。
      */
     name      : string = "";
     /**
-     * 描画に用いる色。
+     * @brief 描画に用いる色。
      */
     color     : string = fgColor;
     /**
-     * 描画する線の太さ。
+     * @brief 描画する線の太さ。
      */
     lineWidth : number = defaultLineWidth;
     /**
-     * 図形に添える名前・説明の表示。
+     * @brief 図形に添える名前・説明の表示。
      */
     caption   : TextBlock | undefined;
     /**
-     * 図形の移動・再計算へ適用する拘束。
+     * @brief 図形の移動・再計算へ適用する拘束。
      */
     constraints : Constraint[] = [];
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     abstract draw() : void;
 
     /**
-     * このクラスで保存できる共通属性を組み立てる。
+     * @brief このクラスで保存できる共通属性を組み立てる。
+     * @param className 図形の種類を識別するクラス名。
+     * @return 保存する図形の共通属性。
      */
     protected override jsonProperties(className: string): EntityJSONProperties {
         return {
@@ -132,7 +170,9 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * Shapeの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Shapeの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : any){
         super(env, obj);
@@ -162,7 +202,9 @@ export abstract class Shape extends MathEntity {
 
 
     /**
-     * 図形名を表示する文字ブロックを、既定の相対位置で生成する。
+     * @brief 図形名を表示する文字ブロックを、既定の相対位置で生成する。
+     * @param parent 対象を所有する親オブジェクト。
+     * @return 文字または数式を表示するブロック。
      */
     makeCaption(parent : MathEntity) : TextBlock {
         const x = fromXPixScale(this.env, 10);
@@ -171,7 +213,8 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 名前を更新し、名前を表示する文字ブロックへ反映する。
+     * @brief 名前を更新し、名前を表示する文字ブロックへ反映する。
+     * @param name 対象を識別する名前。
      */
     setName(name : string){
         this.name = name;
@@ -196,7 +239,8 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -205,14 +249,17 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 近傍判定の拡張点。基底の図形は選択候補としない。
+     * @brief 近傍判定の拡張点。基底の図形は選択候補としない。
+     * @param position 対象位置の二次元座標。
+     * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
      */
     isNear(position : Vec2) : boolean {
         return false;
     }
 
     /**
-     * 現在の表示モードを反映した描画色を返す。
+     * @brief 現在の表示モードを反映した描画色を返す。
+     * @return 現在の表示モードを反映した描画色。
      */
     modeColor() : string {
         if(this.mode == ShapeMode.none){
@@ -224,45 +271,56 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * ポインターの重なりを考慮した描画線幅を返す。
+     * @brief ポインターの重なりを考慮した描画線幅を返す。
+     * @return ポインターの重なりを考慮した描画線幅。
      */
     modeLineWidth() : number {
         return (this.isOver ? OverLineWidth : this.lineWidth);
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
-        this.constraints.forEach(x => x.applyConstraint(this));
+        this.constraints.forEach(
+            /**
+             * @brief 位置補正の拡張点。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.applyConstraint(this));
     }
 
     /**
-     * 名前表示の位置更新の拡張点。基底では処理しない。
+     * @brief 名前表示の位置更新の拡張点。基底では処理しない。
      */
     updateCaption(){
     }
 
     /**
-     * 図形をドラッグする派生クラス向けの拡張点。基底では処理しない。
+     * @brief 図形をドラッグする派生クラス向けの拡張点。基底では処理しない。
+     * @param position 対象位置の二次元座標。
      */
     shapePointerdown(position : Vec2){
     }
 
     /**
-     * 図形をドラッグする派生クラス向けの拡張点。基底では処理しない。
+     * @brief 図形をドラッグする派生クラス向けの拡張点。基底では処理しない。
+     * @param position 対象位置の二次元座標。
+     * @param diff 変更前後の座標差。
      */
     shapePointermove(position : Vec2, diff : Vec2){
     }
 
     /**
-     * 図形をドラッグする派生クラス向けの拡張点。基底では処理しない。
+     * @brief 図形をドラッグする派生クラス向けの拡張点。基底では処理しない。
+     * @param position 対象位置の二次元座標。
      */
     shapePointerup(position : Vec2){
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         const name = (this.name != "" ? this.name : this.constructor.name);
@@ -270,7 +328,7 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 対象を画面に表示する。
+     * @brief 対象を画面に表示する。
      */
     show(){
         if(this.caption != undefined){
@@ -279,7 +337,7 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 対象を画面から非表示にする。
+     * @brief 対象を画面から非表示にする。
      */
     hide(){
         if(this.caption != undefined){
@@ -288,7 +346,8 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 削除済みIDを共有しながら、関連する要素の削除処理を進める。
+     * @brief 削除済みIDを共有しながら、関連する要素の削除処理を進める。
+     * @param deleted 削除した図形のID集合。
      */
     delete(deleted : Set<string>){
         if(deleted.has(this.id)){
@@ -302,7 +361,8 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * 同じ拘束を重複させずに登録する。
+     * @brief 同じ拘束を重複させずに登録する。
+     * @param constraint 適用する拘束。
      */
     addConstraint(constraint : Constraint){
         if(! this.constraints.includes(constraint)){
@@ -312,11 +372,12 @@ export abstract class Shape extends MathEntity {
 }
 
 /**
- * 位置を持つ点。直線や円弧への所属で移動を制限できる。
+ * @brief 位置を持つ点。直線や円弧への所属で移動を制限できる。
  */
 export class Point extends Shape {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -329,33 +390,35 @@ export class Point extends Shape {
 
 
     /**
-     * 対象の位置。
+     * @brief 対象の位置。
      */
     position! : Vec2;
     /**
-     * ドラッグ開始時に保存した位置。
+     * @brief ドラッグ開始時に保存した位置。
      */
     positionSave : Vec2 | undefined;
     /**
-     * 点の移動先を制限する直線または円弧。
+     * @brief 点の移動先を制限する直線または円弧。
      */
     bound : AbstractLine | CircleArc | undefined;
 
     /**
-     * 直線の定義で参照する原点。
+     * @brief 直線の定義で参照する原点。
      */
     origin : Point | undefined;
 
     /**
-     * Pointの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Pointの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 対象の位置。
+         * @brief 対象の位置。
          */
         position : Vec2,
         /**
-         * 点の移動先を制限する直線または円弧。
+         * @brief 点の移動先を制限する直線または円弧。
          */
         bound? : AbstractLine | CircleArc }){
         super(env, obj);
@@ -378,7 +441,8 @@ export class Point extends Shape {
 
 
     /**
-     * 点の位置と名前表示を更新し、依存図形の再計算と再描画を要求する。
+     * @brief 点の位置と名前表示を更新し、依存図形の再計算と再描画を要求する。
+     * @param position 対象位置の二次元座標。
      */
     setPosition(position : Vec2){
         this.position = position;
@@ -390,17 +454,25 @@ export class Point extends Shape {
     }
 
     /**
-     * 自身より先に作られた所属直線・円弧を移動の制約として返す。
+     * @brief 自身より先に作られた所属直線・円弧を移動の制約として返す。
+     * @return 処理対象の要素を並べた配列。
      */
     getBounds() : (AbstractLine | CircleArc)[] {
         const lines   = getLinesByPoint(this.env, this) as (AbstractLine | CircleArc)[];
         const circles = getCircleArcsByPoint(this.env, this);
 
-        return lines.concat(circles).filter(x => x.order < this.order);
+        return lines.concat(circles).filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.order < this.order);
     }
 
     /**
-     * 移動先の制約を設定し、その図形上へ位置を補正して関係を登録する。
+     * @brief 移動先の制約を設定し、その図形上へ位置を補正して関係を登録する。
+     * @param bound 点の移動先を制限する直線または円弧。
      */
     setBound(bound : AbstractLine | CircleArc){
         this.bound = bound;
@@ -411,7 +483,7 @@ export class Point extends Shape {
     }
 
     /**
-     * 点の名前表示と、その表示位置を更新する。
+     * @brief 点の名前表示と、その表示位置を更新する。
      */
     updateCaption(){
         if(this.caption != undefined){
@@ -421,7 +493,8 @@ export class Point extends Shape {
     }
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -430,14 +503,16 @@ export class Point extends Shape {
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         return this.env.view!.isNear(position.distance(this.position));
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         const color = this.modeColor();
@@ -459,28 +534,36 @@ export class Point extends Shape {
     }
 
     /**
-     * 二点の位置ベクトルの和を返す。
+     * @brief 二点の位置ベクトルの和を返す。
+     * @param point 対象の点。
+     * @return 二点の位置ベクトルの和。
      */
     add(point : Point) : Vec2 {
         return this.position.add(point.position);
     }
 
     /**
-     * 相手の点から自身への変位ベクトルを返す。
+     * @brief 相手の点から自身への変位ベクトルを返す。
+     * @param point 対象の点。
+     * @return 相手の点から自身への変位ベクトル。
      */
     sub(point : Point) : Vec2 {
         return this.position.sub(point.position);
     }
 
     /**
-     * 二点の位置ベクトルの内積を返す。
+     * @brief 二点の位置ベクトルの内積を返す。
+     * @param point 対象の点。
+     * @return 二点の位置ベクトルの内積。
      */
     dot(point : Point) : number {
         return this.position.dot(point.position);
     }
 
     /**
-     * 指定した位置からの距離を返す。
+     * @brief 指定した位置からの距離を返す。
+     * @param p 演算対象の二次元座標またはベクトル。
+     * @return 指定した位置からの距離。
      */
     distance(p : Point | Vec2) : number {
         if(p instanceof Point){
@@ -492,14 +575,17 @@ export class Point extends Shape {
     }
 
     /**
-     * ドラッグ開始時の点の位置を保存する。
+     * @brief ドラッグ開始時の点の位置を保存する。
+     * @param position 対象位置の二次元座標。
      */
     shapePointerdown(position : Vec2){
         this.positionSave = this.position.copy();
     }
 
     /**
-     * 所属する直線・円弧と拘束を考慮してドラッグ先を反映する。
+     * @brief 所属する直線・円弧と拘束を考慮してドラッグ先を反映する。
+     * @param position 対象位置の二次元座標。
+     * @param diff 変更前後の座標差。
      */
     shapePointermove(position : Vec2, diff : Vec2){
         const bounds = this.getBounds();
@@ -536,14 +622,16 @@ export class Point extends Shape {
     }
 
     /**
-     * ドラッグ開始位置の一時保存を解除する。
+     * @brief ドラッグ開始位置の一時保存を解除する。
+     * @param position 対象位置の二次元座標。
      */
     shapePointerup(position : Vec2){
         this.positionSave = undefined;
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         if(this.bound instanceof AbstractLine){
@@ -562,7 +650,7 @@ export class Point extends Shape {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -580,32 +668,34 @@ export class Point extends Shape {
 }
 
 /**
- * 基準点と方向ベクトルで定義する直線の基底。
+ * @brief 基準点と方向ベクトルで定義する直線の基底。
  */
 export abstract class AbstractLine extends Shape {
     /**
-     * 直線・半直線・線分を区別する種類。
+     * @brief 直線・半直線・線分を区別する種類。
      */
     lineKind : number;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 直線の正方向を表すベクトル。
+     * @brief 直線の正方向を表すベクトル。
      */
     e!     : Vec2;
 
     /**
-     * AbstractLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AbstractLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA: Point }){
         super(env, obj);
@@ -618,14 +708,16 @@ export abstract class AbstractLine extends Shape {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.pointA ]);
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -633,7 +725,8 @@ export abstract class AbstractLine extends Shape {
     }
 
     /**
-     * 属性画面で扱うプロパティ名を返す。
+     * @brief 属性画面で扱うプロパティ名を返す。
+     * @return 生成または取得した文字列の配列。
      */
     getProperties(){
         return super.getProperties().concat([
@@ -642,14 +735,17 @@ export abstract class AbstractLine extends Shape {
     }
 
     /**
-     * 直線の方向ベクトルを90度回転した法線を返す。
+     * @brief 直線の方向ベクトルを90度回転した法線を返す。
+     * @return 直線の方向ベクトルを90度回転した法線。
      */
     normal() : Vec2 {
         return this.e.rot90();
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         const distance = distanceFromLine(this.normal(), this.pointA.position, position);
@@ -657,7 +753,7 @@ export abstract class AbstractLine extends Shape {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         const l = this.env.view!.max.distance(this.env.view!.min);
@@ -681,7 +777,9 @@ export abstract class AbstractLine extends Shape {
     }
 
     /**
-     * 指定位置を直線へ射影し、対象の点を移動する。
+     * @brief 指定位置を直線へ射影し、対象の点を移動する。
+     * @param point 対象の点。
+     * @param position 対象位置の二次元座標。
      */
     adjustPosition(point : Point, position : Vec2){
         const foot = calcFootOfPerpendicular(point.position, this);
@@ -689,7 +787,7 @@ export abstract class AbstractLine extends Shape {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -698,7 +796,9 @@ export abstract class AbstractLine extends Shape {
     }
 
     /**
-     * 所属環境の登録済み関係で、この図形上の点かを判定する。
+     * @brief 所属環境の登録済み関係で、この図形上の点かを判定する。
+     * @param point 対象の点。
+     * @return 所属環境の登録済み関係で、この図形上の点かを表す真偽値。
      */
     includesPoint(point : Point) : boolean {
         let line_set = this.env.relations.pointOnLines.get(point);
@@ -713,11 +813,12 @@ export abstract class AbstractLine extends Shape {
 }
 
 /**
- * 二点で定まる直線・半直線・線分。
+ * @brief 二点で定まる直線・半直線・線分。
  */
 export class LineByPoints extends AbstractLine {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -730,24 +831,26 @@ export class LineByPoints extends AbstractLine {
     }
 
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB   : Point;
 
     /**
-     * LineByPointsの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LineByPointsの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA: Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB: Point }){
         super(env, obj);
@@ -758,21 +861,23 @@ export class LineByPoints extends AbstractLine {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.pointB ]);
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         this.e = this.pointB.sub(this.pointA).unit();
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -780,14 +885,17 @@ export class LineByPoints extends AbstractLine {
     }
 
     /**
-     * 二つの定義点の距離を返す。
+     * @brief 二つの定義点の距離を返す。
+     * @return 二つの定義点の距離。
      */
     length() : number {
         return this.pointA.distance(this.pointB);
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         if(!super.isNear(position)){
@@ -824,14 +932,15 @@ export class LineByPoints extends AbstractLine {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         this.env.view!.drawLineWith2Points(this, this.pointB);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return this.textReading(TT('Draw a line.'));
@@ -851,7 +960,7 @@ export class LineByPoints extends AbstractLine {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -861,11 +970,12 @@ export class LineByPoints extends AbstractLine {
 }
 
 /**
- * 指定した点を通り、参照直線と平行な直線。
+ * @brief 指定した点を通り、参照直線と平行な直線。
  */
 export class ParallelLine extends AbstractLine {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -878,24 +988,26 @@ export class ParallelLine extends AbstractLine {
     }
 
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line : AbstractLine;
 
     /**
-     * ParallelLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ParallelLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA: Point,
         /**
-         * 定義の参照元となる直線。
+         * @brief 定義の参照元となる直線。
          */
         line: AbstractLine }){
         super(env, obj);
@@ -907,14 +1019,16 @@ export class ParallelLine extends AbstractLine {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.line ]);
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -922,21 +1036,22 @@ export class ParallelLine extends AbstractLine {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         this.e = this.line.e.copy();
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT('Draw a line through a point that is parallel to another line.'), []);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -945,20 +1060,22 @@ export class ParallelLine extends AbstractLine {
 }
 
 /**
- * 中心点を持つ円・円弧・楕円の基底。
+ * @brief 中心点を持つ円・円弧・楕円の基底。
  */
 export abstract class CircleArcEllipse extends Shape {
     /**
-     * 円・円弧・楕円の中心点。
+     * @brief 円・円弧・楕円の中心点。
      */
     center : Point;
 
     /**
-     * CircleArcEllipseの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief CircleArcEllipseの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point }){
         super(env, obj);
@@ -967,7 +1084,8 @@ export abstract class CircleArcEllipse extends Shape {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -975,7 +1093,8 @@ export abstract class CircleArcEllipse extends Shape {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.center ];
@@ -983,16 +1102,19 @@ export abstract class CircleArcEllipse extends Shape {
 }
 
 /**
- * 半径と円周上の点の所属を扱う円・円弧の基底。
+ * @brief 半径と円周上の点の所属を扱う円・円弧の基底。
  */
 export abstract class CircleArc extends CircleArcEllipse {
     /**
-     * 参照する図形や定義点から半径を返す。
+     * @brief 参照する図形や定義点から半径を返す。
+     * @return 参照する図形や定義点から半径。
      */
     abstract radius() : number;
 
     /**
-     * 中心から指定位置へ向かう方向の円周上に点を移動する。
+     * @brief 中心から指定位置へ向かう方向の円周上に点を移動する。
+     * @param point 対象の点。
+     * @param position 対象位置の二次元座標。
      */
     adjustPosition(point : Point, position : Vec2){
         const v = position.sub(this.center.position);
@@ -1005,7 +1127,9 @@ export abstract class CircleArc extends CircleArcEllipse {
     }
 
     /**
-     * 所属環境の登録済み関係で、この図形上の点かを判定する。
+     * @brief 所属環境の登録済み関係で、この図形上の点かを判定する。
+     * @param point 対象の点。
+     * @return 所属環境の登録済み関係で、この図形上の点かを表す真偽値。
      */
     includesPoint(point : Point) : boolean {
         let circle_arc_set = this.env.relations.pointOnCircleArcs.get(point);
@@ -1019,7 +1143,7 @@ export abstract class CircleArc extends CircleArcEllipse {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1028,22 +1152,26 @@ export abstract class CircleArc extends CircleArcEllipse {
 }
 
 /**
- * 一周全体を描画する円の基底。
+ * @brief 一周全体を描画する円の基底。
  */
 export abstract class Circle extends CircleArc {
     /**
-     * Circleの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Circleの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point }){
         super(env, obj);
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         const r = position.distance(this.center.position);
@@ -1051,7 +1179,7 @@ export abstract class Circle extends CircleArc {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         this.env.view!.drawCircle(this, this.center.position, this.radius());
@@ -1059,11 +1187,12 @@ export abstract class Circle extends CircleArc {
 }
 
 /**
- * 中心点と円周上の点で定まる円。
+ * @brief 中心点と円周上の点で定まる円。
  */
 export class CircleByPoint extends Circle {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1075,20 +1204,22 @@ export class CircleByPoint extends Circle {
     }
 
     /**
-     * 定義または操作の対象となる点。
+     * @brief 定義または操作の対象となる点。
      */
     point : Point;
 
     /**
-     * CircleByPointの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief CircleByPointの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 定義または操作の対象となる点。
+         * @brief 定義または操作の対象となる点。
          */
         point : Point }){
         super(env, obj);
@@ -1097,7 +1228,8 @@ export class CircleByPoint extends Circle {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1105,34 +1237,37 @@ export class CircleByPoint extends Circle {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.point ]);
     }
 
     /**
-     * 半径は必要時に二点間の距離から取得するため、保存する計算値の更新は行わない。
+     * @brief 半径は必要時に二点間の距離から取得するため、保存する計算値の更新は行わない。
      */
     calc(){
     }
 
     /**
-     * 参照する図形や定義点から半径を返す。
+     * @brief 参照する図形や定義点から半径を返す。
+     * @return 参照する図形や定義点から半径。
      */
     radius() : number {
         return this.center.position.distance(this.point.position);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT('Draw a circle.'), []);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1142,11 +1277,12 @@ export class CircleByPoint extends Circle {
 }
 
 /**
- * 中心点と寸法記号の長さで定まる円。
+ * @brief 中心点と寸法記号の長さで定まる円。
  */
 export class CircleByRadius extends Circle {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1158,20 +1294,22 @@ export class CircleByRadius extends Circle {
     }
 
     /**
-     * 半径や長さの参照元となる寸法記号。
+     * @brief 半径や長さの参照元となる寸法記号。
      */
     lengthSymbol : LengthSymbol;
 
     /**
-     * CircleByRadiusの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief CircleByRadiusの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 半径や長さの参照元となる寸法記号。
+         * @brief 半径や長さの参照元となる寸法記号。
          */
         lengthSymbol : LengthSymbol }){
         super(env, obj);
@@ -1180,7 +1318,8 @@ export class CircleByRadius extends Circle {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1188,21 +1327,23 @@ export class CircleByRadius extends Circle {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.lengthSymbol ]);
     }
 
     /**
-     * 参照する図形や定義点から半径を返す。
+     * @brief 参照する図形や定義点から半径を返す。
+     * @return 参照する図形や定義点から半径。
      */
     radius() : number {
         return this.lengthSymbol.length();
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1214,11 +1355,12 @@ export class CircleByRadius extends Circle {
 }
 
 /**
- * 中心・横軸を定める点・縦半径で定まる楕円。
+ * @brief 中心・横軸を定める点・縦半径で定まる楕円。
  */
 export class Ellipse extends CircleArcEllipse {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1231,28 +1373,30 @@ export class Ellipse extends CircleArcEllipse {
     }
 
     /**
-     * 楕円の横軸を定める点。
+     * @brief 楕円の横軸を定める点。
      */
     xPoint  : Point;
     /**
-     * 楕円の縦軸方向の半径。
+     * @brief 楕円の縦軸方向の半径。
      */
     radiusY : number;
 
     /**
-     * Ellipseの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Ellipseの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 楕円の横軸を定める点。
+         * @brief 楕円の横軸を定める点。
          */
         xPoint : Point,
         /**
-         * 楕円の縦軸方向の半径。
+         * @brief 楕円の縦軸方向の半径。
          */
         radiusY : number }){
         super(env, obj);
@@ -1262,7 +1406,8 @@ export class Ellipse extends CircleArcEllipse {
 
 
     /**
-     * 楕円の縦半径を変更して再描画を要求する。
+     * @brief 楕円の縦半径を変更して再描画を要求する。
+     * @param radiusY 楕円の縦軸方向の半径。
      */
     setRadiusY(radiusY : number){
         this.radiusY = radiusY;
@@ -1270,7 +1415,8 @@ export class Ellipse extends CircleArcEllipse {
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1278,14 +1424,15 @@ export class Ellipse extends CircleArcEllipse {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.center, this.xPoint ]);
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         const radius_x = this.xPoint.position.distance(this.center.position);
@@ -1301,17 +1448,18 @@ export class Ellipse extends CircleArcEllipse {
 }
 
 /**
- * 開始点・終了点を持つ円弧の基底。
+ * @brief 開始点・終了点を持つ円弧の基底。
  */
 export abstract class Arc extends CircleArc {
 }
 
 /**
- * 中心と二つの端点で定まる円弧。
+ * @brief 中心と二つの端点で定まる円弧。
  */
 export class ArcByPoint extends Arc {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1324,28 +1472,30 @@ export class ArcByPoint extends Arc {
     }
 
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point;
 
     /**
-     * ArcByPointの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ArcByPointの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB : Point }){
         super(env, obj);
@@ -1355,7 +1505,8 @@ export class ArcByPoint extends Arc {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1363,21 +1514,24 @@ export class ArcByPoint extends Arc {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.pointA, this.pointB ]);
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         this.adjustPosition(this.pointB, this.pointB.position);
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         const r = position.distance(this.center.position);
@@ -1395,7 +1549,7 @@ export class ArcByPoint extends Arc {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw(): void {
         const [startAngle, endAngle] = Arc__getAngles(this.center, this.pointA, this.pointB);
@@ -1403,21 +1557,23 @@ export class ArcByPoint extends Arc {
     }
 
     /**
-     * 参照する図形や定義点から半径を返す。
+     * @brief 参照する図形や定義点から半径を返す。
+     * @return 参照する図形や定義点から半径。
      */
     radius() : number {
         return this.center.position.distance(this.pointA.position);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT('Draw an arc.'), [ ]);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1428,48 +1584,50 @@ export class ArcByPoint extends Arc {
 }
 
 /**
- * 別の図形から半径を得て、端点の角度を保持する円弧の基底。
+ * @brief 別の図形から半径を得て、端点の角度を保持する円弧の基底。
  */
 export abstract class ArcByRadius extends Arc {
     /**
-     * 円弧の開始角。単位はラジアン。
+     * @brief 円弧の開始角。単位はラジアン。
      */
     startAngle : number;
     /**
-     * 円弧の終了角。単位はラジアン。
+     * @brief 円弧の終了角。単位はラジアン。
      */
     endAngle : number;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point;
 
     /**
-     * ArcByRadiusの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ArcByRadiusの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 円弧の開始角。単位はラジアン。
+         * @brief 円弧の開始角。単位はラジアン。
          */
         startAngle : number,
         /**
-         * 円弧の終了角。単位はラジアン。
+         * @brief 円弧の終了角。単位はラジアン。
          */
         endAngle : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA? : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB? : Point }){
         super(env, obj);
@@ -1490,7 +1648,8 @@ export abstract class ArcByRadius extends Arc {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1499,7 +1658,7 @@ export abstract class ArcByRadius extends Arc {
 
 
     /**
-     * 依存する図形を基に処理順序を設定する。
+     * @brief 依存する図形を基に処理順序を設定する。
      */
     setOrder(){
         if(this.env.entity.MathEntity__orderSet.has(this)){
@@ -1515,7 +1674,9 @@ export abstract class ArcByRadius extends Arc {
 
 
     /**
-     * 中心と半径から、指定ラジアン角の円周上の位置を返す。
+     * @brief 中心と半径から、指定ラジアン角の円周上の位置を返す。
+     * @param theta 判定または正規化する角度。単位はラジアン。
+     * @return 中心と半径から、指定ラジアン角の円周上の位置。
      */
     positionFromAngle(theta : number) : Vec2 {
         const length = this.radius();
@@ -1527,7 +1688,9 @@ export abstract class ArcByRadius extends Arc {
     }
 
     /**
-     * 対象の端点の角度を更新し、保持する半径上へ点を移動する。
+     * @brief 対象の端点の角度を更新し、保持する半径上へ点を移動する。
+     * @param point 対象の点。
+     * @param position 対象位置の二次元座標。
      */
     adjustPosition(point : Point, position : Vec2){
         const v = position.sub(this.center.position);
@@ -1545,7 +1708,7 @@ export abstract class ArcByRadius extends Arc {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         this.pointA.setPosition( this.positionFromAngle(this.startAngle) )
@@ -1553,7 +1716,9 @@ export abstract class ArcByRadius extends Arc {
     }
 
     /**
-     * 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @brief 指定した作図座標が、この図形を選択できる近傍かを判定する。
+     * @param position 対象位置の二次元座標。
+     * @return 指定した作図座標が、この図形を選択できる近傍かを表す真偽値。
      */
     isNear(position : Vec2) : boolean {
         const r = position.distance(this.center.position);
@@ -1569,7 +1734,8 @@ export abstract class ArcByRadius extends Arc {
     }
 
     /**
-     * 中心から両端点へ向かう角度をラジアンで返す。
+     * @brief 中心から両端点へ向かう角度をラジアンで返す。
+     * @return 中心から両端点へ向かう開始角と終了角。単位はラジアン。
      */
     angles() : [number, number] {
         const v1 = this.pointA.sub(this.center);
@@ -1582,21 +1748,22 @@ export abstract class ArcByRadius extends Arc {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw(): void {
         this.env.view!.drawArc(this, this.center.position, this.radius(), this.startAngle, this.endAngle);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT("Draw an arc with the same radius."), [ ]);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1607,11 +1774,12 @@ export abstract class ArcByRadius extends Arc {
 }
 
 /**
- * 寸法記号の長さを半径とする円弧。
+ * @brief 寸法記号の長さを半径とする円弧。
  */
 export class ArcByLengthSymbol extends ArcByRadius {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1627,36 +1795,38 @@ export class ArcByLengthSymbol extends ArcByRadius {
     }
 
     /**
-     * 半径や長さの参照元となる寸法記号。
+     * @brief 半径や長さの参照元となる寸法記号。
      */
     lengthSymbol : LengthSymbol;
 
     /**
-     * ArcByLengthSymbolの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ArcByLengthSymbolの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 半径や長さの参照元となる寸法記号。
+         * @brief 半径や長さの参照元となる寸法記号。
          */
         lengthSymbol : LengthSymbol,
         /**
-         * 円弧の開始角。単位はラジアン。
+         * @brief 円弧の開始角。単位はラジアン。
          */
         startAngle : number,
         /**
-         * 円弧の終了角。単位はラジアン。
+         * @brief 円弧の終了角。単位はラジアン。
          */
         endAngle : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA? : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB? : Point }){
         super(env, obj);
@@ -1667,7 +1837,8 @@ export class ArcByLengthSymbol extends ArcByRadius {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1675,21 +1846,23 @@ export class ArcByLengthSymbol extends ArcByRadius {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.lengthSymbol ]);
     }
 
     /**
-     * 参照する図形や定義点から半径を返す。
+     * @brief 参照する図形や定義点から半径を返す。
+     * @return 参照する図形や定義点から半径。
      */
     radius() : number {
         return this.lengthSymbol.length();
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1701,11 +1874,12 @@ export class ArcByLengthSymbol extends ArcByRadius {
 }
 
 /**
- * 参照円と同じ半径を持つ円弧。
+ * @brief 参照円と同じ半径を持つ円弧。
  */
 export class ArcByCircle extends ArcByRadius {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1721,36 +1895,38 @@ export class ArcByCircle extends ArcByRadius {
     }
 
     /**
-     * 定義の参照元となる円。
+     * @brief 定義の参照元となる円。
      */
     circle : CircleArc;
 
     /**
-     * ArcByCircleの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ArcByCircleの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 円・円弧・楕円の中心点。
+         * @brief 円・円弧・楕円の中心点。
          */
         center : Point,
         /**
-         * 定義の参照元となる円。
+         * @brief 定義の参照元となる円。
          */
         circle : CircleArc,
         /**
-         * 円弧の開始角。単位はラジアン。
+         * @brief 円弧の開始角。単位はラジアン。
          */
         startAngle : number,
         /**
-         * 円弧の終了角。単位はラジアン。
+         * @brief 円弧の終了角。単位はラジアン。
          */
         endAngle : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA? : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB? : Point }){
         super(env, obj);
@@ -1761,7 +1937,8 @@ export class ArcByCircle extends ArcByRadius {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1769,21 +1946,23 @@ export class ArcByCircle extends ArcByRadius {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.circle ]);
     }
 
     /**
-     * 参照する図形や定義点から半径を返す。
+     * @brief 参照する図形や定義点から半径を返す。
+     * @return 参照する図形や定義点から半径。
      */
     radius() : number {
         return this.circle.radius();
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -1792,40 +1971,55 @@ export class ArcByCircle extends ArcByRadius {
 }
 
 /**
- * 頂点と辺の直線で定まる多角形。
+ * @brief 頂点と辺の直線で定まる多角形。
  */
 export class Polygon extends Shape {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("Polygon"),
             className: "Polygon",
-            points: this.points.map(x => x.id),
-            lines: this.lines.map(x => x.id),
+            points: this.points.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 点の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            lines: this.lines.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 直線の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
         };
     }
 
     /**
-     * 図形を構成する点の並び。
+     * @brief 図形を構成する点の並び。
      */
     points : Point[];
     /**
-     * 図形を構成する直線の並び。
+     * @brief 図形を構成する直線の並び。
      */
     lines  : AbstractLine[];
 
     /**
-     * Polygonの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Polygonの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 図形を構成する点の並び。
+         * @brief 図形を構成する点の並び。
          */
         points : Point[],
         /**
-         * 図形を構成する直線の並び。
+         * @brief 図形を構成する直線の並び。
          */
         lines : AbstractLine[] }){
         super(env, obj);
@@ -1835,20 +2029,34 @@ export class Polygon extends Shape {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat(this.lines).concat(this.points);
     }
 
     /**
-     * 頂点の平均位置へ各頂点を寄せた描画用の位置列を返す。
+     * @brief 頂点の平均位置へ各頂点を寄せた描画用の位置列を返す。
+     * @return 計算または生成した二次元ベクトルの配列。
      */
     shrinkPoints() : Vec2[] {
-        const positions = this.points.map(x => x.position);
+        const positions = this.points.map(
+            /**
+             * @brief 対象の位置を取り出す。
+             * @param x 点の処理対象。
+             * @return 計算または生成した二次元ベクトル。
+             */
+            x => x.position);
 
         let center = positions[0];
-        positions.slice(1).forEach(x => center = center.add(x));
+        positions.slice(1).forEach(
+            /**
+             * @brief 列挙した各要素に処理を適用する。
+             * @param x 1番目の比較・演算対象。
+             * @return 計算または生成した二次元ベクトル。
+             */
+            x => center = center.add(x));
 
         center = center.mul(1 / positions.length);
 
@@ -1866,13 +2074,19 @@ export class Polygon extends Shape {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw(): void {
         const color = this.modeColor();
 
         if([ShapeMode.target1, ShapeMode.target2].includes(this.mode)){
-            const positions = this.points.map(x => x.position);
+            const positions = this.points.map(
+                /**
+                 * @brief 対象の位置を取り出す。
+                 * @param x 点の処理対象。
+                 * @return 計算または生成した二次元ベクトル。
+                 */
+                x => x.position);
             this.env.view!.drawPolygonRaw(positions, color, NaN, true);
 
             return;
@@ -1882,7 +2096,13 @@ export class Polygon extends Shape {
 
         let positions : Vec2[];
         if(this.mode == ShapeMode.none){
-            positions = this.points.map(x => x.position);
+            positions = this.points.map(
+                /**
+                 * @brief 対象の位置を取り出す。
+                 * @param x 点の処理対象。
+                 * @return 計算または生成した二次元ベクトル。
+                 */
+                x => x.position);
         }
         else{
             positions = this.shrinkPoints();
@@ -1897,7 +2117,8 @@ export class Polygon extends Shape {
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -1905,7 +2126,8 @@ export class Polygon extends Shape {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         switch(this.points.length){
@@ -1919,29 +2141,64 @@ export class Polygon extends Shape {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
-        this.points.forEach(x => x.setRelations());
-        this.lines.forEach(x => x.setRelations());
+        this.points.forEach(
+            /**
+             * @brief この図形が定める幾何関係を所属環境へ登録する。
+             * @param x 点の処理対象。
+             */
+            x => x.setRelations());
+        this.lines.forEach(
+            /**
+             * @brief この図形が定める幾何関係を所属環境へ登録する。
+             * @param x 直線の処理対象。
+             */
+            x => x.setRelations());
 
         const num_points = this.points.length;
-        const lines = range(num_points).map(i => getCommonLineOfPoints(this.env, this.points[i], this.points[(i + 1) % num_points])) as AbstractLine[];
-        if(lines.some(x => x == undefined)){
-            this.lines.forEach(x => x.setRelations());
+        const lines = range(num_points).map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param i 処理対象の数値または添字。
+             * @return 処理対象の直線。取得・生成できない場合はundefined。
+             */
+            i => getCommonLineOfPoints(this.env, this.points[i], this.points[(i + 1) % num_points])) as AbstractLine[];
+        if(lines.some(
+            /**
+             * @brief 条件に一致する要素があるかを判定する。
+             * @param x 直線の処理対象。
+             * @return 条件に一致する要素があるかを表す真偽値。
+             */
+            x => x == undefined)){
+            this.lines.forEach(
+                /**
+                 * @brief この図形が定める幾何関係を所属環境へ登録する。
+                 * @param x 直線の処理対象。
+                 */
+                x => x.setRelations());
 
             throw new MyError();
         }
 
-        if(range(this.points.length).some(i => lines[i] != this.lines[i])){
+        if(range(this.points.length).some(
+            /**
+             * @brief 条件に一致する要素があるかを判定する。
+             * @param i 処理対象の数値または添字。
+             * @return 条件に一致する要素があるかを表す真偽値。
+             */
+            i => lines[i] != this.lines[i])){
             // msg(`modify lines of ${this.id}:${this.constructor.name}`);
             this.lines = lines;
         }
     }
 
     /**
-     * 頂点の順序を無視し、同じ頂点集合を持つかを判定する。
+     * @brief 頂点の順序を無視し、同じ頂点集合を持つかを判定する。
+     * @param polygon 処理対象の多角形。
+     * @return 頂点の順序を無視し、同じ頂点集合を持つかを表す真偽値。
      */
     isEqual(polygon : Polygon) : boolean {
         return areSetsEqual(this.points, polygon.points);
@@ -1949,61 +2206,108 @@ export class Polygon extends Shape {
 }
 
 /**
- * 三頂点と三辺を持つ三角形。
+ * @brief 三頂点と三辺を持つ三角形。
  */
 export class Triangle extends Polygon {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("Triangle"),
             className: "Triangle",
-            points: this.points.map(x => x.id),
-            lines: this.lines.map(x => x.id),
+            points: this.points.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 点の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            lines: this.lines.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 直線の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
         };
     }
 
 
     /**
-     * 現在の頂点順にIDを結合して三角形のキーを返す。
+     * @brief 現在の頂点順にIDを結合して三角形のキーを返す。
+     * @return 現在の頂点順にIDを結合して三角形のキー。
      */
     key() : string {
-        return this.points.map(x => `${x.id}`).join(":");
+        return this.points.map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param x 点の処理対象。
+             * @return 生成または取得した文字列。
+             */
+            x => `${x.id}`).join(":");
     }
 
 }
 
 /**
- * 四頂点と四辺を持つ四角形。
+ * @brief 四頂点と四辺を持つ四角形。
  */
 export class Quadrilateral extends Polygon {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("Quadrilateral"),
             className: "Quadrilateral",
-            points: this.points.map(x => x.id),
-            lines: this.lines.map(x => x.id),
+            points: this.points.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 点の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            lines: this.lines.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 直線の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
         };
     }
 
     /**
-     * 登録済みの関係で平行四辺形に該当するかを判定する。
+     * @brief 登録済みの関係で平行四辺形に該当するかを判定する。
+     * @return 登録済みの関係で平行四辺形に該当するかを表す真偽値。
      */
     isParallelogram() : boolean {
         return isParallelogramPoints(this.env, this.points);
     }
 
     /**
-     * 両対角線が登録済みなら、その共通交点を探す。
+     * @brief 両対角線が登録済みなら、その共通交点を探す。
+     * @return 対象の点。取得・生成できない場合はundefined。
      */
     diagonalIntersection() : Point | undefined {
         const point_pairs = [ [this.points[0], this.points[2]], [this.points[1], this.points[3]] ]
-        const diagonals = point_pairs.map(x => getCommonLineOfPoints(this.env, x[0], x[1]) );
-        if(diagonals.every(x => x != undefined)){
+        const diagonals = point_pairs.map(
+            /**
+             * @brief 各要素を対応する値へ変換する。
+             * @param x 1番目の比較・演算対象。
+             * @return 処理対象の直線。取得・生成できない場合はundefined。
+             */
+            x => getCommonLineOfPoints(this.env, x[0], x[1]) );
+        if(diagonals.every(
+            /**
+             * @brief 各要素が共通条件を満たすかを判定する。
+             * @param x 1番目の比較・演算対象。
+             * @return 各要素が共通条件を満たすかを表す真偽値。
+             */
+            x => x != undefined)){
             return getCommonPointOfLines(this.env, diagonals[0], diagonals[1]);
         }
 
@@ -2014,32 +2318,58 @@ export class Quadrilateral extends Polygon {
 console.log(`Loaded: shape`);
 
 /**
- * 指定した二点を端点とする線分を生成する。
+ * @brief 指定した二点を端点とする線分を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param pointA 一つ目の点。
+ * @param pointB 二つ目の点。
+ * @return 二点から定義した直線。
  */
 export function makeLineSegment(env: Env, pointA: Point, pointB: Point) : LineByPoints {
     return new LineByPoints(env, { lineKind : LineKind.line_segment, pointA, pointB });
 }
 
 /**
- * 指定した二点で定まる正方向の半直線を生成する。
+ * @brief 指定した二点で定まる正方向の半直線を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param pointA 一つ目の点。
+ * @param pointB 二つ目の点。
+ * @return 二点から定義した直線。
  */
 export function makeRay(env: Env, pointA: Point, pointB: Point) : LineByPoints{
     return new LineByPoints(env, { lineKind : LineKind.ray, pointA, pointB });
 }
 
 /**
- * 指定した位置で所属環境の点を生成する。
+ * @brief 指定した位置で所属環境の点を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param position 対象位置の二次元座標。
+ * @return 対象の点。
  */
 export function Point__fromArgs(env: Env, position : Vec2) : Point {
     return new Point(env,  { position } );
 }
 
 /**
- * 三点の各辺に対応する登録済み直線を取得し、三角形を生成する。
+ * @brief 三点の各辺に対応する登録済み直線を取得し、三角形を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param points 対象の点を順に並べた配列。
+ * @return 対象の三角形。
  */
 export function Triangle__fromPoints(env: Env, points : Point[]) : Triangle {
-    const lines = range(3).map(i => getCommonLineOfPoints(env, points[i], points[(i + 1) % 3])) as AbstractLine[];
-    if(lines.some(x => x == undefined)){
+    const lines = range(3).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 処理対象の直線。取得・生成できない場合はundefined。
+         */
+        i => getCommonLineOfPoints(env, points[i], points[(i + 1) % 3])) as AbstractLine[];
+    if(lines.some(
+        /**
+         * @brief 条件に一致する要素があるかを判定する。
+         * @param x 直線の処理対象。
+         * @return 条件に一致する要素があるかを表す真偽値。
+         */
+        x => x == undefined)){
         throw new MyError();
     }
 

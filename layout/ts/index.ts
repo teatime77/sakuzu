@@ -1,5 +1,6 @@
 /**
- * HTML部品・アイコン設定・配置補助の公開APIをまとめる。
+ * @file layout/ts/index.ts
+ * @brief HTML部品・アイコン設定・配置補助の公開APIをまとめる。
  */
 
 export { saveBlob, CheckBox, Block, Grid, InputColor, InputNumber, InputText, SelectionList, Dialog, LaTeXBox, UI, Button, Layout, Flex, Anchor, RadioButton, TextArea, Img, TextBox, fgColor, bgColor } from "./main.js";

@@ -1,5 +1,6 @@
 /**
- * 係数・入れ子・同類項を整理し、変形過程を表示する。
+ * @file algebra/ts/simplifier.ts
+ * @brief 係数・入れ子・同類項を整理し、変形過程を表示する。
  */
 
 import { Speech, sleep, assert, remove } from "@i18n";
@@ -8,7 +9,7 @@ import { Term, App, ConstNum, renderKatexSub } from "@parser";
 
 
 /**
- * 変形過程を読み取れるよう、次の表示まで待機する。
+ * @brief 変形過程を読み取れるよう、次の表示まで待機する。
  */
 async function sleepAlgebra(){
     await sleep(200);
@@ -18,18 +19,40 @@ async function sleepAlgebra(){
     x * c1 * c2 * y = (c1*c2) ・ x * y
 */
 /**
- * 積に含まれる数値定数を係数へまとめ、過程を表示・読み上げする。
+ * @brief 積に含まれる数値定数を係数へまとめ、過程を表示・読み上げする。
+ * @param speech 読み上げる内容と発話状態。
+ * @param ele 操作対象のHTML要素。
+ * @param root 探索または変形を開始する数式のルート。
+ * @return 非同期処理の完了時に得られる、処理後の数式の項。
  */
 async function simplifyConstNumMultiplier(speech : Speech, ele : HTMLElement, root : Term){
     // 引数に定数を含む乗算のリスト
-    const const_muls = root.allTerms().filter(x => x.isMul() && (x as App).args.some(y => y instanceof ConstNum)) as App[];
+    const const_muls = root.allTerms().filter(
+        /**
+         * @brief 抽出条件を満たす要素を判定する。
+         * @param x 数式の項の処理対象。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.isMul() && (x as App).args.some(
+        /**
+         * @brief 条件に一致する要素があるかを判定する。
+         * @param y 数式の項の処理対象。
+         * @return 条件に一致する要素があるかを表す真偽値。
+         */
+        y => y instanceof ConstNum)) as App[];
 
     while(const_muls.length != 0){
         // 引数に定数を含む乗算に対し
         const mul = const_muls.pop()!;
 
         // 引数内の定数のリスト
-        const nums = mul.args.filter(x => x instanceof ConstNum);
+        const nums = mul.args.filter(
+            /**
+             * @brief 抽出条件を満たす要素を判定する。
+             * @param x 数式の項の処理対象。
+             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof ConstNum);
 
         for(const num of nums){
             // 乗算の係数に、引数内の定数の積をかける。
@@ -51,7 +74,7 @@ async function simplifyConstNumMultiplier(speech : Speech, ele : HTMLElement, ro
 /**
  * @param add 親の加算
  * @param add_child 子の加算
- * @description 加算の中の加算を、親の加算にまとめる。
+ * @brief 加算の中の加算を、親の加算にまとめる。
  * a + (b + c) = a + b + c
  */
 async function simplifyNestedAdd(add_child : App){
@@ -66,7 +89,12 @@ async function simplifyNestedAdd(add_child : App){
     add_child.remArg();
 
     // 引数の中の加算の引数に係数をかける。
-    add_child.args.forEach(x => x.value.setmul(add_child.value));
+    add_child.args.forEach(
+        /**
+         * @brief 指定した有理数を順に掛けて自身を更新する。
+         * @param x 数式の項の処理対象。
+         */
+        x => x.value.setmul(add_child.value));
 
     // 引数の中の加算の引数を元の加算の引数に入れる。
     add.insArgs(add_child.args, idx);
@@ -74,13 +102,21 @@ async function simplifyNestedAdd(add_child : App){
 
 
 /**
- *
  * @param root ルート
- * @description 加算の中の加算を、親の加算にまとめる。
+ * @brief 加算の中の加算を、親の加算にまとめる。
+ * @param speech 読み上げる内容と発話状態。
+ * @param ele 操作対象のHTML要素。
+ * @return 非同期処理の完了時に得られる、処理後の数式の項。
  */
 export async function simplifyNestedAddAll(speech : Speech, ele : HTMLElement, root : Term){
     // すべての加算のリスト
-    const add_terms = root.allTerms().filter(x => x.isAdd()) as App[];
+    const add_terms = root.allTerms().filter(
+        /**
+         * @brief 加算式かを判定する。
+         * @param x 数式の項の処理対象。
+         * @return 加算式かを表す真偽値。
+         */
+        x => x.isAdd()) as App[];
 
     while(add_terms.length != 0){
         // 未処理の加算がある場合
@@ -90,7 +126,13 @@ export async function simplifyNestedAddAll(speech : Speech, ele : HTMLElement, r
 
         while(true){
             // 加算の引数の中の加算を探す。
-            const add_child = add.args.find(x => x.isAdd()) as App;
+            const add_child = add.args.find(
+                /**
+                 * @brief 加算式かを判定する。
+                 * @param x 数式の項の処理対象。
+                 * @return 加算式かを表す真偽値。
+                 */
+                x => x.isAdd()) as App;
             if(add_child == undefined){
                 // ない場合
 
@@ -116,25 +158,44 @@ export async function simplifyNestedAddAll(speech : Speech, ele : HTMLElement, r
 
 
 /**
- *
  * @param root ルート
- * @description 加算の中の引数の係数が同じならまとめる。
+ * @brief 加算の中の引数の係数が同じならまとめる。
  *
  * c x + c y = c (x + y)
+ * @param speech 読み上げる内容と発話状態。
+ * @param ele 操作対象のHTML要素。
+ * @return 非同期処理の完了時に得られる、処理後の数式の項。
  */
 export async function simplifyCommonConstFactorInAdd(speech : Speech, ele : HTMLElement, root : Term){
     // すべての加算のリスト
-    const add_terms = root.allTerms().filter(x => x.isAdd()) as App[];
+    const add_terms = root.allTerms().filter(
+        /**
+         * @brief 加算式かを判定する。
+         * @param x 数式の項の処理対象。
+         * @return 加算式かを表す真偽値。
+         */
+        x => x.isAdd()) as App[];
 
     for(const add of add_terms){
         // 最初の項の係数
         const value = add.args[0].value;
 
-        if(add.args.slice(1).every(x => x.value.eq(value))){
+        if(add.args.slice(1).every(
+            /**
+             * @brief 分子と分母がそれぞれ一致するかを判定する。
+             * @param x 数式の項の処理対象。
+             * @return 分子と分母がそれぞれ一致するかを表す真偽値。
+             */
+            x => x.value.eq(value))){
             // 次項以降も同じ係数の場合
 
             add.value.setmul(value);
-            add.args.forEach(x => x.value.set(1));
+            add.args.forEach(
+                /**
+                 * @brief 分子と分母を指定値へ置き換える。
+                 * @param x 数式の項の処理対象。
+                 */
+                x => x.value.set(1));
 
             renderKatexSub(ele, root.tex());
             await sleepAlgebra();
@@ -145,14 +206,22 @@ export async function simplifyCommonConstFactorInAdd(speech : Speech, ele : HTML
 }
 
 /**
- *
  * @param root ルート
- * @description 加算の中の同類項の係数をまとめる。
+ * @brief 加算の中の同類項の係数をまとめる。
  * c1 x + c2 x = (c1 + c2) x
+ * @param speech 読み上げる内容と発話状態。
+ * @param ele 操作対象のHTML要素。
+ * @return 非同期処理の完了時に得られる、処理後の数式の項。
  */
 export async function combineLikeTerms(speech : Speech, ele : HTMLElement, root : Term) {
     // すべての加算のリスト
-    const add_terms = root.allTerms().filter(x => x.isAdd()) as App[];
+    const add_terms = root.allTerms().filter(
+        /**
+         * @brief 加算式かを判定する。
+         * @param x 数式の項の処理対象。
+         * @return 加算式かを表す真偽値。
+         */
+        x => x.isAdd()) as App[];
 
     while(add_terms.length != 0){
         // 未処理の加算がある場合
@@ -188,13 +257,21 @@ export async function combineLikeTerms(speech : Speech, ele : HTMLElement, root 
 }
 
 /**
- *
  * @param root ルート
- * @description 約分する。
+ * @brief 約分する。
+ * @param speech 読み上げる内容と発話状態。
+ * @param ele 操作対象のHTML要素。
+ * @return 非同期処理の完了時に得られる、処理後の数式の項。
  */
 async function reduceFraction(speech : Speech, ele : HTMLElement, root : Term){
     // すべての除算のリスト
-    const div_terms = root.allTerms().filter(x => x.isDiv()) as App[];
+    const div_terms = root.allTerms().filter(
+        /**
+         * @brief 除算式かを判定する。
+         * @param x 数式の項の処理対象。
+         * @return 除算式かを表す真偽値。
+         */
+        x => x.isDiv()) as App[];
 
     while(div_terms.length != 0){
         // 未処理の除算がある場合
@@ -207,8 +284,19 @@ async function reduceFraction(speech : Speech, ele : HTMLElement, root : Term){
             if(dividend.isAdd()){
 
                 const add = dividend as App;
-                if(add.args.every(x => divisor.value.isDivisor(x.value))){
-                    add.args.forEach(x => x.value.setdiv(divisor.value));
+                if(add.args.every(
+                    /**
+                     * @brief 指定した有理数を自身で割った値が整数かを判定する。
+                     * @param x 数式の項の処理対象。
+                     * @return 指定した有理数を自身で割った値が整数かを表す真偽値。
+                     */
+                    x => divisor.value.isDivisor(x.value))){
+                    add.args.forEach(
+                        /**
+                         * @brief 指定した有理数で自身を割り、分子と分母を更新する。
+                         * @param x 数式の項の処理対象。
+                         */
+                        x => x.value.setdiv(divisor.value));
                     div.replaceTerm(add);
 
                     renderKatexSub(ele, root.tex());
@@ -233,7 +321,11 @@ async function reduceFraction(speech : Speech, ele : HTMLElement, root : Term){
 }
 
 /**
- * 係数や同類項の整理を繰り返し、構造表現が変化しなくなった式を返す。
+ * @brief 係数や同類項の整理を繰り返し、構造表現が変化しなくなった式を返す。
+ * @param speech 読み上げる内容と発話状態。
+ * @param ele 操作対象のHTML要素。
+ * @param root 探索または変形を開始する数式のルート。
+ * @return 非同期処理の完了時に得られる、構造表現が変化しなくなった式。
  */
 export async function simplify(speech : Speech, ele : HTMLElement, root : Term){
     root.verifyParent2();

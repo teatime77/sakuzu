@@ -1,5 +1,6 @@
 /**
- * 保存済み定理の前提を確認し、対応先へ等角・等長の結論を登録する。
+ * @file plane/ts/theorem/theorem_application.ts
+ * @brief 保存済み定理の前提を確認し、対応先へ等角・等長の結論を登録する。
  */
 import { App, RefVar } from "@parser";
 import { AngleEquality } from "../deduction/angle_equality";
@@ -14,50 +15,60 @@ import type { TheoremDocumentJSON } from "./theorem_document";
 import { parseTheoremFormulaReferences } from "./theorem_formula";
 
 /**
- * 図形JSONにも残す定理名・元の主張・図形IDの対応。操作JSONには証明全文も固定する。
+ * @brief 図形JSONにも残す定理名・元の主張・図形IDの対応。操作JSONには証明全文も固定する。
  */
 export interface TheoremEvidenceJSON {
     /**
-     * 適用した保存済み定理の名前。
+     * @brief 適用した保存済み定理の名前。
      */
     readonly name: string;
     /**
-     * 定理側のIDで表された結論。
+     * @brief 定理側のIDで表された結論。
      */
     readonly formula: string;
     /**
-     * 定理側IDから作図側IDへの単射。
+     * @brief 定理側IDから作図側IDへの単射。
      */
     readonly bindings: Readonly<Record<string, string>>;
 }
 
 /**
- * 向きと退化の検出に使う許容値。辺長・角度の等しさの判定には使わない。
+ * @brief 向きと退化の検出に使う許容値。辺長・角度の等しさの判定には使わない。
  */
 const directionTolerance = 1e-10;
 
 /**
- * 適用直前の作図と開始図形を照合し、結論と依存図形を返す。作図は変更しない。
+ * @brief 適用直前の作図と開始図形を照合し、結論と依存図形を返す。作図は変更しない。
  * 対応範囲は自由点、二点を結ぶ直線、三角形、角、寸法記号と等長・等角の前提。
  * 点の拘束、円、平行・垂直などの未対応の前提は無視せず拒否する。
  * 結論は係数1の二つの角、または二つの寸法記号の等式に限る。
  * 等しさは登録済みの関係を使い、座標上の近さや記号の一致だけでは成立扱いにしない。
  * 呼出元はtheorem_library.tsで形式検証した定理文書を渡す。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param theorem 適用または検査する定理文書。
+ * @param bindings 定理側の図形IDから作図側の図形IDへの対応。
+ * @return 適用直前の作図と開始図形を照合し、結論と依存図形。
  */
 export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSON, bindings: Readonly<Record<string, string>>): {
     /**
-     * 登録する結論の二つの対象。
+     * @brief 登録する結論の二つの対象。
      */
     shapes: [Angle, Angle] | [LengthSymbol, LengthSymbol];
     /**
-     * 結論が依存する、対応済みの開始図形。
+     * @brief 結論が依存する、対応済みの開始図形。
      */
     premises: MathEntity[];
 } {
     if (env.disposed || !env.view || env.readOnly) {
         throw new Error("操作可能な通常作図へ定理を適用してください。");
     }
-    const records = new Map(theorem.start.drawing.entities.map(entity => [entity.id, entity]));
+    const records = new Map(theorem.start.drawing.entities.map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param entity 処理対象の図形要素。
+         * @return 処理結果を定義された順序で格納した組。
+         */
+        entity => [entity.id, entity]));
     const live = new Set(env.view.allShapes());
     const targets = new Map<string, MathEntity>();
     const boundClasses = new Set(["Point", "LineByPoints", "Angle", "LengthSymbol"]);
@@ -74,11 +85,19 @@ export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSO
         }
         targets.set(source.id, target);
     }
-    if (Object.keys(bindings).length !== targets.size || Object.keys(bindings).some(id => !targets.has(id))) {
+    if (Object.keys(bindings).length !== targets.size || Object.keys(bindings).some(
+        /**
+         * @brief 条件に一致する要素があるかを判定する。
+         * @param id 対象を識別するID。
+         * @return 条件に一致する要素があるかを表す真偽値。
+         */
+        id => !targets.has(id))) {
         throw new Error("開始図形に存在する点・直線・角・寸法記号だけを対応させてください。");
     }
     /**
-     * 前提または結論の参照先を、検査済みの対応から取り出す。
+     * @brief 前提または結論の参照先を、検査済みの対応から取り出す。
+     * @param id 対象を識別するID。
+     * @return 処理対象の図形要素。
      */
     const target = (id: string): MathEntity => {
         const shape = targets.get(id);
@@ -88,18 +107,33 @@ export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSO
         return shape;
     };
     /**
-     * 等しさは座標や表示記号の一致ではなく、登録済みの関係で確認する。
+     * @brief 等しさは座標や表示記号の一致ではなく、登録済みの関係で確認する。
+     * @param ids 対象図形のIDの並び。
      */
     const requireEquality = (ids: readonly string[]): void => {
         const shapes = ids.map(target);
         const first = shapes[0];
-        if (shapes.length < 2 || !shapes.slice(1).every(shape => first instanceof LengthSymbol && shape instanceof LengthSymbol
+        if (shapes.length < 2 || !shapes.slice(1).every(
+            /**
+             * @brief 各要素が共通条件を満たすかを判定する。
+             * @param shape 処理対象の図形。
+             * @return 各要素が共通条件を満たすかを表す真偽値。
+             */
+            shape => first instanceof LengthSymbol && shape instanceof LengthSymbol
             ? isEqualLength(env, first, shape) : first instanceof Angle && shape instanceof Angle && isEqualAngle(env, first, shape))) {
-            throw new Error(`定理「${theorem.name}」の前提の等しさが証明されていません: ${ids.map(id => `[${bindings[id]}]`).join(" = ")}`);
+            throw new Error(`定理「${theorem.name}」の前提の等しさが証明されていません: ${ids.map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param id 対象を識別するID。
+                 * @return 生成または取得した文字列。
+                 */
+                id => `[${bindings[id]}]`).join(" = ")}`);
         }
     };
     /**
-     * 定理の線の正方向が対応先の線のどちら向きかを求める。長さの一致は使わない。
+     * @brief 定理の線の正方向が対応先の線のどちら向きかを求める。長さの一致は使わない。
+     * @param id 対象を識別するID。
+     * @return 計算または取得した数値。
      */
     const lineDirection = (id: string): number => {
         const record = records.get(id);
@@ -191,7 +225,13 @@ export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSO
         }
     }
     // 主張入力は平行・垂直も受け付けるが、この適用処理の結論は引き続き等角・等長だけ。
-    const formula = parseTheoremFormulaReferences(theorem.start.claim.formula, id => {
+    const formula = parseTheoremFormulaReferences(theorem.start.claim.formula,
+        /**
+         * @brief 呼出先から渡された値に応じて処理を実行する。
+         * @param id 対象を識別するID。
+         * @return 呼出先から渡された値に応じて処理を実行した結果。
+         */
+        id => {
         const shape = targets.get(id);
         if (shape instanceof AbstractLine) {
             return "line";
@@ -202,23 +242,51 @@ export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSO
         return shape instanceof LengthSymbol ? "length" : undefined;
     });
     if (!(formula instanceof App) || !formula.isEq() || !formula.isValueOne() || formula.args.length !== 2
-        || !formula.args.every(arg => arg instanceof RefVar && arg.isValueOne())) {
+        || !formula.args.every(
+            /**
+             * @brief 各要素が共通条件を満たすかを判定する。
+             * @param arg 処理対象の数式の項。
+             * @return 各要素が共通条件を満たすかを表す真偽値。
+             */
+            arg => arg instanceof RefVar && arg.isValueOne())) {
         throw new Error("現在適用できる定理の結論は二つの角、または二つの寸法記号の等式です。");
     }
-    const shapes = formula.args.map(arg => target((arg as RefVar).name));
-    if (!(shapes.every(shape => shape instanceof Angle) || shapes.every(shape => shape instanceof LengthSymbol))) {
+    const shapes = formula.args.map(
+        /**
+         * @brief 前提または結論の参照先を、検査済みの対応から取り出す。
+         * @param arg 処理対象の数式の項。
+         * @return 処理対象の図形要素。
+         */
+        arg => target((arg as RefVar).name));
+    if (!(shapes.every(
+        /**
+         * @brief 各要素が共通条件を満たすかを判定する。
+         * @param shape 処理対象の図形。
+         * @return 各要素が共通条件を満たすかを表す真偽値。
+         */
+        shape => shape instanceof Angle) || shapes.every(
+        /**
+         * @brief 各要素が共通条件を満たすかを判定する。
+         * @param shape 処理対象の図形。
+         * @return 各要素が共通条件を満たすかを表す真偽値。
+         */
+        shape => shape instanceof LengthSymbol))) {
         throw new Error("定理の結論の両辺は同じ種類の図形である必要があります。");
     }
     return {shapes: shapes as [Angle, Angle] | [LengthSymbol, LengthSymbol], premises: [...targets.values()]};
 }
 
 /**
- * 前提検査がすべて成功してから、等角・等長を生成して作図と関係へ登録する。
+ * @brief 前提検査がすべて成功してから、等角・等長を生成して作図と関係へ登録する。
  * 定理固有の理由番号や推論関数は呼ばず、既存の等角・等長クラスに適用根拠を付ける。
  * theorem_browser.tsは適用後に操作を記録し、ツールのresetToolでUndo境界と定理保存通知を確定する。
  * playback.tsは記録済み操作を同じ処理へ渡すため、再生時も前提を確認する。
  * 操作JSONは証明全文を固定し、図形JSONは定理名・元の主張・ID対応を残す。
  * ライブラリを証明済み定理の保存先として信頼し、この関数内では証明操作を再検証しない。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param theorem 適用または検査する定理文書。
+ * @param bindings 定理側の図形IDから作図側の図形IDへの対応。
+ * @return 前提検査がすべて成功してから、等角・等長を生成して作図と関係へ登録した結果。
  */
 export function applyTheorem(env: Env, theorem: TheoremDocumentJSON, bindings: Readonly<Record<string, string>>): AngleEquality | LengthEquality {
     const input = validateTheoremApplication(env, theorem, bindings);

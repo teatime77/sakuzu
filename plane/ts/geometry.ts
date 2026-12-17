@@ -1,5 +1,6 @@
 /**
- * 中点・交点・垂線・接線などの構成図形と、属性変更のアニメーション。
+ * @file plane/ts/geometry.ts
+ * @brief 中点・交点・垂線・接線などの構成図形と、属性変更のアニメーション。
  */
 import type { MathEntityJSON } from "./shape_json";
 import type { MathGraphWriter } from "./math_storage";
@@ -17,11 +18,12 @@ import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines, getCommon
 import type { CircleArc, LineByPoints } from "./shape";
 import { AbstractLine, Arc, Circle, Point, Point__zero, Shape, makeLineSegment } from "./shape";
 /**
- * 二点の中間位置から計算する中点。
+ * @brief 二点の中間位置から計算する中点。
  */
 export class Midpoint extends Point {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -35,28 +37,30 @@ export class Midpoint extends Point {
     }
 
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA   : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB   : Point;
 
     /**
-     * Midpointの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Midpointの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 対象の位置。
+         * @brief 対象の位置。
          */
         position : Vec2,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA: Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB: Point }){
         super(env, obj);
@@ -68,14 +72,16 @@ export class Midpoint extends Point {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.pointA, this.pointB ]);
     }
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -83,7 +89,7 @@ export class Midpoint extends Point {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         const position = this.pointA.add(this.pointB).mul(0.5);
@@ -91,14 +97,15 @@ export class Midpoint extends Point {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         return new Reading(this, TT('Find the midpoint of two points.'), []);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -111,28 +118,30 @@ export class Midpoint extends Point {
 }
 
 /**
- * 参照直線に垂直な方向を持つ直線の基底。
+ * @brief 参照直線に垂直な方向を持つ直線の基底。
  */
 abstract class AbstractPerpendicularLine extends AbstractLine {
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line: AbstractLine;
 
     /**
-     * AbstractPerpendicularLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AbstractPerpendicularLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義の参照元となる直線。
+         * @brief 定義の参照元となる直線。
          */
         line : AbstractLine }){
         super(env, obj);
@@ -142,7 +151,7 @@ abstract class AbstractPerpendicularLine extends AbstractLine {
 
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -151,11 +160,12 @@ abstract class AbstractPerpendicularLine extends AbstractLine {
 }
 
 /**
- * 指定点から参照直線へ下ろした垂線とその足。
+ * @brief 指定点から参照直線へ下ろした垂線とその足。
  */
 export class FootOfPerpendicular extends AbstractPerpendicularLine {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -169,28 +179,30 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
     }
 
     /**
-     * 直線へ下ろした垂線の足。
+     * @brief 直線へ下ろした垂線の足。
      */
     foot : Point;
 
     /**
-     * FootOfPerpendicularの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief FootOfPerpendicularの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義の参照元となる直線。
+         * @brief 定義の参照元となる直線。
          */
         line : AbstractLine,
         /**
-         * 直線へ下ろした垂線の足。
+         * @brief 直線へ下ろした垂線の足。
          */
         foot : Point }){
         super(env, obj);
@@ -201,7 +213,8 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -209,14 +222,16 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.line ]);
     }
 
     /**
-     * 選択・依存・対象などの表示モードを設定する。
+     * @brief 選択・依存・対象などの表示モードを設定する。
+     * @param mode 図形の選択・強調表示の状態。
      */
     setMode(mode : ShapeMode){
         super.setMode(mode);
@@ -224,7 +239,7 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         const foot_pos = calcFootOfPerpendicular(this.pointA.position, this.line);
@@ -234,21 +249,22 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         this.env.view!.drawLineWith2Points(this, this.foot);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         return new Reading(this, TT('Draw a perpendicular line from the point to the line.'), []);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -258,11 +274,12 @@ export class FootOfPerpendicular extends AbstractPerpendicularLine {
 }
 
 /**
- * 指定点を通り、参照直線と垂直な直線。
+ * @brief 指定点を通り、参照直線と垂直な直線。
  */
 export class PerpendicularLine extends AbstractPerpendicularLine {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -276,19 +293,21 @@ export class PerpendicularLine extends AbstractPerpendicularLine {
 
 
     /**
-     * PerpendicularLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief PerpendicularLineの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義の参照元となる直線。
+         * @brief 定義の参照元となる直線。
          */
         line : AbstractLine }){
         super(env, obj);
@@ -298,14 +317,15 @@ export class PerpendicularLine extends AbstractPerpendicularLine {
 
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         this.e = this.line.e.rot90().unit();
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         return new Reading(this, TT('Draw a perpendicular line.'), []);
@@ -313,11 +333,12 @@ export class PerpendicularLine extends AbstractPerpendicularLine {
 }
 
 /**
- * 二直線の交点として定まる点。
+ * @brief 二直線の交点として定まる点。
  */
 export class LineLineIntersection extends Point {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -331,28 +352,30 @@ export class LineLineIntersection extends Point {
     }
 
     /**
-     * 定義に用いる一つ目の直線。
+     * @brief 定義に用いる一つ目の直線。
      */
     lineA : AbstractLine;
     /**
-     * 定義に用いる二つ目の直線。
+     * @brief 定義に用いる二つ目の直線。
      */
     lineB : AbstractLine;
 
     /**
-     * LineLineIntersectionの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LineLineIntersectionの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 対象の位置。
+         * @brief 対象の位置。
          */
         position : Vec2,
         /**
-         * 定義に用いる一つ目の直線。
+         * @brief 定義に用いる一つ目の直線。
          */
         lineA:AbstractLine,
         /**
-         * 定義に用いる二つ目の直線。
+         * @brief 定義に用いる二つ目の直線。
          */
         lineB:AbstractLine }) {
         super(env, obj)
@@ -364,14 +387,15 @@ export class LineLineIntersection extends Point {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.lineA, this.lineB ];
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         const position = calcLineLineIntersection(this.lineA, this.lineB);
@@ -380,14 +404,15 @@ export class LineLineIntersection extends Point {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT('There is one intersection between the two lines.'), []);
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -397,11 +422,12 @@ export class LineLineIntersection extends Point {
 }
 
 /**
- * 直線と円弧の交点を保持する構成要素。
+ * @brief 直線と円弧の交点を保持する構成要素。
  */
 export class LineArcIntersection extends Shape {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -415,40 +441,42 @@ export class LineArcIntersection extends Shape {
     }
 
     /**
-     * 定義の参照元となる直線。
+     * @brief 定義の参照元となる直線。
      */
     line : AbstractLine;
     /**
-     * 交点計算に用いる円または円弧。
+     * @brief 交点計算に用いる円または円弧。
      */
     arc  : CircleArc;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point;
 
     /**
-     * LineArcIntersectionの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief LineArcIntersectionの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 定義の参照元となる直線。
+         * @brief 定義の参照元となる直線。
          */
         line:AbstractLine,
         /**
-         * 交点計算に用いる円または円弧。
+         * @brief 交点計算に用いる円または円弧。
          */
         arc:CircleArc,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB : Point }){
         super(env, obj);
@@ -463,7 +491,8 @@ export class LineArcIntersection extends Shape {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -471,14 +500,16 @@ export class LineArcIntersection extends Shape {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.line, this.arc ];
     }
 
     /**
-     * 選択・依存・対象などの表示モードを設定する。
+     * @brief 選択・依存・対象などの表示モードを設定する。
+     * @param mode 図形の選択・強調表示の状態。
      */
     setMode(mode : ShapeMode){
         this.pointA.setMode(mode);
@@ -486,7 +517,7 @@ export class LineArcIntersection extends Shape {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
 
@@ -524,13 +555,14 @@ export class LineArcIntersection extends Shape {
     }
 
     /**
-     * 交点の集合自体のcanvas描画は行わない。
+     * @brief 交点の集合自体のcanvas描画は行わない。
      */
     draw() : void {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         if(this.arc instanceof Circle){
@@ -547,7 +579,7 @@ export class LineArcIntersection extends Shape {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -561,11 +593,12 @@ export class LineArcIntersection extends Shape {
 }
 
 /**
- * 二つの円弧の交点を保持する構成要素。
+ * @brief 二つの円弧の交点を保持する構成要素。
  */
 export class ArcArcIntersection extends Shape {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -579,40 +612,42 @@ export class ArcArcIntersection extends Shape {
     }
 
     /**
-     * 交点計算に用いる一つ目の円弧。
+     * @brief 交点計算に用いる一つ目の円弧。
      */
     arc1 : CircleArc;
     /**
-     * 交点計算に用いる二つ目の円弧。
+     * @brief 交点計算に用いる二つ目の円弧。
      */
     arc2 : CircleArc;
     /**
-     * 定義に用いる一つ目の点。
+     * @brief 定義に用いる一つ目の点。
      */
     pointA : Point;
     /**
-     * 定義に用いる二つ目の点。
+     * @brief 定義に用いる二つ目の点。
      */
     pointB : Point;
 
     /**
-     * ArcArcIntersectionの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief ArcArcIntersectionの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 交点計算に用いる一つ目の円弧。
+         * @brief 交点計算に用いる一つ目の円弧。
          */
         arc1:CircleArc,
         /**
-         * 交点計算に用いる二つ目の円弧。
+         * @brief 交点計算に用いる二つ目の円弧。
          */
         arc2:CircleArc,
         /**
-         * 定義に用いる一つ目の点。
+         * @brief 定義に用いる一つ目の点。
          */
         pointA : Point,
         /**
-         * 定義に用いる二つ目の点。
+         * @brief 定義に用いる二つ目の点。
          */
         pointB : Point }){
         super(env, obj);
@@ -627,7 +662,8 @@ export class ArcArcIntersection extends Shape {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -635,14 +671,16 @@ export class ArcArcIntersection extends Shape {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.arc1, this.arc2 ];
     }
 
     /**
-     * 選択・依存・対象などの表示モードを設定する。
+     * @brief 選択・依存・対象などの表示モードを設定する。
+     * @param mode 図形の選択・強調表示の状態。
      */
     setMode(mode : ShapeMode){
         this.pointA.setMode(mode);
@@ -650,7 +688,7 @@ export class ArcArcIntersection extends Shape {
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(){
         // 円/弧の中心
@@ -695,13 +733,14 @@ export class ArcArcIntersection extends Shape {
     }
 
     /**
-     * 交点の集合自体のcanvas描画は行わない。
+     * @brief 交点の集合自体のcanvas描画は行わない。
      */
     draw() : void {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         if(this.arc1 instanceof Circle && this.arc2 instanceof Circle){
@@ -716,7 +755,7 @@ export class ArcArcIntersection extends Shape {
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -730,18 +769,19 @@ export class ArcArcIntersection extends Shape {
 }
 
 /**
- * 接点と接線を構成する要素の基底。
+ * @brief 接点と接線を構成する要素の基底。
  */
 export abstract class Tangent extends Shape {
 
 }
 
 /**
- * 二円の共通接線と対応する接点。
+ * @brief 二円の共通接線と対応する接点。
  */
 export class CircleCircleTangent extends Tangent {
     /**
-     * 円・相似中心・線を保存IDで参照する。線の端点と点のラベルは各要素が保存する。
+     * @brief 円・相似中心・線を保存IDで参照する。線の端点と点のラベルは各要素が保存する。
+     * @return 図形の属性と参照を保存するJSONデータ。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -750,48 +790,56 @@ export class CircleCircleTangent extends Tangent {
             circle1: this.circle1.id,
             circle2: this.circle2.id,
             point: this.point.id,
-            lines: this.lines.map(line => line.id),
+            lines: this.lines.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param line 処理対象の直線。
+                 * @return 生成または取得した文字列。
+                 */
+                line => line.id),
         };
     }
     /**
-     * 接線を求める一つ目の円。
+     * @brief 接線を求める一つ目の円。
      */
     circle1 : Circle;
     /**
-     * 接線を求める二つ目の円。
+     * @brief 接線を求める二つ目の円。
      */
     circle2 : Circle;
 
     /**
-     * 定義または操作の対象となる点。
+     * @brief 定義または操作の対象となる点。
      */
     point   : Point;
     /**
-     * 図形を構成する直線の並び。
+     * @brief 図形を構成する直線の並び。
      */
     lines   : LineByPoints[] = [];
 
     /**
-     * 通常作図では相似中心と二本の線を生成し、図形JSONの復元では渡された要素を再利用する。
+     * @brief 通常作図では相似中心と二本の線を生成し、図形JSONの復元では渡された要素を再利用する。
      * shape_storage.tsが円・点・線・端点・ラベルを保存IDで一度だけ復元して渡す。
      * 相似中心の既定名は新規生成時だけ設定し、復元した名前とラベルを上書きしない。
      * 復元では保存された円と線の対応順を保ち、半径の大小が後で変わっていても並べ替えない。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 接線を求める一つ目の円。
+         * @brief 接線を求める一つ目の円。
          */
         circle1 : Circle,
         /**
-         * 接線を求める二つ目の円。
+         * @brief 接線を求める二つ目の円。
          */
         circle2 : Circle,
         /**
-         * 復元済みの相似中心。省略時だけ新しい点を作る。
+         * @brief 復元済みの相似中心。省略時だけ新しい点を作る。
          */
         point?: Point,
         /**
-         * 復元済みの二本の接線。端点も各線の参照をそのまま使う。
+         * @brief 復元済みの二本の接線。端点も各線の参照をそのまま使う。
          */
         lines?: LineByPoints[] }){
         super(env, obj);
@@ -831,38 +879,56 @@ export class CircleCircleTangent extends Tangent {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(this.point);
-        this.lines.forEach(line => line.getAllShapes(shapes));
+        this.lines.forEach(
+            /**
+             * @brief 自身と所有する数学的要素を指定配列へ追加する。
+             * @param line 処理対象の直線。
+             */
+            line => line.getAllShapes(shapes));
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.circle1, this.circle2 ]);
     }
 
     /**
-     * 選択・依存・対象などの表示モードを設定する。
+     * @brief 選択・依存・対象などの表示モードを設定する。
+     * @param mode 図形の選択・強調表示の状態。
      */
     setMode(mode : ShapeMode){
-        this.lines.forEach(x => x.setMode(mode));
+        this.lines.forEach(
+            /**
+             * @brief 選択・依存・対象などの表示モードを設定する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.setMode(mode));
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
         this.point.draw();
-        this.lines.forEach(x => x.draw());
+        this.lines.forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.draw());
     }
 
     /**
-     * 円から相似中心と線の端点を更新し、各線の向きも再計算する。点名と参照先は維持する。
+     * @brief 円から相似中心と線の端点を更新し、各線の向きも再計算する。点名と参照先は維持する。
      */
     calc(): void {
         const c1to2 = this.circle1.center.sub(this.circle2.center);
@@ -895,7 +961,8 @@ export class CircleCircleTangent extends Tangent {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT('Draw tangents to the two circles.'), []);
@@ -903,11 +970,12 @@ export class CircleCircleTangent extends Tangent {
 }
 
 /**
- * 円外の点から円へ引く接線と接点。
+ * @brief 円外の点から円へ引く接線と接点。
  */
 export class CirclePointTangent extends Tangent {
     /**
-     * 円・入力点・接点表示・線をIDで保存する。同じ座標の点も別の参照なら統合しない。
+     * @brief 円・入力点・接点表示・線をIDで保存する。同じ座標の点も別の参照なら統合しない。
+     * @return 図形の属性と参照を保存するJSONデータ。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -915,46 +983,60 @@ export class CirclePointTangent extends Tangent {
             className: "CirclePointTangent",
             circle: this.circle.id,
             point: this.point.id,
-            tangentPoints: this.tangentPoints.map(point => point.id),
-            lines: this.lines.map(line => line.id),
+            tangentPoints: this.tangentPoints.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param point 対象の点。
+                 * @return 生成または取得した文字列。
+                 */
+                point => point.id),
+            lines: this.lines.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param line 処理対象の直線。
+                 * @return 生成または取得した文字列。
+                 */
+                line => line.id),
         };
     }
     /**
-     * 定義の参照元となる円。
+     * @brief 定義の参照元となる円。
      */
     circle : Circle;
     /**
-     * 定義または操作の対象となる点。
+     * @brief 定義または操作の対象となる点。
      */
     point  : Point;
     /**
-     * 計算・生成した接点。
+     * @brief 計算・生成した接点。
      */
     tangentPoints : Point[] = [];
     /**
-     * 図形を構成する直線の並び。
+     * @brief 図形を構成する直線の並び。
      */
     lines   : LineByPoints[] = [];
 
     /**
-     * 接点表示用の二点と二本の線を生成する。図形JSONの復元時は渡された要素を再利用する。
+     * @brief 接点表示用の二点と二本の線を生成する。図形JSONの復元時は渡された要素を再利用する。
      * 接点表示用の点と線の終点は同じ座標でも別の点になり得るため、両方のIDを維持する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env,  obj : {
         /**
-         * 定義の参照元となる円。
+         * @brief 定義の参照元となる円。
          */
         circle : Circle,
         /**
-         * 定義または操作の対象となる点。
+         * @brief 定義または操作の対象となる点。
          */
         point : Point,
         /**
-         * 復元済みの二つの接点表示用の点。
+         * @brief 復元済みの二つの接点表示用の点。
          */
         tangentPoints?: Point[],
         /**
-         * 復元済みの二本の線。入力点と線の端点の共有関係を維持する。
+         * @brief 復元済みの二本の線。入力点と線の端点の共有関係を維持する。
          */
         lines?: LineByPoints[] }){
         super(env, obj);
@@ -982,7 +1064,8 @@ export class CirclePointTangent extends Tangent {
 
 
     /**
-     * 自身と所有する数学的要素を指定配列へ追加する。
+     * @brief 自身と所有する数学的要素を指定配列へ追加する。
+     * @param shapes 処理対象の図形の並び。
      */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
@@ -993,30 +1076,52 @@ export class CirclePointTangent extends Tangent {
     }
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return super.dependencies().concat([ this.circle, this.point ]);
     }
 
     /**
-     * 選択・依存・対象などの表示モードを設定する。
+     * @brief 選択・依存・対象などの表示モードを設定する。
+     * @param mode 図形の選択・強調表示の状態。
      */
     setMode(mode : ShapeMode){
-        this.tangentPoints.forEach(x => x.setMode(mode));
-        this.lines.forEach(x => x.setMode(mode));
+        this.tangentPoints.forEach(
+            /**
+             * @brief 選択・依存・対象などの表示モードを設定する。
+             * @param x 点の処理対象。
+             */
+            x => x.setMode(mode));
+        this.lines.forEach(
+            /**
+             * @brief 選択・依存・対象などの表示モードを設定する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.setMode(mode));
     }
 
     /**
-     * この図形の表示内容を作図ビューへ描画する。
+     * @brief この図形の表示内容を作図ビューへ描画する。
      */
     draw() : void {
-        this.tangentPoints.forEach(x => x.draw());
-        this.lines.forEach(x => x.draw());
+        this.tangentPoints.forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 点の処理対象。
+             */
+            x => x.draw());
+        this.lines.forEach(
+            /**
+             * @brief この図形の表示内容を作図ビューへ描画する。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.draw());
     }
 
     /**
-     * 接点表示と各線の終点を同じ位置へ更新し、線の向きも再計算する。点の共有関係は変更しない。
+     * @brief 接点表示と各線の終点を同じ位置へ更新し、線の向きも再計算する。点の共有関係は変更しない。
      */
     calc(): void {
         const tangent_positions = calcCirclePointTangent(this.circle.center.position, this.circle.radius(), this.point.position);
@@ -1029,7 +1134,8 @@ export class CirclePointTangent extends Tangent {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return new Reading(this, TT('Draw a tangent line from the point to the circle.'),
@@ -1038,11 +1144,12 @@ export class CirclePointTangent extends Tangent {
 }
 
 /**
- * 二直線の指定方向が作る角を二等分する直線。
+ * @brief 二直線の指定方向が作る角を二等分する直線。
  */
 export class AngleBisector extends AbstractLine {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
@@ -1058,45 +1165,47 @@ export class AngleBisector extends AbstractLine {
     }
 
     /**
-     * 定義に用いる一つ目の直線。
+     * @brief 定義に用いる一つ目の直線。
      */
     lineA       : AbstractLine;
     /**
-     * 一つ目の直線について選択した向き。
+     * @brief 一つ目の直線について選択した向き。
      */
     directionA  : number;
 
     /**
-     * 定義に用いる二つ目の直線。
+     * @brief 定義に用いる二つ目の直線。
      */
     lineB       : AbstractLine;
     /**
-     * 二つ目の直線について選択した向き。
+     * @brief 二つ目の直線について選択した向き。
      */
     directionB  : number;
 
     /**
-     * AngleBisectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief AngleBisectorの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 直線・半直線・線分を区別する種類。
+         * @brief 直線・半直線・線分を区別する種類。
          */
         lineKind : number,
         /**
-         * 定義に用いる一つ目の直線。
+         * @brief 定義に用いる一つ目の直線。
          */
         lineA : AbstractLine,
         /**
-         * 一つ目の直線について選択した向き。
+         * @brief 一つ目の直線について選択した向き。
          */
         directionA : number,
         /**
-         * 定義に用いる二つ目の直線。
+         * @brief 定義に用いる二つ目の直線。
          */
         lineB : AbstractLine,
         /**
-         * 二つ目の直線について選択した向き。
+         * @brief 二つ目の直線について選択した向き。
          */
         directionB : number }){
         (obj as any).pointA = getCommonPointOfLines(env, obj.lineA, obj.lineB);
@@ -1112,21 +1221,23 @@ export class AngleBisector extends AbstractLine {
 
 
     /**
-     * 再計算や順序設定で先に処理する依存先を返す。
+     * @brief 再計算や順序設定で先に処理する依存先を返す。
+     * @return 処理対象の図形要素の配列。
      */
     dependencies() : MathEntity[] {
         return [ this.lineA, this.lineB ];
     }
 
     /**
-     * 定義元の現在値から図形の計算値を更新する。
+     * @brief 定義元の現在値から図形の計算値を更新する。
      */
     calc(): void {
         this.e = this.lineA.e.mul(this.directionA).add(this.lineB.e.mul(this.directionB)).mul(0.5);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading() : Reading {
         return this.textReading(TT("Draw the angle bisector."));
@@ -1135,44 +1246,45 @@ export class AngleBisector extends AbstractLine {
 }
 
 /**
- * 一つの対象の属性名と、変更前・変更後の値。
+ * @brief 一つの対象の属性名と、変更前・変更後の値。
  */
 export class PropertyChange {
     /**
-     * 属性変更の対象となる要素。
+     * @brief 属性変更の対象となる要素。
      */
     widget : Widget;
     /**
-     * 変更する属性の名前。
+     * @brief 変更する属性の名前。
      */
     propertyName : string;
     /**
-     * 変更前の属性値。
+     * @brief 変更前の属性値。
      */
     oldValue : any;
     /**
-     * 変更後の属性値。
+     * @brief 変更後の属性値。
      */
     newValue : any;
 
     /**
-     * PropertyChangeの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief PropertyChangeの初期状態を、定義に必要な引数と参照から設定する。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(obj : {
         /**
-         * 属性変更の対象となる要素。
+         * @brief 属性変更の対象となる要素。
          */
         widget : Widget,
         /**
-         * 変更する属性の名前。
+         * @brief 変更する属性の名前。
          */
         propertyName : string,
         /**
-         * 変更前の属性値。
+         * @brief 変更前の属性値。
          */
         oldValue : any,
         /**
-         * 変更後の属性値。
+         * @brief 変更後の属性値。
          */
         newValue : any }){
         this.widget = obj.widget;
@@ -1183,7 +1295,7 @@ export class PropertyChange {
 
 
     /**
-     * 記録した対象の属性を変更前の値へ戻す。
+     * @brief 記録した対象の属性を変更前の値へ戻す。
      */
     restore(){
         setProperty(this.widget, this.propertyName, this.oldValue);
@@ -1191,18 +1303,26 @@ export class PropertyChange {
 }
 
 /**
- * 記録した属性変更を時間に沿って補間する数学的要素。
+ * @brief 記録した属性変更を時間に沿って補間する数学的要素。
  */
 export class Motion extends MathEntity {
     /**
-     * アニメーションの定義を保存する。対象はID、座標はVec2として復元可能な値へ変換する。
+     * @brief アニメーションの定義を保存する。対象はID、座標はVec2として復元可能な値へ変換する。
      * 実行中の時計・音声・待機処理は保存せず、読込時にもアニメーションを開始しない。
+     * @param math 数式と共有参照を保存する書込器。
+     * @return 図形の属性と参照を保存するJSONデータ。
      */
     override toJson(math?: MathGraphWriter): MathEntityJSON {
         return {
             ...this.jsonProperties("Motion"),
             className: "Motion",
-            propertyChanges: this.propertyChanges.map(change => {
+            propertyChanges: this.propertyChanges.map(
+                /**
+                 * @brief 各要素を対応する値へ変換する。
+                 * @param change コールバックに渡された対象の要素。
+                 * @return 各要素を対応する値へ変換した結果。
+                 */
+                change => {
                 if (!(change.widget instanceof MathEntity) || change.widget.env !== this.env) {
                     throw new MyError("図形JSON: Motionの対象は同じEnvの数学的要素である必要があります。");
                 }
@@ -1216,16 +1336,18 @@ export class Motion extends MathEntity {
         };
     }
     /**
-     * アニメーションで適用する属性変更の並び。
+     * @brief アニメーションで適用する属性変更の並び。
      */
     propertyChanges : PropertyChange[] = [];
 
     /**
-     * Motionの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Motionの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * アニメーションで適用する属性変更の並び。
+         * @brief アニメーションで適用する属性変更の並び。
          */
         propertyChanges : PropertyChange[] }){
         super(env, obj);
@@ -1234,7 +1356,11 @@ export class Motion extends MathEntity {
 
 
     /**
-     * 対象・属性名・変更前後の値をアニメーションへ追加する。
+     * @brief 対象・属性名・変更前後の値をアニメーションへ追加する。
+     * @param widget 処理対象の表示要素。
+     * @param propertyName 操作する属性名。
+     * @param oldValue 変更前の属性値。
+     * @param newValue 変更後の属性値。
      */
     addPropertyChange(widget : Widget, propertyName : string, oldValue : any, newValue : any){
         msg(`add Property Change ${propertyName} ${oldValue}=>${newValue}`);
@@ -1242,14 +1368,15 @@ export class Motion extends MathEntity {
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
      */
     reading(): Reading {
         throw new MyError();
     }
 
     /**
-     * 経過時間と再生モードに応じて属性値を補間し、描画を更新する。
+     * @brief 経過時間と再生モードに応じて属性値を補間し、描画を更新する。
+     * @param speech 読み上げる内容と発話状態。
      */
     async animate(speech : AbstractSpeech){
         const startTime = Date.now();
@@ -1280,17 +1407,24 @@ export class Motion extends MathEntity {
     }
 
     /**
-     * 記録した属性変更を逆順で元へ戻す。
+     * @brief 記録した属性変更を逆順で元へ戻す。
      */
     restorePropertyChanges(){
-        this.propertyChanges.reverse().forEach(x => x.restore());
+        this.propertyChanges.reverse().forEach(
+            /**
+             * @brief 記録した対象の属性を変更前の値へ戻す。
+             * @param x 1番目の比較・演算対象。
+             */
+            x => x.restore());
     }
 }
 
 console.log(`Loaded: geometry`);
 
 /**
- * 対象がMotionのインスタンスかを判定する。
+ * @brief 対象がMotionのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がMotionのインスタンスかを表す真偽値。
  */
 export function isMotion(obj : any) : obj is Motion {
     return obj instanceof Motion;

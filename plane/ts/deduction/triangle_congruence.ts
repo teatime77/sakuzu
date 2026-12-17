@@ -1,5 +1,6 @@
 /**
- * 三角形の合同を扱う。登録済みの幾何関係と選択された対象を使う。
+ * @file plane/ts/deduction/triangle_congruence.ts
+ * @brief 三角形の合同を扱う。登録済みの幾何関係と選択された対象を使う。
  */
 import type { MathEntityJSON } from "../shape_json";
 import type { Env } from "../env";
@@ -13,51 +14,67 @@ import { Triangle, pairKey } from "../shape";
 import { Statement } from "../statement";
 
 /**
- * 頂点順による対応を持つ二つの三角形の合同。
+ * @brief 頂点順による対応を持つ二つの三角形の合同。
  */
 export class TriangleCongruence extends Statement {
     /**
-     * この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @brief この要素の保存用属性を返す。図形への参照はIDとして記録する。
+     * @return この要素の保存用属性。
      */
     override toJson(): MathEntityJSON {
         return {
             ...this.jsonProperties("TriangleCongruence"),
             className: "TriangleCongruence",
             reason: this.reason,
-            shapes: this.selectedShapes.map(x => x.id),
-            auxiliaryShapes: this.auxiliaryShapes.map(x => x.id),
+            shapes: this.selectedShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
+            auxiliaryShapes: this.auxiliaryShapes.map(
+                /**
+                 * @brief 参照や識別に用いるIDを取り出す。
+                 * @param x 図形要素の処理対象。
+                 * @return 生成または取得した文字列。
+                 */
+                x => x.id),
             ...(this.mathText ? {mathText: this.mathText} : {}),
         };
     }
 
     /**
-     * TriangleCongruenceの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief TriangleCongruenceの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+     * @param obj 生成するオブジェクトの属性と参照。
      */
     constructor(env: Env, obj : {
         /**
-         * 成立根拠を表す理由番号。
+         * @brief 成立根拠を表す理由番号。
          */
         reason? : number,
         /**
-         * 処理・関係の対象となる図形の並び。
+         * @brief 処理・関係の対象となる図形の並び。
          */
         shapes : MathEntity[],
         /**
-         * 理由や補助条件を示す図形の並び。
+         * @brief 理由や補助条件を示す図形の並び。
          */
         auxiliaryShapes? : MathEntity[] }){
         super(env, obj);
     }
 
     /**
-     * 読み上げに用いる構造を返す。
+     * @brief 読み上げに用いる構造を返す。
+     * @return 読み上げに用いる構造。
      */
     reading(): Reading {
         return this.textReading(TT("the two triangles are congruent."));
     }
 
     /**
-     * この図形が定める幾何関係を所属環境へ登録する。
+     * @brief この図形が定める幾何関係を所属環境へ登録する。
      */
     setRelations(): void {
         super.setRelations();
@@ -66,10 +83,16 @@ export class TriangleCongruence extends Statement {
     }
 
     /**
-     * 二つの三角形を別々の対象モードで順に強調する。
+     * @brief 二つの三角形を別々の対象モードで順に強調する。
      */
     async showSelectedShapes(){
-        assert( this.selectedShapes.every(x => x instanceof Triangle) );
+        assert( this.selectedShapes.every(
+            /**
+             * @brief 各要素が共通条件を満たすかを判定する。
+             * @param x 図形要素の処理対象。
+             * @return 各要素が共通条件を満たすかを表す真偽値。
+             */
+            x => x instanceof Triangle) );
 
         for(const [i, shape] of this.selectedShapes.entries()){
             shape.setMode(i == 0 ? ShapeMode.target1 : ShapeMode.target2);
@@ -81,18 +104,36 @@ export class TriangleCongruence extends Statement {
 console.log(`Loaded: triangle-congruence`);
 
 /**
- * 対象がTriangleCongruenceのインスタンスかを判定する。
+ * @brief 対象がTriangleCongruenceのインスタンスかを判定する。
+ * @param obj 生成するオブジェクトの属性と参照。
+ * @return 対象がTriangleCongruenceのインスタンスかを表す真偽値。
  */
 export function isTriangleCongruence(obj : any) : obj is TriangleCongruence {
     return obj instanceof TriangleCongruence;
 }
 
 /**
- * 頂点順に対応する辺と角の登録を調べ、適合する合同条件の命題を生成する。
+ * @brief 頂点順に対応する辺と角の登録を調べ、適合する合同条件の命題を生成する。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param A 一つ目の三角形。
+ * @param B 二つ目の三角形。
+ * @return 三角形の合同を示す導出結果。取得・生成できない場合はundefined。
  */
 export function makeTriangleCongruence(env: Env, A : Triangle, B : Triangle) : TriangleCongruence | undefined {
-    const sidesA = range(3).map(i => [ A.points[i], A.points[(i+1) % 3]]);
-    const sidesB = range(3).map(i => [ B.points[i], B.points[(i+1) % 3]]);
+    const sidesA = range(3).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 対象の点の配列。
+         */
+        i => [ A.points[i], A.points[(i+1) % 3]]);
+    const sidesB = range(3).map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 対象の点の配列。
+         */
+        i => [ B.points[i], B.points[(i+1) % 3]]);
 
     const auxiliaryShapes : Shape[] = [];
     const equal_side = [ false, false, false ];
@@ -115,7 +156,13 @@ export function makeTriangleCongruence(env: Env, A : Triangle, B : Triangle) : T
         }
     }
 
-    const equal_side_count = equal_side.filter(x => x).length;
+    const equal_side_count = equal_side.filter(
+        /**
+         * @brief 抽出条件を満たす要素を判定する。
+         * @param x 1番目の比較・演算対象。
+         * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x).length;
     // msg(`equal side count:${equal_side_count}`);
 
     if(equal_side_count == 3){

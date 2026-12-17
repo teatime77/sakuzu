@@ -1,22 +1,31 @@
 /**
- * Vite開発サーバーにプロジェクト内のファイル操作APIを提供する。ブラウザー側の呼出しはapp/local-files.tsに置く。
+ * @file tools/local-files-plugin.ts
+ * @brief Vite開発サーバーにプロジェクト内のファイル操作APIを提供する。ブラウザー側の呼出しはapp/local-files.tsに置く。
  */
 import { lstat, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Plugin } from "vite";
 
-/** app/local-files.ts用のAPI。開発時だけ登録し、操作範囲をプロジェクト内に限定する。 */
+/**
+ * @brief app/local-files.ts用のAPI。開発時だけ登録し、操作範囲をプロジェクト内に限定する。
+ * @return ローカルファイルAPIを開発サーバーへ登録するViteプラグイン。
+ */
 export function localFilesPlugin(): Plugin {
     return {
         name: "local-files",
         apply: "serve",
         /**
-         * 開発サーバーへローカルファイルAPIを取り付け、ルート内のUTF-8操作へ限定する。
+         * @brief 開発サーバーへローカルファイルAPIを取り付け、ルート内のUTF-8操作へ限定する。
+         * @param server ミドルウェアを登録するVite開発サーバー。
          */
         async configureServer(server) {
             const root = await realpath(server.config.root);
 
-            /** ../、絶対パス、シンボリックリンクによるルート外へのアクセスを拒否する。 */
+            /**
+             * @brief ../、絶対パス、シンボリックリンクによるルート外へのアクセスを拒否する。
+             * @param filePath 読書きするファイルのパス。
+             * @return 生成または取得した文字列。
+             */
             function checkInsideRoot(filePath: string): string {
                 const relative = path.relative(root, filePath);
                 if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
@@ -25,7 +34,12 @@ export function localFilesPlugin(): Plugin {
                 return filePath;
             }
 
-            /** 新規保存の場合も、実在する親フォルダーと既存リンクの行き先を確認する。 */
+            /**
+             * @brief 新規保存の場合も、実在する親フォルダーと既存リンクの行き先を確認する。
+             * @param value 判定・変換・設定の対象となる値。
+             * @param writing ファイル書込先として検査するかどうか。
+             * @return 非同期処理の完了時に得られる、生成または取得した文字列。
+             */
             async function resolvePath(value: string | null, writing: boolean): Promise<string> {
                 if (!value || value.includes("\0")) {
                     throw Object.assign(new Error("pathを指定してください。"), {status: 400});
@@ -47,7 +61,14 @@ export function localFilesPlugin(): Plugin {
             }
 
             // パスを完全一致で判定し、他のURLはViteの通常の処理へ渡す。
-            server.middlewares.use(async (req, res, next) => {
+            server.middlewares.use(
+                /**
+                 * @brief 呼出先から渡された値に応じて処理を実行する。
+                 * @param req コールバックに渡された対象の要素。
+                 * @param res コールバックに渡された対象の要素。
+                 * @param next 解決や読込を引き継ぐ次のNodeフック。
+                 */
+                async (req, res, next) => {
                 const url = new URL(req.url ?? "/", "http://localhost");
                 if (url.pathname !== "/__local-files/list" && url.pathname !== "/__local-files/text") {
                     next();
@@ -71,7 +92,19 @@ export function localFilesPlugin(): Plugin {
                     const filePath = await resolvePath(url.searchParams.get("path"), writing);
                     if (listing) {
                         const entries = await readdir(filePath, {withFileTypes: true});
-                        const names = entries.filter(entry => entry.isFile()).map(entry => entry.name).sort();
+                        const names = entries.filter(
+                            /**
+                             * @brief 抽出条件を満たす要素を判定する。
+                             * @param entry 保存済み定理の一覧項目。
+                             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
+                             */
+                            entry => entry.isFile()).map(
+                            /**
+                             * @brief 各要素を対応する値へ変換する。
+                             * @param entry 保存済み定理の一覧項目。
+                             * @return 生成または取得した文字列。
+                             */
+                            entry => entry.name).sort();
                         res.setHeader("Content-Type", "application/json; charset=utf-8");
                         res.end(JSON.stringify(names));
                     }
@@ -95,7 +128,7 @@ export function localFilesPlugin(): Plugin {
                 catch (error) {
                     const failure = error as NodeJS.ErrnoException & {
                         /**
-                         * ファイルAPIの失敗応答に使うHTTPステータス番号。
+                         * @brief ファイルAPIの失敗応答に使うHTTPステータス番号。
                          */
                         status?: number};
                     res.statusCode = failure.status ?? ({ENOENT: 404, ENOTDIR: 400, EISDIR: 400, EACCES: 403, EPERM: 403}[failure.code ?? ""] ?? 500);

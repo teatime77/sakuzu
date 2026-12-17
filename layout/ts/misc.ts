@@ -1,12 +1,14 @@
 /**
- * 画面の閉じる操作に使うボタンを組み立てる。
+ * @file layout/ts/misc.ts
+ * @brief 画面の閉じる操作に使うボタンを組み立てる。
  */
 
 import { modalDlg } from "./main";
 
 
 /**
- * 共通モーダルが表示中なら非表示にして内容を空にし、閉じたかを返す。
+ * @brief 共通モーダルが表示中なら非表示にして内容を空にし、閉じたかを返す。
+ * @return 共通モーダルが表示中なら非表示にして内容を空にし、閉じたかを表す真偽値。
  */
 export function closeDlg() : boolean {
     if(modalDlg.style.display != "none"){

@@ -1,5 +1,6 @@
 /**
- * 等式の移項・加算・代入・除算を、数式表示と読み上げに合わせて実行する。
+ * @file algebra/ts/algebra.ts
+ * @brief 等式の移項・加算・代入・除算を、数式表示と読み上げに合わせて実行する。
  */
 
 import { makeAdd, makeEq, initHashTerm, setHashTerm, makeMul, makeDiv } from "./algebra_util.js";
@@ -10,17 +11,35 @@ import { MyError, check, assert, range, sleep, Speech } from '@i18n';
 
 
 /**
- * 等式の項を反対辺へ移し、必要に応じて変形過程を表示・読み上げする。
+ * @brief 等式の項を反対辺へ移し、必要に応じて変形過程を表示・読み上げする。
+ * @param root 探索または変形を開始する数式のルート。
+ * @param term 処理対象の数式の項。
+ * @param div 表示先となるHTML要素。
+ * @param speech 読み上げる内容と発話状態。
+ * @param add_to_end 末尾へ項を追加するかどうか。
+ * @param show_progress 変形の途中経過を表示するかどうか。
  */
 export async function transpose(root : App, term : Term, div : HTMLDivElement, speech : Speech, add_to_end : boolean = true, show_progress : boolean = true){
     assert(root.isEq() && root.args.length == 2);
 
-    const origin_idx = range(2).find(i => root.args[i].includesTerm(term))!;
+    const origin_idx = range(2).find(
+        /**
+         * @brief 自身または子孫に指定した項のインスタンスが含まれるかを判定する。
+         * @param i 処理対象の数値または添字。
+         * @return 自身または子孫に指定した項のインスタンスが含まれるかを表す真偽値。
+         */
+        i => root.args[i].includesTerm(term))!;
     assert(origin_idx != undefined);
 
     const destination_idx = 1 - origin_idx;
 
-    const [origin, destination] = [origin_idx, destination_idx].map(i => root.args[i]);
+    const [origin, destination] = [origin_idx, destination_idx].map(
+        /**
+         * @brief 各要素を対応する値へ変換する。
+         * @param i 処理対象の数値または添字。
+         * @return 処理後の数式の項。
+         */
+        i => root.args[i]);
 
     if(show_progress){
         term.canceled = true;
@@ -60,7 +79,11 @@ export async function transpose(root : App, term : Term, div : HTMLDivElement, s
 }
 
 /**
- * 選択した等式の辺を複製し、左右の辺をそれぞれ加えた新しい等式を作る。
+ * @brief 選択した等式の辺を複製し、左右の辺をそれぞれ加えた新しい等式を作る。
+ * @param sides_arg 処理対象の等式の各辺。
+ * @param divs 数式の表示先となるdiv要素の並び。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、関数または演算子の適用を表す数式。
  */
 export async function addEquations(sides_arg : Term[], divs : HTMLDivElement[], speech : Speech) {
     const sides : Term[] = [];
@@ -106,7 +129,9 @@ export async function addEquations(sides_arg : Term[], divs : HTMLDivElement[], 
 }
 
 /**
- * 対象の項を青にして式全体を描画し直す。
+ * @brief 対象の項を青にして式全体を描画し直す。
+ * @param term 処理対象の数式の項。
+ * @param ele 操作対象のHTML要素。
  */
 function highlightTex(term : Term, ele : HTMLElement){
     term.colorName = "blue";
@@ -114,7 +139,13 @@ function highlightTex(term : Term, ele : HTMLElement){
 }
 
 /**
- * 等式の選択側を反対辺の式へ置き換え、変形後の代入先の式を返す。
+ * @brief 等式の選択側を反対辺の式へ置き換え、変形後の代入先の式を返す。
+ * @param src_arg 変形元の項。
+ * @param dst_arg 変形先の項。
+ * @param src_div 変形元を表示するdiv要素。
+ * @param dst_div 変形先を表示するdiv要素。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、等式の選択側を反対辺の式へ置き換え、変形後の代入先の式。
  */
 export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLDivElement, dst_div : HTMLDivElement, speech : Speech) : Promise<App> {
     const [dstRoot, dst] = dst_arg.cloneRoot();
@@ -160,8 +191,20 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
                 setHashTerm([], src);
                 setHashTerm([], dst_app);
 
-                const hashes = dst_app.args.map(x => x.hash);
-                const strids = dst_app.args.map(x => x.strid());
+                const hashes = dst_app.args.map(
+                    /**
+                     * @brief 構造の比較に使う項のハッシュ値を取り出す。
+                     * @param x 数式の項の処理対象。
+                     * @return 計算したハッシュ値。
+                     */
+                    x => x.hash);
+                const strids = dst_app.args.map(
+                    /**
+                     * @brief 式の構造を比較するための文字列表現を返す。
+                     * @param x 数式の項の処理対象。
+                     * @return 式の構造を比較するための文字列表現。
+                     */
+                    x => x.strid());
                 const arg_idxs : number[] = [];
                 for(const arg of src.args){
                     const hash  = arg.hash;
@@ -183,7 +226,13 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
                 await highlightTex(src_arg, src_div);
 
                 const dst_arg_app = dst_arg.parent as App;
-                arg_idxs.forEach(idx => dst_arg_app.args[idx].colorName = "blue");
+                arg_idxs.forEach(
+                    /**
+                     * @brief 列挙した各要素に処理を適用する。
+                     * @param idx 対象要素の添字。
+                     * @return 生成または取得した文字列。
+                     */
+                    idx => dst_arg_app.args[idx].colorName = "blue");
                 renderKatexSub(dst_div, dst_arg.getRoot().tex());
                 await sleep(1000);
 
@@ -213,7 +262,10 @@ export async function substitute(src_arg : Term, dst_arg : Term, src_div : HTMLD
 }
 
 /**
- * 既存の積へ因子を加えるか、対象を新しい積に置き換えて返す。
+ * @brief 既存の積へ因子を加えるか、対象を新しい積に置き換えて返す。
+ * @param multiplicand 掛けられる項。
+ * @param multiplier 掛ける項。
+ * @return 関数または演算子の適用を表す数式。
  */
 export function mulTerm(multiplicand : Term, multiplier : Term) : App {
     let mul : App;
@@ -232,7 +284,12 @@ export function mulTerm(multiplicand : Term, multiplier : Term) : App {
 }
 
 /**
- * 等式を複製して両辺を指定項で割り、変形後の等式を返す。
+ * @brief 等式を複製して両辺を指定項で割り、変形後の等式を返す。
+ * @param eq_arg 変形対象の等式。
+ * @param term 処理対象の数式の項。
+ * @param div 表示先となるHTML要素。
+ * @param speech 読み上げる内容と発話状態。
+ * @return 非同期処理の完了時に得られる、等式を複製して両辺を指定項で割り、変形後の等式。
  */
 export async function divideEquation(eq_arg : App, term : Term, div : HTMLDivElement, speech : Speech) : Promise<App> {
     const eq = eq_arg.clone();
@@ -257,7 +314,12 @@ export async function divideEquation(eq_arg : App, term : Term, div : HTMLDivEle
         await sleep(1000);
     }
 
-    eq.allTerms().forEach(x => x.colorName = undefined);
+    eq.allTerms().forEach(
+        /**
+         * @brief 列挙した各要素に処理を適用する。
+         * @param x 数式の項の処理対象。
+         */
+        x => x.colorName = undefined);
 
     return eq;
 }

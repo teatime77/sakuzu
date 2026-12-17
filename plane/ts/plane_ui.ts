@@ -1,5 +1,6 @@
 /**
- * 作図のツール・canvas・属性・字幕を配置する画面部品を構成する。
+ * @file plane/ts/plane_ui.ts
+ * @brief 作図のツール・canvas・属性・字幕を配置する画面部品を構成する。
  */
 import type { Env } from "./env";
 import type { Block, CheckBox, Grid, TextBox } from "@layout";
@@ -9,59 +10,64 @@ import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
 import { makeToolButtons } from "./tool_context";
 import { createTheoremStartButton, TheoremStartController } from "./theorem/theorem_start";
 /**
- * 一つの作図環境のcanvas・ツール・字幕・属性画面をまとめる。
+ * @brief 一つの作図環境のcanvas・ツール・字幕・属性画面をまとめる。
  */
 export class Plane {
     /**
-     * 保存・再生などのメニュー部品を置く領域。
+     * @brief 保存・再生などのメニュー部品を置く領域。
      */
     menu_block : Block;
     /**
-     * 作図ツールの選択ボタンを置く領域。
+     * @brief 作図ツールの選択ボタンを置く領域。
      */
     tool_block : Block;
     /**
-     * 数式などの本文表示を置く領域。
+     * @brief 数式などの本文表示を置く領域。
      */
     text_block : Block;
     /**
-     * canvasと作図上の文字を置く領域。
+     * @brief canvasと作図上の文字を置く領域。
      */
     canvas_block : Block;
     /**
-     * 選択した図形の属性を編集するグリッド。
+     * @brief 選択した図形の属性を編集するグリッド。
      */
     property_block : Grid;
     /**
-     * 図形の生成履歴を置く領域。
+     * @brief 図形の生成履歴を置く領域。
      */
     shapes_block : Block;
     /**
-     * 読み上げ中の字幕を表示する部品。
+     * @brief 読み上げ中の字幕を表示する部品。
      */
     narration_box : TextBox;
     /**
-     * 編集向けの機能を有効にするかどうか。
+     * @brief 編集向けの機能を有効にするかどうか。
      */
     editMode : boolean;
 
     /**
-     * 座標軸表示を切り替えるチェック部品。
+     * @brief 座標軸表示を切り替えるチェック部品。
      */
     show_axis! : CheckBox;
     /**
-     * 格子表示を切り替えるチェック部品。
+     * @brief 格子表示を切り替えるチェック部品。
      */
     show_grid! : CheckBox;
     /**
-     * 格子点へのスナップを切り替えるチェック部品。
+     * @brief 格子点へのスナップを切り替えるチェック部品。
      */
     snap_to_grid! : CheckBox;
 
     /**
-     * Planeの初期状態を、定義に必要な引数と参照から設定する。
+     * @brief Planeの初期状態を、定義に必要な引数と参照から設定する。
+     * @param env この対象が所属する作図環境。
      */
-    constructor(/** この対象が所属する作図環境。 */ readonly env: Env){
+    constructor(
+        /**
+         * @brief この対象が所属する作図環境。
+         */
+         readonly env: Env){
         env.plane = this;
 
         setUrlOriginParams();
@@ -73,6 +79,10 @@ export class Plane {
             text : "Axis",
             icon : 1,
             title : "Axis：方眼の表示を切り替える",
+            /**
+             * @brief 入力値の変更を対応する属性または表示状態へ反映する。
+             * @param ev この処理を起動したイベント。
+             */
             change : async (ev : Event)=>{
                 env.view!.dirty = true;
             }
@@ -82,6 +92,10 @@ export class Plane {
             text : "Grid",
             icon : 2,
             title : "Grid：座標軸の表示を切り替える",
+            /**
+             * @brief 入力値の変更を対応する属性または表示状態へ反映する。
+             * @param ev この処理を起動したイベント。
+             */
             change : async (ev : Event)=>{
                 env.view!.dirty = true;
             }
@@ -111,6 +125,10 @@ export class Plane {
                     width : "24px",
                     height : "24px",
                     url : `${urlBase}/../plane/images/undo.png`,
+                    /**
+                     * @brief クリックに応じて所属画面の操作を実行する。
+                     * @param ev この処理を起動したイベント。
+                     */
                     click : async(ev : MouseEvent)=>{
                         await env.view!.undo();
                     }
@@ -120,6 +138,10 @@ export class Plane {
                     width : "24px",
                     height : "24px",
                     url : `${urlBase}/../plane/images/redo.png`,
+                    /**
+                     * @brief クリックに応じて所属画面の操作を実行する。
+                     * @param ev この処理を起動したイベント。
+                     */
                     click : async(ev : MouseEvent)=>{
                         await env.view!.redo();
                     }
@@ -129,6 +151,10 @@ export class Plane {
                     text : "Save",
                     icon : 4,
                     title : "作図操作の履歴をJSONファイルとして保存する",
+                    /**
+                     * @brief 作図操作の履歴をJSONファイルとして保存する操作を処理する。
+                     * @param ev この処理を起動したイベント。
+                     */
                     click : async(ev : MouseEvent)=>{
                         saveJson(env, save_anchor);
                     }
@@ -182,7 +208,7 @@ export class Plane {
     }
 
     /**
-     * 本文と字幕の表示内容を空にする。
+     * @brief 本文と字幕の表示内容を空にする。
      */
     clearPlane(){
         this.text_block.div.innerHTML = "";
@@ -193,7 +219,10 @@ export class Plane {
 console.log(`Loaded: plane-ui`);
 
 /**
- * 所属環境で重複しないIDのcanvasを生成し、指定した親へ取り付ける。
+ * @brief 所属環境で重複しないIDのcanvasを生成し、指定した親へ取り付ける。
+ * @param env 処理対象の図形・関係・画面状態を持つ作図環境。
+ * @param div 表示先となるHTML要素。
+ * @return 生成または取得したcanvas要素。
  */
 export function makeCanvas(env: Env, div : HTMLElement) : HTMLCanvasElement {
     const canvas = document.createElement("canvas");
