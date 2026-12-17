@@ -1,0 +1,10 @@
+{
+  "id": "geometry.equilateral_triangle_angles",
+  "title": "正三角形の三つの角は等しい",
+  "export_name": "正三角形の三つの角は等しい",
+  "kind": "theorem",
+  "legacy_ids": [],
+  "requires": ["geometry.isosceles_base_angles"],
+  "status": "implemented",
+  "note": "AB=AC、AB=BCを前提に、保存済みの底角定理を頂点A・Bについて適用する。実行は未検証。"
+}

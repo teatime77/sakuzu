@@ -1,6 +1,7 @@
 {
   "entries": [
-    {"title": "二等辺三角形の底角は等しい", "unit": "平面図形・三角形の合同", "case_id": "geometry.isosceles_base_angles"}
+    {"title": "二等辺三角形の底角は等しい", "unit": "平面図形・三角形の合同", "case_id": "geometry.isosceles_base_angles"},
+    {"title": "正三角形の三つの角は等しい", "unit": "平面図形・三角形の性質", "case_id": "geometry.equilateral_triangle_angles"}
   ],
   "note": "学年別・高校数学の教材は内容を確認して順次追加する。"
 }

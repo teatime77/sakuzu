@@ -1,9 +1,9 @@
 """底角定理の前提・結論・ラベル位置と、保存・再読込の結果を確認する。"""
 
 from __future__ import annotations
-import math
 import re
 from automation.common.artifacts import ROOT, read_json
+from automation.common.checks import check_point_labels
 
 
 def verify(artifacts, document, restored):
@@ -46,31 +46,8 @@ def verify(artifacts, document, restored):
           actual={"version": document["version"], "operations": len(document["operations"])})
     has_names = any(operation["op"] == "property" and operation["name"] == "name" for operation in document["operations"])
     check(has_names, "点名の設定履歴", group="history", expected=True, actual=has_names)
-    tolerance = expected["label_position_tolerance_css_px"]
-    for stage, data in (("completed", finished), ("restored", restored)):
-        size, view = artifacts.canvas_sizes[stage], data["view"]
-        pixels_per_unit = {
-            "x": size["width"] / (view["max"]["x"] - view["min"]["x"]),
-            "y": -size["height"] / (view["max"]["y"] - view["min"]["y"]),
-        }
-        entities = {entity["id"]: entity for entity in data["entities"]}
-        named = {entity.get("name"): entity for entity in entities.values()
-                 if entity["className"] in ("Point", "Midpoint")}
-        for name in expected["named_points"]:
-            point = named[name]
-            caption = entities[point["caption"]]
-            check(caption["parent"] == point["id"], "ラベルの親", group="labels", target=f"{stage}/{name}",
-                  expected=point["id"], actual=caption["parent"])
-            # X/Y両方向の差を表示寸法で換算し、平面上の距離で判定する。
-            difference = {axis: (caption["position"][axis] - point["position"][axis]) * pixels_per_unit[axis]
-                          for axis in ("x", "y")}
-            distance = math.hypot(difference["x"], difference["y"])
-            check(distance <= tolerance, "ラベルの基準位置（CSSピクセル距離）",
-                  group="labels", target=f"{stage}/点{name}",
-                  expected={"position": point["position"], "distance_css_px": 0},
-                  actual={"position": caption["position"], "difference_css_px": difference,
-                          "distance_css_px": distance},
-                  tolerance={"maximum_distance": tolerance, "unit": "CSS px"})
+    check_point_labels(artifacts, {"completed": finished, "restored": restored},
+                       expected["named_points"], expected["label_position_tolerance_css_px"])
     restored_ids = sorted(entity["id"] for entity in restored["entities"])
     check(set(restored_ids) == set(by_id), "再読込後の図形ID", group="reload",
           expected=sorted(by_id), actual=restored_ids)

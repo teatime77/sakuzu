@@ -40,6 +40,7 @@ const directionTolerance = 1e-10;
 /**
  * @brief 適用直前の作図と開始図形を照合し、結論と依存図形を返す。作図は変更しない。
  * 対応範囲は自由点、二点を結ぶ直線、三角形、角、寸法記号と等長・等角の前提。
+ * 図形のcaptionとして参照される名前表示は、幾何学的な前提や対応の対象に含めない。
  * 点の拘束、円、平行・垂直などの未対応の前提は無視せず拒否する。
  * 結論は係数1の二つの角、または二つの寸法記号の等式に限る。
  * 等しさは登録済みの関係を使い、座標上の近さや記号の一致だけでは成立扱いにしない。
@@ -151,6 +152,15 @@ export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSO
     };
     for (const record of records.values()) {
         switch (record.className) {
+            case "TextBlock": {
+                // 図形に付属する名前は表示情報であり、対応や幾何学的な前提を追加しない。
+                // 単独のテキストや数式は、前提としての解釈が未対応なので引き続き拒否する。
+                const parent = record.parent ? records.get(record.parent) : undefined;
+                if (!parent || parent.caption !== record.id) {
+                    throw new Error("図形の名前表示以外のテキストを前提に持つ定理には未対応です。");
+                }
+                break;
+            }
             case "Point":
                 if (record.bound) {
                     throw new Error("円・直線への点の拘束を前提に持つ定理には未対応です。");

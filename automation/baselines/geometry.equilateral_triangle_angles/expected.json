@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "checkpoint_counts": {
+    "premise": {"Point": 3, "Polygon": 1, "Angle": 3, "LengthSymbol": 3, "LengthEqualityConstraint": 2},
+    "first-application": {"AngleEquality": 1},
+    "completed": {"AngleEquality": 2, "TriangleCongruence": 0, "Midpoint": 0}
+  },
+  "named_points": ["A", "B", "C"],
+  "label_position_tolerance_css_px": 0.5,
+  "image_channel_tolerance": 12,
+  "image_max_changed_ratio": 0.001,
+  "images": ["premise", "completed"]
+}

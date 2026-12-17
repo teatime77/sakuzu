@@ -30,6 +30,7 @@ class PlaneActions:
 
     def __init__(self, api: AutoRunAPI, page: Page, artifacts: Artifacts):
         self.api, self.page, self.artifacts = api, page, artifacts
+        self.canvas = page.locator('canvas[id$="-main-canvas"]:not(.theorem-preview canvas)')
         self.snapshot_index = 0
 
     async def element(self, locator: Locator):
@@ -44,7 +45,7 @@ class PlaneActions:
 
     async def points(self, *positions: Point):
         for x, y in positions:
-            canvas = self.page.locator('canvas[id$="-main-canvas"]')
+            canvas = self.canvas
             await canvas.scroll_into_view_if_needed()
             box = await canvas.bounding_box()
             if box is None:
@@ -57,7 +58,7 @@ class PlaneActions:
 
     async def click_angle(self, vertex: Point, p: Point, q: Point):
         """角の内側から、点名などのDOM要素に覆われていないクリック位置を選ぶ。"""
-        canvas = self.page.locator('canvas[id$="-main-canvas"]')
+        canvas = self.canvas
         await canvas.scroll_into_view_if_needed()
         # 現行の点の選択閾値8pxを超え、角の選択範囲24px以内に収める。
         for radius in (20, 16, 12, 10, 9):
@@ -84,7 +85,7 @@ class PlaneActions:
         if document.get("type") != "sakuzu-shapes":
             raise RuntimeError("図形JSONを取得できませんでした。")
         # 作図座標の差をCSSピクセルへ換算するため、各取得時の表示寸法も残す。
-        canvas = self.page.locator('canvas[id$="-main-canvas"]')
+        canvas = self.canvas
         size = await canvas.evaluate("canvas => ({width: canvas.clientWidth, height: canvas.clientHeight})")
         if size["width"] <= 0 or size["height"] <= 0:
             raise RuntimeError("作図領域のCSSピクセル寸法を取得できませんでした。")
@@ -105,6 +106,42 @@ class PlaneActions:
         if await field.input_value() != name:
             raise RuntimeError(f"点名を設定できませんでした: {name}")
         await self.api.pressKey("Tab")
+
+    async def apply_theorem(self, theorem: dict, drawing: dict, point_names: dict[str, str]):
+        """保存済み定理を一覧から選び、点の対応指定・探索・適用を通常のUIで行う。"""
+        await self.element(self.page.get_by_role("button", name="保存済み定理の一覧を開く", exact=True))
+        listing = self.page.get_by_role("dialog", name="定理一覧", exact=True)
+        await self.element(listing.get_by_role(
+            "button", name=f'定理「{theorem["name"]}」を表示し、作図との対応指定を始める', exact=True))
+        preview = self.page.locator('.theorem-preview:visible')
+        source_canvas = preview.locator('canvas[id$="-main-canvas"]')
+        await source_canvas.wait_for(state="visible")
+        source = theorem["start"]["drawing"]
+        source_points = {item["name"]: item for item in source["entities"] if item["className"] == "Point"}
+        drawing_points = {item["name"]: item for item in drawing["entities"] if item["className"] == "Point"}
+        # 表示直後のプレビューは回転・反転なし。表示範囲と実際のcanvas寸法から点の位置を求める。
+        for source_name, drawing_name in point_names.items():
+            for canvas, document, point in (
+                (source_canvas, source, source_points[source_name]),
+                (self.canvas, drawing, drawing_points[drawing_name]),
+            ):
+                await canvas.scroll_into_view_if_needed()
+                box = await canvas.bounding_box()
+                if box is None:
+                    raise RuntimeError("定理の対応指定に使う作図領域を取得できません。")
+                view, position = document["view"], point["position"]
+                x = box["x"] + box["width"] * (position["x"] - view["min"]["x"]) / (view["max"]["x"] - view["min"]["x"])
+                y = box["y"] + box["height"] * (view["max"]["y"] - position["y"]) / (view["max"]["y"] - view["min"]["y"])
+                await self.api.click(x, y)
+            pair = f'点: 定理 [{source_points[source_name]["id"]}] → 作図 [{drawing_points[drawing_name]["id"]}]'
+            await preview.locator("li.icon-correspondence").filter(has_text=pair).wait_for(state="visible")
+        await self.element(preview.locator('button[aria-label^="対応を探索："]'))
+        apply_button = preview.locator('button[aria-label^="定理を適用："]')
+        if not await apply_button.is_enabled():
+            raise RuntimeError("定理の対応を一意に確定できません: " + await preview.get_by_role("status").inner_text())
+        await self.element(apply_button)
+        if await preview.is_visible():
+            raise RuntimeError("定理を適用できません: " + await preview.get_by_role("status").inner_text())
 
     def require_count(self, document: dict, class_name: str, count: int):
         actual = sum(entity["className"] == class_name for entity in document["entities"])

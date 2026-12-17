@@ -17,7 +17,8 @@ STEPS = {"preparation": "実行準備", "construction": "前提の作図", "proo
          "save": "定理の保存", "reload": "図形JSONの再読込", "validation": "成立条件の検査",
          "comparison": "基準との比較"}
 GROUPS = {"structure": "図形構成", "premises": "前提", "claim": "証明目標", "proof": "導出結果",
-          "history": "操作履歴", "labels": "ラベル位置", "reload": "再読込", "comparison": "構造の一致"}
+          "history": "操作履歴", "labels": "ラベル位置", "reload": "再読込", "comparison": "構造の一致",
+          "application": "保存済み定理の適用"}
 
 
 def display(value) -> str:

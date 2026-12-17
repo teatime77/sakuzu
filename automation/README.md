@@ -2,7 +2,9 @@
 
 底角定理のPythonプログラムを教材単位の構成へ移した。教材IDは `geometry.isosceles_base_angles`。作図・証明の手順は `cases/geometry/isosceles_base_angles/scenario.py` に一つだけ置き、教材生成とリグレッション確認で共用する。
 
-この移行作業では、Pythonプログラム・Chrome・テスト・ビルドを実行していない。新構成の確認済み基準画像・JSONもまだ採用していない。
+保存済みの底角定理を使う教材として `geometry.equilateral_triangle_angles`（正三角形の三つの角は等しい）を追加した。
+
+底角定理はユーザーによる実行で全体成功の報告を受けている。今回追加した正三角形の教材については、Pythonプログラム・Chrome・テスト・ビルドを実行していない。
 
 ## 人が実行結果を確認する方法
 
@@ -41,22 +43,44 @@ npm.cmd run dev -- --port 5175 --strictPort
 
 `--url`、`--timeout-ms`、一教材の場合は `--name` を指定できる。URLは、このリポジトリーを配信するローカルのVite開発サーバーを指定する。保存先の分離を使うため、変更後のサーバーを使うこと。ビルドは不要。
 
+## 底角定理を使う正三角形の教材
+
+```powershell
+.\.venv\Scripts\python.exe -m automation.run --case geometry.equilateral_triangle_angles --headed
+```
+
+依存する底角定理を先に作成・保存し、続いて新しいページで三角形ABCと前提AB=AC、AB=BCを作る。証明目標は「∠ABC=∠BCA かつ ∠BCA=∠CAB」。定理一覧から、この実行で保存した底角定理を選び、次の点の対応を指定して2回適用する。
+
+| 適用 | 定理側A・B・Cに対応する作図側の点 | 導く等式 |
+|---|---|---|
+| 1回目 | A・B・C | ∠ABC=∠BCA |
+| 2回目 | B・C・A | ∠BCA=∠CAB |
+
+定理の選択・点の対応指定・探索・適用は通常のUIを経由する。2回の適用を終えて保存画面が開いたら、「正三角形の三つの角は等しい.json」を実行専用の `theorems/` に保存する。正三角形の座標は描画の初期配置に使い、前提の等長は明示的な拘束として登録する。
+
+定理適用では、図形の `caption` から参照される付属ラベルを表示情報として扱う。単独のテキスト・数式を前提に持つ定理への対応は追加していない。
+
+教材の実行時には、前提と結論に加え、`apply-theorem` の履歴が2回あること、使用した底角定理の開始図形・主張・証明操作と点の対応が保存されていることを検査する。結果は既存の端末要約とHTMLへまとめる。途中画像には `first-application.png` も残す。この教材のプログラムはまだ実行していない。
+
+このコマンドは依存教材を含むため `--name` は使えない。リグレッション確認では `--mode regression` を追加できるが、先に両教材の成功結果を確認し、教材ごとに `automation.baseline` で基準を採用する必要がある。
+
 ## 配置と責任
 
 | 配置 | 内容 |
 |---|---|
 | `common/session.py` | 教材ごとのChromeとPage、画面設定、保存先の接続 |
 | `common/plane.py` | 点名、角の選択、図形JSON・画像の取得 |
+| `common/checks.py` | 共通のラベル検査とCSSピクセル単位の記録 |
 | `common/artifacts.py` | 実行IDと出力、ソースと環境の記録 |
 | `common/comparison.py` | ID参照の正規化、構造と画像の比較 |
 | `report.py` | 端末要約、HTMLレポート、過去の実行一覧の生成 |
 | `cases/.../case.json` | 教材ID、題名、保存名、移行元、依存定理、実装状態 |
-| `cases/.../scenario.py` | 前提作図、目標設定、中点、三辺相等の合同、対応角の等角、保存 |
-| `cases/.../checks.py` | 前提AB=AC、B/Cの角の結論、正式な導出、ラベルと再読込の検査 |
+| `cases/.../scenario.py` | 教材ごとの前提作図、目標設定、証明操作、保存 |
+| `cases/.../checks.py` | 教材ごとの前提・結論・導出履歴、ラベルと再読込の検査 |
 | `catalogs/legacy.json` | 既存22教材との対応。現在はID 3だけ実装済み |
-| `catalogs/school.json` | 学校数学の分類。現在は底角定理だけ登録 |
+| `catalogs/school.json` | 学校数学の分類。現在は底角定理と正三角形の教材を登録 |
 | `catalogs/euclid/book_01.json` | 今後対応範囲を確認して登録するための空の一覧 |
-| `suites/*.json` | 実行対象のまとまり。現在は両方とも底角定理だけ |
+| `suites/*.json` | 実行対象のまとまり。底角定理と、それを適用する正三角形の教材 |
 | `baselines/<教材ID>/expected.json` | 人が記述する成立条件と比較許容値 |
 | `baselines/<教材ID>/baseline.json` 等 | 確認した実行結果を明示的に採用した画像・構造・環境 |
 
