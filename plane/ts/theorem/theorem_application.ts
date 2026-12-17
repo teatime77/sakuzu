@@ -190,7 +190,17 @@ export function validateTheoremApplication(env: Env, theorem: TheoremDocumentJSO
                 throw new Error(`定理の前提 ${record.className} の確認には未対応です。`);
         }
     }
-    const formula = parseTheoremFormulaReferences(theorem.start.claim.formula, id => targets.has(id));
+    // 主張入力は平行・垂直も受け付けるが、この適用処理の結論は引き続き等角・等長だけ。
+    const formula = parseTheoremFormulaReferences(theorem.start.claim.formula, id => {
+        const shape = targets.get(id);
+        if (shape instanceof AbstractLine) {
+            return "line";
+        }
+        if (shape instanceof Angle) {
+            return "angle";
+        }
+        return shape instanceof LengthSymbol ? "length" : undefined;
+    });
     if (!(formula instanceof App) || !formula.isEq() || !formula.isValueOne() || formula.args.length !== 2
         || !formula.args.every(arg => arg instanceof RefVar && arg.isValueOne())) {
         throw new Error("現在適用できる定理の結論は二つの角、または二つの寸法記号の等式です。");

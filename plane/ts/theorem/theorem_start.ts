@@ -8,6 +8,7 @@ import { Angle, LengthSymbol } from "../dimension_symbol";
 import type { Env } from "../env";
 import { ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
+import { AbstractLine } from "../shape";
 import type { Shape } from "../shape";
 import type { ShapeDocumentJSON } from "../shape_json";
 import { getShapeDocument } from "../shape_storage";
@@ -17,13 +18,97 @@ import { parseTheoremClaimFormula } from "./theorem_formula";
 
 export { parseTheoremClaimFormula } from "./theorem_formula";
 
-/** ダイアログの入力種別。保存する主張には含めない。 */
-export type TheoremClaimInputKind = "equal_length" | "equal_angle" | "equation";
+/**
+ * 二直線を選んで指定する主張の種別。
+ */
+export type TheoremLineClaimKind = "parallel" | "perpendicular";
 
 /**
- * 証明目標の論理式。[id]は図形名ではなくAngle・LengthSymbolのidを変数名とする参照。
+ * 二角の和として指定する主張の種別。
+ */
+export type TheoremAngleSumClaimKind = "supplementary_angles" | "complementary_angles";
+
+/**
+ * 選択できる入力種別。入力種別自体は主張の保存項目に加えない。
+ */
+export type TheoremSelectableClaimInputKind =
+    | "equal_length"
+    | "equal_angle"
+    | "equation"
+    | TheoremLineClaimKind
+    | TheoremAngleSumClaimKind;
+
+/**
+ * 画像だけ表示する等比・等積を含む、主張入力ボタンの種別。
+ */
+export type TheoremClaimInputKind = TheoremSelectableClaimInputKind | "equal_ratio" | "equal_area";
+
+/**
+ * 定理開始画面に並べる主張入力ボタンの定義。
+ */
+export interface TheoremClaimControl {
+    /**
+     * ボタンが表す入力種別。
+     */
+    readonly kind: TheoremClaimInputKind;
+    /**
+     * 日本語の名称。
+     */
+    readonly title: string;
+    /**
+     * public/plane/images/buttons/No.番号.pngの番号。
+     */
+    readonly icon: number;
+    /**
+     * 選択操作を受け付けるか。等比・等積はfalse。
+     */
+    readonly enabled: boolean;
+    /**
+     * ツールチップとアクセシブル名に使う操作説明。
+     */
+    readonly description: string;
+}
+
+/**
+ * 等長24・等角25・数式26と、平行47・垂直48・補角49・余角50を選択できる。
+ * 等比51は比の等しさ、等積52は面積の等しさを表すが、入力操作は未対応。
+ */
+export const theoremClaimControls: readonly TheoremClaimControl[] = [
+    {kind: "equal_length", title: "等長", icon: 24, enabled: true, description: "二つの寸法記号を選び、長さが等しいことを証明目標にする"},
+    {kind: "equal_angle", title: "等角", icon: 25, enabled: true, description: "二つの角を選び、角度が等しいことを証明目標にする"},
+    {kind: "parallel", title: "平行", icon: 47, enabled: true, description: "二つの直線を選び、平行であることを証明目標にする"},
+    {kind: "perpendicular", title: "垂直", icon: 48, enabled: true, description: "二つの直線を選び、垂直であることを証明目標にする"},
+    {kind: "supplementary_angles", title: "補角", icon: 49, enabled: true, description: "二つの角を選び、和が180度であることを証明目標にする"},
+    {kind: "complementary_angles", title: "余角", icon: 50, enabled: true, description: "二つの角を選び、和が90度であることを証明目標にする"},
+    {kind: "equal_ratio", title: "等比", icon: 51, enabled: false, description: "比が等しいことを表す。入力は未対応"},
+    {kind: "equal_area", title: "等積", icon: 52, enabled: false, description: "面積が等しいことを表す。入力は未対応"},
+    {kind: "equation", title: "数式", icon: 26, enabled: true, description: "証明目標を論理式で入力する"},
+];
+
+/**
+ * 選択済みの異なる二直線から主張を作る。成立の検査や関係登録は行わない。
+ */
+export function makeTheoremLineClaimFormula(kind: TheoremLineClaimKind, lines: readonly [AbstractLine, AbstractLine]): string {
+    return `${kind}([${lines[0].id}], [${lines[1].id}])`;
+}
+
+/**
+ * 選択済みの異なる二角から、補角は和がπ、余角は和がπ/2となる等式を作る。
+ * 角度の単位はラジアンで、座標上の角度は測定しない。
+ */
+export function makeTheoremAngleSumClaimFormula(kind: TheoremAngleSumClaimKind, angles: readonly [Angle, Angle]): string {
+    const sum = kind === "supplementary_angles" ? "pi" : "pi / 2";
+    return `[${angles[0].id}] + [${angles[1].id}] = ${sum}`;
+}
+
+/**
+ * 証明目標の論理式。[id]は図形名ではなく直線・角・寸法記号のID参照。
  * 複数の主張は"([12] = [34]) && ([56] = [78])"のように論理積で結合する。
  * 成立済みの関係や仮定としては登録しない。
+ * 平行・垂直はparallel([12], [34])・perpendicular([12], [34])で保存する。
+ * 補角・余角は二角の和がpi・pi / 2となる等式で保存する。
+ * theorem_formula.tsとtheorem_library.tsが参照の種類を検証する。
+ * 入力の対応範囲とtheorem_checker.tsの証明判定、theorem_application.tsの適用範囲は別である。
  */
 export interface TheoremClaim {
     /**
@@ -109,15 +194,15 @@ export class TheoremStartDialog {
         });
         const choices = document.createElement("div");
         choices.className = "icon-toolbar";
-        for (const [kind, text, icon, description] of [
-            ["equal_length", "等長", 24, "二つの寸法記号を選び、長さが等しいことを証明目標にする"],
-            ["equal_angle", "等角", 25, "二つの角を選び、角度が等しいことを証明目標にする"],
-            ["equation", "数式", 26, "証明目標を論理式で入力する"],
-        ] as const) {
-            const button = this.button(text, () => {
+        for (const {kind, title, icon, enabled, description} of theoremClaimControls) {
+            const action = kind === "equal_ratio" || kind === "equal_area" ? undefined : () => {
                 controller.selectClaimKind(kind);
-                if (kind === "equation") this.equation.focus();
-            }, icon, description);
+                if (kind === "equation") {
+                    this.equation.focus();
+                }
+            };
+            const button = this.button(title, action, icon, description);
+            button.disabled = !enabled;
             this.kindButtons.set(kind, button);
             choices.append(button);
         }
@@ -125,7 +210,7 @@ export class TheoremStartDialog {
         this.equation.style.width = "100%";
         this.equation.style.boxSizing = "border-box";
         this.equation.setAttribute("aria-label", "主張の論理式");
-        this.equation.placeholder = "例: ([12] = [34]) && ([56] = [78])";
+        this.equation.placeholder = "例: parallel([12], [34]) && ([56] + [78] = pi)";
         this.equation.addEventListener("input", () => controller.setEquation(this.equation.value), { signal: this.events.signal });
         this.error.setAttribute("role", "alert");
         this.error.style.color = "#ffb0b0";
@@ -148,15 +233,22 @@ export class TheoremStartDialog {
 
     /**
      * 画像と操作説明を持つボタンを生成し、操作失敗を入力画面へ表示する。
+     * 等比・等積のようにactionがないボタンには選択イベントを接続しない。
      */
-    private button(text: string, action: () => void, icon: number, description: string): HTMLButtonElement {
+    private button(text: string, action: (() => void) | undefined, icon: number, description: string): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
         setButtonIcon(button, icon, `${text}：${description}`);
-        button.addEventListener("click", () => {
-            try { action(); }
-            catch (error) { this.error.textContent = error instanceof Error ? error.message : String(error); }
-        }, { signal: this.events.signal });
+        if (action) {
+            button.addEventListener("click", () => {
+                try {
+                    action();
+                }
+                catch (error) {
+                    this.error.textContent = error instanceof Error ? error.message : String(error);
+                }
+            }, { signal: this.events.signal });
+        }
         return button;
     }
 
@@ -177,11 +269,15 @@ export class TheoremStartDialog {
             button.setAttribute("aria-pressed", String(controller.inputKind === kind));
         }
         this.equation.hidden = controller.inputKind !== "equation";
-        if (this.equation.value !== controller.inputEquation) this.equation.value = controller.inputEquation;
+        if (this.equation.value !== controller.inputEquation) {
+            this.equation.value = controller.inputEquation;
+        }
+        const targetName = controller.inputKind === "parallel" || controller.inputKind === "perpendicular"
+            ? "直線" : controller.inputKind === "equal_length" ? "寸法記号" : "角";
         this.status.textContent = controller.inputKind === "equation"
-            ? "[id]で角・寸法記号を参照できます。複数の主張は&&で結合します。"
-            : controller.inputKind ? `作図上の${controller.inputKind === "equal_angle" ? "角" : "寸法記号"}を２つクリックしてください。${controller.draftFormula}`
-            : "等長・等角・数式から、主張の入力方法を選んでください。";
+            ? "[id]で直線・角・寸法記号を参照できます。複数の主張は&&で結合します。"
+            : controller.inputKind ? `作図上の${targetName}を２つクリックしてください。${controller.draftFormula}`
+            : "主張の入力方法を選んでください。等比・等積の入力は未対応です。";
         this.claims.replaceChildren(...controller.addedFormulas.map(formula => {
             const item = document.createElement("li");
             item.textContent = formula;
@@ -217,12 +313,21 @@ export class TheoremStartBuilder extends Builder {
     constructor(/** 画面とモデルの操作をまとめる制御器。 */ readonly controller: TheoremStartController) { super(controller.env); }
 
     /**
-     * クリックした角または寸法記号を、現在の主張の入力へ渡す。
+     * クリックした直線・角・寸法記号を、現在の主張の入力へ渡す。
      */
     override async click(view: View, _position: Vec2, shape: Shape | undefined): Promise<void> {
-        if (view.env !== this.env) return;
-        if (shape instanceof Angle) this.controller.selectAngle(shape);
-        else if (shape instanceof LengthSymbol) this.controller.selectLengthSymbol(shape);
+        if (view.env !== this.env) {
+            return;
+        }
+        if (shape instanceof AbstractLine) {
+            this.controller.selectLine(shape);
+        }
+        else if (shape instanceof Angle) {
+            this.controller.selectAngle(shape);
+        }
+        else if (shape instanceof LengthSymbol) {
+            this.controller.selectLengthSymbol(shape);
+        }
     }
 }
 
@@ -239,9 +344,13 @@ export class TheoremStartController {
     /**
      * 現在選択中の主張の入力種別。
      */
-    private claimKind?: TheoremClaimInputKind;
+    private claimKind?: TheoremSelectableClaimInputKind;
     /**
-     * 等角の主張のために選んだ角。
+     * 平行・垂直の主張のために選んだ直線。
+     */
+    private selectedLines: AbstractLine[] = [];
+    /**
+     * 等角・補角・余角の主張のために選んだ角。
      */
     private selectedAngles: Angle[] = [];
     /**
@@ -316,7 +425,7 @@ export class TheoremStartController {
     /**
      * 現在選んでいる主張の入力種別を返す。
      */
-    get inputKind(): TheoremClaimInputKind | undefined { return this.claimKind; }
+    get inputKind(): TheoremSelectableClaimInputKind | undefined { return this.claimKind; }
     /**
      * 入力欄に保持している数式文字列を返す。
      */
@@ -330,11 +439,42 @@ export class TheoremStartController {
      */
     get addedFormulas(): readonly string[] { return this.claimFormulas; }
 
-    /** 入力途中の対象も[id]表記で示す。２つそろうまでは保存しない。 */
+    /**
+     * 現在の入力種別に対応する選択列を返す。種別未選択・数式入力では空列。
+     */
+    private get selectedTargets(): readonly (AbstractLine | Angle | LengthSymbol)[] {
+        switch (this.claimKind) {
+            case "parallel":
+            case "perpendicular":
+                return this.selectedLines;
+            case "equal_angle":
+            case "supplementary_angles":
+            case "complementary_angles":
+                return this.selectedAngles;
+            case "equal_length":
+                return this.selectedLengthSymbols;
+            default:
+                return [];
+        }
+    }
+
+    /**
+     * 入力を[id]参照の主張へ変換する。二対象がそろうまでは空文字を返す。
+     */
     get draftFormula(): string {
-        if (this.claimKind === "equation") return this.equationText.trim();
-        const targets = this.claimKind === "equal_angle" ? this.selectedAngles : this.selectedLengthSymbols;
-        return targets.map(target => `[${target.id}]`).join(" = ");
+        if (this.claimKind === "equation") {
+            return this.equationText.trim();
+        }
+        if (!this.canAddClaim()) {
+            return "";
+        }
+        if (this.claimKind === "parallel" || this.claimKind === "perpendicular") {
+            return makeTheoremLineClaimFormula(this.claimKind, [this.selectedLines[0], this.selectedLines[1]]);
+        }
+        if (this.claimKind === "supplementary_angles" || this.claimKind === "complementary_angles") {
+            return makeTheoremAngleSumClaimFormula(this.claimKind, [this.selectedAngles[0], this.selectedAngles[1]]);
+        }
+        return this.selectedTargets.map(target => `[${target.id}]`).join(" = ");
     }
 
     /** 作図モデルを変えず、一時的に主張選択ツールへ切り替える。 */
@@ -359,19 +499,35 @@ export class TheoremStartController {
         this.dialog.open();
     }
 
-    /** 種別の切替では入力途中だけをクリアし、追加済みの主張は残す。 */
-    selectClaimKind(kind: TheoremClaimInputKind): void {
-        if (!this.editing) return;
+    /**
+     * 種別の切替では入力途中だけをクリアし、追加済みの主張は残す。
+     */
+    selectClaimKind(kind: TheoremSelectableClaimInputKind): void {
+        if (!this.editing) {
+            return;
+        }
         this.clearInput();
         this.claimKind = kind;
         this.dialog.update();
     }
 
     /**
-     * 等角の入力中であれば、角を選択対象へ追加する。
+     * 平行・垂直の入力中であれば、直線を選択対象へ追加する。
+     */
+    selectLine(line: AbstractLine): void {
+        if (!this.editing || (this.claimKind !== "parallel" && this.claimKind !== "perpendicular")) {
+            return;
+        }
+        this.selectTarget(line, this.selectedLines);
+    }
+
+    /**
+     * 等角・補角・余角の入力中であれば、角を選択対象へ追加する。
      */
     selectAngle(angle: Angle): void {
-        if (!this.editing || this.claimKind !== "equal_angle") return;
+        if (!this.editing || (this.claimKind !== "equal_angle" && this.claimKind !== "supplementary_angles" && this.claimKind !== "complementary_angles")) {
+            return;
+        }
         this.selectTarget(angle, this.selectedAngles);
     }
 
@@ -386,8 +542,11 @@ export class TheoremStartController {
     /**
      * 同じ作図の有効な対象を重複なしで二つまで選び、強調表示する。
      */
-    private selectTarget<T extends Angle | LengthSymbol>(target: T, selected: T[]): void {
-        if (target.env !== this.env || this.env.idMap.get(target.id) !== target || selected.includes(target) || selected.length === 2) return;
+    private selectTarget<T extends AbstractLine | Angle | LengthSymbol>(target: T, selected: T[]): void {
+        if (target.env !== this.env || this.env.idMap.get(target.id) !== target || selected.includes(target)
+            || selected.length === 2 || !this.env.view.allShapes().includes(target)) {
+            return;
+        }
         selected.push(target);
         target.setMode(ShapeMode.target);
         this.env.view.dirty = true;
@@ -414,10 +573,18 @@ export class TheoremStartController {
      * 数式の妥当性または二対象の選択から、主張を追加できるかを返す。
      */
     canAddClaim(): boolean {
-        if (!this.editing) return false;
-        if (this.claimKind === "equation") return this.equationValid;
-        const targets = this.claimKind === "equal_angle" ? this.selectedAngles : this.selectedLengthSymbols;
-        return targets.length === 2 && targets.every(target => this.env.idMap.get(target.id) === target);
+        if (!this.editing) {
+            return false;
+        }
+        if (this.claimKind === "equation") {
+            return this.equationValid;
+        }
+        const targets = this.selectedTargets;
+        if (targets.length !== 2) {
+            return false;
+        }
+        const shapes = this.env.view.allShapes();
+        return targets.every(target => this.env.idMap.get(target.id) === target && shapes.includes(target));
     }
 
     /** 現在の主張を追加し、同じ種別の次の主張を入力できるようにする。 */
@@ -432,8 +599,11 @@ export class TheoremStartController {
      * 未追加入力の可否と追加済みの主張から、開始条件を確定できるかを返す。
      */
     canConfirm(): boolean {
-        if (!this.editing) return false;
-        const hasInput = this.selectedAngles.length > 0 || this.selectedLengthSymbols.length > 0 || this.equationText.trim() !== "";
+        if (!this.editing) {
+            return false;
+        }
+        const hasInput = this.selectedLines.length > 0 || this.selectedAngles.length > 0
+            || this.selectedLengthSymbols.length > 0 || this.equationText.trim() !== "";
         return hasInput ? this.canAddClaim() : this.claimFormulas.length > 0;
     }
 
@@ -470,12 +640,13 @@ export class TheoremStartController {
     }
 
     /**
-     * 選択した図形のモードを戻し、未追加の入力と検証状態を空にする。
+     * 選択した直線・角・寸法記号のモードを戻し、未追加の入力と検証状態を空にする。
      */
     private clearInput(): void {
-        for (const shape of [...this.selectedAngles, ...this.selectedLengthSymbols]) {
+        for (const shape of [...this.selectedLines, ...this.selectedAngles, ...this.selectedLengthSymbols]) {
             shape.setMode(this.modes.get(shape) ?? ShapeMode.none);
         }
+        this.selectedLines = [];
         this.selectedAngles = [];
         this.selectedLengthSymbols = [];
         this.equationText = "";

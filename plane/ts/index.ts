@@ -18,7 +18,7 @@ export { Statement } from "./statement";
 export { removeDiv } from "./text_block_context";
 export { AbstractCanvas } from "./view";
 export { TheoremStartData, TheoremStartDialog, TheoremStartBuilder, TheoremStartController, createTheoremStartButton, captureTheoremStart, parseTheoremClaimFormula } from "./theorem/theorem_start";
-export type { TheoremClaim, TheoremClaimInputKind } from "./theorem/theorem_start";
+export type { TheoremClaim, TheoremClaimInputKind, TheoremSelectableClaimInputKind, TheoremLineClaimKind, TheoremAngleSumClaimKind, TheoremClaimControl } from "./theorem/theorem_start";
 export { TheoremClaimChecker, TheoremSaveController, TheoremSaveDialog, captureTheoremProof, createTheoremDocument, getTheoremFileName, isTheoremNameInputAllowed, saveTheoremFile, validateTheoremName } from "./theorem/theorem_save";
 export type { TheoremClaimCheckResult, TheoremClaimStatus, TheoremDocumentJSON, TheoremNameValidation, TheoremOperationJSON, TheoremProofResult, TheoremProofSnapshot, TheoremTextFileWriter } from "./theorem/theorem_save";
 export { TheoremBrowserController, TheoremListDialog, TheoremPreviewPane, TheoremPreviewTransform, TheoremRepository, TheoremCorrespondenceBuilder, createTheoremListButton, isTheoremCorrespondenceTarget, parseTheoremDocument } from "./theorem/theorem_browser";

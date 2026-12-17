@@ -2,7 +2,7 @@
 import { parseShapeDocument } from "../shape_storage";
 import type { TheoremDocumentJSON } from "./theorem_document";
 import { validateTheoremName } from "./theorem_document";
-import { parseTheoremFormulaReferences } from "./theorem_formula";
+import { getTheoremFormulaReferenceKind, parseTheoremFormulaReferences } from "./theorem_formula";
 
 /** app/local-files.tsの読込関数を渡す。 */
 export interface TheoremLibraryFiles {
@@ -79,7 +79,10 @@ function operation(value: unknown): boolean {
     }
 }
 
-/** 保存形式・図形の参照・主張の[id]を検証し、独立したコピーを返す。 */
+/**
+ * 保存形式・図形の参照・主張の[id]を検証し、独立したコピーを返す。
+ * 主張の参照先は直線・角・寸法記号。述語の引数の型はtheorem_formula.tsで検証する。
+ */
 export function parseTheoremDocument(value: unknown): TheoremDocumentJSON {
     if (!record(value) || value.version !== 3 || typeof value.name !== "string" || (value.description !== undefined && typeof value.description !== "string")
         || !Array.isArray(value.operations) || !value.operations.every(operation)
@@ -89,8 +92,8 @@ export function parseTheoremDocument(value: unknown): TheoremDocumentJSON {
     const validation = validateTheoremName(value.name);
     if (!validation.valid) throw new Error(validation.message);
     const drawing = parseShapeDocument(value.start.drawing);
-    const symbols = new Set(drawing.entities.filter(entity => entity.className === "Angle" || entity.className === "LengthSymbol").map(entity => entity.id));
-    parseTheoremFormulaReferences(value.start.claim.formula, candidate => symbols.has(candidate));
+    const references = new Map(drawing.entities.map(entity => [entity.id, getTheoremFormulaReferenceKind(entity.className)]));
+    parseTheoremFormulaReferences(value.start.claim.formula, candidate => references.get(candidate));
     return structuredClone({ version: 3, name: value.name, description: value.description, operations: value.operations,
         start: { drawing, claim: { formula: value.start.claim.formula } } }) as TheoremDocumentJSON;
 }
