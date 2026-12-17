@@ -6,7 +6,7 @@ import { getShapeDocument, loadShapesJSON, parseShapeDocument, validateTheoremNa
 import type { Env, ShapeDocumentJSON } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
-import { setButtonIcon } from "@layout";
+import { setButtonIcon, runUIAction } from "@layout";
 
 /**
  * @brief 既存の図形JSONに保存名を追加する。Open JSONでも読み込める。
@@ -150,7 +150,7 @@ export class DrawingLibrary {
             /**
              * @brief 通知されたイベントに応じて画面または状態を更新する。
              */
-            () => { void this.save(); }, { signal });
+            () => { void runUIAction(() => this.save()); }, { signal });
         this.cancelSave.addEventListener("click",
             /**
              * @brief 保存中でなければ画面を閉じ、保存用の図形コピーを解除する。
@@ -282,7 +282,7 @@ export class DrawingLibrary {
                     /**
                      * @brief 通知されたイベントに応じて画面または状態を更新する。
                      */
-                    () => { void this.load(entry.fileName); });
+                    () => { void runUIAction(() => this.load(entry.fileName)); });
                 row.className = "icon-list-entry";
                 const name = document.createElement("span");
                 name.textContent = entry.name;

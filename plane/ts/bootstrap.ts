@@ -9,6 +9,7 @@ import type { Env } from "./env";
 import { msg } from "@i18n";
 import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
+import { runUIAction } from "@layout";
 import { isAngle } from "./dimension_symbol";
 import { ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
@@ -111,7 +112,7 @@ export function viewEvent(env: Env, view : View){
          * @param ev この処理を起動したイベント。
          */
         async (ev : MouseEvent)=>{
-        await view.click(ev);
+        await runUIAction(() => view.click(ev));
     }, { signal: view.eventSignal });
 
     view.canvas.addEventListener("dblclick"   ,
@@ -120,7 +121,7 @@ export function viewEvent(env: Env, view : View){
          * @param ev この処理を起動したイベント。
          */
         async (ev : MouseEvent)=>{
-        await view.dblclick(ev);
+        await runUIAction(() => view.dblclick(ev));
     }, { signal: view.eventSignal });
 
     view.canvas.addEventListener("contextmenu",
@@ -137,7 +138,7 @@ export function viewEvent(env: Env, view : View){
         const position = view.getPositionInCanvas(ev);
         const shape = view.getShape(position);
         if(shape != undefined){
-            await showPropertyDlg(env, shape, undefined);
+            await runUIAction(() => showPropertyDlg(env, shape, undefined));
         }
     }, { signal: view.eventSignal });
 
@@ -146,7 +147,7 @@ export function viewEvent(env: Env, view : View){
          * @brief 通知されたイベントに応じて画面または状態を更新する。
          * @param ev この処理を起動したイベント。
          */
-        async (ev : KeyboardEvent) => {
+        (ev : KeyboardEvent) => runUIAction(async () => {
         if(Sys.activeEnv !== env || env.playback.View__isPlayBack){
             return;
         }
@@ -194,7 +195,7 @@ export function viewEvent(env: Env, view : View){
                 await env.tool.Builder__tool.finish(view);
             }
         }
-    }, { signal: view.eventSignal });
+    }), { signal: view.eventSignal });
 
     window.addEventListener("resize", view.resizeCanvas.bind(view), { signal: view.eventSignal });
 

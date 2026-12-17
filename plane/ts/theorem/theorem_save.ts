@@ -3,7 +3,7 @@
  * @brief 証明完了時の自動表示、定理名の入力、JSONファイルへの保存。
  */
 import type { Env } from "../env";
-import { setButtonIcon } from "@layout";
+import { setButtonIcon, runUIAction } from "@layout";
 import type { TheoremStartData } from "./theorem_start";
 import { TheoremClaimChecker } from "./theorem_checker";
 import { captureTheoremProof, createTheoremDocument, isTheoremNameInputAllowed, saveTheoremFile, validateTheoremName } from "./theorem_document";
@@ -110,7 +110,7 @@ export class TheoremSaveDialog {
             /**
              * @brief 通知されたイベントに応じて画面または状態を更新する。
              */
-            () => { void controller.save().catch(
+            () => { void runUIAction(() => controller.save()).catch(
             /**
              * @brief 非同期処理の失敗を受け取って処理する。
              */
@@ -353,6 +353,32 @@ export class TheoremSaveController {
      * @return 非同期処理の完了時に得られる、生成または取得した文字列。
      */
     async save(): Promise<string> {
+        return this.saveDocument(this.writeTextFile);
+    }
+
+    /**
+     * @brief 自動操作用の新規保存。既存の保存候補・主張判定・完全な操作履歴を検査する。
+     * @param name 拡張子を含まない定理名。
+     * @param createTextFile 同名ファイルを原子的に拒否し、書込み完了後に解決する処理。
+     * @return 保存に成功した定理JSONのパス。
+     */
+    async saveNew(name: string, createTextFile: TheoremTextFileWriter): Promise<string> {
+        const validation = validateTheoremName(name);
+        if (!validation.valid) throw new Error(validation.message);
+        if (name.toLowerCase().endsWith(".json")) throw new Error("定理名に拡張子を含めないでください。");
+        if (this.disposed || this.saving || !this.snapshot || !this.checker
+            || this.env.theoremStart?.isEditing || this.env.theoremStart?.startData !== this.checker.start
+            || this.checker.check().status !== "proved") {
+            throw new Error("すべての主張が成立した保存候補が必要です。");
+        }
+        // 現在も履歴を保存できるか検査し、保存対象には証明完了時に固定したコピーを使う。
+        captureTheoremProof(this.env, this.checker.start);
+        if (!this.setName(name)) throw new Error(this.errorMessage ?? "定理名を設定できません。");
+        return this.saveDocument(createTextFile);
+    }
+
+    /** UI保存と自動操作の新規保存で、文書生成・書込み・成功時の候補解除を共有する。 */
+    private async saveDocument(writeTextFile: TheoremTextFileWriter): Promise<string> {
         if (!this.canSave()) throw new Error("保存候補と定理名を確認してください。");
         const snapshot = this.snapshot!;
         const document = createTheoremDocument(snapshot, this.name);
@@ -360,7 +386,7 @@ export class TheoremSaveController {
         this.error = undefined;
         this.dialog.update();
         try {
-            const filePath = await saveTheoremFile(this.folderPath, document, this.writeTextFile);
+            const filePath = await saveTheoremFile(this.folderPath, document, writeTextFile);
             if (!this.disposed && this.snapshot === snapshot) {
                 this.dialog.close();
                 this.snapshot = undefined;

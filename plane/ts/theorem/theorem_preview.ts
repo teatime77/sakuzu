@@ -3,7 +3,7 @@
  * @brief 専用Envによる定理の表示と、図形・ラベルをまとめた画面変換。
  */
 import { Vec2 } from "@i18n";
-import { $grid, setButtonIcon } from "@layout";
+import { $grid, setButtonIcon, runUIAction } from "@layout";
 import type { Grid } from "@layout";
 import { initPlane } from "../bootstrap";
 import { composeDisplayTransforms, getCanvasDisplayTransform } from "../canvas_coordinates";
@@ -304,7 +304,7 @@ export class TheoremPreviewPane {
                 /**
                  * @brief 呼出先から渡された値に応じて処理を実行する。
                  */
-                () => { void this.controller?.searchGraph(); }, 37, "定理と作図の図形の対応を探索する"),
+                () => this.controller?.searchGraph(), 37, "定理と作図の図形の対応を探索する"),
             this.applyButton,
             this.button("探索結果を解除",
                 /**
@@ -487,11 +487,11 @@ export class TheoremPreviewPane {
         /**
          * @brief 呼出元から値を受け取る関数の型を定義する。
          */
-        () => void, icon: number, description: string): HTMLButtonElement {
+        () => void | Promise<void>, icon: number, description: string): HTMLButtonElement {
         const button = document.createElement("button");
         button.type = "button";
         setButtonIcon(button, icon, `${text}：${description}`);
-        button.addEventListener("click", action, { signal: this.events.signal });
+        button.addEventListener("click", () => { void runUIAction(action); }, { signal: this.events.signal });
         return button;
     }
 

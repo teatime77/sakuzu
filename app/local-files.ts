@@ -60,3 +60,12 @@ export async function writeTextFile(filePath: string, text: string): Promise<voi
         body: text
     });
 }
+
+/** UTF-8ファイルを新規作成する。同名ファイルはHTTP 409で拒否し、上書きしない。 */
+export async function createTextFile(filePath: string, text: string): Promise<void> {
+    await requestFile("text", filePath, {
+        method: "PUT",
+        headers: {"Content-Type": "text/plain; charset=utf-8", "If-None-Match": "*"},
+        body: text
+    });
+}

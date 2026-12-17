@@ -113,7 +113,11 @@ export function localFilesPlugin(): Plugin {
                         for await (const chunk of req) {
                             chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
                         }
-                        await writeFile(filePath, Buffer.concat(chunks).toString("utf8"), "utf8");
+                        // 存在確認と書込みを分けず、同時保存でも既存ファイルを上書きしない。
+                        const exclusive = req.headers["if-none-match"] === "*";
+                        await writeFile(filePath, Buffer.concat(chunks).toString("utf8"), {
+                            encoding: "utf8", flag: exclusive ? "wx" : "w"
+                        });
                         res.statusCode = 204;
                         res.end();
                     }
@@ -131,7 +135,7 @@ export function localFilesPlugin(): Plugin {
                          * @brief ファイルAPIの失敗応答に使うHTTPステータス番号。
                          */
                         status?: number};
-                    res.statusCode = failure.status ?? ({ENOENT: 404, ENOTDIR: 400, EISDIR: 400, EACCES: 403, EPERM: 403}[failure.code ?? ""] ?? 500);
+                    res.statusCode = failure.status ?? ({ENOENT: 404, EEXIST: 409, ENOTDIR: 400, EISDIR: 400, EACCES: 403, EPERM: 403}[failure.code ?? ""] ?? 500);
                     res.end(failure.message ?? "ファイル操作に失敗しました。");
                 }
             });

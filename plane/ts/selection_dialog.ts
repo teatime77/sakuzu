@@ -8,7 +8,7 @@ import type { Env } from "./env";
  */
 import { assert, MyError, TT } from "@i18n";
 import type { UI } from "@layout";
-import { $dialog, $grid, $img, $label } from "@layout";
+import { $dialog, $grid, $img, $label, waitForUIInput } from "@layout";
 import { enumToImgName } from "./deduction/reasons";
 import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
 import { EnumSelection, isEnumSelection } from "./operation";
@@ -170,7 +170,7 @@ export async function showMenu(env: Env, dlgType : menuDialogType) : Promise<num
  * @return 非同期処理の完了時に得られる、計算または取得した数値。
  */
 export async function waitForClick(element: HTMLElement, signal?: AbortSignal): Promise<number> {
-    return new Promise<number>(
+    return waitForUIInput(new Promise<number>(
         /**
          * @brief 非同期処理を開始し、完了または失敗をPromiseへ通知する。
          * @param resolve コールバックに渡された対象の要素。
@@ -187,6 +187,7 @@ export async function waitForClick(element: HTMLElement, signal?: AbortSignal): 
          */
         const finish = (value: number) => {
             element.removeEventListener("click", clickHandler);
+            element.removeEventListener("close", abortHandler);
             signal?.removeEventListener("abort", abortHandler);
             resolve(value);
         };
@@ -210,6 +211,7 @@ export async function waitForClick(element: HTMLElement, signal?: AbortSignal): 
         }
         if (signal?.aborted) { finish(NaN); return; }
         signal?.addEventListener("abort", abortHandler, {once: true});
+        element.addEventListener("close", abortHandler, {once: true});
         element.addEventListener('click', clickHandler);
-    });
+    }));
 }

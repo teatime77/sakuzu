@@ -11,6 +11,7 @@ import { renderKatexSub } from "@parser";
 
 import { setImgFile } from "./layout_util";
 import { makeControlIcon, setButtonIcon } from "./icon_button";
+import { runUIAction } from "./ui_action";
 
 
 /**
@@ -710,7 +711,7 @@ export class LaTeXBox extends TextDiv {
              */
             async (ev:MouseEvent)=>{
             if(this.click != undefined){
-                await this.click(ev);
+                await runUIAction(() => this.click!(ev));
             }
         });
     }
@@ -776,7 +777,7 @@ abstract class AbstractInput extends UI {
                 async (ev : Event)=>{
                 msg("input event");
                 if(this.change != undefined){
-                    await this.change(ev);
+                    await runUIAction(() => this.change!(ev));
                 }
             });
         }
@@ -790,7 +791,7 @@ abstract class AbstractInput extends UI {
                 async (ev : Event)=>{
                 msg("change event");
                 if(this.change != undefined){
-                    await this.change(ev);
+                    await runUIAction(() => this.change!(ev));
                 }
             });
         }
@@ -1070,7 +1071,7 @@ export class TextArea extends UI {
              */
             async (ev : Event)=>{
             if(this.change != undefined){
-                await this.change(ev);
+                await runUIAction(() => this.change!(ev));
             }
         });
     }
@@ -1158,7 +1159,7 @@ export class Img extends UI {
                  */
                 async (ev:MouseEvent)=>{
                 if(this.click != undefined){
-                    await this.click(ev);
+                    await runUIAction(() => this.click!(ev));
                 }
             });
         }
@@ -1305,7 +1306,7 @@ export class Button extends AbstractButton {
              */
             async (ev:MouseEvent)=>{
             if(this.click != undefined){
-                await this.click(ev);
+                await runUIAction(() => this.click!(ev));
             }
         });
     }
@@ -1426,7 +1427,7 @@ export class RadioButton extends AbstractButton {
 
                 this.parent.selectedUI = this;
                 if(this.parent.onChange != undefined){
-                    this.parent.onChange(this);
+                    void runUIAction(() => this.parent!.onChange!(this));
                 }
             }
         }
@@ -2061,8 +2062,10 @@ export class Dialog extends UI {
      */
     close(){
         const host = this.host ?? modalDlg;
+        const wasOpen = this.open();
         this.div.remove();
         if (host.childElementCount === 0) host.style.display = "none";
+        if (wasOpen) this.div.dispatchEvent(new Event("close"));
     }
 
     /**

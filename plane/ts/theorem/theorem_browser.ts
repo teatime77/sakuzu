@@ -3,7 +3,7 @@
  * @brief 定理一覧、図形表示、対応探索と、検査済みの対応による定理適用。
  */
 import { PlayMode } from "@i18n";
-import { $button, setButtonIcon } from "@layout";
+import { $button, setButtonIcon, waitForUIInput, runUIAction } from "@layout";
 import type { Button } from "@layout";
 import type { Env } from "../env";
 import { getCanvasDisplayTransform } from "../canvas_coordinates";
@@ -137,7 +137,7 @@ export class TheoremListDialog {
                 /**
                  * @brief clickイベントに応じた処理を実行する。
                  */
-                () => { void controller.selectTheorem(entry); };
+                () => { void runUIAction(() => controller.selectTheorem(entry)); };
             row.className = "icon-list-entry";
             const name = document.createElement("span");
             name.textContent = entry.name;
@@ -395,7 +395,7 @@ export class TheoremBrowserController {
                     : `${result.solutions.length}通りの対応があります。点の対応は共通のため、追加の点指定では区別できません。角度・寸法記号の対応も確認してください。`;
                 this.preview.update();
                 if (request) {
-                    const pair = await this.matchingPresenter.requestPointPair(request);
+                    const pair = await waitForUIInput(this.matchingPresenter.requestPointPair(request));
                     if (generation !== this.matchingGeneration || !display.isCurrent()) return;
                     if (pair) {
                         if (!this.state.selectTheorem(pair.theorem) || !this.state.selectDrawing(pair.drawing)) throw new Error(this.state.error);

@@ -12,6 +12,8 @@ import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
 import { DrawingLibrary } from "./drawings";
+import { AutoRunBridge } from "./auto-run";
+import { uiActions, runUIAction } from "@layout";
 import "katex/dist/katex.min.css";
 import "./plane.css";
 
@@ -30,6 +32,7 @@ function reportError(error: unknown): void {
  */
 async function start(): Promise<void> {
     const url = new URL(location.href);
+    uiActions.enabled = url.searchParams.get("autorun") === "1";
     if (!url.searchParams.has("mode")) {
         url.searchParams.set("mode", "edit");
         history.replaceState(null, "", url);
@@ -195,7 +198,7 @@ async function start(): Promise<void> {
         /**
          * @brief 通知されたイベントに応じて画面または状態を更新する。
          */
-        async () => {
+        () => runUIAction(async () => {
         const file = openFile.files?.[0];
         if (file === undefined || isPlaying() || getPlayMode(env) !== PlayMode.stop) {
             return;
@@ -233,7 +236,7 @@ async function start(): Promise<void> {
         finally {
             openFile.value = "";
         }
-    });
+    }));
     window.addEventListener("pagehide",
         /**
          * @brief 通知されたイベントに応じて画面または状態を更新する。
@@ -244,8 +247,9 @@ async function start(): Promise<void> {
         disposeSpeech();
         Layout.dispose();
     }, { once: true });
+    if (uiActions.enabled) window.sakuzuAutoRun = new AutoRunBridge(env);
     document.documentElement.dataset.sakuzuReady = "true";
-    await lessons.load();
+    await runUIAction(() => lessons.load());
 }
 
 void start().catch(reportError);
