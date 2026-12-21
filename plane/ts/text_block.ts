@@ -2,15 +2,11 @@ import type { Env } from "./env";
 /** 文字・数式の編集イベントと、親要素からの表示内容の取得。 */
 import type { App } from "@parser";
 import { isAngleEqualityConstraint } from "./constraint";
-import { isExprTransform } from "./deduction/expr_transform";
 import { isShapeEquation } from "./deduction/shape_equation";
 import type { EquationTextBlockClass } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
-import { makeClickTerm } from "./operation";
 import { showProperty } from "./property";
 import { isShape } from "./shape";
-import { isAssumption } from "./statement";
-import { isExprTransformBuilder } from "./tool";
 export function setCaptionEvent(env: Env, caption : TextBlock) : void {
     caption.div.addEventListener("pointerdown", caption.captionPointerdown.bind(caption));
     caption.div.addEventListener("pointermove", caption.captionPointermove.bind(caption));
@@ -43,7 +39,7 @@ export function isEquationTextBlock(x : MathEntity | undefined) : boolean {
         return false;
     }
 
-    const guards = [isAngleEqualityConstraint , isAssumption , isExprTransform , isShapeEquation];
+    const guards = [isAngleEqualityConstraint , isShapeEquation];
     return guards.some(c => c(x));
 }
 
@@ -53,25 +49,6 @@ export function getEquationOfTextBlock(self : TextBlock) : App | undefined {
     }
 
     return undefined;
-}
-
-export async function texClickOfTextBlock(env: Env, self : TextBlock, ev : MouseEvent) : Promise<void> {
-    if(isExprTransformBuilder(env.tool.Builder__tool)){
-        const srcTermRect = self.getClickedTermRect(ev.clientX, ev.clientY);
-
-        const dstTermRect = env.tool.Builder__tool.getDstTermRect(self.termRects, srcTermRect);
-        const dstTerm = dstTermRect.term;
-
-        if(!env.playback.View__isPlayBack){
-            const path = dstTerm.getPath();
-
-            const operation = makeClickTerm(env, self.id, path.indexes);
-
-            env.view!.addOperation(operation);
-        }
-
-        await env.tool.Builder__tool.termClick(dstTerm, self);
-    }
 }
 
 export function getTextOfTextBlock(self : TextBlock) : string {

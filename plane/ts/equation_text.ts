@@ -3,11 +3,9 @@ import type { Env } from "./env";
 import { Vec2 } from "@i18n";
 import type { App } from "@parser";
 import type { AngleEqualityConstraint } from "./constraint";
-import type { ExprTransform } from "./deduction/expr_transform";
 import type { ShapeEquation } from "./deduction/shape_equation";
 import { TextBlock } from "./json";
-import type { Assumption } from "./statement";
-export type EquationTextBlockClass = AngleEqualityConstraint | Assumption | ExprTransform | ShapeEquation;
+export type EquationTextBlockClass = AngleEqualityConstraint | ShapeEquation;
 
 export interface EquationTextBlock {
     equation  : App;

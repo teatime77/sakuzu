@@ -1,14 +1,10 @@
 import type { Env } from "./env";
-import type { Vec2 } from "@i18n";
-import { MyError, TT, areSetsEqual, assert, intersection, msg, range } from "@i18n";
-import type { RefVar } from "@parser";
-import type { Proposition } from "./deduction/proposition";
-import type { ParallelogramClassifier } from "./deduction/quadrilateral";
+import { MyError, assert, intersection, msg, range } from "@i18n";
 import type { Angle, LengthSymbol } from "./dimension_symbol";
 import { isClockwise, toClockwisePoints } from "./geometry_order";
 import type { MathEntity } from "./json";
 import { MyArray, MyMap, MySet } from "./relation_history";
-import type { AbstractLine, CircleArc, Point, Quadrilateral, Shape, Triangle } from "./shape";
+import type { AbstractLine, CircleArc, Point, Triangle } from "./shape";
 import type { View } from "./view";
 /** 関係の検索に必要な型判定。派生クラスへの実行時依存を起動側で接続する。 */
 interface RelationTypes {
@@ -61,15 +57,10 @@ export function initRelations(env: Env){
     env.relations.pointOnLines.clear();
     env.relations.angleMap.clear();
 
-    env.relations.parallelogramClassifiers.clear();
-
     env.relations.equalLengths.clear();
     env.relations.equalCircleArcs.clear();
     env.relations.congruentTriangles.clear();
     env.relations.similarTriangles.clear();
-    env.relations.isoscelesTriangle.clear();
-
-    env.relations.propositions.clear();
 
     env.view!.relationLogs = [];
 }
@@ -168,11 +159,6 @@ export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<Abs
 
 export function getParallelLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
     return env.relations.perpendicularPairs.flat().find(x => x.has(line));
-}
-
-export function isParallel(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
-    const line_set = getParallelLines(env, lineA);
-    return line_set != undefined && line_set.has(lineB);
 }
 
 export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
@@ -319,61 +305,6 @@ export function addSimilarTriangles(env: Env, triangle1 : Triangle, triangle2 : 
     return addCongruentSimilarTriangles(env, false, triangle1, triangle2);
 }
 
-export function findEqualLengthsByPointsPair(env: Env, As : [Point, Point], Bs : [Point, Point]) : [LengthSymbol, LengthSymbol] | undefined {
-    for(const length_symbol_set of env.relations.equalLengths){
-        const length_symbols = Array.from(length_symbol_set);
-
-        const length_symbolA = length_symbols.find(x => areSetsEqual<Point>([x.pointA, x.pointB], [As[0], As[1]]));
-        if(length_symbolA != undefined){
-
-            const length_symbolB = length_symbols.find(x => areSetsEqual<Point>([x.pointA, x.pointB], [Bs[0], Bs[1]]));
-            if(length_symbolB != undefined){
-                return [length_symbolA, length_symbolB];
-            }
-            else{
-                return undefined;
-            }
-        }
-    }
-
-    return undefined;
-}
-
-export function getParallelogramClassifier(env: Env, points : Point[]) : ParallelogramClassifier | undefined {
-    return Mylist(env.relations.parallelogramClassifiers).find(x => areSetsEqual(x.quadrilateral().points, points) );
-}
-
-export function getParallelogramsByDiagonalLengthSymbols(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : Quadrilateral[]{
-    if(lengthSymbolA.line == undefined || lengthSymbolA.line != lengthSymbolB.line){
-        msg(TT("length symbols are not on the same line."));
-        return [];
-    }
-
-    const connection_point = lengthSymbolA.points().find(x => lengthSymbolB.points().includes(x));
-    if(connection_point == undefined){
-        msg(TT("no connection point of two length symbols"));
-        return [];
-    }
-
-    const pointA = lengthSymbolA.points().find(x => x != connection_point);
-    const pointB = lengthSymbolB.points().find(x => x != connection_point);
-
-    const parallelograms : Quadrilateral[] = [];
-    for(const parallelogramClassifier of env.relations.parallelogramClassifiers){
-        const parallelogram = parallelogramClassifier.quadrilateral();
-        const points = parallelogram.points;
-        if(areSetsEqual([points[0], points[2]], [pointA, pointB]) || areSetsEqual([points[1], points[3]], [pointA, pointB]) ){
-            parallelograms.push(parallelogram);
-        }
-    }
-
-    return parallelograms;
-}
-
-export function isParallelogramPoints(env: Env, points : Point[]) : boolean {
-    return getParallelogramClassifier(env, points) != undefined;
-}
-
 export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>) : Triangle[] {
     const triangles_with_inner_angle : Triangle[] = [];
 
@@ -479,30 +410,6 @@ export function findAngleBy3points(angles : Angle[], points : Point[]) : Angle |
     }
     assert(matched_angles.length == 1);
     return matched_angles[0];
-}
-
-export function findEqualAnglesBy3pointsPair(env: Env, points1 : Point[], points2 : Point[]) : [Angle, Angle] | undefined {
-    assert(isClockwise(points1));
-    assert(isClockwise(points2));
-
-    const angles_list = env.relations.supplementaryAngles.flat();
-    angles_list.push(env.relations.rightAngles);
-
-    for(const angle_set of angles_list){
-        const angles = angle_set.toArray();
-        const angle1 = findAngleBy3points(angles, points1);
-        if(angle1 != undefined){
-            const angle2 = findAngleBy3points(angles, points2);
-            if(angle2 != undefined){
-                return [angle1, angle2];
-            }
-            else{
-                return undefined;
-            }
-        }
-    }
-
-    return undefined;
 }
 
 export function findAnglesInPolygon(env: Env, points_arg: Point[]) : Angle[] {
@@ -612,29 +519,6 @@ export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangl
 
 }
 
-export function getAngleUnitVectors(angleA : Angle, angleB : Angle) : [Vec2, Vec2, Vec2, Vec2]{
-    const e_AA = angleA.lineA.e.mul(angleA.directionA);
-    const e_AB = angleA.lineB.e.mul(angleA.directionB);
-    const e_BA = angleB.lineA.e.mul(angleB.directionA);
-    const e_BB = angleB.lineB.e.mul(angleB.directionB);
-
-    return [ e_AA, e_AB, e_BA, e_BB ];
-}
-
-export function setEqualShapes(env: Env, refvars : RefVar[]){
-    const map = new Map<string, Shape>();
-    env.view!.allRealShapes().filter(x => x.name != "").forEach(x => map.set(x.name, x));
-    const ref_shapes = refvars.map(x => map.get(x.name)).filter(x => x != undefined);
-    if(ref_shapes.every(x => relationTypes.isAngle(x))){
-        // msg(`eq angles:${ref_shapes.map(x => x.name).join(" = ")}`);
-        for(const i of range(ref_shapes.length - 1)){
-            const angleA = ref_shapes[i] as Angle;
-            const angleB = ref_shapes[i+1] as Angle;
-            addEqualAngles(env, angleA, angleB);
-        }
-    }
-}
-
 // Equal lengths and corresponding sides of parallel/congruent/similar shapes.
 export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol){
     let set = env.relations.equalLengths.find(x => x.has(lengthSymbolA) || x.has(lengthSymbolB));
@@ -663,21 +547,6 @@ export function getCommonPoint(lengthSymbolA : LengthSymbol, lengthSymbolB : Len
     }
     else if(AB == BB){
         return [ AB, AA, BA ];
-    }
-    else{
-        return undefined;
-    }
-}
-
-export function getParallelLinesByPointsPair(env: Env, As : [Point, Point], Bs : [Point, Point]) : [AbstractLine, AbstractLine] | undefined {
-    const lineA = getCommonLineOfPoints(env, As[0], As[1]);
-    const lineB = getCommonLineOfPoints(env, Bs[0], Bs[1]);
-    if(lineA == undefined || lineB == undefined){
-        return undefined;
-    }
-
-    if(isParallel(env, lineA, lineB)){
-        return [lineA, lineB];
     }
     else{
         return undefined;
@@ -730,12 +599,9 @@ export class Relations {
     readonly pointOnCircleArcs: MyMap<Point, MySet<CircleArc>>;
     readonly pointOnLines: MyMap<Point, MySet<AbstractLine>>;
     readonly angleMap: MyMap<string, Angle>;
-    readonly parallelogramClassifiers: MySet<ParallelogramClassifier>;
     readonly equalLengths: MyArray<MySet<LengthSymbol>>;
     readonly congruentTriangles: MyArray<MyArray<Triangle>>;
     readonly similarTriangles: MyArray<MyArray<Triangle>>;
-    readonly isoscelesTriangle: MyArray<Triangle>;
-    readonly propositions: MyArray<Proposition>;
 
     constructor(readonly env: Env) {
         this.perpendicularPairs = new MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>(env);
@@ -747,11 +613,8 @@ export class Relations {
         this.pointOnCircleArcs = new MyMap<Point, MySet<CircleArc>>(env);
         this.pointOnLines = new MyMap<Point, MySet<AbstractLine>>(env);
         this.angleMap = new MyMap<string, Angle>(env);
-        this.parallelogramClassifiers = new MySet<ParallelogramClassifier>(env);
         this.equalLengths = new MyArray<MySet<LengthSymbol>>(env);
         this.congruentTriangles = new MyArray<MyArray<Triangle>>(env);
         this.similarTriangles = new MyArray<MyArray<Triangle>>(env);
-        this.isoscelesTriangle = new MyArray<Triangle>(env);
-        this.propositions = new MyArray<Proposition>(env);
     }
 }

@@ -3,61 +3,21 @@ import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { MyError, PlayMode, Reading, TT, Vec2, msg, sleep } from "@i18n";
 import type { ShapeMode } from "./enums";
-import { calcCirclePointTangent, calcFootOfPerpendicular, calcLineLineIntersection } from "./geometry_math";
+import { calcFootOfPerpendicular, calcLineLineIntersection } from "./geometry_math";
 import type { Widget } from "./json";
 import { MathEntity } from "./json";
 import { setProperty } from "./property_context";
-import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
-import type { CircleArc, LineByPoints } from "./shape";
-import { AbstractLine, Arc, Circle, Point, Point__zero, Shape, makeLineSegment } from "./shape";
-export class Midpoint extends Point {
-    pointA   : Point;
-    pointB   : Point;
-
-    constructor(env: Env, obj : { position : Vec2, pointA: Point, pointB: Point }){
-        super(env, obj);
-        this.pointA = obj.pointA;
-        this.pointB = obj.pointB;
-
-        this.calc();
-    }
-
-
-    dependencies() : MathEntity[] {
-        return super.dependencies().concat([ this.pointA, this.pointB ]);
-    }
-
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        shapes.push(this.pointA, this.pointB);
-    }
-
-    calc(){
-        const position = this.pointA.add(this.pointB).mul(0.5);
-        this.setPosition(position);
-    }
-
-    reading() : Reading {
-        return new Reading(this, TT('Find the midpoint of two points.'), []);
-    }
-
-    setRelations(): void {
-        super.setRelations();
-        const line = getCommonLineOfPoints(this.env, this.pointA, this.pointB);
-        if(line != undefined){
-            // msg(`add mid point On Lines point:${this.id} line:${line.id}`);
-            addPointOnLines(this.env, this, line);
-        }
-    }
-}
-
-abstract class AbstractPerpendicularLine extends AbstractLine {
+import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines } from "./relations";
+import type { CircleArc } from "./shape";
+import { AbstractLine, Arc, Circle, Point, Shape } from "./shape";
+export class PerpendicularLine extends AbstractLine {
     line: AbstractLine;
 
     constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine }){
         super(env, obj);
 
         this.line = obj.line;
+        this.calc();
     }
 
 
@@ -65,63 +25,6 @@ abstract class AbstractPerpendicularLine extends AbstractLine {
         super.setRelations();
         addPerpendicularPairs(this.env, this, this.line);
     }
-}
-
-export class FootOfPerpendicular extends AbstractPerpendicularLine {
-    foot : Point;
-
-    constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine, foot : Point }){
-        super(env, obj);
-        this.foot = obj.foot;
-
-        this.calc();
-    }
-
-
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        shapes.push(this.line, this.foot);
-    }
-
-    dependencies() : MathEntity[] {
-        return super.dependencies().concat([ this.line ]);
-    }
-
-    setMode(mode : ShapeMode){
-        super.setMode(mode);
-        this.foot.setMode(mode);
-    }
-
-    calc(){
-        const foot_pos = calcFootOfPerpendicular(this.pointA.position, this.line);
-        this.foot.setPosition(foot_pos);
-
-        this.e = this.line.e.rot90().unit();
-    }
-
-    draw() : void {
-        this.env.view!.drawLineWith2Points(this, this.foot);
-    }
-
-    reading() : Reading {
-        return new Reading(this, TT('Draw a perpendicular line from the point to the line.'), []);
-    }
-
-    setRelations(): void {
-        super.setRelations();
-        addPointOnLines(this.env, this.foot, this);
-        addPointOnLines(this.env, this.foot, this.line);
-    }
-}
-
-export class PerpendicularLine extends AbstractPerpendicularLine {
-
-    constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine }){
-        super(env, obj);
-
-        this.calc();
-    }
-
 
     calc(){
         this.e = this.line.e.rot90().unit();
@@ -359,205 +262,6 @@ export class ArcArcIntersection extends Shape {
         addPointOnCircleArcs(this.env, this.pointA, this.arc2);
         addPointOnCircleArcs(this.env, this.pointB, this.arc2);
     }
-}
-
-export abstract class Tangent extends Shape {
-
-}
-
-export class CircleCircleTangent extends Tangent {
-    circle1 : Circle;
-    circle2 : Circle;
-
-    point   : Point;
-    lines   : LineByPoints[] = [];
-
-    constructor(env: Env, obj : { circle1 : Circle, circle2 : Circle }){
-        super(env, obj);
-        if(obj.circle1.radius() <= obj.circle2.radius()){
-
-            this.circle1 = obj.circle1;
-            this.circle2 = obj.circle2;
-        }
-        else{
-
-            this.circle1 = obj.circle2;
-            this.circle2 = obj.circle1;
-        }
-
-        const data = obj as any;
-
-        if(data.point != undefined){
-            this.point = data.point;
-        }
-        else{
-            this.point = Point__zero(env);
-        }
-
-        if(data.lines != undefined){
-            this.lines = data.lines;
-        }
-        else{
-            const line_a = makeLineSegment(env,  Point__zero(env), Point__zero(env));
-            const line_b = makeLineSegment(env,  Point__zero(env), Point__zero(env));
-            this.lines = [ line_a, line_b ];
-        }
-
-        this.calc();
-    }
-
-
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        shapes.push(this.point);
-        this.lines.forEach(line => line.getAllShapes(shapes));
-    }
-
-    dependencies() : MathEntity[] {
-        return super.dependencies().concat([ this.circle1, this.circle2 ]);
-    }
-
-    setMode(mode : ShapeMode){
-        this.lines.forEach(x => x.setMode(mode));
-    }
-
-    draw() : void {
-        this.point.draw();
-        this.lines.forEach(x => x.draw());
-    }
-
-    calc(): void {
-        const c1to2 = this.circle1.center.sub(this.circle2.center);
-        const dist  = c1to2.len();
-        const radius1 = this.circle1.radius();
-        const radius2 = this.circle2.radius();
-
-        if(radius2 < dist + radius1){
-            const d = (radius1 / (radius2 - radius1)) * dist;
-
-            const position = this.circle1.center.position.add( c1to2.unit().mul(d) );
-            this.point.setPosition(position);
-            this.point.setName("点");
-
-            const tangent_positions_list : Vec2[] = [];
-            for(const circle of [this.circle1, this.circle2]){
-
-                const tangent_positions = calcCirclePointTangent(circle.center.position, circle.radius(), position);
-                tangent_positions_list.push(...tangent_positions);
-            }
-
-            this.lines[0].pointA.setPosition( tangent_positions_list[0] );
-            this.lines[0].pointB.setPosition( tangent_positions_list[2] );
-
-            this.lines[1].pointA.setPosition( tangent_positions_list[1] );
-            this.lines[1].pointB.setPosition( tangent_positions_list[3] );
-        }
-    }
-
-    reading(): Reading {
-        return new Reading(this, TT('Draw tangents to the two circles.'), []);
-    }
-}
-
-export class CirclePointTangent extends Tangent {
-    circle : Circle;
-    point  : Point;
-    tangentPoints : Point[] = [];
-    lines   : LineByPoints[] = [];
-
-    constructor(env: Env,  obj : { circle : Circle, point : Point }){
-        super(env, obj);
-        this.circle = obj.circle;
-        this.point  = obj.point;
-
-        const data = obj as any;
-
-        if(data.tangentPoints != undefined){
-            this.tangentPoints = data.tangentPoints;
-        }
-        else{
-            this.tangentPoints = [ Point__zero(env), Point__zero(env) ];
-        }
-
-        if(data.lines != undefined){
-            this.lines = data.lines;
-        }
-        else{
-            const line_a = makeLineSegment(env, this.point, Point__zero(env));
-            const line_b = makeLineSegment(env, this.point, Point__zero(env));
-            this.lines = [ line_a, line_b ];
-        }
-
-        this.calc();
-    }
-
-
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        shapes.push(this.circle, this.point, ...this.tangentPoints, ...this.lines);
-    }
-
-    dependencies() : MathEntity[] {
-        return super.dependencies().concat([ this.circle, this.point ]);
-    }
-
-    setMode(mode : ShapeMode){
-        this.tangentPoints.forEach(x => x.setMode(mode));
-        this.lines.forEach(x => x.setMode(mode));
-    }
-
-    draw() : void {
-        this.tangentPoints.forEach(x => x.draw());
-        this.lines.forEach(x => x.draw());
-    }
-
-    calc(): void {
-        const tangent_positions = calcCirclePointTangent(this.circle.center.position, this.circle.radius(), this.point.position);
-
-        for(const [i, position] of tangent_positions.entries()){
-            this.tangentPoints[i].setPosition(position);
-            this.lines[i].pointB.setPosition(position);
-        }
-    }
-
-    reading(): Reading {
-        return new Reading(this, TT('Draw a tangent line from the point to the circle.'),
-            [this.point].concat(this.tangentPoints));
-    }
-}
-
-export class AngleBisector extends AbstractLine {
-    lineA       : AbstractLine;
-    directionA  : number;
-
-    lineB       : AbstractLine;
-    directionB  : number;
-
-    constructor(env: Env, obj : { lineKind : number, lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number }){
-        (obj as any).pointA = getCommonPointOfLines(env, obj.lineA, obj.lineB);
-        super(env, obj as any);
-        this.lineA       = obj.lineA;
-        this.directionA  = obj.directionA;
-
-        this.lineB       = obj.lineB;
-        this.directionB  = obj.directionB;
-
-        this.calc();
-    }
-
-
-    dependencies() : MathEntity[] {
-        return [ this.lineA, this.lineB ];
-    }
-
-    calc(): void {
-        this.e = this.lineA.e.mul(this.directionA).add(this.lineB.e.mul(this.directionB)).mul(0.5);
-    }
-
-    reading() : Reading {
-        return this.textReading(TT("Draw the angle bisector."));
-    }
-
 }
 
 export class PropertyChange {

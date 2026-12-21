@@ -22,7 +22,6 @@ export abstract class AbstractCanvas {
     canvas : HTMLCanvasElement;
     ctx : CanvasRenderingContext2D;
     movePos : Vec2 = Vec2.zero();
-    pointerId : number = NaN;
     protected listeners = new AbortController();
     get eventSignal(): AbortSignal { return this.listeners.signal; }
     protected disposed = false;

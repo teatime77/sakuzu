@@ -9,7 +9,7 @@ import { LineKind, ShapeMode } from "./enums";
 import { calcFootOfPerpendicular, distanceFromLine, isBetweenAngles } from "./geometry_math";
 import type { Widget } from "./json";
 import { MathEntity, TextBlock } from "./json";
-import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getCommonPointOfLines, getLinesByPoint, isParallelogramPoints } from "./relations";
+import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getLinesByPoint } from "./relations";
 export function isTriangle(obj : any) : obj is Triangle {
     return obj instanceof Triangle;
 }
@@ -1096,19 +1096,6 @@ export class Triangle extends Polygon {
 }
 
 export class Quadrilateral extends Polygon {
-    isParallelogram() : boolean {
-        return isParallelogramPoints(this.env, this.points);
-    }
-
-    diagonalIntersection() : Point | undefined {
-        const point_pairs = [ [this.points[0], this.points[2]], [this.points[1], this.points[3]] ]
-        const diagonals = point_pairs.map(x => getCommonLineOfPoints(this.env, x[0], x[1]) );
-        if(diagonals.every(x => x != undefined)){
-            return getCommonPointOfLines(this.env, diagonals[0], diagonals[1]);
-        }
-
-        return undefined;
-    }
 }
 
 console.log(`Loaded: shape`);
@@ -1123,14 +1110,4 @@ export function makeRay(env: Env, pointA: Point, pointB: Point) : LineByPoints{
 
 export function Point__fromArgs(env: Env, position : Vec2) : Point {
     return new Point(env,  { position } );
-}
-
-export function Triangle__fromPoints(env: Env, points : Point[]) : Triangle {
-    const lines = range(3).map(i => getCommonLineOfPoints(env, points[i], points[(i + 1) % 3])) as AbstractLine[];
-    if(lines.some(x => x == undefined)){
-        throw new MyError();
-    }
-
-    const triangle = new Triangle(env, {points, lines});
-    return triangle;
 }

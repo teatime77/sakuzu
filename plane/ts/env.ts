@@ -10,8 +10,7 @@ import type { ShapesProperty } from "./property";
 import { Relations } from "./relations";
 import type { menuDialogType } from "./statement";
 import type { Point } from "./shape";
-import type { Builder, CircleArcsSelector, LinesSelector, QuadrilateralSelector } from "./tool";
-import type { IShapesSelector } from "./tool_context";
+import type { Builder } from "./tool";
 import type { View } from "./view";
 
 export class Env {
@@ -47,10 +46,6 @@ export class Env {
     playMode = PlayMode.stop;
     playbackGeneration = 0;
     modalHost!: HTMLDivElement;
-    linesSelector_2!: LinesSelector;
-    circleArcsSelector!: CircleArcsSelector;
-    quadrilateralSelector!: QuadrilateralSelector;
-    ilinesSelector_2!: IShapesSelector;
     pointerMove!: HTMLImageElement;
     pointer!: HTMLImageElement;
     pointerPix = Vec2.zero();

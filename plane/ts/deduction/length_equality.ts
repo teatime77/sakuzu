@@ -1,14 +1,12 @@
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
-import { MyError, TT, areSetsEqual, msg } from "@i18n";
+import { MyError, TT, msg } from "@i18n";
 import type { LengthSymbol } from "../dimension_symbol";
 import { LengthSymbol__setEqualLengthKinds } from "../dimension_symbol";
 import { LengthEqualityReason } from "../enums";
-import { toClockwisePoints } from "../geometry_order";
 import type { MathEntity } from "../json";
-import { addEqualLengths, areEqualCircleArcs, findTrianglePairByLengthSymbols, getCommonPoint, getParallelogramClassifier, getParallelogramsByDiagonalLengthSymbols, isParallel } from "../relations";
-import type { AbstractLine, Circle, CircleArc } from "../shape";
-import { Quadrilateral } from "../shape";
+import { addEqualLengths, areEqualCircleArcs, findTrianglePairByLengthSymbols, getCommonPoint } from "../relations";
+import type { Circle, CircleArc } from "../shape";
 import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
@@ -44,17 +42,6 @@ export class LengthEquality extends Statement {
                 const circle = this.auxiliaryShapes[0] as Circle;
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
                 lengthEquality = makeEqualLengthByCommonCircle(this.env, lengthSymbolA, lengthSymbolB, circle);
-                if(lengthEquality == undefined){
-                    lengthEquality = makeEqualLengthByCommonCircle(this.env, lengthSymbolA, lengthSymbolB, circle);
-                }
-            }
-            break;
-
-        case LengthEqualityReason.parallel_lines_distance:{
-                const parallel_lines = this.auxiliaryShapes as AbstractLine[];
-                const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByParallelLines(this.env, lengthSymbolA, lengthSymbolB, parallel_lines);
-                this.env.ilinesSelector_2.clear();
             }
             break;
 
@@ -64,27 +51,12 @@ export class LengthEquality extends Statement {
             }
             break;
 
-        case LengthEqualityReason.parallelogram_opposite_sides:{
-                const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByParallelogramOppositeSides(this.env, lengthSymbolA, lengthSymbolB);
-            }
-            break;
-
-        case LengthEqualityReason.parallelogram_diagonal_bisection:{
-                const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
-                lengthEquality = makeEqualLengthByParallelogramDiagonalBisection(this.env, lengthSymbolA, lengthSymbolB);
-            }
-            break;
-
         case LengthEqualityReason.equivalence_class:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
                 lengthEquality = makeEqualLengthByEquivalenceClass(this.env, lengthSymbolA, lengthSymbolB);
             }
             break;
 
-        case LengthEqualityReason.midpoint:
-
-        case LengthEqualityReason.not_used:
         default:
             throw new MyError();
         }
@@ -154,85 +126,6 @@ export function makeEqualLengthByCommonCircle(env: Env, lengthSymbolA : LengthSy
                 auxiliaryShapes : [ circle ],
                 shapes : [ lengthSymbolA, lengthSymbolB ]
             });
-        }
-    }
-
-    return undefined;
-}
-
-export function makeEqualLengthByParallelLines(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, parallel_lines : AbstractLine[]) : LengthEquality | undefined {
-    if(!isParallel(env, parallel_lines[0], parallel_lines[1])){
-        return undefined;
-    }
-
-    if(lengthSymbolA.line != undefined && lengthSymbolB.line != undefined && isParallel(env, lengthSymbolA.line, lengthSymbolB.line)){
-    }
-    else{
-        return undefined;
-    }
-
-    const [line1, line2] = parallel_lines;
-    for(const lengthSymbol of [lengthSymbolA, lengthSymbolB] ){
-        const [A, B] = [ lengthSymbol.pointA, lengthSymbol.pointB ];
-        if(line1.includesPoint(A) && line2.includesPoint(B) || line1.includesPoint(B) && line2.includesPoint(A)){
-            continue;
-        }
-
-        return undefined;
-    }
-
-    msg(`parallel-lines`);
-    return new LengthEquality(env, {
-        reason : LengthEqualityReason.parallel_lines_distance,
-        auxiliaryShapes : parallel_lines,
-        shapes : [ lengthSymbolA, lengthSymbolB ]
-    });
-}
-
-export function makeEqualLengthByParallelogramOppositeSides(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
-    let points = [ lengthSymbolA.pointA, lengthSymbolA.pointB, lengthSymbolB.pointA, lengthSymbolB.pointB];
-    points = toClockwisePoints(points);
-
-    const parallelogramClassifier =  getParallelogramClassifier(env, points);
-    if(parallelogramClassifier == undefined){
-        msg(`no parallelogram`);
-        return undefined;
-    }
-
-    const parallelogram = new Quadrilateral(env, {
-        points,
-        lines : []
-    });
-
-    // msg(`parallelogram-sides`);
-    return new LengthEquality(env, {
-        reason : LengthEqualityReason.parallelogram_opposite_sides,
-        auxiliaryShapes : [parallelogram],
-        shapes : [ lengthSymbolA, lengthSymbolB ]
-    });
-}
-
-export function makeEqualLengthByParallelogramDiagonalBisection(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
-    const parallelograms = getParallelogramsByDiagonalLengthSymbols(env, lengthSymbolA, lengthSymbolB);
-    for(const parallelogram of parallelograms){
-        const diagonal_intersection = parallelogram.diagonalIntersection();
-        if(diagonal_intersection != undefined){
-            let lengthSymbol_points_pair = [lengthSymbolA.points(), lengthSymbolB.points()];
-            if(lengthSymbol_points_pair.every(x => x.includes(diagonal_intersection))){
-
-                let lengthSymbol_vertices = lengthSymbol_points_pair.map(x=> x[0] == diagonal_intersection ? x[1] : x[0]);
-
-                if(areSetsEqual(lengthSymbol_vertices, [parallelogram.points[0], parallelogram.points[2]]) ||
-                   areSetsEqual(lengthSymbol_vertices, [parallelogram.points[1], parallelogram.points[3]]) ){
-
-                    // msg(`parallelogram-diagonal-bisection`);
-                    return new LengthEquality(env, {
-                        reason : LengthEqualityReason.parallelogram_diagonal_bisection,
-                        auxiliaryShapes : [parallelogram],
-                        shapes : [ lengthSymbolA, lengthSymbolB ]
-                    });
-                }
-            }
         }
     }
 

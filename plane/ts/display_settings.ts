@@ -31,8 +31,6 @@ export const OverLineWidth = 5;
 export const modeColorMap = new Map<ShapeMode,string>([
     [ ShapeMode.none   , fgColor ],
     [ ShapeMode.depend , dependColor ],
-    [ ShapeMode.depend1, "Aqua" ],
-    [ ShapeMode.depend2, "lime" ],
     [ ShapeMode.target , targetColor ],
     [ ShapeMode.target1, "orange" ],
     [ ShapeMode.target2, "magenta" ],

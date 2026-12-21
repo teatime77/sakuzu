@@ -178,7 +178,7 @@ export async function makeShapeEquationByEquationText(env: Env, reason : ShapeEq
     if(env.playback.View__isPlayBack){
         const speech = env.speech!;
         await speakReason(speech, reason);
-        await showAuxiliaryShapes(reason, auxiliaryShapes);
+        await showAuxiliaryShapes(auxiliaryShapes);
         await speech.waitEnd();
     }
 

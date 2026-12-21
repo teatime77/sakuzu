@@ -1,5 +1,5 @@
 
-export { transpose, addEquations, divideEquation, substitute } from "./algebra.js";
+export { transpose } from "./algebra.js";
 
 export { initHashTerm, setHashTerm } from "./algebra_util.js";
 

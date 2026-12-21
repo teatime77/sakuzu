@@ -21,7 +21,7 @@ Vec2 = complex
 FOREGROUND = "white"
 BACKGROUND = "#003000"
 LineKind = Literal[0, 1, 2, 3]  # 直線、正半直線、逆半直線、線分。
-Mode = Literal["none", "depend", "depend1", "depend2", "target", "target1", "target2"]
+Mode = Literal["none", "depend", "target", "target1", "target2"]
 Scalar = str | float | int | bool | None
 
 
@@ -98,20 +98,6 @@ class Point(Shape):
 
 
 @dataclass(eq=False)
-class Midpoint(Point):
-    a: Ref[Point]
-    b: Ref[Point]
-
-    @property
-    def defined_position(self) -> Vec2:
-        return (self.a().position + self.b().position) / 2
-
-    @at("created", "recalculated")
-    def equation(self) -> bool:
-        return self.position == self.defined_position
-
-
-@dataclass(eq=False)
 class Line(Shape):
     a: Ref[Point]
     kind: Annotated[LineKind, "input"] = 0
@@ -152,18 +138,6 @@ class PerpendicularLine(Line):
     @at("created", "recalculated")
     def equation(self) -> bool:
         return self.direction == unit(1j * self.base().direction)
-
-
-@dataclass(eq=False)
-class FootOfPerpendicular(PerpendicularLine):
-    foot: Ref[Point]
-    kind: Annotated[LineKind, "state"] = 3
-
-    @at("created", "recalculated")
-    def foot_equation(self) -> bool:
-        return self.foot().position == projected(
-            self.a().position, self.base().a().position, self.base().direction
-        )
 
 
 @dataclass(eq=False)
@@ -304,39 +278,6 @@ class PairIntersection(Shape):
 
 
 @dataclass(eq=False)
-class PointTangents(Shape):
-    circle: Ref[CircleArc]
-    point: Ref[Point]
-    tangent_points: tuple[Ref[Point], Ref[Point]]
-    lines: tuple[Ref[LineByPoints], Ref[LineByPoints]]
-
-    @at("created", "recalculated")
-    def equation(self) -> bool:
-        return tuple(p().position for p in self.tangent_points) == tangent_positions(
-            self.circle().center().position, self.circle().radius, self.point().position
-        ) and all(self.lines[i]().a() is self.point()
-                  and self.lines[i]().b().position == self.tangent_points[i]().position
-                  for i in range(2))
-
-
-@dataclass(eq=False)
-class CircleTangents(Shape):
-    small: Ref[CircleArc]
-    large: Ref[CircleArc]
-    similarity_center: Ref[Point]
-    lines: tuple[Ref[LineByPoints], Ref[LineByPoints]]
-
-    @at("created")
-    def initial_order(self) -> bool:
-        return self.small().radius <= self.large().radius
-
-    # 半径の大小順は生成時だけ決まり、以後の変化で並べ直されない。
-    @at("recalculated-on-external-tangent-branch")
-    def equation(self) -> bool:
-        return external_tangent_equations(self)
-
-
-@dataclass(eq=False)
 class Polygon(Shape):
     points: tuple[Ref[Point], ...]
     lines: tuple[Ref[Line], ...]
@@ -380,19 +321,6 @@ class Angle(Shape):
     @at("created")
     def initial_directions(self) -> bool:
         return (self.initial_a, self.initial_b) == self.rays
-
-
-@dataclass(eq=False)
-class AngleBisector(Line):
-    line_a: Ref[Line]
-    line_b: Ref[Line]
-    direction_a: Annotated[int, "state"]
-    direction_b: Annotated[int, "state"]
-
-    @at("created", "recalculated")
-    def equation(self) -> bool:
-        return self.direction == (self.direction_a * self.line_a().direction
-                                  + self.direction_b * self.line_b().direction) / 2
 
 
 @dataclass(eq=False)
@@ -464,16 +392,6 @@ class Statement(Shape):
     selected: tuple[Ref[Entity], ...] = ()
     auxiliary: tuple[Ref[Entity], ...] = ()
     math_text: Annotated[str, "input"] = ""
-
-
-@dataclass(eq=False)
-class Equation(Entity):
-    category: Literal["assumption", "transform"]
-    root: Ref[MathTerm]
-    text_block: Ref[TextBlock]
-    reason: Annotated[int, "state"] = 0
-    selected_terms: tuple[Ref[MathTerm], ...] = ()
-    auxiliary: tuple[Ref[Entity], ...] = ()
 
 
 @dataclass(eq=False)
@@ -559,8 +477,6 @@ class Relations:
     right_angles: tuple[Ref[Angle], ...] = ()
     congruent: tuple[tuple[Ref[Triangle], ...], ...] = ()
     similar: tuple[tuple[Ref[Triangle], ...], ...] = ()
-    classifications: tuple[Ref[Statement], ...] = ()
-    isosceles: tuple[Ref[Triangle], ...] = ()
 
     def on_line(self, point: Point, line: Line) -> bool:
         return any(p() is point and l() is line for p, l in self.on_lines)
@@ -593,16 +509,13 @@ class Relations:
 
 @dataclass(frozen=True)
 class Operation:
-    op: Literal["tool", "click", "enum", "text", "property", "term", "finish"]
+    op: Literal["tool", "click", "enum", "property", "finish"]
     # 実際のJSONではopごとの項目だけが存在する。未使用欄をnullで保存しない。
     name: str | None = None
     position: Vec2 | None = None
     shape_id: str | None = None
     value: str | int | float | None = None
-    text: str | None = None
     target_id: str | None = None
-    text_block_id: str | None = None
-    indexes: tuple[int, ...] = ()
 
 
 @dataclass
@@ -736,84 +649,10 @@ def common_circle_candidate(a: LengthSymbol, b: LengthSymbol, c: CircleArc, r: R
                for common, other_a, other_b in shared_end_candidates(a, b))
 
 
-def parallel_distance_candidate(a: LengthSymbol, b: LengthSymbol,
-                                l1: Line, l2: Line, r: Relations) -> bool:
-    return (r.parallel(l1, l2) and a.line is not None and b.line is not None
-            and r.parallel(a.line(), b.line())
-            and all((r.on_line(s.a(), l1) and r.on_line(s.b(), l2))
-                    or (r.on_line(s.a(), l2) and r.on_line(s.b(), l1)) for s in (a, b)))
-
-
 def shared_end_candidates(a: LengthSymbol, b: LengthSymbol) -> tuple[tuple[Point, Point, Point], ...]:
     return tuple((p, other_a, other_b)
                  for p, other_a in ((a.a(), a.b()), (a.b(), a.a()))
                  for q, other_b in ((b.a(), b.b()), (b.b(), b.a())) if p is q)
-
-
-def vertical_candidate(a: Angle, b: Angle) -> bool:
-    return (a.intersection() is b.intersection()
-            and a.line_a() is b.line_a() and a.line_b() is b.line_b()
-            and dot(a.rays[0], b.rays[0]) < 0 and dot(a.rays[1], b.rays[1]) < 0)
-
-
-def parallel_angles_candidate(a: Angle, b: Angle, r: Relations) -> bool:
-    return (len({a.line_a(), a.line_b(), b.line_a(), b.line_b()}) == 3
-            and ((a.line_a() is b.line_a() and r.parallel(a.line_b(), b.line_b())
-                  and dot(a.rays[0], b.rays[0]) * dot(a.rays[1], b.rays[1]) > 0)
-                 or (a.line_b() is b.line_b() and r.parallel(a.line_a(), b.line_a())
-                     and dot(a.rays[0], b.rays[0]) * dot(a.rays[1], b.rays[1]) > 0)))
-
-
-def equal_angle_parallel_candidate(a: Angle, b: Angle, r: Relations) -> bool:
-    return (a.intersection() is not b.intersection() and r.same_angle(a, b)
-            and (a.line_a() is b.line_a() or a.line_b() is b.line_b()))
-
-
-def supplementary_parallel_candidate(a: Angle, b: Angle) -> bool:
-    # 補角の登録・和=piは実際に検査していない。
-    return (a.line_b() is b.line_a() and a.direction_b == -b.direction_a
-            or b.line_b() is a.line_a() and b.direction_b == -a.direction_a)
-
-
-@dataclass(frozen=True)
-class QuadrilateralEvidence:
-    equal_opposite_sides: Annotated[tuple[bool, bool], "derived-evidence"]
-    parallel_opposite_sides: Annotated[tuple[bool, bool], "derived-evidence"]
-    equal_opposite_angles: Annotated[tuple[bool, bool], "derived-evidence"]
-    bisected_diagonals: Annotated[tuple[bool, bool], "derived-evidence"]
-    equal_adjacent_representatives: Annotated[bool, "derived-evidence"]
-
-    def accepted_reason(self, requested: int) -> int | None:
-        return (401 if requested == 401 and all(self.equal_opposite_sides) else
-                402 if requested == 402 and all(self.parallel_opposite_sides) else
-                403 if requested == 403 and all(self.equal_opposite_angles) else
-                404 if requested in (403, 404) and any(
-                    self.equal_opposite_sides[i] and self.parallel_opposite_sides[i]
-                    for i in (0, 1)) else
-                405 if requested == 405 and all(self.bisected_diagonals) else
-                501 if requested == 501 and all(self.equal_opposite_sides)
-                and self.equal_adjacent_representatives else None)
-
-
-def parallelogram_parallel_candidate(a: Line, b: Line, q: Quadrilateral) -> bool:
-    # ソースにない「対辺だけ」という検査は追加しない。
-    return a in tuple(x() for x in q.lines) and b in tuple(x() for x in q.lines)
-
-
-def parallelogram_length_candidate(a: LengthSymbol, b: LengthSymbol, q: Quadrilateral) -> bool:
-    return {a.a(), a.b(), b.a(), b.b()} == {p() for p in q.points}
-
-
-def diagonal_length_candidate(a: LengthSymbol, b: LengthSymbol,
-                              q: Quadrilateral, intersection: Point) -> bool:
-    return (a.line is not None and b.line is not None and a.line() is b.line()
-            and any(common is intersection and {x, y} in (
-                {q.points[0](), q.points[2]()}, {q.points[1](), q.points[3]()})
-                    for common, x, y in shared_end_candidates(a, b)))
-
-
-def isosceles_candidate(points: tuple[Point, Point, Point], group: tuple[LengthSymbol, ...]) -> bool:
-    return len(tuple(s for s in group if s.a() in points and s.b() in points)) in (2, 3)
 
 
 @contract(
@@ -855,26 +694,6 @@ def support_intersections(a: Line | CircleArc, b: CircleArc) -> tuple[Vec2, Vec2
 
 
 @contract(
-    requires="通常領域は|p-center|>radius>=0。現行入力がこの検査をするという意味ではない",
-    ensures="結果順はtheta,-theta。d=sqrt(|p-C|²-r²)、theta=acos((d²+|p-C|²-r²)/(2*d*|p-C|))、p+unit(rot(C-p,±theta))*d",
-    changes=(),
-    fails="通常領域外を新たに拒否する実装は不可。JSのNaN等の完全契約はG6",
-)
-def tangent_positions(center: Vec2, radius: float, p: Vec2) -> tuple[Vec2, Vec2]:
-    ...
-
-
-@contract(
-    requires="c.large.radius < |C1-C2|+c.small.radiusの計算分岐",
-    ensures="相似中心はC1+unit(C1-C2)*r1*|C1-C2|/(r2-r1)。各円の接点の同じ添字を二線分の両端に対応付ける",
-    changes=(),
-    fails="同半径等はG6。条件不成立時は既存座標を更新しない",
-)
-def external_tangent_equations(c: CircleTangents) -> bool:
-    ...
-
-
-@contract(
     requires="順序を持つ変更一覧",
     ensures="Point.positionを対象とする変更だけを残し、同一対象について最後の変更を採用。入力の順序・値を変更しない",
     changes=(),
@@ -898,14 +717,11 @@ class ToolSpec:
 TOOLS = (
     ToolSpec("SelectionTool", ("近傍図形または空白",), "クリック/ドラッグ", "選択・点移動・空白のパン"),
     ToolSpec("PointBuilder", ("空白/線/円",), "1指定", "Point。円弧単独は受理しない"),
-    ToolSpec("MidpointBuilder", ("既存点", "既存点"), "2指定", "Midpoint+二つの長さ記号+等長理由109"),
     ToolSpec("IntersectionBuilder", ("線/円弧", "線/円弧"), "2指定", "LineIntersectionまたはPairIntersection"),
     ToolSpec("LineSegmentBuilder", ("点入力", "点入力"), "2指定", "LineByPoints(kind=3)"),
     ToolSpec("PolygonBuilder", ("点入力の列",), "3頂点以上で始点を再指定", "Polygon。共通線は再利用"),
-    ToolSpec("PerpendicularBuilder", ("既存点", "既存線"), "両方そろう。順不同", "FootOfPerpendicular"),
     ToolSpec("PerpendicularLineBuilder", ("既存点", "既存線"), "所属登録あり", "PerpendicularLine"),
     ToolSpec("ParallelLineBuilder", ("既存点", "既存線"), "両方そろう。順不同", "ParallelLine"),
-    ToolSpec("AngleBisectorBuilder", ("共通点を持つ二線とクリック側",), "2指定", "二等分線+二角+等角理由203"),
     ToolSpec("CircleByPointBuilder", ("中心の点入力", "円周の点入力"), "2指定", "CircleByPoint"),
     ToolSpec("CircleByRadiusBuilder", ("中心の点入力", "既存長さ記号"), "2指定", "CircleByRadius"),
     ToolSpec("ArcByPointBuilder", ("中心の点入力", "始点入力", "終点入力"), "3指定", "ArcByPoint"),
@@ -916,20 +732,13 @@ TOOLS = (
     ToolSpec("TriangleSimilarityBuilder", ("既存点3個", "既存点3個"), "6指定", "相似理由701、または結果なし"),
     ToolSpec("LengthEqualityBuilder", ("理由", "二長さ記号", "必要な補助要素"), "理由の条件成立", "等長の記述"),
     ToolSpec("AngleEqualityBuilder", ("理由", "二角", "必要な補助要素"), "理由の条件成立", "等角の記述"),
-    ToolSpec("ParallelDetectorBuilder", ("理由", "二線または二角"), "理由の条件成立", "平行の記述"),
     ToolSpec("EqualityConstraintBuilder", ("二長さ記号または二角",), "同種2指定", "LengthConstraint/AngleConstraint"),
-    ToolSpec("AssumptionBuilder", ("数式文字列",), "プロンプト確定で追加・完了通知なし", "仮定。真偽検査・一般関係登録なし"),
     ToolSpec("ParallelConstraintBuilder", ("二線",), "後の線が二点の線", "LineConstraint(perpendicular=False)"),
     ToolSpec("PerpendicularConstraintBuilder", ("二線",), "後の線が二点の線", "LineConstraint(perpendicular=True)"),
-    ToolSpec("QuadrilateralClassifierBuilder", ("種類", "理由", "既存点3/4個"), "分類条件成立", "平行四辺形/ひし形/二等辺"),
     ToolSpec("ShapeEquationBuilder", ("理由", "名前付き角または既存頂点"), "Enter/必要数", "図形由来の等式"),
-    ToolSpec("ExprTransformBuilder", ("理由", "式の部分", "必要なら除数"), "Enter/除数確定", "式変形結果"),
-    ToolSpec("PropositionBuilder", ("種類", "二角/二長さ記号/等式文字列"), "必要数", "等角/等長命題。等式命題は失敗"),
     ToolSpec("TextBlockBuilder", ("位置",), "1指定", "TextBlock(text='Text')"),
     ToolSpec("RangeTool", ("矩形",), "ドラッグ終端", "境界を含む点だけの集合", True),
     ToolSpec("EllipseBuilder", ("中心", "軸上の点", "第三位置"), "3指定", "Ellipse", True),
-    ToolSpec("CirclePointTangentBuilder", ("円", "既存点"), "両方そろう", "PointTangents", True),
-    ToolSpec("CircleCircleTangentBuilder", ("円", "円"), "2指定", "CircleTangents", True),
     ToolSpec("DimensionLineBuilder", ("既存点", "既存点", "離れ位置"), "3指定", "DimensionLine+初期TeX", True),
     ToolSpec("StatementBuilder", ("対象指定とCtrl集合指定",), "逐次追加", "一般の記述。空欄からの表示に失敗経路", True),
     ToolSpec("MotionBuilder", ("点ドラッグ/属性編集",), "ツール選択で生成", "Motion", True),
@@ -938,19 +747,11 @@ TOOLS = (
 
 # 理由コードは現在の保存値を維持する。空欄/不使用は生成機能を増やさない。
 REASONS = {
-    "length": {101: "radii", 102: "common-circle", 103: "parallel-distance",
-               105: "congruent", 106: "parallelogram-sides", 107: "diagonal-halves",
-               108: "registered-equality", 109: "midpoint-auto-only"},
-    "angle": {201: "vertical", 202: "parallel", 203: "bisector-auto-only",
-              204: "congruent", 205: "parallelogram", 206: "similar", 207: "isosceles-base"},
-    "parallel": {601: "parallelogram", 602: "equal-angles", 603: "supplementary-name-only"},
-    "classification": {401: "opposite-lengths", 402: "opposite-parallels", 403: "opposite-angles",
-                       404: "one-equal-parallel-pair", 405: "diagonal-halves", 501: "rhombus", 521: "isosceles"},
+    "length": {101: "radii", 102: "common-circle", 105: "congruent",
+               108: "registered-equality"},
+    "angle": {204: "congruent", 206: "similar"},
     "shape-equation": {51: "angle-chain=pi", 52: "outer=sum-inner", 53: "unimplemented-length-sum",
                        54: "triangle-sum=pi", 55: "quadrilateral-sum=2*pi", 56: "exterior-angle"},
-    "transform": {151: "transpose", 152: "common-value", 153: "add", 154: "substitute",
-                  155: "divide", 156: "unimplemented-arg-shift"},
-    "proposition": {251: "angle", 252: "length", 253: "equation-fails"},
 }
 
 
@@ -984,7 +785,7 @@ class Primitive:
     text: str = ""
 
 
-MODE_COLORS = {"depend": "blue", "depend1": "Aqua", "depend2": "lime",
+MODE_COLORS = {"depend": "blue",
                "target": "red", "target1": "orange", "target2": "magenta"}
 HIT_PRIORITY = (Point, LengthSymbol, Angle, Line, CircleArc)
 PROPERTY_RULES = {
@@ -1085,18 +886,6 @@ def copy_expression(session: Session, source: MathTerm) -> Ref[MathTerm]:
 
 
 @contract(
-    requires="reasonと選択数/式構造が記述文書M1の条件を満たす",
-    ensures="M1に示す式を結果とする。元式を結果の式に置き換えない。共通値の理由だけ角の登録も行う",
-    changes=("Session.terms", "new-result", "source-highlighting", "angle-relations-for-reason-152"),
-    fails="部分式不一致、選択数不一致、未実装理由156。除数非零の証明は追加しない",
-)
-def transform_expression(session: Session, reason: int,
-                         terms: tuple[Ref[MathTerm], ...], divisor: str | None) -> Ref[MathTerm]:
-    """不変: 図形の座標。元式の文字色は変わり得る。完全な係数規則はG8。"""
-    ...
-
-
-@contract(
     requires="既存の式構造が正しいroot",
     ensures="既存簡約の範囲で、定数係数、入れ子加算、共通定数因子、同類項、分数を整理した式",
     changes=("target-formula", "target-highlighting", "new-terms"),
@@ -1120,7 +909,7 @@ def encode_operations(operations: tuple[Operation, ...]) -> str:
 
 @contract(
     requires="JSONから得たデータ。内部に正しいopがあることは前提にしない",
-    ensures="外形検査通過後に作図を消去し、既知の7種のopを順序通り返す。version省略/有限数値>=3を受理",
+    ensures="外形検査通過後に作図を消去し、既知の5種のopを順序通り返す。version省略/有限数値>=3を受理",
     changes=("current-canvas-and-index", "history", "operations", "relations", "text-base", "visible-text",
              "widget-id-counter", "class-counters", "operation-id-counter"),
     fails="旧形式/不正外形は消去前に失敗。未知opは消去後に失敗。原状回復しない",
@@ -1187,12 +976,7 @@ def presentation_wait(milliseconds: float, mode: str) -> None:
 
 # 不成立/未接続を完成した機能にしないための境界宣言。
 UNAVAILABLE_PATHS = {
-    "length-reason-109-manual": "例外。中点作図時の自動生成だけは存在",
-    "angle-reason-203-manual": "二角指定後に生成されない。二等分線作図時の自動生成は存在",
     "shape-equation-53": "例外",
-    "transform-156-finish": "例外。矢印キーの直接操作は別経路",
-    "equation-proposition-253": "selectedShapes=[]と必要なTextBlock一個が矛盾し例外",
-    "trapezoid-classification": "列挙名のみ。ツール入力と生成なし",
     "color-application": "入力部品だけ。変更通知の接続なし",
     "individual-delete": "処理はあるがボタンの接続なし",
     "save-motion-changes": "変更一覧を保存する専用操作なし",

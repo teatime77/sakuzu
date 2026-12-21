@@ -5,7 +5,6 @@ import { Sys } from "./env";
 import type { AbstractSpeech, Reading } from "@i18n";
 import { assert, isEdge, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
 import { makeNodeTextByApp, parseMath, showFlow } from "@parser";
-import { isExprTransform } from "./deduction/expr_transform";
 import { isShapeEquation } from "./deduction/shape_equation";
 import { ShapeMode } from "./enums";
 import { isMotion } from "./geometry";
@@ -13,14 +12,14 @@ import type { MathEntity } from "./json";
 import { isTextBlock } from "./json";
 import { speakAndHighlight } from "./narration";
 import type { Operation } from "./operation";
-import { ClickShape, ClickTerm, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
+import { ClickShape, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setProperty } from "./property_context";
 import type { Shape } from "./shape";
 import { isShape } from "./shape";
 import { isStatement } from "./statement";
-import { Builder__setToolByName, isExprTransformBuilder } from "./tool";
+import { Builder__setToolByName } from "./tool";
 import type { View } from "./view";
 export async function playBack(env: Env, play_mode : PlayMode){
     if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
@@ -146,15 +145,6 @@ export class PlayBack {
                 }
                 await this.env.tool.Builder__tool!.click(view, operation.position, shape);
             }
-            else if(operation instanceof ClickTerm){
-                if( isExprTransformBuilder(this.env.tool.Builder__tool)){
-                    const [textBlock, term] = operation.getTextBlockTerm();
-                    await this.env.tool.Builder__tool.termClick(term, textBlock);
-                }
-                else{
-                    throw new MyError();
-                }
-            }
             else if(operation instanceof ToolSelection){
                 await moveToolSelectionPointer(this.env, operation);
                 await Builder__setToolByName(this.env, operation.toolName, false);
@@ -228,10 +218,7 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
 
     let highlighted = new Set<Reading>();
 
-    if( isExprTransform(shape)){
-        await shape.speakExprTransform(speech);
-    }
-    else if( isShapeEquation(shape)){
+    if( isShapeEquation(shape)){
     }
     else if( isStatement(shape)){
         await shape.showReasonAndStatement(speech);
@@ -282,7 +269,7 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
     Array.from(highlighted.values()).forEach(x => x.readable.highlight(false));
     speech.callback = undefined;
 
-    if( isShapeEquation(shape) ||  isExprTransform(shape)){
+    if( isShapeEquation(shape)){
         const [, text] = makeNodeTextByApp(shape.equation);
 
         const div_child = shape.textBlock.div.children[0] as HTMLElement;

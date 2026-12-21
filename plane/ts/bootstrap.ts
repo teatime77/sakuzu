@@ -13,16 +13,16 @@ import { setPropertyServices } from "./property_context";
 import { setRelationTypes } from "./relations";
 import { makeSelectionDlg } from "./selection_dialog";
 import { isTriangle } from "./shape";
-import { getEquationOfTextBlock, getTextOfTextBlock, setCaptionEvent, texClickOfTextBlock } from "./text_block";
+import { getEquationOfTextBlock, getTextOfTextBlock, setCaptionEvent } from "./text_block";
 import { makeCssClass, setTextBlockServices } from "./text_block_context";
-import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, CircleArcsSelector, LinesSelector, QuadrilateralSelector, SelectionTool, initializeToolCatalog, isExprTransformBuilder, isShapeEquationBuilder } from "./tool";
+import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isShapeEquationBuilder } from "./tool";
 import { setToolActions } from "./tool_context";
 import { View } from "./view";
 
 /** モデルと画面の接続を、画面生成前に明示的に初期化する。 */
 export function initializePlaneServices(): void {
     initializeToolCatalog();
-    setTextBlockServices({ setCaptionEvent, getEquationOfTextBlock, texClickOfTextBlock, getTextOfTextBlock });
+    setTextBlockServices({ setCaptionEvent, getEquationOfTextBlock, getTextOfTextBlock });
     setPropertyServices({ showProperty });
     setToolActions({ setToolByShape: Builder__setToolByShape });
     setRelationTypes({ isTriangle, isAngle });
@@ -36,10 +36,6 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     env.modalHost.className = "modal";
     env.modalHost.style.display = "none";
     document.body.append(env.modalHost);
-    env.linesSelector_2 = new LinesSelector(env, 2);
-    env.ilinesSelector_2 = env.linesSelector_2;
-    env.circleArcsSelector = new CircleArcsSelector(env, 2);
-    env.quadrilateralSelector = new QuadrilateralSelector(env);
     initPlay(env);
 
     plane.tool_block.onChange = async (ui : UI)=>{
@@ -102,7 +98,7 @@ export function viewEvent(env: Env, view : View){
             await Builder__builderResetTool(env, view);
         }
         else if(ev.key == "Enter"){
-            if( isShapeEquationBuilder(env.tool.Builder__tool) ||  isExprTransformBuilder(env.tool.Builder__tool)){
+            if( isShapeEquationBuilder(env.tool.Builder__tool)){
 
                 view.addOperation(new ToolFinish(env, env.tool.Builder__toolName!));
                 await env.tool.Builder__tool.finish(view);

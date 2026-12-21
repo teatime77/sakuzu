@@ -27,7 +27,7 @@
 | ツール本体・選択・解除・リセット・クラス一覧 | `tool.ts` |
 | ツールの状態・検索・選択ボタン・履歴からの接続 | `tool_context.ts` |
 | 推論理由の選択 | `selection_dialog.ts` |
-| 操作記録の形式・文字入力・JSON読込・保存 | `operation.ts` |
+| 操作記録の形式・JSON読込・保存 | `operation.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
 | 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
@@ -35,7 +35,7 @@
 | 理由と補助図形の読み上げ・強調 | `narration.ts` |
 | 画面の構成・起動・イベント接続 | `plane_ui.ts`、`bootstrap.ts` |
 
-型判定関数は対象のクラスと同じファイルにある。例えば`isAngle()`は`dimension_symbol.ts`、`isToolSelection()`は`operation.ts`、`isExprTransformBuilder()`は`tool.ts`からimportする。
+型判定関数は対象のクラスと同じファイルにある。例えば`isAngle()`は`dimension_symbol.ts`、`isToolSelection()`は`operation.ts`、`isShapeEquationBuilder()`は`tool.ts`からimportする。
 
 ## 状態の配置
 
@@ -44,7 +44,7 @@
 | 図形IDの対応表 | `Env.idMap` |
 | 識別子・図形の依存順序・色の採番 | `Env.entity`（`EntityState`のインスタンス） |
 | 画面・表示半径・途中の点 | `Env.view`、`Env.plane`、`Env.pointRadius`、`Env.angleRadius`、`Env.tempPoints` |
-| 現在のツール・選択補助 | `Env.tool`、各Selectorのインスタンス |
+| 現在のツール・選択補助 | `Env.tool`、合同・相似ツール内の三角形選択 |
 | 再生状態・位置・操作列 | `Env.playback`、`Env.playMode` |
 | 文字・属性編集・ドラッグ中の対象 | `Env.textBlockEvent`、`Env.property`、`Env.usedPropertyNames`、`Env.capturedShape` |
 | 幾何関係の集合と対応表 | `Env.relations`（`Relations`のインスタンス） |

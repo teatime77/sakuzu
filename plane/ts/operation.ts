@@ -1,13 +1,8 @@
 import type { Env } from "./env";
-/** 操作の記録形式と、文字入力・JSON読込・保存。 */
+/** 操作の記録形式と、JSON読込・保存。 */
 import { assert, msg, MyError, Vec2 } from "@i18n";
 import type { Anchor } from "@layout";
 import { saveBlob } from "@layout";
-import type { Term } from "@parser";
-import { Path } from "@parser";
-import { isShapeEquation } from "./deduction/shape_equation";
-import type { TextBlock } from "./json";
-import { isTextBlock } from "./json";
 import type { Point, Shape } from "./shape";
 import { isShape } from "./shape";
 export function isToolSelection(obj : any) : obj is ToolSelection {
@@ -16,10 +11,6 @@ export function isToolSelection(obj : any) : obj is ToolSelection {
 
 export function isEnumSelection(obj : any) : obj is EnumSelection {
     return obj instanceof EnumSelection;
-}
-
-export function isTextPrompt(obj : any) : obj is TextPrompt {
-    return obj instanceof TextPrompt;
 }
 
 export function isPropertySetting(obj : any) : obj is PropertySetting {
@@ -99,57 +90,6 @@ export class ClickShape extends Operation {
     }
 }
 
-export class ClickTerm extends Operation {
-    textBlock_id : string;
-    indexes : number[];
-
-    constructor(env: Env, textBlock_id : string, indexes : number[]){
-        super(env);
-        this.textBlock_id = textBlock_id;
-        this.indexes = indexes.slice();
-    }
-
-    getTextBlockTerm() : [TextBlock, Term] {
-        let textBlock = this.env.view!.allShapes().find(x => x.id == this.textBlock_id) as TextBlock;
-        if(!( isTextBlock(textBlock)) || textBlock.getEquation() == undefined){
-            if( isShapeEquation(textBlock)){
-                // !!!!!!!!!!!!!!!!!!!!!!!! ソース修正の副作用の経過措置 !!!!!!!!!!!!!!!!!!!!!!!!!!!!
-                textBlock = textBlock.textBlock;
-                assert(textBlock.getEquation() != undefined);
-            }
-            else{
-                throw new MyError();
-            }
-        }
-
-        const path = new Path(this.indexes);
-        const term  = path.getTerm(textBlock.getEquation()!);
-
-        return [textBlock, term];
-    }
-
-    toString() : string {
-        if(this.indexes.length == 0){
-            msg(`no indexes:term ${this.textBlock_id}`);
-        }
-        return `term ${this.textBlock_id}  ${this.indexes.join(":")}`;
-    }
-
-    toJson() : any {
-        const result: any = {
-            op: "term",
-            textBlock_id: this.textBlock_id,
-            indexes: this.indexes.slice()
-        };
-
-        return result;
-    }
-}
-
-export function makeClickTerm(env: Env, textBlock_id : string, indexes : number[]) : ClickTerm {
-    return new ClickTerm(env, textBlock_id, indexes);
-}
-
 export class ToolSelection extends Operation {
     toolName : string;
 
@@ -201,23 +141,6 @@ export class EnumSelection extends Operation {
     }
 }
 
-export class TextPrompt extends Operation {
-    text : string;
-
-    constructor(env: Env, text : string){
-        super(env);
-        this.text = text;
-    }
-
-    toString() : string {
-        return `text  '${this.text}'`;
-    }
-
-    toJson() : any {
-        return { op: "text", text: this.text };
-    }
-}
-
 export class PropertySetting extends Operation {
     id    : string;
     name  : string;
@@ -256,31 +179,6 @@ export class PropertySetting extends Operation {
 
 console.log(`Loaded: operation`);
 
-export function inputTextPrompt(env: Env, message : string) : string | null {
-    let text : string | null;
-
-    if(env.playback.View__isPlayBack){
-
-        const operation = env.playback.playBackOperations!.next();
-        env.view!.addOperation(operation);
-        if( isTextPrompt(operation)){
-            text = operation.text;
-        }
-        else{
-            throw new MyError();
-        }
-    }
-    else{
-
-        text = prompt(message);
-        if(text != null){
-            env.view!.addOperation(new TextPrompt(env, text.trim()));
-        }
-    }
-
-    return text;
-}
-
 export async function loadOperationsJSON(env: Env, data: any): Promise<Operation[]> {
     if(data == null || !Array.isArray(data.operations)
         || (data.version !== undefined && (typeof data.version !== "number" || !Number.isFinite(data.version) || data.version < 3))
@@ -303,11 +201,6 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
                 break;
             }
 
-            case "term": {
-                operation = makeClickTerm(env, opData.textBlock_id, opData.indexes);
-                break;
-            }
-
             case "tool": {
                 operation = new ToolSelection(env, opData.name);
                 break;
@@ -320,11 +213,6 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
 
             case "enum": {
                 operation = new EnumSelection(env, opData.value);
-                break;
-            }
-
-            case "text": {
-                operation = new TextPrompt(env, opData.text);
                 break;
             }
 

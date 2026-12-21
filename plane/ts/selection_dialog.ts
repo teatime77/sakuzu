@@ -4,24 +4,16 @@ import { assert, MyError, TT } from "@i18n";
 import type { UI } from "@layout";
 import { $dialog, $grid, $img, $label } from "@layout";
 import { enumToImgName } from "./deduction/reasons";
-import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
+import { AngleEqualityReason, LengthEqualityReason, ShapeEquationReason } from "./enums";
 import { EnumSelection, isEnumSelection } from "./operation";
 import { movePointerAndHighlight } from "./playback_context";
 import type { menuDialogType } from "./statement";
 
 export async function makeSelectionDlg(env: Env){
-    const data : [string, string, (typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType |
-        typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason)][] = [
+    const data : [string, string, (typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeEquationReason)][] = [
         [ TT("Reason for length equality"), "length-equality-reason", LengthEqualityReason ],
         [ TT("Reason for angle equality" ), "angle-equality-reason" , AngleEqualityReason ],
-        [ TT("Shape type"                ), "shape-type"            , ShapeType ],
-        [ TT("Reason for parallelogram"  ), "parallelogram-reason"  , ParallelogramReason ],
-        [ TT("Reason for rhombus"        ), "rhombus-reason"        , RhombusReason ],
-        [ TT("Reason for isosceles triangle"), "isosceles-triangle-reason", IsoscelesTriangleReason ],
-        [ TT("Reason for parallel"       ), "parallel-reason"       , ParallelReason ],
         [ TT("Equation derived from shapes" ), "shape-equation-reason"       , ShapeEquationReason ],
-        [ TT("Types of formula transformation"), "expr-transform-reason", ExprTransformReason ],
-        [ TT("Types of proposition"), "proposition-reason", PropositionReason ],
     ];
 
     const titles = data.map(x => x[0]);
@@ -42,7 +34,7 @@ export async function makeSelectionDlg(env: Env){
 
         for(const [key, value] of Object.entries(dic)){
             if (isNaN(Number(key))){
-                if(["none", "not_used"].includes(key)){
+                if(key == "none"){
                     continue;
                 }
 

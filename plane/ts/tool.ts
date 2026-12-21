@@ -1,111 +1,54 @@
 import type { Env } from "./env";
 /** 作図ツール、選択・解除・リセットと、使用するクラスの一覧。 */
-import { initHashTerm, setHashTerm, simplify } from "@algebra";
-import { assert, last, msg, MyError, permutation, TT, Vec2 } from "@i18n";
+import { simplify } from "@algebra";
+import { last, msg, MyError, permutation, TT, Vec2 } from "@i18n";
 import { fgColor, Grid } from "@layout";
-import type { App, Term } from "@parser";
-import { parseMath, RefVar, renderKatexSub } from "@parser";
+import type { App } from "@parser";
+import { RefVar } from "@parser";
 import { lastItem } from "./collections";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
-import { AngleEquality, makeAngleEqualityByAngleBisector, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByIsoscelesTriangleBaseAngles, makeAngleEqualityByParallelLines, makeAngleEqualityByParallelogramOppositeAngles, makeAngleEqualityBySimilarTriangles, makeAngleEqualityByVertical_angles } from "./deduction/angle_equality";
-import { ExprTransform, makeExprTransformByAddEquation, makeExprTransformByDividingEquation, makeExprTransformByEquality, makeExprTransformBySubstitution, makeExprTransformByTransposition } from "./deduction/expr_transform";
-import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByParallelLines, makeEqualLengthByParallelogramDiagonalBisection, makeEqualLengthByParallelogramOppositeSides, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
-import { makeParallelDetectorByCorrespondingAlternateAnglesEqual, makeParallelDetectorByParallelogram, makeParallelDetectorBySupplementaryAngles, ParallelDetector } from "./deduction/parallel_detector";
-import { makeEquationProposition, makeShapeProposition, Proposition } from "./deduction/proposition";
-import type { TriangleQuadrilateralDetector } from "./deduction/quadrilateral";
-import { makeQuadrilateralClassifier, ParallelogramClassifier, RhombusClassifier } from "./deduction/quadrilateral";
-import { enumToImgName } from "./deduction/reasons";
+import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
+import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
 import { makeShapeEquation, ShapeEquation } from "./deduction/shape_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
-import { makeIsoscelesTriangleDetector, TriangleDetector } from "./deduction/triangle_detector";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, DimensionLine, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
 import { showPrompt } from "./dom";
-import { AngleEqualityReason, ExprTransformReason, IsoscelesTriangleReason, LengthEqualityReason, LineKind, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeMode, ShapeType } from "./enums";
+import { AngleEqualityReason, LengthEqualityReason, LineKind, ShapeEquationReason, ShapeMode } from "./enums";
 import type { EquationTextBlock } from "./equation_text";
-import { AngleBisector, ArcArcIntersection, CircleCircleTangent, CirclePointTangent, FootOfPerpendicular, LineArcIntersection, LineLineIntersection, Midpoint, Motion, PerpendicularLine } from "./geometry";
+import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "./geometry";
 import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "./geometry_math";
-import { toClockwisePoints } from "./geometry_order";
-import type { MathEntity, TermRect } from "./json";
+import type { MathEntity } from "./json";
 import { TextBlock } from "./json";
-import { inputTextPrompt, isClickShape, isToolSelection, ToolSelection } from "./operation";
+import { isClickShape, isToolSelection, ToolSelection } from "./operation";
 import { propertyServices } from "./property_context";
 import { addShapeSetRelations, addSupplementaryAngles, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "./relations";
 import { showMenu } from "./selection_dialog";
-import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, Circle, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Quadrilateral, Shape, Triangle } from "./shape";
+import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, Triangle } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { sortShape } from "./shape_order";
-import { Assumption, Statement } from "./statement";
-import type { IShapesSelector } from "./tool_context";
+import { Statement } from "./statement";
 import { makeToolByType, setToolList } from "./tool_context";
 import type { View } from "./view";
 export function isShapeEquationBuilder(obj : any) : obj is ShapeEquationBuilder {
     return obj instanceof ShapeEquationBuilder;
 }
 
-export function isExprTransformBuilder(obj : any) : obj is ExprTransformBuilder {
-    return obj instanceof ExprTransformBuilder;
-}
-
 export function isMotionBuilder(obj : any) : obj is MotionBuilder {
     return obj instanceof MotionBuilder;
 }
 
-abstract class shapesSelector implements IShapesSelector{
-    numShapes : number;
-    shapes     : Shape[] = [];
-
-    constructor(readonly env: Env, numShapes : number){
-        this.numShapes = numShapes;
-    }
-
-    abstract isInstanceof(shape : Shape | undefined) : boolean;
-
-    clear() : void {
-        this.shapes = [];
-    }
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.isInstanceof(shape)){
-            this.shapes.push(shape as Shape);
-        }
-    }
-
-    drawTool(view : View){
-        this.shapes.forEach(x => x.draw());
-    }
-
-    done() : boolean {
-        return this.shapes.length == this.numShapes;
-    }
-}
-
-export class LinesSelector extends shapesSelector {
-    isInstanceof(shape : Shape | undefined) : boolean {
-        return  isAbstractLine(shape);
-    }
-}
-
-export class CircleArcsSelector extends shapesSelector {
-    isInstanceof(shape : Shape | undefined) : boolean {
-        return  isCircleArc(shape);
-    }
-}
-
-export class PolygonsSelector {
-    numVertices : number;
+class TriangleSelector {
     points  : Point[] = [];
-    polygon? : Polygon;
+    triangle? : Triangle;
 
-    constructor(readonly env: Env, numVertices : number){
-        this.numVertices = numVertices;
-    }
+    constructor(readonly env: Env) {}
 
     clear(){
         this.points    = [];
-        this.polygon  = undefined;
+        this.triangle = undefined;
     }
 
     async click(view : View, position : Vec2, shape : Shape | undefined){
@@ -113,24 +56,8 @@ export class PolygonsSelector {
             shape.setMode(ShapeMode.depend);
 
             this.points.push(shape);
-            if(this.points.length == this.numVertices){
-
-                if(this.numVertices == 3){
-
-                    this.polygon = new Triangle(this.env, {
-                        points : this.points,
-                        lines : []
-                    });
-                }
-                else if(this.numVertices == 4){
-                    this.polygon = new Quadrilateral(this.env, {
-                        points : this.points,
-                        lines : []
-                    });
-                }
-                else{
-                    throw new MyError();
-                }
+            if(this.points.length == 3){
+                this.triangle = new Triangle(this.env, { points: this.points, lines: [] });
             }
         }
     }
@@ -140,21 +67,17 @@ export class PolygonsSelector {
     }
 
     done() : boolean {
-        return this.polygon != undefined;
+        return this.triangle != undefined;
     }
 }
 
 export class TrianglePairSelector {
-    selector: PolygonsSelector;
+    selector: TriangleSelector;
     triangleA? : Triangle;
     triangleB? : Triangle;
 
     constructor(readonly env: Env){
-        this.selector = new PolygonsSelector(env, 3);
-    }
-
-    triangles() : [Triangle, Triangle] {
-        return [ this.triangleA!, this.triangleB! ];
+        this.selector = new TriangleSelector(env);
     }
 
     clear(){
@@ -166,13 +89,13 @@ export class TrianglePairSelector {
     async click(view : View, position : Vec2, shape : Shape | undefined){
         this.selector.click(view, position, shape);
         if(this.selector.done()){
-            this.selector.polygon!.setMode(ShapeMode.depend);
+            this.selector.triangle!.setMode(ShapeMode.depend);
             if(this.triangleA == undefined){
-                this.triangleA = this.selector.polygon as Triangle;
+                this.triangleA = this.selector.triangle;
             }
             else{
 
-                this.triangleB = this.selector.polygon as Triangle;
+                this.triangleB = this.selector.triangle;
             }
 
             this.selector.clear();
@@ -188,12 +111,6 @@ export class TrianglePairSelector {
         [this.triangleA, this.triangleB].filter(x => x != undefined).forEach(x => x.draw());
     }
 
-}
-
-export class QuadrilateralSelector extends PolygonsSelector {
-    constructor(env: Env){
-        super(env, 4);
-    }
 }
 
 export class Builder {
@@ -425,40 +342,6 @@ export class PointBuilder extends Builder {
             addShapeSetRelations(view, new_point);
 
             this.resetTool(new_point);
-        }
-    }
-}
-
-export class MidpointBuilder extends Builder {
-    pointA : Point | undefined;
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.pointA == undefined){
-
-            if( isPoint(shape)){
-                this.pointA = shape;
-                this.pointA.setMode(ShapeMode.depend);
-            }
-        }
-        else if( isPoint(shape)){
-            const mid_point = new Midpoint(this.env,  { position:Vec2.zero(), pointA : this.pointA, pointB : shape  } );
-
-            const lengthSymbolA = new LengthSymbol(this.env, {pointA : this.pointA, pointB : mid_point, lengthKind : 0});
-            const lengthSymbolB = new LengthSymbol(this.env, {pointA : mid_point  , pointB : shape    , lengthKind : 0});
-
-            const lengthEquality = new LengthEquality(this.env, {
-                reason : LengthEqualityReason.midpoint,
-                auxiliaryShapes : [ mid_point ],
-                shapes : [ lengthSymbolA, lengthSymbolB ]
-            });
-
-            addShapeSetRelations(view, mid_point);
-            addShapeSetRelations(view, lengthSymbolA);
-            addShapeSetRelations(view, lengthSymbolB);
-            addShapeSetRelations(view, lengthEquality);
-
-            this.pointA      = undefined;
-            this.resetTool(mid_point);
         }
     }
 }
@@ -872,36 +755,6 @@ export class ParallelLineBuilder extends Builder {
             this.resetTool(parallel_line);
         }
     }
-
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-    }
-}
-
-export class PerpendicularBuilder extends Builder {
-    point : Point | undefined;
-    line  : AbstractLine | undefined;
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.point == undefined &&  isPoint(shape)){
-            this.point  = this.makePointOnClick(view, position, shape);
-            this.point.setMode(ShapeMode.depend);
-        }
-        else if( isAbstractLine(shape)){
-            this.line = shape;
-        }
-
-        if(this.point != undefined && this.line != undefined){
-
-            const foot  = Point__fromArgs(this.env, Vec2.nan());
-            const perpendicular = new FootOfPerpendicular(this.env, { lineKind : 3, pointA : this.point, line : this.line, foot });
-            addShapeSetRelations(view, perpendicular);
-
-            this.point = undefined;
-            this.line  = undefined;
-
-            this.resetTool(perpendicular);
-    }
-    }
 }
 
 export class PerpendicularLineBuilder extends Builder {
@@ -989,53 +842,7 @@ export class IntersectionBuilder extends Builder {
     }
 }
 
-export class CirclePointTangentBuilder extends Builder {
-    circle : Circle | undefined;
-    point  : Point  | undefined;
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape instanceof Circle){
-
-            this.circle = shape;
-        }
-
-        if(shape instanceof Point){
-            this.point = this.makePointOnClick(view, position, shape);
-        }
-
-        if(this.circle != undefined && this.point != undefined){
-
-            const tangent = new CirclePointTangent(this.env,  { circle : this.circle, point : this.point });
-            addShapeSetRelations(view, tangent);
-
-            this.circle = undefined;
-            this.point  = undefined;
-            this.resetTool(tangent);
-        }
-    }
-}
-
-export class CircleCircleTangentBuilder extends Builder {
-    circle : Circle | undefined;
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape instanceof Circle){
-
-            if(this.circle == undefined){
-                this.circle = shape;
-            }
-            else{
-                const tangent = new CircleCircleTangent(this.env,  { circle1 : this.circle, circle2 : shape });
-                addShapeSetRelations(view, tangent);
-
-                this.circle = undefined;
-                this.resetTool(tangent);
-            }
-        }
-    }
-}
-
-abstract class AbstractAngleBuilder extends Builder {
+export class AngleBuilder extends Builder {
     line1 : AbstractLine | undefined;
     pos1  : Vec2 | undefined;
 
@@ -1063,47 +870,20 @@ abstract class AbstractAngleBuilder extends Builder {
                 const directionA = Math.sign(pos1.sub(common_point.position).dot(lineA.e));
                 const directionB = Math.sign(pos2.sub(common_point.position).dot(lineB.e));
 
-                let target : Angle | AngleBisector;
-
-                if(this instanceof AngleBuilder){
-
-                    let angleMark = 1;
-                    if(isPerpendicular(this.env, lineA, lineB)){
-                        angleMark = NotationState.Angle__RightAngleMark;
-                    }
-
-                    target = new Angle(this.env, { angleMark, lineA, directionA, lineB, directionB });
-                    target.calc();
-
-                    addShapeSetRelations(view, target);
+                let angleMark = 1;
+                if(isPerpendicular(this.env, lineA, lineB)){
+                    angleMark = NotationState.Angle__RightAngleMark;
                 }
-                else{
 
-                    target = new AngleBisector(this.env, { lineKind : 0, lineA, directionA, lineB, directionB });
-
-                    addShapeSetRelations(view, target);
-
-                    const angleA = new Angle(this.env, { angleMark : 1, lineA, directionA, lineB : target, directionB : 1 });
-                    const angleB = new Angle(this.env, { angleMark : 1, lineA : target, directionA : 1, lineB, directionB });
-
-                    const angleEquality = makeAngleEqualityByAngleBisector(this.env, angleA, angleB, target);
-
-                    addShapeSetRelations(view, angleA);
-                    addShapeSetRelations(view, angleB);
-                    addShapeSetRelations(view, angleEquality);
-                }
+                const target = new Angle(this.env, { angleMark, lineA, directionA, lineB, directionB });
+                target.calc();
+                addShapeSetRelations(view, target);
 
                 this.line1 = undefined;
                 this.resetTool(target);
             }
         }
     }
-}
-
-export class AngleBuilder extends AbstractAngleBuilder {
-}
-
-export class AngleBisectorBuilder extends AbstractAngleBuilder {
 }
 
 export class DimensionLineBuilder extends Builder {
@@ -1201,24 +981,6 @@ export class TextBlockBuilder extends Builder {
 
         addShapeSetRelations(view, text_block);
         this.resetTool(text_block);
-    }
-}
-
-export class AssumptionBuilder extends Builder {
-    async init(){
-        const view = this.env.view!;
-
-        const mathText = inputTextPrompt(this.env, TT("Enter a mathematical expression."));
-        if(mathText == null){
-            Builder__cancelTool(this.env);
-        }
-        else{
-            const equation = parseMath(mathText) as App;
-
-            let assumption : Assumption;
-            assumption = new Assumption(this.env, {equation});
-            addShapeSetRelations(view, assumption);
-        }
     }
 }
 
@@ -1322,9 +1084,6 @@ abstract class TriangleCongruenceSimilarityBuilder extends Builder {
 }
 
 export class TriangleCongruenceBuilder extends TriangleCongruenceSimilarityBuilder {
-    constructor(env: Env, triangleCongruence? : TriangleCongruence){
-        super(env);
-    }
 
     makeTriangleCongruenceSimilarity(A : Triangle, B : Triangle) : Statement | undefined {
         return makeTriangleCongruence(this.env, A, B);
@@ -1332,9 +1091,6 @@ export class TriangleCongruenceBuilder extends TriangleCongruenceSimilarityBuild
 }
 
 export class TriangleSimilarityBuilder extends TriangleCongruenceSimilarityBuilder {
-    constructor(env: Env, triangleSimilarity? : TriangleSimilarity){
-        super(env);
-    }
 
     makeTriangleCongruenceSimilarity(A : Triangle, B : Triangle) : Statement | undefined {
         return makeTriangleSimilarity(this.env, A, B);
@@ -1345,12 +1101,6 @@ export class LengthEqualityBuilder extends Builder {
     lengthSymbolA? : LengthSymbol;
     lengthSymbolB? : LengthSymbol;
     lengthEqualityReason : LengthEqualityReason | undefined;
-
-    trianglePairSelector : TrianglePairSelector | undefined;
-
-    constructor(env: Env, lengthEquality? : LengthEquality){
-        super(env);
-    }
 
     async init(){
         this.lengthEqualityReason = await showMenu(this.env, LengthEqualityReason);
@@ -1381,24 +1131,13 @@ export class LengthEqualityBuilder extends Builder {
                 case LengthEqualityReason.common_circle:
                     showPrompt(this.env, TT("click the common circle."));
                     break;
-                case LengthEqualityReason.parallel_lines_distance:
-                    this.env.linesSelector_2.clear();
-                    showPrompt(this.env, TT("click two parallel lines."));
-                    break;
                 case LengthEqualityReason.congruent_triangles:
                     lengthEquality = makeEqualLengthByCongruentTriangles(this.env, this.lengthSymbolA, this.lengthSymbolB);
-                    break;
-                case LengthEqualityReason.parallelogram_opposite_sides:
-                    lengthEquality = makeEqualLengthByParallelogramOppositeSides(this.env, this.lengthSymbolA, this.lengthSymbolB);
-                    break;
-                case LengthEqualityReason.parallelogram_diagonal_bisection:
-                    lengthEquality = makeEqualLengthByParallelogramDiagonalBisection(this.env, this.lengthSymbolA, this.lengthSymbolB);
                     break;
                 case LengthEqualityReason.equivalence_class:
                     lengthEquality = makeEqualLengthByEquivalenceClass(this.env, this.lengthSymbolA, this.lengthSymbolB);
                     break;
 
-                case LengthEqualityReason.not_used:
                 default:
                     throw new MyError();
                 }
@@ -1416,19 +1155,7 @@ export class LengthEqualityBuilder extends Builder {
                     lengthEquality = makeEqualLengthByCommonCircle(this.env, this.lengthSymbolA, this.lengthSymbolB, shape);
                 }
                 break;
-            case LengthEqualityReason.parallel_lines_distance:
-                this.env.linesSelector_2.click(view, position, shape);
-                if(this.env.linesSelector_2.done()){
-                    lengthEquality = makeEqualLengthByParallelLines(this.env, this.lengthSymbolA, this.lengthSymbolB, this.env.linesSelector_2.shapes as AbstractLine[]);
-                    this.env.linesSelector_2.clear();
-                }
-                break;
-            // case LengthEqualityReason.circle_by_radius:
             case LengthEqualityReason.congruent_triangles:
-                break;
-            case LengthEqualityReason.parallelogram_opposite_sides:
-                break;
-            case LengthEqualityReason.parallelogram_diagonal_bisection:
                 break;
             default:
                 throw new MyError();
@@ -1441,25 +1168,12 @@ export class LengthEqualityBuilder extends Builder {
             this.clear();
         }
     }
-
-    drawTool(view : View){
-        if(this.trianglePairSelector != undefined){
-
-            this.trianglePairSelector.drawTool(view);
-        }
-    }
 }
 
 export class AngleEqualityBuilder extends Builder {
     angleA? : Angle;
     angleB? : Angle;
     angleEqualityReason : AngleEqualityReason = AngleEqualityReason.none;
-
-    trianglePairSelector : TrianglePairSelector | undefined;
-
-    constructor(env: Env, angleEquality? : AngleEquality){
-        super(env);
-    }
 
     async init(){
         this.angleEqualityReason = await showMenu(this.env, AngleEqualityReason);
@@ -1469,7 +1183,6 @@ export class AngleEqualityBuilder extends Builder {
         this.angleA = undefined;
         this.angleB = undefined;
         this.angleEqualityReason = AngleEqualityReason.none;
-        this.trianglePairSelector = undefined;
     }
 
     async click(view : View, position : Vec2, shape : Shape | undefined){
@@ -1487,25 +1200,11 @@ export class AngleEqualityBuilder extends Builder {
                     shape.setMode(ShapeMode.depend);
 
                     switch(this.angleEqualityReason){
-                    case AngleEqualityReason.vertical_angles:
-                        angleEquality = makeAngleEqualityByVertical_angles(this.env, this.angleA, this.angleB);
-                        break;
-                    case AngleEqualityReason.parallel_line_angles:
-                        angleEquality = makeAngleEqualityByParallelLines(this.env, this.angleA, this.angleB);
-                        break;
-                    case AngleEqualityReason.angle_bisector:
-                        break;
                     case AngleEqualityReason.congruent_triangles:
                         angleEquality = makeAngleEqualityByCongruentTriangles(this.env, this.angleA, this.angleB);
                         break;
-                    case AngleEqualityReason.parallelogram_opposite_angles:
-                        this.env.quadrilateralSelector.clear();
-                        break;
                     case AngleEqualityReason.similar_triangles:
                         angleEquality = makeAngleEqualityBySimilarTriangles(this.env, this.angleA, this.angleB);
-                        break;
-                    case AngleEqualityReason.isosceles_triangle_base_angles:
-                        angleEquality = makeAngleEqualityByIsoscelesTriangleBaseAngles(this.env, this.angleA, this.angleB);
                         break;
                     default:
                         throw new MyError();
@@ -1516,24 +1215,7 @@ export class AngleEqualityBuilder extends Builder {
         else{
 
             switch(this.angleEqualityReason){
-            case AngleEqualityReason.vertical_angles:
-                break;
-
-            case AngleEqualityReason.parallel_line_angles:
-                break;
-
-            case AngleEqualityReason.angle_bisector:
-                break;
-
             case AngleEqualityReason.congruent_triangles:
-                break;
-
-            case AngleEqualityReason.parallelogram_opposite_angles:
-                this.env.quadrilateralSelector.click(view, position, shape);
-                if(this.env.quadrilateralSelector.done()){
-                    const parallelogram = this.env.quadrilateralSelector.polygon as Quadrilateral;
-                    angleEquality = makeAngleEqualityByParallelogramOppositeAngles(this.env, this.angleA, this.angleB, parallelogram);
-                }
                 break;
 
             case AngleEqualityReason.similar_triangles:
@@ -1549,75 +1231,6 @@ export class AngleEqualityBuilder extends Builder {
             addShapeSetRelations(view, angleEquality);
             this.resetTool(angleEquality);
 
-            this.clear();
-        }
-    }
-
-    drawTool(view : View){
-        if(this.trianglePairSelector != undefined){
-
-            this.trianglePairSelector.drawTool(view);
-        }
-    }
-}
-
-export class ParallelDetectorBuilder extends Builder {
-    parallelReason? : ParallelReason;
-    lineA? : AbstractLine;
-    angles : Angle[] = [];
-
-    async init(){
-        this.parallelReason = await showMenu(this.env, ParallelReason);
-    }
-
-    clear(){
-        this.lineA = undefined;
-        this.angles = [];
-    }
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        let detector : ParallelDetector | undefined;
-
-        switch(this.parallelReason){
-        case ParallelReason.parallelogram:
-            if(shape instanceof AbstractLine){
-                if(this.lineA == undefined){
-                    this.lineA = shape;
-                    shape.setMode(ShapeMode.depend);
-                }
-                else{
-                    shape.setMode(ShapeMode.depend);
-
-                    detector = makeParallelDetectorByParallelogram(this.env, this.lineA, shape);
-                }
-            }
-            break;
-
-        case ParallelReason.corresponding_angles_or_alternate_angles_are_equal:
-        case ParallelReason.supplementary_angles:
-            if(shape instanceof Angle){
-                this.angles.push(shape);
-                shape.setMode(ShapeMode.depend);
-
-                if(this.angles.length == 2){
-
-                    if(this.parallelReason == ParallelReason.corresponding_angles_or_alternate_angles_are_equal){
-                        detector = makeParallelDetectorByCorrespondingAlternateAnglesEqual(this.env, this.angles[0], this.angles[1]);
-                    }
-                    else{
-                        detector = makeParallelDetectorBySupplementaryAngles(this.env, this.angles[0], this.angles[1]);
-                    }
-                }
-            }
-            break;
-
-        default:
-            throw new MyError();
-        }
-
-        if(detector != undefined){
-            addShapeSetRelations(view, detector);
-            this.resetTool(detector);
             this.clear();
         }
     }
@@ -1711,68 +1324,6 @@ export class ParallelConstraintBuilder extends ParallelPerpendicularLineBuilder 
 }
 
 export class PerpendicularConstraintBuilder extends ParallelPerpendicularLineBuilder {
-}
-
-abstract class ClassifierBuilder extends Builder {
-}
-
-export class QuadrilateralClassifierBuilder extends ClassifierBuilder {
-    shapeType! : ShapeType;
-    reason : ParallelogramReason | RhombusReason | IsoscelesTriangleReason | undefined;
-    points : Point[] = [];
-
-    async init(){
-        this.shapeType = await showMenu(this.env, ShapeType);
-
-        switch(this.shapeType){
-        case ShapeType.parallelogram:
-            this.reason = await showMenu(this.env, ParallelogramReason);
-            break;
-
-        case ShapeType.rhombus:
-            this.reason = await showMenu(this.env, RhombusReason);
-            break;
-
-        case ShapeType.isosceles_triangle:
-            this.reason = await showMenu(this.env, IsoscelesTriangleReason);
-            break;
-
-        default:
-            throw new MyError();
-        }
-    }
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape instanceof Point){
-            this.points.push(shape);
-            shape.setMode(ShapeMode.depend);
-            const num_points = (this.shapeType == ShapeType.isosceles_triangle ? 3 : 4);
-            if(this.points.length == num_points){
-
-                // msg(`reason:[${reason}]`);
-
-                const points = toClockwisePoints(this.points);
-
-                let detector : TriangleQuadrilateralDetector | undefined;
-                if(this.shapeType == ShapeType.isosceles_triangle){
-
-                    detector = makeIsoscelesTriangleDetector(this.env, points, this.reason as IsoscelesTriangleReason);
-                }
-                else{
-
-                    detector = makeQuadrilateralClassifier(this.env, points, this.reason as ParallelogramReason | RhombusReason);
-                }
-
-                if(detector != undefined){
-
-                    addShapeSetRelations(view, detector);
-                    this.resetTool(detector);
-                }
-
-                this.points = [];
-            }
-        }
-    }
 }
 
 function checkSupplementaryAngles(env: Env, root : App){
@@ -1879,237 +1430,6 @@ export class ShapeEquationBuilder extends Builder {
     }
 }
 
-export class ExprTransformBuilder extends Builder {
-    reason : ExprTransformReason = ExprTransformReason.none;
-    terms : Term[] = [];
-    textBlocks : TextBlock[] = [];
-    mathText : string | null = null;
-    root : App | undefined;
-    shift : number = 0;
-
-    async init(){
-        this.reason  = await showMenu(this.env, ExprTransformReason);
-    }
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        // msg(`click eq ${this.terms.length}`);
-    }
-
-    async dblclick(view : View, position : Vec2, shape : Shape | undefined){
-        msg(`dblclick eq ${this.terms.length}`);
-    }
-
-    async termClick(term : Term, textBlock : TextBlock){
-        // msg(`term click ${this.terms.length}`);
-
-        if(! this.terms.includes(term)){
-            this.terms.push(term);
-            this.textBlocks.push(textBlock);
-
-            if(this.reason == ExprTransformReason.dividing_equation){
-                assert(term.isRootEq());
-                this.root = term as App;
-
-                this.mathText = inputTextPrompt(this.env, TT("Enter a mathematical expression."));
-                if(this.mathText == null){
-                    Builder__cancelTool(this.env);
-                }
-                else{
-                    await this.finish(this.env.view!);
-                }
-            }
-            else if(this.reason == ExprTransformReason.arg_shift){
-                term.colorName = "blue";
-                renderKatexSub(textBlock.div, term.getRoot().tex());
-            }
-        }
-    }
-
-    getDstTermRect(termRects : TermRect[], srcTermRect : TermRect) : TermRect {
-        if(this.reason == ExprTransformReason.add_equation){
-            for(let term = srcTermRect.term; term.parent != null; term = term.parent){
-                if(term.parent.isEq()){
-
-                    const dstTermRect = termRects.find(x => x.term == term);
-                    if(dstTermRect == undefined){
-                        throw new MyError();
-                    }
-
-                    dstTermRect.span.style.backgroundColor = "blue";
-
-                    return dstTermRect;
-                }
-            }
-
-            throw new MyError();
-        }
-        else if(this.reason == ExprTransformReason.dividing_equation){
-            const root = srcTermRect.term.getRoot();
-            const dstTermRect = termRects.find(x => x.term == root);
-            if(dstTermRect == undefined){
-                throw new MyError();
-            }
-            dstTermRect.span.style.backgroundColor = "blue";
-
-            return dstTermRect;
-        }
-        else if(this.reason == ExprTransformReason.substitution){
-            let dstTermRect : TermRect | undefined;
-
-            if(this.terms.length == 0){
-                const side = srcTermRect.term.getEqSide();
-                if(side != null){
-
-                    dstTermRect = termRects.find(x => x.term == side);
-                }
-            }
-            else{
-                const src_term = this.terms[0];
-                initHashTerm();
-                setHashTerm([], src_term);
-                for(let dst_term : Term = srcTermRect.term; dst_term.parent != null; dst_term = dst_term.parent){
-                    setHashTerm([], dst_term);
-                    if(src_term.hash == dst_term.hash){
-
-                        dstTermRect = termRects.find(x => x.term == dst_term);
-                        if(dstTermRect != undefined){
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if(dstTermRect != undefined){
-                dstTermRect.span.style.backgroundColor = "blue";
-
-                return dstTermRect;
-            }
-
-            throw new MyError();
-        }
-        else{
-            srcTermRect.span.style.backgroundColor = "blue";
-            return srcTermRect;
-        }
-    }
-
-    async finish(view : View){
-        // msg(`finish terms ${this.terms.length}`);
-
-        const speech = this.env.createSpeech();
-        let exprTransform : ExprTransform | undefined;
-
-        msg(`expr:${enumToImgName.get(this.reason)}`)
-        this.terms.forEach(x => msg(`${x.getRoot().str()}[${x.str()}]`));
-        switch(this.reason){
-        case ExprTransformReason.transposition:
-            // msg("Expr-Transform-Reason.transposition");
-            if(this.terms.length == 1){
-                exprTransform = await makeExprTransformByTransposition(this.env, this.terms[0], this.textBlocks[0], speech);
-            }
-            else{
-                throw new MyError(`terms length != 1`);
-            }
-            break;
-
-        case ExprTransformReason.equality:
-            // msg("Expr-Transform-Reason.equality");
-            if(2 <= this.terms.length){
-                exprTransform = await makeExprTransformByEquality(this.env, this.terms, this.textBlocks, speech);
-            }
-            else{
-                throw new MyError(`terms length < 2`);
-            }
-            break;
-
-        case ExprTransformReason.add_equation:
-            // msg("Expr-Transform-Reason.add-equation");
-            exprTransform = await makeExprTransformByAddEquation(this.env, this.terms, this.textBlocks, speech);
-            break;
-
-        case ExprTransformReason.substitution:
-            // msg("Expr-Transform-Reason.substitution");
-            exprTransform = await makeExprTransformBySubstitution(this.env, this.terms, this.textBlocks, speech);
-            break;
-
-        case ExprTransformReason.dividing_equation:
-            // msg("Expr-Transform-Reason.dividing-equation");
-            assert(this.textBlocks.length == 1);
-            exprTransform = await makeExprTransformByDividingEquation(this.env, this.root!, this.mathText!, this.textBlocks[0], speech);
-            break;
-
-        case ExprTransformReason.arg_shift:
-            // msg("ExprTransformReason.arg_shift");
-            throw new MyError();
-        }
-
-        if(exprTransform != undefined){
-            msg(`result:${exprTransform.equation.str()}`);
-
-            addShapeSetRelations(view, exprTransform);
-            this.resetTool(exprTransform);
-
-            await simplifyEquationTextBlock(this.env, exprTransform);
-        }
-    }
-}
-
-export class PropositionBuilder extends Builder {
-    reason : PropositionReason = PropositionReason.none;
-    shapes : (Angle | LengthSymbol)[] = [];
-
-    async init(){
-        this.reason  = await showMenu(this.env, PropositionReason);
-    }
-
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape == undefined || this.shapes.includes(shape as any)){
-            return;
-        }
-
-        switch(this.reason){
-        case PropositionReason.angle_equality:
-        case PropositionReason.length_equality:
-            if( this.reason == PropositionReason.angle_equality  && shape instanceof Angle ||
-                this.reason == PropositionReason.length_equality && shape instanceof LengthSymbol){
-
-                this.shapes.push(shape);
-                shape.setMode(ShapeMode.depend);
-
-                if(this.shapes.length == 2){
-                    const proposition = makeShapeProposition(this.env, this.reason, this.shapes);
-                    addShapeSetRelations(view, proposition);
-                    this.resetTool(proposition);
-                }
-            }
-            break;
-
-        case PropositionReason.equation:{
-                const mathText = inputTextPrompt(this.env, TT("Enter a mathematical expression."));
-                if(mathText == null){
-                    Builder__cancelTool(this.env);
-                }
-                else{
-                    const proposition = makeEquationProposition(this.env, this.reason, mathText);
-                    if(proposition != undefined){
-                        addShapeSetRelations(view, proposition);
-                        this.resetTool(proposition);
-
-                        await simplifyEquationTextBlock(this.env, proposition);
-                        return;
-                    }
-                }
-
-                Builder__cancelTool(this.env);
-            }
-            throw new MyError();
-
-        default:
-            throw new MyError();
-        }
-    }
-}
-
 export class MotionBuilder extends SelectionTool {
     animation : Motion;
 
@@ -2139,18 +1459,6 @@ export async function Builder__builderResetTool(env: Env, view : View){
     await Builder__setToolByName(env, env.tool.Builder__toolName!, false);
 }
 
-export function Builder__cancelTool(env: Env){
-    const view = env.view!;
-    while(view.operations.length != 0){
-        const last_operation = lastItem(view.operations);
-        if( isToolSelection(last_operation)){
-            msg(`cancel tool:${last_operation.toolName}`);
-            break;
-        }
-        view.operations.pop();
-    }
-}
-
 export async function Builder__setToolByName(env: Env, tool_name : string, record_operation : boolean){
     env.tool.Builder__toolName = tool_name;
     env.tool.Builder__tool = makeToolByType(env, tool_name);
@@ -2171,12 +1479,12 @@ export function Builder__setToolByShape(env: Env, shape : Statement) : void {
     if( isTriangleCongruence(shape)){
 
         msg("set Triangle Congruence Builder");
-        env.tool.Builder__tool = new TriangleCongruenceBuilder(env, shape);
+        env.tool.Builder__tool = new TriangleCongruenceBuilder(env);
     }
     else if( isLengthEquality(shape)){
 
         msg("set Equal Length Builder");
-        env.tool.Builder__tool = new LengthEqualityBuilder(env, shape);
+        env.tool.Builder__tool = new LengthEqualityBuilder(env);
     }
     else{
 
@@ -2188,14 +1496,11 @@ export function Builder__setToolByShape(env: Env, shape : Statement) : void {
 const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ SelectionTool             , "selection"          , TT("selection")          , [  ] ],
     [ PointBuilder              , "point"              , TT("point")              , [ Point ] ],
-    [ MidpointBuilder           , "mid_point"          , TT("mid point")          , [ Midpoint ] ],
     [ IntersectionBuilder       , "intersection"       , TT("intersection")       , [ LineLineIntersection, LineArcIntersection, ArcArcIntersection ] ],
     [ LineSegmentBuilder        , "line_segment"       , TT("line segment")       , [ LineByPoints ] ],
     [ PolygonBuilder            , "polygon"            , TT("polygon")            , [ Polygon ] ],
-    [ PerpendicularBuilder      , "perpendicular"      , TT("perpendicular")      , [ FootOfPerpendicular ] ],
     [ PerpendicularLineBuilder  , "perpendicular_line" , TT("perpendicular")      , [ PerpendicularLine ] ],
     [ ParallelLineBuilder       , "parallel_line"      , TT("parallel line")      , [ ParallelLine ] ],
-    [ AngleBisectorBuilder      , "angle_bisector"     , TT("angle bisector")     , [ AngleBisector ]],
     [ CircleByPointBuilder      , "circle_by_point"    , TT("circle by point")    , [ CircleByPoint ] ],
     [ CircleByRadiusBuilder     , "circle_by_radius"   , TT("circle by radius")   , [ CircleByRadius ] ],
     [ ArcByPointBuilder         , "arc_by_point"       , TT("arc by point")       , [ ArcByPoint ] ],
@@ -2206,23 +1511,16 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ TriangleSimilarityBuilder , "triangle_similarity", TT("triangle similarity"), [ TriangleSimilarity ] ],
     [ LengthEqualityBuilder     , "equal_length"       , TT("equal length")       , [ LengthEquality ] ],
     [ AngleEqualityBuilder      , "equal_angle"        , TT("equal angle")        , [ AngleEquality ] ],
-    [ ParallelDetectorBuilder   , "parallel_detector"  , TT("parallel detector")  , [ ParallelDetector ] ],
     [ EqualityConstraintBuilder , "equality_constraint", TT("equality constraint"), [ LengthEqualityConstraint, AngleEqualityConstraint ] ],
-    [ AssumptionBuilder         , "assumption"         , TT("assumption")         , [ Assumption ] ],
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
-    [ QuadrilateralClassifierBuilder, "quadrilateral_classifier", TT("quadrilateral classifier"), [ ParallelogramClassifier, RhombusClassifier, TriangleDetector ]],
     [ ShapeEquationBuilder      , "shape_equation"     , TT("shape equation")     , [ ShapeEquation ] ],
-    [ ExprTransformBuilder      , "expr_transform"     , TT("expression transformation"), [ ExprTransform ] ],
-    [ PropositionBuilder        , "proposition"        , TT("proposition")        , [ Proposition ] ],
     [ TextBlockBuilder          , "text"               , TT("text")               , [ TextBlock ] ],
 ];
 
 const edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ RangeTool                 , "range"              , TT("range")              , [  ] ],
     [ EllipseBuilder            , "ellipse"            , TT("ellipse")            , [ Ellipse ] ],
-    [ CirclePointTangentBuilder , "tangent_point"      , TT("tangent point")      , [ CirclePointTangent ] ],
-    [ CircleCircleTangentBuilder, "tangent_circles"    , TT("tangent circles")    , [ CircleCircleTangent ] ],
     [ DimensionLineBuilder      , "dimension_line"     , TT("dimension line")     , [ DimensionLine ] ],
     [ StatementBuilder          , "statement"          , TT("statement")          , [ Statement ] ],
     [ MotionBuilder             , "animation"          , TT("animation")          , [ Motion ] ],

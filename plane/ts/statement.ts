@@ -2,14 +2,10 @@ import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
 import { LaTeXBox } from "@layout";
-import type { App } from "@parser";
 import { getModeColor } from "./display_settings";
-import type { ExprTransformReason, IsoscelesTriangleReason, ParallelogramReason, ParallelReason, PropositionReason, RhombusReason, ShapeEquationReason, ShapeType } from "./enums";
+import type { ShapeEquationReason } from "./enums";
 import { AngleEqualityReason, LengthEqualityReason, ShapeMode } from "./enums";
-import type { EquationTextBlock } from "./equation_text";
-import { makeEquationTextBlock } from "./equation_text";
-import type { TextBlock } from "./json";
-import { MathEntity } from "./json";
+import type { MathEntity } from "./json";
 import { showAuxiliaryShapes, speakReason } from "./narration";
 import { Shape, Triangle } from "./shape";
 import type { StatementBuilder } from "./tool";
@@ -17,36 +13,7 @@ export function isStatement(obj : any) : obj is Statement {
     return obj instanceof Statement;
 }
 
-export function isAssumption(obj : any) : obj is Assumption {
-    return obj instanceof Assumption;
-}
-
-export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeType |
-typeof ParallelogramReason | typeof RhombusReason | typeof IsoscelesTriangleReason | typeof ParallelReason | typeof ShapeEquationReason | typeof ExprTransformReason | typeof PropositionReason;
-
-export class Assumption extends MathEntity implements EquationTextBlock {
-    equation  : App;
-    textBlock : TextBlock;
-
-    constructor(env: Env, obj : { equation : App } ){
-        super(env, obj);
-
-        this.equation = obj.equation;
-        this.textBlock = makeEquationTextBlock(env, this, this.equation);
-    }
-
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        if(this.textBlock != undefined){
-            shapes.push(this.textBlock!);
-        }
-    }
-
-    reading() : Reading {
-        // msg(`empty reading:${this.constructor.name}`);
-        return new Reading(this, "", []);
-    }
-}
+export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeEquationReason;
 
 export class Statement extends Shape {
 
@@ -154,7 +121,7 @@ export class Statement extends Shape {
             }
             else{
 
-                await showAuxiliaryShapes(this.reason, this.auxiliaryShapes);
+                await showAuxiliaryShapes(this.auxiliaryShapes);
             }
 
             await speech.waitEnd();

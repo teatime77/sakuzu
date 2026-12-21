@@ -3,7 +3,7 @@ import { transpose } from "@algebra";
 import type { AbstractSpeech, Readable } from "@i18n";
 import { assert, msg, MyError, Reading, Vec2 } from "@i18n";
 import type { Highlightable, Term } from "@parser";
-import { App, isGreek, operator, RefVar, renderKatexSub } from "@parser";
+import { App, isGreek, operator, renderKatexSub } from "@parser";
 import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
 import { ShapeMode } from "./enums";
 import { textBlockServices } from "./text_block_context";
@@ -160,18 +160,6 @@ export abstract class MathEntity extends Widget implements Readable, Highlightab
     }
 }
 
-export class TermRect {
-    term : Term;
-    span : HTMLSpanElement;
-    rect : DOMRect;
-
-    constructor(term : Term, span : HTMLSpanElement){
-        this.term = term;
-        this.span = span;
-        this.rect = span.getBoundingClientRect();
-    }
-}
-
 export class TextBlockEvent {
     constructor(readonly env: Env) {}
 
@@ -297,7 +285,7 @@ export class TextBlockEvent {
             const root = this.term.getRoot();
             if(new_idx == -1){
                 if(parent.isAdd() && parent.parent != null && parent.parent.isEq() && 0 < parent.argIdx()){
-                    await transpose(root, this.term, div, this.env.createSpeech(), true, false);
+                    await transpose(root, this.term, true);
                     renderKatexSub(div, root.tex());
                 }
             }
@@ -308,7 +296,7 @@ export class TextBlockEvent {
             }
             else if(new_idx == parent.args.length){
                 if(parent.isAdd() && parent.parent != null && parent.parent.isEq() && parent.argIdx() == 0){
-                    await transpose(root, this.term, div, this.env.createSpeech(), false, false);
+                    await transpose(root, this.term, false);
                     renderKatexSub(div, root.tex());
                 }
             }
@@ -326,7 +314,6 @@ export class TextBlock extends MathEntity {
     div   : HTMLDivElement;
 
     offset : Vec2 = new Vec2(0, 0);
-    termRects : TermRect[] = [];
 
     constructor(env: Env, obj : { parent? : MathEntity, text : string, isTex : boolean, offset : Vec2 }){
         super(env, obj);
@@ -339,7 +326,7 @@ export class TextBlock extends MathEntity {
         if(this.getEquation() != undefined){
 
             this.div.className = "selectable_tex";
-            this.div.addEventListener("click", this.texClick.bind(this));
+            this.div.addEventListener("click", ev => ev.stopPropagation());
         }
         else{
 
@@ -372,27 +359,6 @@ export class TextBlock extends MathEntity {
         ]);
     }
 
-    getClickedTermRect(x : number, y : number) : TermRect {
-        this.termRects.forEach(x => x.span.style.backgroundColor = "transparent");
-
-        const refvar_rects = this.termRects.filter(x => x.term instanceof RefVar);
-        for(const term_rect of refvar_rects){
-            const rect = term_rect.rect;
-
-            if(rect.left <= x && x < rect.right && rect.top <= y && y < rect.bottom){
-                return term_rect;
-            }
-        }
-
-        throw new MyError();
-    }
-
-    async texClick(ev : MouseEvent) : Promise<void> {
-        ev.stopPropagation();
-
-        textBlockServices.texClickOfTextBlock(this.env, this, ev);
-    }
-
     updateTextDiv(){
         let text = textBlockServices.getTextOfTextBlock(this);
 
@@ -403,20 +369,6 @@ export class TextBlock extends MathEntity {
             }
 
             renderKatexSub(this.div, text);
-
-            if(this.getEquation() != undefined){
-                const terms = this.getEquation()!.allTerms();
-                const tex_spans = Array.from(this.div.getElementsByClassName("enclosing")) as HTMLSpanElement[];
-                this.termRects = [];
-
-                const id_offset = "tex-term-".length;
-                for(const span of tex_spans){
-                    const id = parseInt(span.id.substring(id_offset));
-                    const term = terms.find(x => x.id == id)!;
-                    assert(term != undefined);
-                    this.termRects.push(new TermRect(term, span));
-                }
-            }
         }
         else{
 

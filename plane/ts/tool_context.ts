@@ -8,10 +8,6 @@ import { urlBase } from "./plane_environment";
 import type { Statement } from "./statement";
 import type { Builder } from "./tool";
 
-export interface IShapesSelector {
-    clear() : void;
-}
-
 /** 履歴の選択からツールを切り替える接続。 */
 export let toolActions: { setToolByShape(env: Env, shape: Statement): void };
 

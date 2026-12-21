@@ -7,7 +7,6 @@ import type { Env } from "./env";
 export interface TextBlockServices {
     setCaptionEvent(env: Env, caption: TextBlock): void;
     getEquationOfTextBlock(self: TextBlock): App | undefined;
-    texClickOfTextBlock(env: Env, self: TextBlock, ev: MouseEvent): Promise<void>;
     getTextOfTextBlock(self: TextBlock): string;
 }
 
