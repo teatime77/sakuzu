@@ -476,6 +476,129 @@ export class SelectionTool extends Builder {
 }
 
 /**
+ * @brief ポップアップ表示向けの単一選択と背景ドラッグによるスクロールを表す。
+ */
+export class PreviewSelectionTool extends SelectionTool {
+    /**
+     * @brief 現在選択中の単一図形。
+     */
+    selected : Shape | undefined;
+    /**
+     * @brief 直前のポインター操作でドラッグ移動が発生したかどうか。
+     */
+    private dragged : boolean = false;
+
+    /**
+     * @brief クリックした図形を単一選択し、複数選択は行わない。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    async click(view : View, position : Vec2, shape : Shape | undefined){
+        if(this.dragged){
+            this.dragged = false;
+            return;
+        }
+
+        view.resetMode();
+        if(shape != undefined){
+            this.selected = shape;
+            shape.setMode(ShapeMode.target);
+        }
+        else{
+            this.selected = undefined;
+        }
+        view.dirty = true;
+    }
+
+    /**
+     * @brief 図形のない場所でのポインター押下時にスクロール開始位置を記録する。
+     * @param event 通知された入力イベント。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        this.dragged = false;
+        if(shape == undefined){
+            this.downOffset = new Vec2(event.offsetX, event.offsetY);
+            this.minSave = view.min.copy();
+            this.maxSave = view.max.copy();
+            view.canvas.setPointerCapture(event.pointerId);
+        }
+        else{
+            this.downOffset = undefined;
+            this.minSave = undefined;
+            this.maxSave = undefined;
+        }
+    }
+
+    /**
+     * @brief 背景ドラッグ中に表示範囲を移動してウインドウ内をスクロール表示する。
+     * @param event 通知された入力イベント。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        if(this.downOffset == undefined){
+            return;
+        }
+
+        const offset = new Vec2(event.offsetX, event.offsetY);
+        const deltaPix = offset.sub(this.downOffset);
+        if(deltaPix.len() > 3){
+            this.dragged = true;
+        }
+
+        const diff = view.fromPixScale(deltaPix);
+        diff.y *= -1;
+
+        view.min = this.minSave!.sub(diff);
+        view.max = this.maxSave!.sub(diff);
+
+        view.allRealShapes().forEach(
+            /**
+             * @brief 各図形のラベル位置を移動後の表示範囲へ更新する。
+             * @param x 更新対象の図形。
+             */
+            x => {
+                x.updateCaption();
+            });
+
+        view.dirty = true;
+    }
+
+    /**
+     * @brief スクロール用ドラッグ操作を終了する。
+     * @param event 通知された入力イベント。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        if(view.canvas.hasPointerCapture(event.pointerId)){
+            view.canvas.releasePointerCapture(event.pointerId);
+        }
+        this.downOffset = undefined;
+        this.minSave = undefined;
+        this.maxSave = undefined;
+    }
+}
+
+/**
+ * @brief 所属Envのツールをポップアップ表示用の単一選択・スクロールツールへ切り替える。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 設定したPreviewSelectionToolのインスタンス。
+ */
+export function setPreviewSelectionTool(env: Env): PreviewSelectionTool {
+    const tool = new PreviewSelectionTool(env);
+    env.tool.Builder__toolName = PreviewSelectionTool.name;
+    env.tool.Builder__tool = tool;
+    return tool;
+}
+
+/**
  * @brief 矩形による点の範囲選択を表す。
  */
 export class RangeTool extends Builder {

@@ -4,7 +4,7 @@
  */
 import { PlayMode } from "@i18n";
 import { $grid } from "@layout";
-import { Env, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { Env, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setPreviewSelectionTool } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
@@ -383,6 +383,9 @@ export class DrawingBrowser {
                     targetEnv.playback.PlayBack__startIndex = NaN;
                     await playBack(targetEnv, PlayMode.fastForward);
                 });
+            if (!targetEnv.disposed) {
+                setPreviewSelectionTool(targetEnv);
+            }
         }
         catch (error) {
             if (popup !== undefined) {
