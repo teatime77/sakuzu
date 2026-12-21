@@ -5,6 +5,7 @@
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { localFilesPlugin } from "./tools/local-files-plugin";
 
 /**
  * @brief プロジェクトの絶対パス。
@@ -16,6 +17,7 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
     root,
     base: "./",
+    plugins: [localFilesPlugin()],
     resolve: {
         alias: {
             "@plane": path.resolve(root, "plane/ts"),

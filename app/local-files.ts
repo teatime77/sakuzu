@@ -1,0 +1,71 @@
+/**
+ * @file app/local-files.ts
+ * @brief Vite開発サーバーを実行しているPCの、プロジェクト内のファイルを扱う。
+ */
+/**
+ * @brief 開発サーバーのローカルファイルAPIの基底パス。
+ */
+const endpoint = "/__local-files";
+
+/**
+ * @brief 開発サーバー以外では使えない。HTTPエラーは呼出側へ例外として返す。
+ * @param operation 実行または記録する操作。
+ * @param path 参照先のパス。
+ * @param init HTTP要求のメソッド・ヘッダー・本文。
+ * @return 非同期処理の完了時に得られる、成功したHTTP応答。失敗時は例外を送出する。
+ */
+async function requestFile(operation: string, path: string, init?: RequestInit): Promise<Response> {
+    if (!import.meta.env.DEV) {
+        throw new Error("ローカルファイル操作にはViteの開発サーバーが必要です。");
+    }
+    const response = await fetch(`${endpoint}/${operation}?${new URLSearchParams({path})}`, {
+        ...init,
+        cache: "no-store"
+    });
+    if (!response.ok) {
+        throw new Error(await response.text());
+    }
+    return response;
+}
+
+/**
+ * @brief 指定フォルダー直下の通常ファイル名を名前順に返す。フォルダーやリンクは含めない。
+ * @param folderPath 対象フォルダーのパス。
+ * @return 非同期処理の完了時に得られる、フォルダー直下にある通常ファイルの名前順の一覧。
+ */
+export async function listFiles(folderPath: string): Promise<string[]> {
+    const response = await requestFile("list", folderPath);
+    return response.json();
+}
+
+/**
+ * @brief 指定したパスのテキストをUTF-8で読む。相対パスはプロジェクトルート基準。
+ * @param filePath 読書きするファイルのパス。
+ * @return 非同期処理の完了時に得られる、UTF-8として読み込んだファイルの本文。
+ */
+export async function readTextFile(filePath: string): Promise<string> {
+    const response = await requestFile("text", filePath);
+    return response.text();
+}
+
+/**
+ * @brief UTF-8で新規作成または上書きする。親フォルダーはあらかじめ作成しておく。
+ * @param filePath 読書きするファイルのパス。
+ * @param text 処理対象の文字列。
+ */
+export async function writeTextFile(filePath: string, text: string): Promise<void> {
+    await requestFile("text", filePath, {
+        method: "PUT",
+        headers: {"Content-Type": "text/plain; charset=utf-8"},
+        body: text
+    });
+}
+
+/** UTF-8ファイルを新規作成する。同名ファイルはHTTP 409で拒否し、上書きしない。 */
+export async function createTextFile(filePath: string, text: string): Promise<void> {
+    await requestFile("text", filePath, {
+        method: "PUT",
+        headers: {"Content-Type": "text/plain; charset=utf-8", "If-None-Match": "*"},
+        body: text
+    });
+}

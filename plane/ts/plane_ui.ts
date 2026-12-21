@@ -4,7 +4,7 @@
  */
 import type { Env } from "./env";
 import { setUrlOriginParams, urlBase, urlParams } from "@i18n";
-import type { Block, CheckBox, Grid, TextBox } from "@layout";
+import type { Block, Button, CheckBox, Grid, TextBox } from "@layout";
 import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
 import { saveJson } from "./operation";
 import { makeToolButtons } from "./tool_context";
@@ -57,6 +57,18 @@ export class Plane {
      * @brief 格子位置へ吸着させる指定。
      */
     snap_to_grid! : CheckBox;
+    /**
+     * @brief 定理の前提となる図形の状態を記録するボタン。
+     */
+    theorem_start_button : Button;
+    /**
+     * @brief 定理の主張となる図形の指定を開始するボタン。
+     */
+    theorem_finish_button : Button;
+    /**
+     * @brief 保存済みの定理一覧を表示するボタン。
+     */
+    theorem_list_button : Button;
 
     /**
      * @brief 作図画面を構成する領域と表示設定を初期化する。
@@ -97,6 +109,39 @@ export class Plane {
         });
 
         const save_anchor = $anchor({
+        });
+
+        this.theorem_start_button = $button({
+            id : env.domId("theorem-start-button"),
+            text : "定理開始",
+            /**
+             * @brief 定理開始ボタンのクリックを処理する。
+             * @param ev ブラウザーから届いたイベント。
+             */
+            click : async(ev : MouseEvent)=>{
+            }
+        });
+
+        this.theorem_finish_button = $button({
+            id : env.domId("theorem-finish-button"),
+            text : "定理完了",
+            /**
+             * @brief 定理完了ボタンのクリックを処理する。
+             * @param ev ブラウザーから届いたイベント。
+             */
+            click : async(ev : MouseEvent)=>{
+            }
+        });
+
+        this.theorem_list_button = $button({
+            id : env.domId("theorem-list-button"),
+            text : "定理一覧",
+            /**
+             * @brief 定理一覧ボタンのクリックを処理する。
+             * @param ev ブラウザーから届いたイベント。
+             */
+            click : async(ev : MouseEvent)=>{
+            }
         });
 
         this.menu_block = $flex({
@@ -145,6 +190,12 @@ export class Plane {
                 })
                 ,
                 save_anchor
+                ,
+                this.theorem_start_button
+                ,
+                this.theorem_finish_button
+                ,
+                this.theorem_list_button
             ],
         });
 
