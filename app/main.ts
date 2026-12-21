@@ -43,6 +43,9 @@ async function start(): Promise<void> {
     plane.drawing_list_button.click = async () => {
         await drawings.show();
     };
+    plane.theorem_list_button.click = async () => {
+        await drawings.showForPopup();
+    };
     const lessons = new LessonBrowser(env, reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const controls = $flex({
