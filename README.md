@@ -2,6 +2,10 @@
 
 外部のAIが画面操作で作図集・定理集を作る場合は、[AI向け操作マニュアル](AI_OPERATION_MANUAL.md)を参照してください。
 
+教師AIの操作データ生成と、生徒AIの画像・操作学習に向けた変更案は、[実装計画](docs/ai-geometry-training-plan.md)にまとめています。現行機能、追加する機能、段階ごとの完了条件を区別しています。
+
+作品の保存物は主張テキスト・操作データ・実行結果・キャンバス画像の4種類です。操作データと実行結果の2つのJSONの項目・型・説明は、[JSONデータ定義](docs/ai-geometry-data-format.md)を参照してください。
+
 PythonのPlaywrightから操作する場合は、[AutoRunAPIの使い方](docs/autorun-api.md)を参照してください。作図ツールの選択、クリック・キー・文字入力、画面PNG、証明済み定理の新規保存を提供します。
 
 Google Colabで教材の自動作成と途中画像の表示を行う場合は、[自動実行の手順](automation/README.md#google-colabでの実行)と [Colab用ノートブック](automation/colab_autorun.ipynb)を参照してください。
