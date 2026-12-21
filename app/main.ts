@@ -5,8 +5,8 @@
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
 import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { DrawingBrowser, saveDrawing } from "./drawings";
 import { LessonBrowser } from "./lessons";
-import { writeTextFile } from "./local-files";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
 import "katex/dist/katex.min.css";
@@ -20,34 +20,6 @@ import "./plane.css";
 function reportError(error: unknown): void {
     console.error(error);
     alert(error instanceof Error ? error.message || error.name : String(error));
-}
-
-/**
- * @brief 現在の操作履歴を名前付きJSONファイルとしてpublic/drawingsへ保存する。
- * @param env 状態と表示を所有する作図環境。
- */
-async function saveDrawing(env: Env): Promise<void> {
-    const input = window.prompt("作図の名前を入力してください");
-    if (input === null) {
-        return;
-    }
-    const trimmed = input.trim().replace(/\.json$/i, "");
-    if (trimmed === "") {
-        throw new Error("作図の名前を入力してください。");
-    }
-    if (trimmed === "." || trimmed === ".." || /[\\/:*?"<>|\x00-\x1f]/.test(trimmed)) {
-        throw new Error("ファイル名に使えない文字が含まれています。");
-    }
-    const text = JSON.stringify({
-        operations: env.view.operations.map(
-            /**
-             * @brief 各操作をJSONオブジェクトへ変換する。
-             * @param op 変換対象の操作。
-             * @return JSON化可能な操作オブジェクト。
-             */
-            op => op.toJson())
-    }, null, 4);
-    await writeTextFile(`public/drawings/${trimmed}.json`, text);
 }
 
 /**
@@ -67,6 +39,10 @@ async function start(): Promise<void> {
     initializePlaneServices();
     const env = new Env();
     const plane = new Plane(env);
+    const drawings = new DrawingBrowser(env, reportError);
+    plane.drawing_list_button.click = async () => {
+        await drawings.show();
+    };
     const lessons = new LessonBrowser(env, reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const controls = $flex({
@@ -97,7 +73,9 @@ async function start(): Promise<void> {
                  * @brief 現在の操作履歴に名前を付けてJSONファイルとして保存する。
                  */
                 click: async () => {
-                    if (isPlaying()) return;
+                    if (isPlaying()) {
+                        return;
+                    }
                     try {
                         await saveDrawing(env);
                     }
@@ -130,7 +108,9 @@ async function start(): Promise<void> {
                         env.setPlayMode(PlayMode.fastForward);
                         return;
                     }
-                    if (isPlaying()) return;
+                    if (isPlaying()) {
+                        return;
+                    }
                     try {
                         await replay(env, PlayMode.fastForward);
                     }
@@ -181,49 +161,51 @@ async function start(): Promise<void> {
          * @brief changeイベントを受け取り、対応する状態・表示を更新する。
          */
         async () => {
-        const file = openFile.files?.[0];
-        if (file === undefined || isPlaying() || env.getPlayMode() !== PlayMode.stop) {
-            return;
-        }
-        try {
-            await runPlayback(env,
-                /**
-                 * @brief runPlaybackからの呼出しに応じて対象の状態を更新する。
-                 * @param shouldStop 停止要求の有無を調べる処理。
-                 */
-                async shouldStop => {
-                const data = JSON.parse(await file.text());
-                if (shouldStop()) {
-                    return;
-                }
-                const operations = await loadOperationsJSON(env, data);
-                if (shouldStop()) {
-                    return;
-                }
-                for (const operation of operations) {
-                    env.view.addOperation(operation);
-                }
-                env.playback.PlayBack__startIndex = NaN;
-                await playBack(env, PlayMode.fastForward);
-            });
-        }
-        catch (error) {
-            reportError(error);
-        }
-        finally {
-            openFile.value = "";
-        }
-    });
+            const file = openFile.files?.[0];
+            if (file === undefined || isPlaying() || env.getPlayMode() !== PlayMode.stop) {
+                return;
+            }
+            try {
+                await runPlayback(env,
+                    /**
+                     * @brief runPlaybackからの呼出しに応じて対象の状態を更新する。
+                     * @param shouldStop 停止要求の有無を調べる処理。
+                     */
+                    async shouldStop => {
+                        const data = JSON.parse(await file.text());
+                        if (shouldStop()) {
+                            return;
+                        }
+                        const operations = await loadOperationsJSON(env, data);
+                        if (shouldStop()) {
+                            return;
+                        }
+                        for (const operation of operations) {
+                            env.view.addOperation(operation);
+                        }
+                        env.playback.PlayBack__startIndex = NaN;
+                        await playBack(env, PlayMode.fastForward);
+                    });
+            }
+            catch (error) {
+                reportError(error);
+            }
+            finally {
+                openFile.value = "";
+            }
+        });
     window.addEventListener("pagehide",
         /**
          * @brief pagehideイベントを受け取り、対応する状態・表示を更新する。
          */
         () => {
-        stop(env);
-        for (const instance of [...Sys.envs]) instance.dispose();
-        disposeSpeech();
-        Layout.dispose();
-    }, { once: true });
+            stop(env);
+            for (const instance of [...Sys.envs]) {
+                instance.dispose();
+            }
+            disposeSpeech();
+            Layout.dispose();
+        }, { once: true });
     document.documentElement.dataset.sakuzuReady = "true";
     await lessons.load();
 }

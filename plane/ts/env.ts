@@ -22,7 +22,7 @@ export class EntityState {
     /**
      * @brief 所属画面での要素IDの採番値。
      */
-    Widget__maxId = 0;
+    Widget__maxId = 1;
     /**
      * @brief 所属画面での操作IDの採番値。
      */
@@ -191,20 +191,26 @@ export class Env {
      * @param name 対象の名前。
      * @return 画面の接頭辞を付けたDOM ID。
      */
-    domId(name: string): string { return `${this.uid}-${name}`; }
+    domId(name: string): string {
+        return `${this.uid}-${name}`;
+    }
 
     /**
      * @brief このEnvをキーボード入力の対象にする。
      */
     activate(): void {
-        if (!this.disposed) Sys.activeEnv = this;
+        if (!this.disposed) {
+            Sys.activeEnv = this;
+        }
     }
 
     /**
      * @brief 再生モードを取得する。
      * @return 取得・生成した再生の停止・通常・早送り。
      */
-    getPlayMode(): PlayMode { return this.playMode; }
+    getPlayMode(): PlayMode {
+        return this.playMode;
+    }
 
     /**
      * @brief 再生モードを変更する。
@@ -212,7 +218,9 @@ export class Env {
      */
     setPlayMode(mode: PlayMode): void {
         this.playMode = mode;
-        if (Sys.playbackEnv === this) setSpeechPlayMode(mode);
+        if (Sys.playbackEnv === this) {
+            setSpeechPlayMode(mode);
+        }
     }
 
     /**
@@ -227,8 +235,10 @@ export class Env {
              * @param text 表示・解析・読み上げに使う文字列。
              */
             text => {
-            if (!this.disposed) this.plane.narration_box.setText(text);
-        },
+                if (!this.disposed) {
+                    this.plane.narration_box.setText(text);
+                }
+            },
             /**
              * @brief ブラウザーの音声合成へ接続する通知処理を行う。
              * @return 取得・生成した再生の停止・通常・早送り。
@@ -244,9 +254,15 @@ export class Env {
      */
     closeDialog(): boolean {
         for (const dialog of [...this.propertyDialogs, ...this.menuDialogs.values()]) {
-            if (dialog.open()) { dialog.close(); return true; }
+            if (dialog.open()) {
+                dialog.close();
+                return true;
+            }
         }
-        if (this.helpDialog?.open) { this.helpDialog.close(); return true; }
+        if (this.helpDialog?.open) {
+            this.helpDialog.close();
+            return true;
+        }
         return false;
     }
 
@@ -265,17 +281,21 @@ export class Env {
             this.helpDialog = dialog;
             this.helpMessage = message;
         }
-        if (this.promptTimeout !== undefined) window.clearTimeout(this.promptTimeout);
+        if (this.promptTimeout !== undefined) {
+            window.clearTimeout(this.promptTimeout);
+        }
         this.helpMessage!.textContent = text;
-        if (!this.helpDialog.open) this.helpDialog.show();
+        if (!this.helpDialog.open) {
+            this.helpDialog.show();
+        }
         this.promptTimeout = window.setTimeout(
             /**
              * @brief 待機時間後の処理を実行する。
              */
             () => {
-            this.helpDialog?.close();
-            this.promptTimeout = undefined;
-        }, this.getPlayMode() === PlayMode.fastForward ? 50 : 3000);
+                this.helpDialog?.close();
+                this.promptTimeout = undefined;
+            }, this.getPlayMode() === PlayMode.fastForward ? 50 : 3000);
     }
 
     /**
@@ -283,20 +303,28 @@ export class Env {
      * @details 中止信号、描画フレーム、音声、ダイアログ、DOMと共有環境一覧への登録を解除する。二回目以降の呼出しは何もしない。
      */
     dispose(): void {
-        if (this.disposed) return;
+        if (this.disposed) {
+            return;
+        }
         this.disposed = true;
         this.lifetime.abort();
         this.playMode = PlayMode.stop;
         this.playbackGeneration++;
-        if (Sys.playbackEnv === this) cancelSpeech();
+        if (Sys.playbackEnv === this) {
+            cancelSpeech();
+        }
         this.speech?.cancel();
         this.view?.dispose();
-        if (this.promptTimeout !== undefined) window.clearTimeout(this.promptTimeout);
+        if (this.promptTimeout !== undefined) {
+            window.clearTimeout(this.promptTimeout);
+        }
         this.pointer?.remove();
         this.pointerMove?.remove();
         this.helpDialog?.remove();
         for (const dialog of [...this.menuDialogs.values(), ...this.propertyDialogs]) {
-            if (dialog.open()) dialog.close();
+            if (dialog.open()) {
+                dialog.close();
+            }
             dialog.html().remove();
         }
         this.menuDialogs.clear();
@@ -306,9 +334,13 @@ export class Env {
             this.root.parent.removeChild(this.root);
             this.root.parent = undefined;
         }
-        else this.root?.div.remove();
+        else {
+            this.root?.div.remove();
+        }
         Sys.envs.delete(this);
-        if (Sys.activeEnv === this) Sys.activeEnv = Sys.envs.values().next().value;
+        if (Sys.activeEnv === this) {
+            Sys.activeEnv = Sys.envs.values().next().value;
+        }
     }
 }
 
@@ -338,5 +370,7 @@ export class Sys {
      * @brief 他のEnvと重ならない画面識別子を採番する。
      * @return 新しい画面の識別子。
      */
-    static allocateId(): string { return `plane-${++Sys.nextId}`; }
+    static allocateId(): string {
+        return `plane-${++Sys.nextId}`;
+    }
 }
