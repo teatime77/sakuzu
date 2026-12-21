@@ -6,6 +6,7 @@ import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
 import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
 import { LessonBrowser } from "./lessons";
+import { writeTextFile } from "./local-files";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
 import "katex/dist/katex.min.css";
@@ -19,6 +20,34 @@ import "./plane.css";
 function reportError(error: unknown): void {
     console.error(error);
     alert(error instanceof Error ? error.message || error.name : String(error));
+}
+
+/**
+ * @brief 現在の操作履歴を名前付きJSONファイルとしてpublic/drawingsへ保存する。
+ * @param env 状態と表示を所有する作図環境。
+ */
+async function saveDrawing(env: Env): Promise<void> {
+    const input = window.prompt("作図の名前を入力してください");
+    if (input === null) {
+        return;
+    }
+    const trimmed = input.trim().replace(/\.json$/i, "");
+    if (trimmed === "") {
+        throw new Error("作図の名前を入力してください。");
+    }
+    if (trimmed === "." || trimmed === ".." || /[\\/:*?"<>|\x00-\x1f]/.test(trimmed)) {
+        throw new Error("ファイル名に使えない文字が含まれています。");
+    }
+    const text = JSON.stringify({
+        operations: env.view.operations.map(
+            /**
+             * @brief 各操作をJSONオブジェクトへ変換する。
+             * @param op 変換対象の操作。
+             * @return JSON化可能な操作オブジェクト。
+             */
+            op => op.toJson())
+    }, null, 4);
+    await writeTextFile(`public/drawings/${trimmed}.json`, text);
 }
 
 /**
@@ -59,6 +88,21 @@ async function start(): Promise<void> {
                 click: async () => {
                     if (!isPlaying()) {
                         openFile.click();
+                    }
+                }
+            }),
+            $button({
+                text: "作図を保存",
+                /**
+                 * @brief 現在の操作履歴に名前を付けてJSONファイルとして保存する。
+                 */
+                click: async () => {
+                    if (isPlaying()) return;
+                    try {
+                        await saveDrawing(env);
+                    }
+                    catch (error) {
+                        reportError(error);
                     }
                 }
             }),

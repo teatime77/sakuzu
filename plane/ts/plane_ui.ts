@@ -66,9 +66,9 @@ export class Plane {
      */
     theorem_finish_button : Button;
     /**
-     * @brief 保存済みの定理一覧を表示するボタン。
+     * @brief 保存済みの作図一覧を表示するボタン。
      */
-    theorem_list_button : Button;
+    drawing_list_button : Button;
 
     /**
      * @brief 作図画面を構成する領域と表示設定を初期化する。
@@ -133,11 +133,11 @@ export class Plane {
             }
         });
 
-        this.theorem_list_button = $button({
-            id : env.domId("theorem-list-button"),
-            text : "定理一覧",
+        this.drawing_list_button = $button({
+            id : env.domId("drawing-list-button"),
+            text : "作図一覧",
             /**
-             * @brief 定理一覧ボタンのクリックを処理する。
+             * @brief 作図一覧ボタンのクリックを処理する。
              * @param ev ブラウザーから届いたイベント。
              */
             click : async(ev : MouseEvent)=>{
@@ -195,7 +195,7 @@ export class Plane {
                 ,
                 this.theorem_finish_button
                 ,
-                this.theorem_list_button
+                this.drawing_list_button
             ],
         });
 
