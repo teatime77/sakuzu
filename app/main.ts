@@ -1,9 +1,6 @@
 /**
- * sakuzuの独立起動とブラウザーの操作部品を接続する。
- * 作図・制約・推論・保存・再生の本体はplane/tsの公開APIを使う。
- * JSONファイルとローカル教材を既存の読込・再生へ渡す。
- * lessons.tsが起動時の教材グラフを作り、playback-control.tsが再生と停止を共有する。
- * 相対画像・翻訳URLのため画面はplane/index.htmlで開く。mode未指定は編集とする。
+ * @file app/main.ts
+ * @brief 独立した作図画面を起動し、ローカル教材・JSONファイル・再生操作を接続する。
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
@@ -14,13 +11,20 @@ import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./lan
 import "katex/dist/katex.min.css";
 import "./plane.css";
 
-/** 作図本体の例外を変更せず、独立起動時の失敗を利用者へ通知する。 */
+/**
+ * @brief 受け取った例外をログと通知ダイアログへ表示する。
+ * @param error 通知する例外。
+ * @details 作図本体の例外を変更せず、独立起動時の失敗を利用者へ通知する。
+ */
 function reportError(error: unknown): void {
     console.error(error);
     alert(error instanceof Error ? error.message || error.name : String(error));
 }
 
-/** 既存の画面部品を並べ、初期化後にローカル教材のグラフを表示する。 */
+/**
+ * @brief 作図画面・翻訳・音声・教材一覧を順に初期化する。
+ * @details 既存の画面部品を並べ、初期化後にローカル教材のグラフを表示する。
+ */
 async function start(): Promise<void> {
     const url = new URL(location.href);
     if (!url.searchParams.has("mode")) {
@@ -40,12 +44,18 @@ async function start(): Promise<void> {
         children: [
             $button({
                 text: "教材グラフ",
+                /**
+                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
+                 */
                 click: async () => {
                     lessons.show();
                 }
             }),
             $button({
                 text: "Open JSON",
+                /**
+                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
+                 */
                 click: async () => {
                     if (!isPlaying()) {
                         openFile.click();
@@ -54,6 +64,9 @@ async function start(): Promise<void> {
             }),
             $button({
                 text: "Play",
+                /**
+                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
+                 */
                 click: async () => {
                     try {
                         await replay(env, PlayMode.normal);
@@ -65,6 +78,9 @@ async function start(): Promise<void> {
             }),
             $button({
                 text: "Fast forward",
+                /**
+                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
+                 */
                 click: async () => {
                     if (Sys.playbackEnv === env) {
                         setPlayMode(env, PlayMode.fastForward);
@@ -81,6 +97,9 @@ async function start(): Promise<void> {
             }),
             $button({
                 text: "Stop",
+                /**
+                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
+                 */
                 click: async () => {
                     stop(env);
                 }
@@ -113,13 +132,22 @@ async function start(): Promise<void> {
     initSpeech();
     initRelations(env);
 
-    openFile.addEventListener("change", async () => {
+    openFile.addEventListener("change",
+        /**
+         * @brief changeイベントを受け取り、対応する状態・表示を更新する。
+         */
+        async () => {
         const file = openFile.files?.[0];
         if (file === undefined || isPlaying() || getPlayMode(env) !== PlayMode.stop) {
             return;
         }
         try {
-            await runPlayback(env, async shouldStop => {
+            await runPlayback(env,
+                /**
+                 * @brief runPlaybackからの呼出しに応じて対象の状態を更新する。
+                 * @param shouldStop 停止要求の有無を調べる処理。
+                 */
+                async shouldStop => {
                 const data = JSON.parse(await file.text());
                 if (shouldStop()) {
                     return;
@@ -142,7 +170,11 @@ async function start(): Promise<void> {
             openFile.value = "";
         }
     });
-    window.addEventListener("pagehide", () => {
+    window.addEventListener("pagehide",
+        /**
+         * @brief pagehideイベントを受け取り、対応する状態・表示を更新する。
+         */
+        () => {
         stop(env);
         for (const instance of [...Sys.envs]) instance.dispose();
         disposeSpeech();

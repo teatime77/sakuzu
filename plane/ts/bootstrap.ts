@@ -1,5 +1,8 @@
+/**
+ * @file plane/ts/bootstrap.ts
+ * @brief 作図機能間の接続口を初期化し、所属Envの画面と入力イベントを接続する。
+ */
 import type { Env } from "./env";
-/** 作図画面の起動と、モデル・画面操作の接続。 */
 import { msg } from "@i18n";
 import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
@@ -19,7 +22,11 @@ import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolBySh
 import { setToolActions } from "./tool_context";
 import { View } from "./view";
 
-/** モデルと画面の接続を、画面生成前に明示的に初期化する。 */
+/**
+ * @brief ツール一覧・属性・文字表示・型判定の接続口を登録する。
+ * @details 起動側が画面生成前に一度呼ぶ。tool.tsのカタログ、text_block_context.ts・property_context.tsの画面呼出先、relations.tsの型判定をここで接続する。モジュールの読込だけでは接続されない。
+ * @details モデルと画面の接続を、画面生成前に明示的に初期化する。
+ */
 export function initializePlaneServices(): void {
     initializeToolCatalog();
     setTextBlockServices({ setCaptionEvent, getEquationOfTextBlock, getTextOfTextBlock });
@@ -29,6 +36,13 @@ export function initializePlaneServices(): void {
     makeCssClass();
 }
 
+/**
+ * @brief 所属Envの画面領域を接続し、入力と選択ダイアログを初期化する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param plane 作図画面のUI領域。
+ * @param root 操作する数式木の根。
+ * @details EnvとPlaneの対応を検査し、Canvas・再生ポインター・入力イベントを生成する。既にViewがあるEnv、破棄済みEnv、別のEnvを持つPlaneは受け付けない。
+ */
 export async function initPlane(env: Env, plane : Plane, root : Grid){
     if (env.view || env.disposed || plane.env !== env) throw new Error("Invalid plane environment.");
     env.root = root;
@@ -38,7 +52,12 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     document.body.append(env.modalHost);
     initPlay(env);
 
-    plane.tool_block.onChange = async (ui : UI)=>{
+    plane.tool_block.onChange =
+        /**
+         * @brief 選択変更を受け取り、選択先の状態へ反映する。
+         * @param ui 対象のUI部品。
+         */
+        async (ui : UI)=>{
         const button = ui as RadioButton;
 
         const tool_name = button.button.value;
@@ -48,10 +67,26 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     const canvas = makeCanvas(env, plane.canvas_block.div);
 
     const view = new View(env, canvas);
-    root.div.addEventListener("pointerdown", () => env.activate(), {capture: true, signal: view.eventSignal});
-    root.div.addEventListener("focusin", () => env.activate(), {signal: view.eventSignal});
-    env.modalHost.addEventListener("pointerdown", () => env.activate(), {capture: true, signal: view.eventSignal});
-    env.modalHost.addEventListener("focusin", () => env.activate(), {signal: view.eventSignal});
+    root.div.addEventListener("pointerdown",
+        /**
+         * @brief pointerdownイベントを受け取り、対応する状態・表示を更新する。
+         */
+        () => env.activate(), {capture: true, signal: view.eventSignal});
+    root.div.addEventListener("focusin",
+        /**
+         * @brief focusinイベントを受け取り、対応する状態・表示を更新する。
+         */
+        () => env.activate(), {signal: view.eventSignal});
+    env.modalHost.addEventListener("pointerdown",
+        /**
+         * @brief pointerdownイベントを受け取り、対応する状態・表示を更新する。
+         */
+        () => env.activate(), {capture: true, signal: view.eventSignal});
+    env.modalHost.addEventListener("focusin",
+        /**
+         * @brief focusinイベントを受け取り、対応する状態・表示を更新する。
+         */
+        () => env.activate(), {signal: view.eventSignal});
 
     viewEvent(env, view);
 
@@ -60,16 +95,36 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
     await makeSelectionDlg(env);
 }
 
+/**
+ * @brief 作図画面のマウス・キー・リサイズイベントを接続する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param view 描画・入力・履歴を管理する表示。
+ */
 export function viewEvent(env: Env, view : View){
-    view.canvas.addEventListener("click"      , async (ev : MouseEvent)=>{
+    view.canvas.addEventListener("click"      ,
+        /**
+         * @brief clickイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        async (ev : MouseEvent)=>{
         await view.click(ev);
     }, { signal: view.eventSignal });
 
-    view.canvas.addEventListener("dblclick"   , async (ev : MouseEvent)=>{
+    view.canvas.addEventListener("dblclick"   ,
+        /**
+         * @brief dblclickイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        async (ev : MouseEvent)=>{
         await view.dblclick(ev);
     }, { signal: view.eventSignal });
 
-    view.canvas.addEventListener("contextmenu", async (ev : MouseEvent)=>{
+    view.canvas.addEventListener("contextmenu",
+        /**
+         * @brief contextmenuイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        async (ev : MouseEvent)=>{
         msg("contextmenu");
         ev.stopPropagation();
         ev.preventDefault();
@@ -81,7 +136,12 @@ export function viewEvent(env: Env, view : View){
         }
     }, { signal: view.eventSignal });
 
-    document.addEventListener('keydown', async (ev : KeyboardEvent) => {
+    document.addEventListener('keydown',
+        /**
+         * @brief keydownイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        async (ev : KeyboardEvent) => {
         if(Sys.activeEnv !== env || env.playback.View__isPlayBack){
             return;
         }

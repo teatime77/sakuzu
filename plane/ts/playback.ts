@@ -1,7 +1,10 @@
+/**
+ * @file plane/ts/playback.ts
+ * @brief 操作列から作図を再構成し、生成した要素の説明・音声・強調を再生する。
+ */
 import { getPlayMode, setPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { Sys } from "./env";
-/** 操作記録の再生と、要素ごとの読み上げ・強調表示。 */
 import type { AbstractSpeech, Reading } from "@i18n";
 import { assert, isEdge, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
 import { makeNodeTextByApp, parseMath, showFlow } from "@parser";
@@ -21,6 +24,11 @@ import { isShape } from "./shape";
 import { isStatement } from "./statement";
 import { Builder__setToolByName } from "./tool";
 import type { View } from "./view";
+/**
+ * @brief 現在の操作列から作図を再構成して指定モードで再生する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param play_mode 実行する再生モード。
+ */
 export async function playBack(env: Env, play_mode : PlayMode){
     if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
         throw new MyError("Another playback is running, or this environment is closed.");
@@ -58,15 +66,39 @@ export async function playBack(env: Env, play_mode : PlayMode){
     }
 }
 
+/**
+ * @brief 操作列を読み進める再生処理を表す。
+ */
 export class PlayBack {
 
 
+    /**
+     * @brief この画面の描画と操作履歴。
+     */
     private view : View;
+    /**
+     * @brief 順番に記録した操作列。
+     */
     private operations : Operation[];
+    /**
+     * @brief 次に読む位置または対象の添字。
+     */
     private index : number;
+    /**
+     * @brief 生成要素から再生操作位置への対応。
+     */
     shapeToIndex = new Map<MathEntity,number>();
+    /**
+     * @brief 再生開始時に表示していた要素数。
+     */
     private viewShapesLength : number;
 
+    /**
+     * @brief 操作列を読み進める再生処理を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param operations 読み込むか再生する操作列。
+     */
     constructor(readonly env: Env, view : View, operations : Operation[]){
         this.view = view;
         this.operations = operations.slice();
@@ -74,10 +106,18 @@ export class PlayBack {
         this.viewShapesLength = view.shapes.length;
     }
 
+    /**
+     * @brief 必要な入力または操作列の消費が完了したか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     done() : boolean {
         return this.operations.length == this.index;
     }
 
+    /**
+     * @brief 読み取り位置を次の要素へ進める。
+     * @return 取得・生成した操作記録の共通形式。
+     */
     next() : Operation {
         if(this.index == this.env.playback.PlayBack__startIndex && getPlayMode(this.env) == PlayMode.fastForward){
             this.env.playback.PlayBack__startIndex = NaN;
@@ -94,10 +134,17 @@ export class PlayBack {
         return this.operations[this.index++];
     }
 
+    /**
+     * @brief 次の要素を消費せずに参照する。
+     * @return 先読みした字句。対応する字句がなければnull。
+     */
     peek() : Operation {
         return this.operations[this.index];
     }
 
+    /**
+     * @brief 派生要素が再生時の動作を実装するための既定処理。
+     */
     async play(){
         this.env.playback.View__isPlayBack = true;
 
@@ -154,7 +201,13 @@ export class PlayBack {
                 await this.env.tool.Builder__tool!.finish(view);
             }
             else if(operation instanceof PropertySetting){
-                const shape = view.allShapes().find(x => x.id == operation.id)!;
+                const shape = view.allShapes().find(
+                    /**
+                     * @brief 検索対象の要素が条件を満たすか調べる。
+                     * @param x X成分または演算の入力値。
+                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    x => x.id == operation.id)!;
                 if(shape == undefined){
                     msg(`no shape for Property-Setting:${operation.id}`);
                     throw new MyError();
@@ -180,11 +233,28 @@ export class PlayBack {
                     shape.getAllShapes(sub_shapes);
                     sub_shapes = unique(sub_shapes);
 
-                    sub_shapes.forEach(x => x.show());
+                    sub_shapes.forEach(
+                        /**
+                         * @brief 各要素へ表示・状態の更新を適用する。
+                         * @param x X成分または演算の入力値。
+                         */
+                        x => x.show());
                     new_shapes = unique(new_shapes.concat(sub_shapes));
 
-                    const named_sub_shapes = sub_shapes.filter(x => isShape(x) && x.name != "") as Shape[];
-                    named_sub_shapes.forEach(x => named_all_shape_map.set(x.name, x));
+                    const named_sub_shapes = sub_shapes.filter(
+                        /**
+                         * @brief 条件を満たす要素を残す。
+                         * @param x X成分または演算の入力値。
+                         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        x => isShape(x) && x.name != "") as Shape[];
+                    named_sub_shapes.forEach(
+                        /**
+                         * @brief 各要素へ表示・状態の更新を適用する。
+                         * @param x X成分または演算の入力値。
+                         * @return 取得・生成したキーと値の対応。
+                         */
+                        x => named_all_shape_map.set(x.name, x));
 
                     // shape.allShapes().forEach(x => x.show());
 
@@ -204,7 +274,12 @@ export class PlayBack {
             view.dirty = true;
         }
 
-        new_shapes.forEach(x => {x.show(); x.setMode(ShapeMode.none); });
+        new_shapes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => {x.show(); x.setMode(ShapeMode.none); });
 
         this.env.playback.View__isPlayBack = false;
 
@@ -213,6 +288,14 @@ export class PlayBack {
     }
 }
 
+/**
+ * @brief 生成要素の属性を表示し、種類ごとの説明・数式・アニメーションを再生する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param speech 説明の読み上げに使う音声。
+ * @param all_shapes 探索対象となる全作図要素。
+ * @param named_all_shape_map 名前と既存要素との対応。
+ * @param shape 操作する作図要素。
+ */
 export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], named_all_shape_map : Map<string, Shape>, shape : MathEntity){
     showProperty(env, shape, 0);
 
@@ -243,9 +326,20 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
             const readings = root_reading.getAllReadings();
 
             msg(`reading:${shape.constructor.name} ${text}`);
-            msg("    " + readings.map(x => `[${x.start}->${x.end}:${x.text}]`).join(" "));
+            msg("    " + readings.map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param x X成分または演算の入力値。
+                 * @return 取得・生成した文字列。
+                 */
+                x => `[${x.start}->${x.end}:${x.text}]`).join(" "));
 
-            speech.callback = (idx : number)=>{
+            speech.callback =
+                /**
+                 * @brief 状態の変化を通知する処理を処理する。
+                 * @param idx 対象の添字。
+                 */
+                (idx : number)=>{
                 for(const reading of readings){
                     if(reading.start <= idx){
 
@@ -266,7 +360,12 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
 
     await speech.waitEnd();
 
-    Array.from(highlighted.values()).forEach(x => x.readable.highlight(false));
+    Array.from(highlighted.values()).forEach(
+        /**
+         * @brief 各要素へ表示・状態の更新を適用する。
+         * @param x X成分または演算の入力値。
+         */
+        x => x.readable.highlight(false));
     speech.callback = undefined;
 
     if( isShapeEquation(shape)){
@@ -302,5 +401,10 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
         await showFlow(speech, term, shape.latexBox.div, named_all_shape_map);
     }
 
-    all_shapes.forEach(x => {x.setMode(ShapeMode.none); });
+    all_shapes.forEach(
+        /**
+         * @brief 各要素へ表示・状態の更新を適用する。
+         * @param x X成分または演算の入力値。
+         */
+        x => {x.setMode(ShapeMode.none); });
 }

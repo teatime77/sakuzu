@@ -1,3 +1,7 @@
+/**
+ * @file plane/ts/relations.ts
+ * @brief 幾何関係を所属Envへ登録し、所属・等長・等角・対応頂点を検索する。
+ */
 import type { Env } from "./env";
 import { MyError, assert, intersection, msg, range } from "@i18n";
 import type { Angle, LengthSymbol } from "./dimension_symbol";
@@ -6,21 +10,60 @@ import type { MathEntity } from "./json";
 import { MyArray, MyMap, MySet } from "./relation_history";
 import type { AbstractLine, CircleArc, Point, Triangle } from "./shape";
 import type { View } from "./view";
-/** 関係の検索に必要な型判定。派生クラスへの実行時依存を起動側で接続する。 */
+/**
+ * @brief 下位モジュールで使う図形の型判定接続を表す。
+ * @details 関係の検索に必要な型判定。派生クラスへの実行時依存を起動側で接続する。
+ */
 interface RelationTypes {
+    /**
+     * @brief 対象が三角形かどうか調べる。
+     * @param obj 変換・探索・復元する値。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isTriangle(obj: unknown): obj is Triangle;
+    /**
+     * @brief 対象が二線の向きと共通点で定義する角記号かどうか調べる。
+     * @param obj 変換・探索・復元する値。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isAngle(obj: unknown): obj is Angle;
 }
+/**
+ * @brief bootstrap.tsが接続する図形クラスの型判定。
+ */
 let relationTypes: RelationTypes;
+/**
+ * @brief 関係検索から使う図形の型判定関数を登録する。
+ * @param types 図形クラスの型判定に使う接続先。
+ * @details bootstrap.tsがisTriangleとisAngleを渡す。関係検索の下位層から図形の派生クラスへ実行時の逆依存を作らないための接続。
+ */
 export function setRelationTypes(types: RelationTypes): void {
     relationTypes = types;
 }
 
+/**
+ * @brief 補角の二側の集合へ二角を登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angle1 一方の角。
+ * @param angle2 他方の角。
+ */
 export function addSupplementaryAngles(env: Env, angle1 : Angle, angle2 : Angle) : void {
-    if(env.relations.supplementaryAngles.some(x => x[0].has(angle1) && x[1].has(angle2) || x[0].has(angle2) && x[1].has(angle1)) ){
+    if(env.relations.supplementaryAngles.some(
+        /**
+         * @brief 条件を満たす要素があるか調べるための判定を行う。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x[0].has(angle1) && x[1].has(angle2) || x[0].has(angle2) && x[1].has(angle1)) ){
         return;
     }
-    const pair = env.relations.supplementaryAngles.find(x => x[0].has(angle1) || x[0].has(angle2) || x[1].has(angle1) || x[1].has(angle2));
+    const pair = env.relations.supplementaryAngles.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x[0].has(angle1) || x[0].has(angle2) || x[1].has(angle1) || x[1].has(angle2));
     if(pair != undefined){
         const angles = [angle1, angle2];
         for(const [i, angle_set] of pair.entries()){
@@ -37,6 +80,13 @@ export function addSupplementaryAngles(env: Env, angle1 : Angle, angle2 : Angle)
 }
 
 // Registration, initialization and queries for points, lines, circles and triangles.
+/**
+ * @brief キーに対応する集合を用意し、所属要素を追加する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param a 一方の値。
+ * @param b 他方の値。
+ * @param map 対象の辞書。
+ */
 function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
     let set = map.get(a);
     if(set == undefined){
@@ -46,6 +96,10 @@ function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
     set.add(b);
 }
 
+/**
+ * @brief 所属Envの幾何関係と関係変更の記録を初期化する。
+ * @param env 状態と表示を所有する作図環境。
+ */
 export function initRelations(env: Env){
     env.relations.perpendicularPairs.clear();
     env.relations.supplementaryAngles.clear();
@@ -65,22 +119,46 @@ export function initRelations(env: Env){
     env.view!.relationLogs = [];
 }
 
+/**
+ * @brief 円・円弧を中心点に対応付ける。
+ * @param env 状態と表示を所有する作図環境。
+ * @param point 対象の点。
+ * @param circle 参照する円または円弧。
+ */
 export function addCenterOfCircleArcs(env: Env, point : Point, circle : CircleArc){
     addMySetMap<Point,CircleArc>(env, point, circle, env.relations.centerOfCircleArcs);
     assert(env.relations.centerOfCircleArcs.get(point) != undefined);
 }
 
+/**
+ * @brief 点の所属する円・円弧を登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param point 対象の点。
+ * @param circle 参照する円または円弧。
+ */
 export function addPointOnCircleArcs(env: Env, point : Point, circle : CircleArc){
     addMySetMap<Point,CircleArc>(env, point, circle, env.relations.pointOnCircleArcs);
     assert(env.relations.pointOnCircleArcs.get(point) != undefined);
 }
 
+/**
+ * @brief 点の所属する線を登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param point 対象の点。
+ * @param line 対象の線。
+ */
 export function addPointOnLines(env: Env, point : Point, line : AbstractLine){
     addMySetMap<Point,AbstractLine>(env, point, line, env.relations.pointOnLines);
     // msg(`add-Point-On-Lines point${point.id} line:${line.id}`);
     assert(env.relations.pointOnLines.get(point) != undefined);
 }
 
+/**
+ * @brief 点の所属として登録された線を列挙する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param point 対象の点。
+ * @return 取得・生成した基準点と方向を持つ線の配列。
+ */
 export function getLinesByPoint(env: Env, point : Point) : AbstractLine[] {
     const lines = env.relations.pointOnLines.get(point);
     if(lines == undefined){
@@ -91,6 +169,12 @@ export function getLinesByPoint(env: Env, point : Point) : AbstractLine[] {
     }
 }
 
+/**
+ * @brief 点の所属として登録された円・円弧を列挙する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param point 対象の点。
+ * @return 取得・生成した円と円弧の共通部分の配列。
+ */
 export function getCircleArcsByPoint(env: Env, point : Point) : CircleArc[] {
     const circles = env.relations.pointOnCircleArcs.get(point);
     if(circles == undefined){
@@ -102,11 +186,29 @@ export function getCircleArcsByPoint(env: Env, point : Point) : CircleArc[] {
 }
 
 // Parallel and perpendicular groups share the same relation store.
+/**
+ * @brief 垂直関係の二側の集合へ二線を登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param line1 一方の線。
+ * @param line2 他方の線。
+ */
 export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : AbstractLine){
-    if(env.relations.perpendicularPairs.some(x => x[0].has(line1) && x[1].has(line2) || x[0].has(line2) && x[1].has(line1)) ){
+    if(env.relations.perpendicularPairs.some(
+        /**
+         * @brief 条件を満たす要素があるか調べるための判定を行う。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x[0].has(line1) && x[1].has(line2) || x[0].has(line2) && x[1].has(line1)) ){
         return;
     }
-    const pair = env.relations.perpendicularPairs.find(x => x[0].has(line1) || x[0].has(line2) || x[1].has(line1) || x[1].has(line2));
+    const pair = env.relations.perpendicularPairs.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x[0].has(line1) || x[0].has(line2) || x[1].has(line1) || x[1].has(line2));
     if(pair != undefined){
         const lines = [line1, line2];
         for(const [i, line_set] of pair.entries()){
@@ -122,8 +224,20 @@ export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : Ab
     env.relations.perpendicularPairs.push([ new MySet<AbstractLine>(env, [line1]), new MySet<AbstractLine>(env, [line2])  ])
 }
 
+/**
+ * @brief 二線を同じ方向の関係グループへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param line1 一方の線。
+ * @param line2 他方の線。
+ */
 export function addParallelLines(env: Env, line1 : AbstractLine, line2 : AbstractLine){
-    const line_sets = env.relations.perpendicularPairs.flat().filter(x => x.has(line1) || x.has(line2));
+    const line_sets = env.relations.perpendicularPairs.flat().filter(
+        /**
+         * @brief 条件を満たす要素を残す。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(line1) || x.has(line2));
 
     let line_set : MySet<AbstractLine>;
 
@@ -144,6 +258,12 @@ export function addParallelLines(env: Env, line1 : AbstractLine, line2 : Abstrac
     line_set.add(line2);
 }
 
+/**
+ * @brief 指定線と反対側の垂直グループを検索する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param line 対象の線。
+ * @return 条件に一致する対象。見つからない場合はundefined。
+ */
 export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
     for(const [lines1, lines2] of env.relations.perpendicularPairs){
         if(lines1.has(line)){
@@ -157,10 +277,29 @@ export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<Abs
     return undefined;
 }
 
+/**
+ * @brief 指定線を含む方向グループを検索する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param line 対象の線。
+ * @return 条件に一致する対象。見つからない場合はundefined。
+ */
 export function getParallelLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
-    return env.relations.perpendicularPairs.flat().find(x => x.has(line));
+    return env.relations.perpendicularPairs.flat().find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(line));
 }
 
+/**
+ * @brief 二線が垂直関係として登録されているか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lineA 一方の線。
+ * @param lineB 他方の線。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
     const perpendicular_lines = getPerpendicularLines(env, lineA);
 
@@ -172,26 +311,68 @@ export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : Abstract
     }
 }
 
+/**
+ * @brief 円・円弧が同一または同じ等半径グループにあるか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param circle1 一方の円または円弧。
+ * @param circle2 他方の円または円弧。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function areEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : CircleArc) : boolean {
     if(circle1 == circle2){
         return true;
     }
 
-    const circle_set1 = env.relations.equalCircleArcs.find(x => x.has(circle1));
-    const circle_set2 = env.relations.equalCircleArcs.find(x => x.has(circle2));
+    const circle_set1 = env.relations.equalCircleArcs.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(circle1));
+    const circle_set2 = env.relations.equalCircleArcs.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(circle2));
 
     return circle_set1 != undefined && circle_set1 == circle_set2;
 }
 
+/**
+ * @brief 二つの円・円弧の等半径グループを登録・統合する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param circle1 一方の円または円弧。
+ * @param circle2 他方の円または円弧。
+ */
 export function addEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : CircleArc){
-    const circle_set1 = env.relations.equalCircleArcs.find(x => x.has(circle1));
-    const circle_set2 = env.relations.equalCircleArcs.find(x => x.has(circle2));
+    const circle_set1 = env.relations.equalCircleArcs.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(circle1));
+    const circle_set2 = env.relations.equalCircleArcs.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(circle2));
 
     if(circle_set1 != undefined){
         if(circle_set2 != undefined){
             if(circle_set1 != circle_set2){
 
-                Mylist(circle_set2).forEach(x => circle_set1.add(x));
+                Mylist(circle_set2).forEach(
+                    /**
+                     * @brief 各要素へ表示・状態の更新を適用する。
+                     * @param x X成分または演算の入力値。
+                     */
+                    x => circle_set1.add(x));
                 env.relations.equalCircleArcs.remove(circle_set2);
             }
         }
@@ -210,6 +391,13 @@ export function addEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : Circ
     }
 }
 
+/**
+ * @brief 二点の所属に共通する線を検索する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param pointA 基準となる点。
+ * @param pointB もう一方の点。
+ * @return 取得・生成した基準点と方向を持つ線。
+ */
 export function getCommonLineOfPoints(env: Env, pointA : Point, pointB : Point) : AbstractLine | undefined {
     const linesA = env.relations.pointOnLines.get(pointA);
     const linesB = env.relations.pointOnLines.get(pointB);
@@ -225,11 +413,36 @@ export function getCommonLineOfPoints(env: Env, pointA : Point, pointB : Point) 
     }
 }
 
+/**
+ * @brief 指定線への所属が登録された点を集める。
+ * @param env 状態と表示を所有する作図環境。
+ * @param line 対象の線。
+ * @return 取得・生成した要素の集合。
+ */
 export function getPointsFromLine(env: Env, line : AbstractLine) : Set<Point>{
-    const points = Array.from(env.relations.pointOnLines.entries()).filter(x => x[1].has(line)).map(x => x[0]);
+    const points = Array.from(env.relations.pointOnLines.entries()).filter(
+        /**
+         * @brief 条件を満たす要素を残す。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x[1].has(line)).map(
+        /**
+         * @brief 各要素を出力用の値へ変換する。
+         * @param x X成分または演算の入力値。
+         * @return 取得・生成した座標と所属先を持つ点。
+         */
+        x => x[0]);
     return new Set<Point>(points);
 }
 
+/**
+ * @brief 二線に共通する所属点を検索する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lineA 一方の線。
+ * @param lineB 他方の線。
+ * @return 取得・生成した座標と所属先を持つ点。
+ */
 export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : AbstractLine) : Point | undefined {
     const pointsA = getPointsFromLine(env, lineA);
     const pointsB = getPointsFromLine(env, lineB);
@@ -241,6 +454,13 @@ export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : Ab
     return undefined;
 }
 
+/**
+ * @brief 頂点の対応添字を保って合同・相似グループへ三角形を登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param is_congruent 合同の対応を使う場合はtrue、相似の対応を使う場合はfalse。
+ * @param triangle1 一方の三角形の対応頂点。
+ * @param triangle2 他方の三角形の対応頂点。
+ */
 export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, triangle1 : Triangle, triangle2 : Triangle){
     if(!(relationTypes.isTriangle(triangle1) &&  relationTypes.isTriangle(triangle2))){
         msg("old Congruent Triangles")
@@ -250,22 +470,52 @@ export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, t
     const triangles_list = is_congruent ? env.relations.congruentTriangles : env.relations.similarTriangles;
 
     for(const triangles of triangles_list){
-        let equal_triangle1 = triangles.find(x => x.isEqual(triangle1));
-        let equal_triangle2 = triangles.find(x => x.isEqual(triangle2));
+        let equal_triangle1 = triangles.find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isEqual(triangle1));
+        let equal_triangle2 = triangles.find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isEqual(triangle2));
 
         let indexes1 : number[] | undefined;
         let indexes2 : number[] | undefined;
         if(equal_triangle1 != undefined){
-            indexes1 = triangle1.points.map(p => equal_triangle1.points.indexOf(p)) ;
+            indexes1 = triangle1.points.map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param p 処理対象の点または項。
+                 * @return 取得・生成した数値。
+                 */
+                p => equal_triangle1.points.indexOf(p)) ;
         }
 
         if(equal_triangle2 != undefined){
-            indexes2 = triangle2.points.map(p => equal_triangle2.points.indexOf(p)) ;
+            indexes2 = triangle2.points.map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param p 処理対象の点または項。
+                 * @return 取得・生成した数値。
+                 */
+                p => equal_triangle2.points.indexOf(p)) ;
         }
 
         if(indexes1 != undefined){
             if(indexes2 != undefined){
-                if(range(3).every(i => indexes1[i] == indexes2[i])){
+                if(range(3).every(
+                    /**
+                     * @brief すべての要素に要求する条件を判定する。
+                     * @param i 対象の添字。
+                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    i => indexes1[i] == indexes2[i])){
                     return;
                 }
                 else{
@@ -273,7 +523,13 @@ export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, t
                 }
             }
             else{
-                if(range(3).every(i => indexes1[i] == i)){
+                if(range(3).every(
+                    /**
+                     * @brief すべての要素に要求する条件を判定する。
+                     * @param i 対象の添字。
+                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    i => indexes1[i] == i)){
                     triangles.push(triangle2);
                     return;
                 }
@@ -283,7 +539,13 @@ export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, t
             }
         }
         else if(indexes2 != undefined){
-            if(range(3).every(i => indexes2[i] == i)){
+            if(range(3).every(
+                /**
+                 * @brief すべての要素に要求する条件を判定する。
+                 * @param i 対象の添字。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                i => indexes2[i] == i)){
                 triangles.push(triangle1);
                 return;
             }
@@ -297,14 +559,32 @@ export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, t
     triangles_list.push(new MyArray<Triangle>(env, [triangle1, triangle2]));
 }
 
+/**
+ * @brief 三角形を対応頂点付きの合同グループへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param triangle1 一方の三角形の対応頂点。
+ * @param triangle2 他方の三角形の対応頂点。
+ */
 export function addCongruentTriangles(env: Env, triangle1 : Triangle, triangle2 : Triangle){
     return addCongruentSimilarTriangles(env, true, triangle1, triangle2);
 }
 
+/**
+ * @brief 三角形を対応頂点付きの相似グループへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param triangle1 一方の三角形の対応頂点。
+ * @param triangle2 他方の三角形の対応頂点。
+ */
 export function addSimilarTriangles(env: Env, triangle1 : Triangle, triangle2 : Triangle){
     return addCongruentSimilarTriangles(env, false, triangle1, triangle2);
 }
 
+/**
+ * @brief 角記号が内角として一致する三角形を検索する。
+ * @param angle 対象の角。
+ * @param triangles 探索する三角形の組。
+ * @return 取得・生成した三角形の配列。
+ */
 export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>) : Triangle[] {
     const triangles_with_inner_angle : Triangle[] = [];
 
@@ -312,7 +592,13 @@ export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>
         const angle_points : Point[] = [ angle.intersection ];
 
         for(const line of [angle.lineA, angle.lineB]){
-            const points = triangle.points.filter(point => line.includesPoint(point));
+            const points = triangle.points.filter(
+                /**
+                 * @brief 条件を満たす要素を残す。
+                 * @param point 対象の点。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                point => line.includesPoint(point));
             if(points.length != 2){
                 continue LA;
             }
@@ -337,13 +623,25 @@ export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>
     return triangles_with_inner_angle;
 }
 
+/**
+ * @brief 長さ記号が辺に対応する三角形を検索する。
+ * @param length_symbol 対象の長さ記号。
+ * @param triangles 探索する三角形の組。
+ * @return 取得・生成した三角形の配列。
+ */
 export function getTrianglesByLengthSymbol(length_symbol : LengthSymbol, triangles : MyArray<Triangle>) : Triangle[] {
     const triangles_with_length_symbol : Triangle[] = [];
 
     const Length_symbol_points = [ length_symbol.pointA, length_symbol.pointB ];
 
     for(const triangle of triangles){
-        const points = triangle.points.filter(point => Length_symbol_points.includes(point) );
+        const points = triangle.points.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param point 対象の点。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            point => Length_symbol_points.includes(point) );
         if(points.length == 2){
             triangles_with_length_symbol.push(triangle);
         }
@@ -353,6 +651,11 @@ export function getTrianglesByLengthSymbol(length_symbol : LengthSymbol, triangl
 }
 
 // Helpers for the relation collections and their change history.
+/**
+ * @brief 未登録の集合を空配列として扱い、登録済みの値を列挙する。
+ * @param set 対象の集合。
+ * @return 取得・生成したの配列。
+ */
 export function Mylist<T>(set : MySet<T> | undefined) : T[] {
     if(set == undefined){
         return [];
@@ -363,32 +666,77 @@ export function Mylist<T>(set : MySet<T> | undefined) : T[] {
     }
 }
 
+/**
+ * @brief 未登録の集合を考慮して共通要素を求める。
+ * @param set1 一方の集合。
+ * @param set2 他方の集合。
+ * @return 取得・生成したの配列。
+ */
 export function MyIntersection<T>(set1 : MySet<T> | undefined, set2 : MySet<T> | undefined) : T[] {
     if(set1 == undefined || set2 == undefined){
         return [];
     }
 
-    return Array.from(set1.values()).filter(x => set2.has(x));
+    return Array.from(set1.values()).filter(
+        /**
+         * @brief 条件を満たす要素を残す。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => set2.has(x));
 }
 
+/**
+ * @brief 作図要素を履歴へ追加し、幾何関係と依存順序を設定する。
+ * @param view 描画・入力・履歴を管理する表示。
+ * @param shape 操作する作図要素。
+ */
 export function addShapeSetRelations(view : View, shape : MathEntity){
     view.addShape(shape);
     shape.setRelations();
 }
 
+/**
+ * @brief 同一記号または既知の等長グループへの所属から等長を調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isEqualLength(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : boolean {
     if(lengthSymbolA == lengthSymbolB){
         return true;
     }
 
-    return env.relations.equalLengths.find(x => x.has(lengthSymbolA) && x.has(lengthSymbolB)) != undefined;
+    return env.relations.equalLengths.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(lengthSymbolA) && x.has(lengthSymbolB)) != undefined;
 }
 
 // Angle registration and lookup using line directions and point ordering.
+/**
+ * @brief 二線・向き・頂点を角検索用のキーへ変換する。
+ * @param lineA 一方の線。
+ * @param directionA 線Aの正逆を表す1または-1。
+ * @param lineB 他方の線。
+ * @param directionB 線Bの正逆を表す1または-1。
+ * @param intersection 二線の共通点。
+ * @return 取得・生成した文字列。
+ */
 export function angleKey(lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number, intersection : Point) : string {
     return `${lineA.id}:${directionA}:${lineB.id}:${directionB}:${intersection.id}`;
 }
 
+/**
+ * @brief 三点の線所属と方向が角記号の内角に一致するか調べる。
+ * @param angle 対象の角。
+ * @param points 対象の点の配列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function angleMatches3points(angle : Angle, points : Point[]) : boolean {
     if(angle.intersection == points[1] && angle.lineA.includesPoint(points[2]) && angle.lineB.includesPoint(points[0])){
 
@@ -403,8 +751,20 @@ export function angleMatches3points(angle : Angle, points : Point[]) : boolean {
     return false;
 }
 
+/**
+ * @brief 指定した三点に一致する一意の角記号を検索する。
+ * @param angles 対象の角の配列。
+ * @param points 対象の点の配列。
+ * @return 取得・生成した二線の向きと共通点で定義する角記号。
+ */
 export function findAngleBy3points(angles : Angle[], points : Point[]) : Angle | undefined {
-    const matched_angles = angles.filter(x => angleMatches3points(x, points));
+    const matched_angles = angles.filter(
+        /**
+         * @brief 条件を満たす要素を残す。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => angleMatches3points(x, points));
     if(matched_angles.length == 0){
         return undefined;
     }
@@ -412,13 +772,25 @@ export function findAngleBy3points(angles : Angle[], points : Point[]) : Angle |
     return matched_angles[0];
 }
 
+/**
+ * @brief 多角形の頂点を周回して既存の内角記号を列挙する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param points_arg 対象の点の入力列。
+ * @return 取得・生成した二線の向きと共通点で定義する角記号の配列。
+ */
 export function findAnglesInPolygon(env: Env, points_arg: Point[]) : Angle[] {
     const all_angles = Array.from(env.relations.angleMap.values());
     const points = toClockwisePoints(points_arg);
     const angles : Angle[] = [];
 
     for(const idx of range(points.length)){
-        const pts = [0, 1, 2].map(i => points[(idx + i) % points.length]);
+        const pts = [0, 1, 2].map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param i 対象の添字。
+             * @return 取得・生成した座標と所属先を持つ点。
+             */
+            i => points[(idx + i) % points.length]);
         const angle = findAngleBy3points(all_angles, pts)!;
         assert(angle != undefined);
 
@@ -428,10 +800,22 @@ export function findAnglesInPolygon(env: Env, points_arg: Point[]) : Angle[] {
     return angles;
 }
 
+/**
+ * @brief 三点から線と向きを決め、登録済みの角記号を検索する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angle_points_arg 角に対応する頂点の組。
+ * @return 取得・生成した二線の向きと共通点で定義する角記号。
+ */
 export function findAngle(env: Env, angle_points_arg : Point[]) : Angle | undefined {
     let angle_points =angle_points_arg.slice();
     if(! isClockwise(angle_points)){
-        angle_points = [2, 1, 0].map(i => angle_points_arg[i]);
+        angle_points = [2, 1, 0].map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param i 対象の添字。
+             * @return 取得・生成した座標と所属先を持つ点。
+             */
+            i => angle_points_arg[i]);
     }
 
     const [B, C, A] = angle_points;
@@ -449,8 +833,20 @@ export function findAngle(env: Env, angle_points_arg : Point[]) : Angle | undefi
     return env.relations.angleMap.get(key);
 }
 
+/**
+ * @brief 等角とする二角を既存の関係グループへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angle1 一方の角。
+ * @param angle2 他方の角。
+ */
 export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
-    const angle_sets = env.relations.supplementaryAngles.flat().filter(x => x.has(angle1) || x.has(angle2));
+    const angle_sets = env.relations.supplementaryAngles.flat().filter(
+        /**
+         * @brief 条件を満たす要素を残す。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(angle1) || x.has(angle2));
 
     let angle_set : MySet<Angle>;
 
@@ -471,6 +867,13 @@ export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
     angle_set.add(angle2);
 }
 
+/**
+ * @brief 直角印と登録済みの角・三角形の対応から等角を調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angleA 一方の角。
+ * @param angleB 他方の角。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean {
     if(angleA.isRightAngle() && angleB.isRightAngle()){
         return true;
@@ -485,6 +888,13 @@ export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean
     return false;
 }
 
+/**
+ * @brief 二角が同じ頂点番号に対応する三角形の組を検索する。
+ * @param angleA 一方の角。
+ * @param angleB 他方の角。
+ * @param triangles_list 対応順に登録した三角形の組の一覧。
+ * @return 宣言した順に結果を並べた組。
+ */
 export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {
     for(const triangles of triangles_list){
         const trianglesA = getTrianglesByAngle(angleA, triangles);
@@ -520,8 +930,20 @@ export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangl
 }
 
 // Equal lengths and corresponding sides of parallel/congruent/similar shapes.
+/**
+ * @brief 等長とする二記号を最初の既存グループへ加える。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ */
 export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol){
-    let set = env.relations.equalLengths.find(x => x.has(lengthSymbolA) || x.has(lengthSymbolB));
+    let set = env.relations.equalLengths.find(
+        /**
+         * @brief 検索対象の要素が条件を満たすか調べる。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => x.has(lengthSymbolA) || x.has(lengthSymbolB));
     if(set == undefined){
         set = new MySet<LengthSymbol>(env, [ lengthSymbolA, lengthSymbolB ]);
         env.relations.equalLengths.push(set);
@@ -532,6 +954,12 @@ export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSy
     }
 }
 
+/**
+ * @brief 二つの長さ記号の共通端点と残る両端点を取得する。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @return 宣言した順に結果を並べた組。
+ */
 export function getCommonPoint(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : [Point, Point, Point] | undefined {
     const [AA, AB] = [ lengthSymbolA.pointA, lengthSymbolA.pointB ];
     const [BA, BB] = [ lengthSymbolB.pointA, lengthSymbolB.pointB ];
@@ -553,6 +981,13 @@ export function getCommonPoint(lengthSymbolA : LengthSymbol, lengthSymbolB : Len
     }
 }
 
+/**
+ * @brief 二つの長さ記号が同じ辺番号に対応する三角形の組を検索する。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @param triangles_list 対応順に登録した三角形の組の一覧。
+ * @return 宣言した順に結果を並べた組。
+ */
 export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {
     for(const triangles of triangles_list){
         const trianglesA = getTrianglesByLengthSymbol(lengthSymbolA, triangles);
@@ -588,21 +1023,65 @@ export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, le
 }
 
 
-/** この作図の幾何関係。内部の変更記録も同じEnvへ書き込む。 */
+/**
+ * @brief 一つの作図に登録された幾何関係を表す。
+ * @details 登録済みの所属・等長・等角・三角形の対応をEnv単位で保持する。座標の近さによる幾何判定や一般の推移閉包の計算は行わない。変更の記録はrelation_history.tsのコレクションがView.relationLogsへ追加する。
+ * @details この作図の幾何関係。内部の変更記録も同じEnvへ書き込む。
+ */
 export class Relations {
+    /**
+     * @brief 二線と向きの一致・垂直の指定を登録する集合。
+     */
     readonly perpendicularPairs: MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>;
+    /**
+     * @brief 半径が等しい円・円弧の組。
+     */
     readonly equalCircleArcs: MyArray<MySet<CircleArc>>;
+    /**
+     * @brief 同じ関係に属する角の組。
+     */
     readonly supplementaryAngles: MyArray<[MySet<Angle>, MySet<Angle>]>;
+    /**
+     * @brief 直角として登録した角。
+     */
     readonly rightAngles: MySet<Angle>;
+    /**
+     * @brief 二端点の組と長さ記号との対応。
+     */
     readonly pointsToLengthSymbol: MyMap<string, LengthSymbol>;
+    /**
+     * @brief 中心点と円・円弧との対応。
+     */
     readonly centerOfCircleArcs: MyMap<Point, MySet<CircleArc>>;
+    /**
+     * @brief 円・円弧上に属する点の組。
+     */
     readonly pointOnCircleArcs: MyMap<Point, MySet<CircleArc>>;
+    /**
+     * @brief 線上に属する点の組。
+     */
     readonly pointOnLines: MyMap<Point, MySet<AbstractLine>>;
+    /**
+     * @brief 二線と向きの組から角記号への対応。
+     */
     readonly angleMap: MyMap<string, Angle>;
+    /**
+     * @brief 等長と登録した長さ記号の組。
+     */
     readonly equalLengths: MyArray<MySet<LengthSymbol>>;
+    /**
+     * @brief 対応頂点順に登録した合同な三角形。
+     */
     readonly congruentTriangles: MyArray<MyArray<Triangle>>;
+    /**
+     * @brief 対応頂点順に登録した相似な三角形。
+     */
     readonly similarTriangles: MyArray<MyArray<Triangle>>;
 
+    /**
+     * @brief 一つの作図に登録された幾何関係を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     */
     constructor(readonly env: Env) {
         this.perpendicularPairs = new MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>(env);
         this.equalCircleArcs = new MyArray<MySet<CircleArc>>(env);

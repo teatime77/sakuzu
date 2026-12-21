@@ -1,3 +1,7 @@
+/**
+ * @file plane/ts/deduction/length_equality.ts
+ * @brief 半径・合同・既知の等長関係を理由に等長の記述を生成する。
+ */
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { MyError, TT, msg } from "@i18n";
@@ -10,17 +14,48 @@ import type { Circle, CircleArc } from "../shape";
 import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
+/**
+ * @brief 理由を伴う等長の記述を表す。
+ */
 export class LengthEquality extends Statement {
-    constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
+    /**
+     * @brief 理由を伴う等長の記述を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 成立の理由を表す列挙値。
+         */
+        reason? : number,
+        /**
+         * @brief 理由の説明で参照する補助対象。
+         */
+        auxiliaryShapes? : MathEntity[],
+        /**
+         * @brief 操作・制約・履歴の対象とする作図要素。
+         */
+        shapes : MathEntity[],
+        /**
+         * @brief 数式として表示する文字列。
+         */
+        mathText? : string }){
         super(env, obj);
 
         LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
     reading(): Reading {
         return this.textReading(TT("the two length symbols are of equal length."));
     }
 
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
@@ -28,6 +63,10 @@ export class LengthEquality extends Statement {
         addEqualLengths(this.env, lengthSymbolA, lengthSymbolB);
     }
 
+    /**
+     * @brief 記録された理由で推論の対象を再検査する。
+     * @return 取得・生成した理由を伴う等長の記述。
+     */
     verify() : LengthEquality | undefined {
         let lengthEquality : LengthEquality | undefined;
         switch(this.reason){
@@ -76,10 +115,22 @@ export class LengthEquality extends Statement {
 
 console.log(`Loaded: length-equality`);
 
+/**
+ * @brief 対象が理由を伴う等長の記述かどうか調べる。
+ * @param obj 変換・探索・復元する値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isLengthEquality(obj : any) : obj is LengthEquality {
     return obj instanceof LengthEquality;
 }
 
+/**
+ * @brief 合同三角形の対応辺を表す二記号から等長の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @return 取得・生成した理由を伴う等長の記述。
+ */
 export function makeEqualLengthByCongruentTriangles(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     const triangleAB = findTrianglePairByLengthSymbols(lengthSymbolA, lengthSymbolB, env.relations.congruentTriangles);
     if(triangleAB != undefined){
@@ -100,6 +151,13 @@ export function makeEqualLengthByCongruentTriangles(env: Env, lengthSymbolA : Le
     }
 }
 
+/**
+ * @brief 同じ円または等半径登録のある円の半径記号から等長の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @return 取得・生成した理由を伴う等長の記述。
+ */
 export function makeEqualLengthByRadiiEqual(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     if(lengthSymbolA.circle != undefined && lengthSymbolB.circle != undefined && areEqualCircleArcs(env, lengthSymbolA.circle, lengthSymbolB.circle)){
         // msg(`radii-equal`);
@@ -113,6 +171,14 @@ export function makeEqualLengthByRadiiEqual(env: Env, lengthSymbolA : LengthSymb
     return undefined;
 }
 
+/**
+ * @brief 共有端を中心とする円に残る両端が所属するとき、等長の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @param circle 参照する円または円弧。
+ * @return 取得・生成した理由を伴う等長の記述。
+ */
 export function makeEqualLengthByCommonCircle(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, circle : CircleArc) : LengthEquality | undefined {
     const ABC = getCommonPoint(lengthSymbolA, lengthSymbolB);
     if(ABC != undefined){
@@ -132,6 +198,13 @@ export function makeEqualLengthByCommonCircle(env: Env, lengthSymbolA : LengthSy
     return undefined;
 }
 
+/**
+ * @brief 同じ既知の等長グループにある二記号から等長の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lengthSymbolA 一方の長さ記号。
+ * @param lengthSymbolB 他方の長さ記号。
+ * @return 取得・生成した理由を伴う等長の記述。
+ */
 export function makeEqualLengthByEquivalenceClass(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : LengthEquality | undefined {
     if(lengthSymbolA.isEqual(lengthSymbolB)){
         return new LengthEquality(env, {

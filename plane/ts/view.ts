@@ -1,3 +1,7 @@
+/**
+ * @file plane/ts/view.ts
+ * @brief Canvasの座標変換・描画・近傍選択・入力と、操作履歴・再計算を管理する。
+ */
 import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { msg, PlayMode, unique, Vec2 } from "@i18n";
@@ -18,14 +22,41 @@ import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
 import { removeDiv } from "./text_block_context";
 import { SelectionTool, StatementBuilder } from "./tool";
+/**
+ * @brief Canvasと入力イベントの寿命管理を表す。
+ */
 export abstract class AbstractCanvas {
+    /**
+     * @brief 描画とポインター入力を受け付けるCanvas。
+     */
     canvas : HTMLCanvasElement;
+    /**
+     * @brief Canvasの二次元描画コンテキスト。
+     */
     ctx : CanvasRenderingContext2D;
+    /**
+     * @brief 最後のポインター位置。
+     */
     movePos : Vec2 = Vec2.zero();
+    /**
+     * @brief 解除対象として保持するイベント接続。
+     */
     protected listeners = new AbortController();
+    /**
+     * @brief Canvasの寿命に結び付けるイベント解除用シグナルを取得する。
+     * @return 取得・生成した中止信号。
+     */
     get eventSignal(): AbortSignal { return this.listeners.signal; }
+    /**
+     * @brief 破棄が始まった後はtrue。
+     */
     protected disposed = false;
 
+    /**
+     * @brief Canvasと入力イベントの寿命管理を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param canvas_html 作図に使用するCanvas要素。
+     */
     constructor(readonly env: Env, canvas_html : HTMLCanvasElement){
         this.canvas = canvas_html;
         this.ctx = this.canvas.getContext('2d')!; // Or 'webgl', 'webgl2'
@@ -35,57 +66,147 @@ export abstract class AbstractCanvas {
 
         this.canvas.addEventListener("pointerdown", this.pointerdown.bind(this), { signal: this.listeners.signal });
         this.canvas.addEventListener("pointermove", this.pointermove.bind(this), { signal: this.listeners.signal });
-        this.canvas.addEventListener("pointerup"  , async (ev:PointerEvent)=>{
+        this.canvas.addEventListener("pointerup"  ,
+            /**
+             * @brief pointerupイベントを受け取り、対応する状態・表示を更新する。
+             * @param ev ブラウザーから届いたイベント。
+             */
+            async (ev:PointerEvent)=>{
             await this.pointerup(ev);
         }, { signal: this.listeners.signal });
     }
 
+    /**
+     * @brief 所有するイベント・表示更新・資源を終了する。
+     */
     dispose(): void {
         this.disposed = true;
         this.listeners.abort();
     }
 
+    /**
+     * @brief マウス位置をY軸反転を含む作図座標へ変換する。
+     * @param event 通知された入力イベント。
+     * @return 取得・生成した二次元ベクトル。
+     */
     abstract getPositionInCanvas(event : MouseEvent) : Vec2;
+    /**
+     * @brief ポインター押下時の作図入力を開始する。
+     * @param ev ブラウザーから届いたイベント。
+     */
     abstract pointerdown(ev:PointerEvent) : void;
+    /**
+     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
+     * @param ev ブラウザーから届いたイベント。
+     */
     abstract pointermove(ev:PointerEvent) : void;
+    /**
+     * @brief ポインター解放時の作図入力を確定する。
+     * @param ev ブラウザーから届いたイベント。
+     */
     abstract pointerup(ev:PointerEvent) : Promise<void>;
+    /**
+     * @brief 表示領域に合わせてCanvas寸法と文字位置を更新する。
+     */
     abstract resizeCanvas() : void;
+    /**
+     * @brief Canvasを背景色で塗り直す。
+     */
     abstract repaint() : void;
+    /**
+     * @brief 図形・操作・関連表示・所属Envの作図状態を空にする。
+     */
     abstract clearCanvas() : void;
 }
 
+/**
+ * @brief 一つの作図の描画・入力・履歴を表す。
+ * @details 図形はY軸が上向きの作図座標、CanvasとポインターはY軸が下向きのpx座標を使う。canvas_coordinates.tsで相互変換し、geometry_math.tsへは作図座標を渡す。
+ */
 export class View extends AbstractCanvas {
+    /**
+     * @brief 取消に使う描画フレーム要求のID。
+     */
     private frameId?: number;
 
+    /**
+     * @brief 所有するイベント・表示更新・資源を終了する。
+     */
     override dispose(): void {
         super.dispose();
         if (this.frameId !== undefined) cancelAnimationFrame(this.frameId);
     }
 
+    /**
+     * @brief 表示の名前。現在は計算・描画の選択には使わない。
+     */
     name  : string = "";
+    /**
+     * @brief 格子・座標軸・吸着の表示。
+     */
     grid : CanvasGrid;
 
+    /**
+     * @brief 順番に記録した操作列。
+     */
     operations : Operation[] = [];
+    /**
+     * @brief 操作・制約・履歴の対象とする作図要素。
+     */
     shapes : MathEntity[] = [];
+    /**
+     * @brief コレクションに加えた変更の記録。
+     */
     relationLogs : RelationLog[] = [];
 
+    /**
+     * @brief 取り消した操作と図形の退避先。
+     */
     undoStack : UndoData[] = [];
 
+    /**
+     * @brief 再計算の起点となる変更要素。
+     */
     changed : Set<MathEntity> = new Set<MathEntity>();
 
+    /**
+     * @brief 表示する作図座標範囲の左下。
+     */
     min! : Vec2;
+    /**
+     * @brief 表示する作図座標範囲の右上。
+     */
     max! : Vec2;
 
+    /**
+     * @brief 文字描画の基準寸法。
+     */
     textBase : Vec2;
+    /**
+     * @brief 文字描画の縦方向の基準寸法。
+     */
     textBaseY : number;
 
+    /**
+     * @brief 次のフレームで再描画する必要がある状態。
+     */
     dirty : boolean = false;
 
+    /**
+     * @brief 指定距離または位置が選択のしきい値内か調べる。
+     * @param real_distance 作図座標で表した距離。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isNear(real_distance : number) : boolean {
         const pix_distance = this.toXPixScale(real_distance);
         return pix_distance < this.env.nearThreshold;
     }
 
+    /**
+     * @brief 一つの作図の描画・入力・履歴を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param canvas 作図に使用するCanvas要素。
+     */
     constructor(env: Env, canvas : HTMLCanvasElement){
         super(env, canvas);
         this.canvas.innerHTML = "";
@@ -117,9 +238,17 @@ export class View extends AbstractCanvas {
         this.resizeCanvas();
     }
 
+    /**
+     * @brief 図形・操作・関連表示・所属Envの作図状態を空にする。
+     */
     clearCanvas() : void {
         const all_shapes = this.allShapes();
-        all_shapes.forEach(x => x.hide());
+        all_shapes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.hide());
 
         removeDiv(this.env);
 
@@ -147,6 +276,11 @@ export class View extends AbstractCanvas {
         initRelations(this.env);
     }
 
+    /**
+     * @brief 表示範囲を変更し、点と角の表示半径を換算し直す。
+     * @param min 入力値または表示範囲の下限。
+     * @param max 入力値または表示範囲の上限。
+     */
     setMinMax(min : Vec2, max : Vec2){
         this.min = min;
         this.max = max;
@@ -155,6 +289,11 @@ export class View extends AbstractCanvas {
         this.env.angleRadius = this.fromXPixScale(Angle__radius1Pix);
     }
 
+    /**
+     * @brief マウス位置をY軸反転を含む作図座標へ変換する。
+     * @param event 通知された入力イベント。
+     * @return 取得・生成した二次元ベクトル。
+     */
     getPositionInCanvas(event : MouseEvent) : Vec2 {
         const flipped_y = this.canvas.clientHeight - event.offsetY;
 
@@ -164,31 +303,66 @@ export class View extends AbstractCanvas {
         return new Vec2(x, y);
     }
 
+    /**
+     * @brief 横方向のピクセル長を作図座標の長さへ変換する。
+     * @param pix ピクセル単位の座標または距離。
+     * @return 取得・生成した数値。
+     */
     fromXPixScale(pix : number) : number {
         return(this.max.x - this.min.x) * (pix / this.canvas.clientWidth);
     }
 
+    /**
+     * @brief 縦方向のピクセル長を作図座標の長さへ変換する。
+     * @param pix ピクセル単位の座標または距離。
+     * @return 取得・生成した数値。
+     */
     fromYPixScale(pix : number) : number {
         return(this.max.y - this.min.y) * (pix / this.canvas.clientHeight);
     }
 
+    /**
+     * @brief ピクセル単位の変位を作図座標の変位へ変換する。
+     * @param position 位置を表す二次元座標。
+     * @return 取得・生成した二次元ベクトル。
+     */
     fromPixScale(position : Vec2) : Vec2 {
         return new Vec2(this.fromXPixScale(position.x), this.fromYPixScale(position.y));
     }
 
+    /**
+     * @brief 作図座標の横方向の長さをピクセル長へ変換する。
+     * @param n 要素数または演算の入力値。
+     * @return 取得・生成した数値。
+     */
     toXPixScale(n : number) : number {
         return this.canvas.clientWidth * n / (this.max.x - this.min.x);
     }
 
+    /**
+     * @brief 作図座標の縦方向の長さをピクセル長へ変換する。
+     * @param n 要素数または演算の入力値。
+     * @return 取得・生成した数値。
+     */
     toYPixScale(n : number) : number {
         return this.canvas.clientHeight * n / (this.max.y - this.min.y);
     }
 
+    /**
+     * @brief 作図座標のX位置をCanvas内のピクセル位置へ変換する。
+     * @param x X成分または演算の入力値。
+     * @return 取得・生成した数値。
+     */
     toXPix(x : number) : number {
         const x_pix = linear(this.min.x, x, this.max.x, 0, this.canvas.clientWidth);
         return x_pix;
     }
 
+    /**
+     * @brief 作図座標のY位置を上下反転してCanvas内のピクセル位置へ変換する。
+     * @param y Y成分または演算の入力値。
+     * @return 取得・生成した数値。
+     */
     toYPix(y : number) : number {
         const pix_y = linear(this.min.y, y, this.max.y, 0, this.canvas.clientHeight);
 
@@ -196,6 +370,11 @@ export class View extends AbstractCanvas {
         return flipped_y;
     }
 
+    /**
+     * @brief 作図座標の位置をCanvas内のピクセル位置へ変換する。
+     * @param position 位置を表す二次元座標。
+     * @return 取得・生成した二次元ベクトル。
+     */
     toPixPosition(position:Vec2) : Vec2 {
         const x_pix = this.toXPix(position.x);
         const y_pix = this.toYPix(position.y);
@@ -203,28 +382,68 @@ export class View extends AbstractCanvas {
         return new Vec2(x_pix, y_pix);
     }
 
+    /**
+     * @brief 履歴の直接の要素から図形だけを取り出す。
+     * @return 取得・生成した描画・所属・制約を持つ図形の配列。
+     */
     getShapes() : Shape[] {
-        return this.shapes.filter(x => x instanceof Shape) as Shape[];
+        return this.shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof Shape) as Shape[];
     }
 
+    /**
+     * @brief 構成要素を含む全要素から図形だけを取り出す。
+     * @return 取得・生成した描画・所属・制約を持つ図形の配列。
+     */
     allRealShapes() : Shape[] {
-        return this.allShapes().filter(x => x instanceof Shape) as Shape[];
+        return this.allShapes().filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof Shape) as Shape[];
     }
 
+    /**
+     * @brief 履歴の構成要素を再帰的に集め、同じ要素の重複を除く。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
     allShapes() : MathEntity[] {
         const shapes : MathEntity[] = [];
-        this.shapes.forEach(x => x.getAllShapes(shapes));
+        this.shapes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.getAllShapes(shapes));
 
         const unique_shapes = unique(shapes);
 
         return unique_shapes;
     }
 
+    /**
+     * @brief 図形の強調と近傍表示を解除する。
+     */
     resetMode(){
-        this.allShapes().forEach(x =>{ x.setMode(ShapeMode.none); x.isOver = false; });
+        this.allShapes().forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x =>{ x.setMode(ShapeMode.none); x.isOver = false; });
         this.dirty = true;
     }
 
+    /**
+     * @brief 変更時にCanvasを再描画し、次の描画フレームを予約する。
+     */
     drawShapes(){
         if (this.disposed) return;
         if(this.dirty){
@@ -238,18 +457,45 @@ export class View extends AbstractCanvas {
             this.grid.showGrid(this.env.plane!.show_axis.checked(), this.env.plane!.show_grid.checked());
 
             const shapes = this.allRealShapes();
-            const visible_shapes = shapes.filter(x => x.visible);
+            const visible_shapes = shapes.filter(
+                /**
+                 * @brief 条件を満たす要素を残す。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x.visible);
 
             if(getPlayMode(this.env) != PlayMode.stop || ! this.env.plane!.editMode){
 
-                visible_shapes.forEach(c => c.draw());
+                visible_shapes.forEach(
+                    /**
+                     * @brief 各要素へ表示・状態の更新を適用する。
+                     * @param c 変換または判定する値。
+                     */
+                    c => c.draw());
             }
             else{
 
-                shapes.forEach(c => c.draw());
+                shapes.forEach(
+                    /**
+                     * @brief 各要素へ表示・状態の更新を適用する。
+                     * @param c 変換または判定する値。
+                     */
+                    c => c.draw());
             }
 
-            visible_shapes.filter(x =>  x.mode != ShapeMode.none).forEach(c => c.draw());
+            visible_shapes.filter(
+                /**
+                 * @brief 条件を満たす要素を残す。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x =>  x.mode != ShapeMode.none).forEach(
+                /**
+                 * @brief 各要素へ表示・状態の更新を適用する。
+                 * @param c 変換または判定する値。
+                 */
+                c => c.draw());
 
             this.env.tool.Builder__tool!.drawTool(this);
 
@@ -261,6 +507,10 @@ export class View extends AbstractCanvas {
         this.frameId = window.requestAnimationFrame(this.drawShapes.bind(this));
     }
 
+    /**
+     * @brief クリックした図形と位置を入力途中の状態へ反映する。
+     * @param event 通知された入力イベント。
+     */
     async click(event : MouseEvent){
         msg("click");
         let position = this.getPositionInCanvas(event);
@@ -275,7 +525,13 @@ export class View extends AbstractCanvas {
         if(this.env.tool.Builder__tool instanceof SelectionTool){
             if(shape instanceof Point){
 
-                const click_shape = this.operations.find(x => x instanceof ClickShape && x.createdPoint === shape) as ClickShape;
+                const click_shape = this.operations.find(
+                    /**
+                     * @brief 検索対象の要素が条件を満たすか調べる。
+                     * @param x X成分または演算の入力値。
+                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    x => x instanceof ClickShape && x.createdPoint === shape) as ClickShape;
                 if(click_shape != undefined){
                     msg(`click shape position is changed: ${click_shape.position}=>${position}`);
                     click_shape.position = position;
@@ -300,6 +556,10 @@ export class View extends AbstractCanvas {
         this.dirty = true;
     }
 
+    /**
+     * @brief 選択図形に登録された等長・角・所属・平行・垂直の関係を強調する。
+     * @param event 通知された入力イベント。
+     */
     async dblclick(event : MouseEvent){
         let position = this.getPositionInCanvas(event);
         const shape = this.getShape(position);
@@ -311,32 +571,69 @@ export class View extends AbstractCanvas {
             this.resetMode();
 
             if(shape instanceof LengthSymbol){
-                const length_symbols = this.env.relations.equalLengths.find(x => x.has(shape));
+                const length_symbols = this.env.relations.equalLengths.find(
+                    /**
+                     * @brief 検索対象の要素が条件を満たすか調べる。
+                     * @param x X成分または演算の入力値。
+                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    x => x.has(shape));
                 if(length_symbols != undefined){
-                    Array.from(length_symbols.values()).forEach(x => x.setMode(ShapeMode.depend));
+                    Array.from(length_symbols.values()).forEach(
+                        /**
+                         * @brief 各要素へ表示・状態の更新を適用する。
+                         * @param x X成分または演算の入力値。
+                         */
+                        x => x.setMode(ShapeMode.depend));
                     this.dirty = true;
                 }
             }
             else if(shape instanceof Angle){
-                const angles = Array.from(this.env.relations.supplementaryAngles.flat()).find(x => x.has(shape));
+                const angles = Array.from(this.env.relations.supplementaryAngles.flat()).find(
+                    /**
+                     * @brief 検索対象の要素が条件を満たすか調べる。
+                     * @param x X成分または演算の入力値。
+                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                     */
+                    x => x.has(shape));
                 if(angles != undefined){
                     this.resetMode();
-                    angles.forEach(x => x.setMode(ShapeMode.depend));
+                    angles.forEach(
+                        /**
+                         * @brief 各要素へ表示・状態の更新を適用する。
+                         * @param x X成分または演算の入力値。
+                         */
+                        x => x.setMode(ShapeMode.depend));
                     this.dirty = true;
                 }
             }
             else if(shape instanceof AbstractLine){
                 const points = getPointsFromLine(this.env, shape);
-                points.forEach(x => x.setMode(ShapeMode.depend));
+                points.forEach(
+                    /**
+                     * @brief 各要素へ表示・状態の更新を適用する。
+                     * @param x X成分または演算の入力値。
+                     */
+                    x => x.setMode(ShapeMode.depend));
 
                 const parallel_lines = getParallelLines(this.env, shape);
                 if(parallel_lines != undefined){
-                    parallel_lines.forEach(x => x.setMode(ShapeMode.target));
+                    parallel_lines.forEach(
+                        /**
+                         * @brief 各要素へ表示・状態の更新を適用する。
+                         * @param x X成分または演算の入力値。
+                         */
+                        x => x.setMode(ShapeMode.target));
                 }
 
                 const perpendicular_lines = getPerpendicularLines(this.env, shape);
                 if(perpendicular_lines != undefined){
-                    perpendicular_lines.forEach(x => x.setMode(ShapeMode.depend));
+                    perpendicular_lines.forEach(
+                        /**
+                         * @brief 各要素へ表示・状態の更新を適用する。
+                         * @param x X成分または演算の入力値。
+                         */
+                        x => x.setMode(ShapeMode.depend));
                 }
             }
 
@@ -347,6 +644,10 @@ export class View extends AbstractCanvas {
     }
 
 
+    /**
+     * @brief ポインター押下時の作図入力を開始する。
+     * @param event 通知された入力イベント。
+     */
     pointerdown(event : PointerEvent) : void {
         if(event.button != 0){
             msg(`pointerdown:${event.button.toString(2)}`);
@@ -363,6 +664,10 @@ export class View extends AbstractCanvas {
         this.env.tool.Builder__tool!.pointerdown(event, this, position, shape);
     }
 
+    /**
+     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
+     * @param event 通知された入力イベント。
+     */
     pointermove(event : PointerEvent) : void {
         // タッチによる画面スクロールを止める
         event.preventDefault();
@@ -374,7 +679,13 @@ export class View extends AbstractCanvas {
 
         const shapes = this.allShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
 
-        const old_near_shape = shapes.find(x => x.isOver);
+        const old_near_shape = shapes.find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isOver);
         const near_shape = this.getShape(position);
 
         if(old_near_shape != near_shape){
@@ -404,6 +715,10 @@ export class View extends AbstractCanvas {
         }
     }
 
+    /**
+     * @brief ポインター解放時の作図入力を確定する。
+     * @param event 通知された入力イベント。
+     */
     async pointerup(event : PointerEvent) : Promise<void> {
         if(event.button != 0){
             msg(`pointerup:${event.button.toString(2)}`);
@@ -419,6 +734,10 @@ export class View extends AbstractCanvas {
         this.env.tool.Builder__tool!.pointerup(event, this, position, shape);
     }
 
+    /**
+     * @brief ポインター位置を基準として表示範囲を拡大・縮小する。
+     * @param event 通知された入力イベント。
+     */
     wheel(event : WheelEvent){
         event.preventDefault();
 
@@ -436,11 +755,19 @@ export class View extends AbstractCanvas {
 
         this.setMinMax(new Vec2(min_x, min_y), new Vec2(max_x, max_y));
 
-        this.allRealShapes().forEach(x => x.updateCaption());
+        this.allRealShapes().forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.updateCaption());
 
         this.env.view!.dirty = true;
     }
 
+    /**
+     * @brief 表示領域に合わせてCanvas寸法と文字位置を更新する。
+     */
     resizeCanvas() : void {
         this.canvas.width  = this.canvas.clientWidth;
         this.canvas.height = this.canvas.clientHeight;
@@ -451,11 +778,19 @@ export class View extends AbstractCanvas {
         msg(`resize: w:${this.canvas.width} h:${this.canvas.height} max:${this.max}`);
     }
 
+    /**
+     * @brief 同じEnvに属する操作を記録列へ追加する。
+     * @param operation 読み込むか適用する操作。
+     */
     addOperation(operation : Operation){
         if (operation.env !== this.env) throw new Error("Operation belongs to another environment.");
         this.operations.push(operation);
     }
 
+    /**
+     * @brief 同じEnvに属する要素を履歴へ追加し、依存順序を設定する。
+     * @param shape 操作する作図要素。
+     */
     addShape(shape : MathEntity){
         if (shape.env !== this.env) throw new Error("Shape belongs to another environment.");
         this.shapes.push(shape);
@@ -463,39 +798,114 @@ export class View extends AbstractCanvas {
         addToShapeHistory(this.env, shape);
     }
 
+    /**
+     * @brief 点・長さ・角・線・曲線の順で近傍の図形を検索する。
+     * @param position 位置を表す二次元座標。
+     * @return 取得・生成した描画・所属・制約を持つ図形。
+     * @details 同じ位置に複数の候補があれば、点、長さ記号、角、線、曲線の順に探す。
+     */
     getShape(position : Vec2) : Shape | undefined {
         const shapes = this.allRealShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
-        const point = shapes.filter(x => x instanceof Point).find(x => x.isNear(position));
+        const point = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof Point).find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isNear(position));
         if(point != undefined){
             return point;
         }
 
-        const symbol = shapes.filter(x => x instanceof LengthSymbol).find(x => x.isNear(position));
+        const symbol = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof LengthSymbol).find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isNear(position));
         if(symbol != undefined){
             return symbol;
         }
 
-        const angle = shapes.filter(x => x instanceof Angle).find(x => x.isNear(position));
+        const angle = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof Angle).find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isNear(position));
         if(angle != undefined){
             return angle;
         }
 
-        const line = shapes.filter(x => x instanceof AbstractLine).find(x => x.isNear(position));
+        const line = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof AbstractLine).find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isNear(position));
         if(line != undefined){
             return line;
         }
 
-        const circle = shapes.filter(x => x instanceof CircleArcEllipse).find(x => x.isNear(position));
+        const circle = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof CircleArcEllipse).find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.isNear(position));
         return circle;
     }
 
+    /**
+     * @brief 所属先による点の補正と、変更した依存先に続く再計算を行う。
+     */
     updateShapes(){
         for(const shape of this.getShapes()){
             let shapes : MathEntity[] = [];
 
             shape.getAllShapes(shapes);
 
-            const points = shapes.filter(x => x instanceof Point) as Point[];
+            const points = shapes.filter(
+                /**
+                 * @brief 条件を満たす要素を残す。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x instanceof Point) as Point[];
 
             for(const point of points){
                 const bounds = point.getBounds();
@@ -512,16 +922,45 @@ export class View extends AbstractCanvas {
         }
     }
 
+    /**
+     * @brief 名称・寸法・独立文字の位置を表示範囲へ合わせ直す。
+     */
     updateTextBlockPositions(){
         const shapes = this.allShapes();
 
-        const parents = shapes.filter(x => (x instanceof Point || x instanceof DimensionLine) && x.caption != undefined) as (Point | DimensionLine)[];
-        parents.forEach(x => x.updateCaption());
+        const parents = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => (x instanceof Point || x instanceof DimensionLine) && x.caption != undefined) as (Point | DimensionLine)[];
+        parents.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.updateCaption());
 
-        const text_blocks = this.shapes.filter(x => x instanceof TextBlock) as TextBlock[];
-        text_blocks.forEach(x => x.updateTextPosition());
+        const text_blocks = this.shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof TextBlock) as TextBlock[];
+        text_blocks.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.updateTextPosition());
     }
 
+    /**
+     * @brief 直前の完了区切り以後の操作・図形・履歴部品を退避する。
+     * @details 操作・図形・履歴表示の末尾と関係変更記録の区切りを退避する。relationLogsの内容を逆適用して幾何関係を復元する処理は含まない。
+     */
     async undo(){
         if(this.operations.length == 0){
             return;
@@ -562,7 +1001,12 @@ export class View extends AbstractCanvas {
             initRelations(this.env);
         }
 
-        undoData.shapes.forEach(x => x.hide());
+        undoData.shapes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.hide());
 
         while(this.env.view!.shapes.length < this.env.plane!.shapes_block.children.length){
             const ui = popShapeList(this.env);
@@ -576,6 +1020,10 @@ export class View extends AbstractCanvas {
         this.dirty = true;
     }
 
+    /**
+     * @brief 直近に退避した操作・図形・履歴部品を戻す。
+     * @details 取り消しで退避した操作・図形・履歴表示を戻す。関係変更記録から幾何関係を再適用する処理は含まない。
+     */
     async redo(){
         if(this.undoStack.length == 0){
             return;
@@ -587,18 +1035,47 @@ export class View extends AbstractCanvas {
         this.shapes.push(... undoData.shapes);
         this.relationLogs.push(... undoData.relationLogs);
 
-        undoData.shapes.forEach(x => x.show());
+        undoData.shapes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.show());
 
-        undoData.historyUIs.forEach(x => pushShapeList(this.env, x));
+        undoData.historyUIs.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => pushShapeList(this.env, x));
 
         this.dirty = true;
     }
 
+    /**
+     * @brief アニメーションの属性変更を変更前の値へ戻す。
+     */
     restoreView(){
-        const motions = this.shapes.filter(x => x instanceof Motion) as Motion[];
-        motions.reverse().forEach(x => x.restorePropertyChanges());
+        const motions = this.shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof Motion) as Motion[];
+        motions.reverse().forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.restorePropertyChanges());
     }
 
+    /**
+     * @brief 図形の強調状態を考慮して描画色と線幅を得る。
+     * @param shape 操作する作図要素。
+     * @return 宣言した順に結果を並べた組。
+     */
     getAttributes(shape : Shape | undefined) : [string, number]{
         let color : string;
         let line_width : number;
@@ -617,12 +1094,22 @@ export class View extends AbstractCanvas {
         return [color, line_width];
     }
 
+    /**
+     * @brief Canvasを背景色で塗り直す。
+     */
     repaint() : void {
         const rc = this.canvas.getBoundingClientRect();
         this.ctx.fillStyle = bgColor;
         this.ctx.fillRect(0, 0, rc.width, rc.height);
     }
 
+    /**
+     * @brief 指定した座標・色・線幅で線分を描く。
+     * @param p1 一方の位置。
+     * @param p2 他方の位置。
+     * @param color 設定または描画する色。
+     * @param line_width 描画する線幅。単位はpx。
+     */
     drawLineRaw(p1 : Vec2, p2 : Vec2, color : string, line_width : number){
         const pix1 = this.toPixPosition(p1);
         const pix2 = this.toPixPosition(p2);
@@ -636,11 +1123,22 @@ export class View extends AbstractCanvas {
         ctx.stroke();
     }
 
+    /**
+     * @brief 図形の表示属性を使って線分を描く。
+     * @param shape 操作する作図要素。
+     * @param p1 一方の位置。
+     * @param p2 他方の位置。
+     */
     drawLine(shape : Shape | undefined, p1 : Vec2, p2 : Vec2){
         const [color, line_width] = this.getAttributes(shape);
         this.drawLineRaw(p1, p2, color, line_width);
     }
 
+    /**
+     * @brief 線種に応じて直線・半直線・線分の描画範囲を選ぶ。
+     * @param line 対象の線。
+     * @param pointB もう一方の点。
+     */
     drawLineWith2Points(line : AbstractLine, pointB : Point){
         const l = this.env.view!.max.distance(this.env.view!.min);
         const p_plus  = line.pointA.position.add(line.e.mul( l));
@@ -665,6 +1163,13 @@ export class View extends AbstractCanvas {
         }
     }
 
+    /**
+     * @brief 指定した座標列の多角形を塗りまたは輪郭で描く。
+     * @param positions 項の木内位置を表す添字列。
+     * @param color 設定または描画する色。
+     * @param line_width 描画する線幅。単位はpx。
+     * @param fill 内部を塗りつぶす場合はtrue。
+     */
     drawPolygonRaw(positions : Vec2[], color : string, line_width : number, fill : boolean = false){
         const ctx = this.ctx;
 
@@ -706,22 +1211,49 @@ export class View extends AbstractCanvas {
         }
     }
 
+    /**
+     * @brief 図形の表示属性を使って多角形の輪郭を描く。
+     * @param shape 操作する作図要素。
+     * @param positions 項の木内位置を表す添字列。
+     */
     drawPolygon(shape : Shape, positions : Vec2[]){
         const [color, line_width] = this.getAttributes(shape);
         this.drawPolygonRaw(positions, color, line_width);
     }
 
+    /**
+     * @brief 入力中の頂点とその間の輪郭を描く。
+     * @param points 対象の点の配列。
+     * @param mode 設定または実行するモード。
+     */
     drawPartialPolygon(points : Point[], mode : ShapeMode){
         const color = getModeColor(mode);
         const radius = modePointRadius(this.env, mode);
 
-        const positions = points.map(x => x.position);
-        positions.forEach(x => this.env.view!.drawCircleRaw(x, radius, color));
+        const positions = points.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した二次元ベクトル。
+             */
+            x => x.position);
+        positions.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => this.env.view!.drawCircleRaw(x, radius, color));
 
         const line_width = modeLineWidth(mode);
         this.env.view!.drawPolygonRaw(positions, color, line_width);
     }
 
+    /**
+     * @brief 指定した線分列を同じ色と線幅で描く。
+     * @param lines 対象の線の配列。
+     * @param color 設定または描画する色。
+     * @param line_width 描画する線幅。単位はpx。
+     */
     drawLinesRaw(lines : [Vec2, Vec2][], color : string, line_width : number){
         const ctx = this.ctx;
 
@@ -738,6 +1270,15 @@ export class View extends AbstractCanvas {
         }
     }
 
+    /**
+     * @brief 角度の上下反転を行って円弧を描く。
+     * @param center 中心となる点。
+     * @param radius 作図座標で表す半径。
+     * @param start_angle 円弧の始角。単位はrad。
+     * @param end_angle 円弧の終角。単位はrad。
+     * @param color 設定または描画する色。
+     * @param line_width 描画する線幅。単位はpx。
+     */
     drawArcRaw(center : Vec2, radius : number, start_angle : number, end_angle : number, color : string, line_width? : number){
         const ctx = this.ctx;
         const pix = this.toPixPosition(center);
@@ -764,19 +1305,49 @@ export class View extends AbstractCanvas {
         }
     }
 
+    /**
+     * @brief 指定色で円の塗りまたは円周を描く。
+     * @param center 中心となる点。
+     * @param radius 作図座標で表す半径。
+     * @param color 設定または描画する色。
+     * @param line_width 描画する線幅。単位はpx。
+     */
     drawCircleRaw(center : Vec2, radius : number, color : string, line_width? : number){
         this.drawArcRaw(center, radius, 0, 2 * Math.PI, color, line_width)
     }
 
+    /**
+     * @brief 図形の表示属性を使って円弧を描く。
+     * @param shape 操作する作図要素。
+     * @param center 中心となる点。
+     * @param radius 作図座標で表す半径。
+     * @param start_angle 円弧の始角。単位はrad。
+     * @param end_angle 円弧の終角。単位はrad。
+     */
     drawArc(shape : Shape, center : Vec2, radius : number, start_angle : number, end_angle : number){
         const [color, line_width] = this.getAttributes(shape);
         this.drawArcRaw(center, radius, start_angle, end_angle, color, line_width)
     }
 
+    /**
+     * @brief 図形の表示属性を使って円周を描く。
+     * @param shape 操作する作図要素。
+     * @param center 中心となる点。
+     * @param radius 作図座標で表す半径。
+     */
     drawCircle(shape : Shape, center : Vec2, radius : number){
         this.drawArc(shape, center, radius, 0, 2 * Math.PI)
     }
 
+    /**
+     * @brief 作図座標の二半径と回転角から楕円を描く。
+     * @param center 中心となる点。
+     * @param radius_x 楕円の第一半径。
+     * @param radius_y 楕円の第二半径。
+     * @param rotation 楕円の回転角。単位はrad。
+     * @param color 設定または描画する色。
+     * @param line_width 描画する線幅。単位はpx。
+     */
     drawEllipse(center : Vec2, radius_x : number, radius_y : number, rotation : number, color : string, line_width : number){
 
         const center_pix = this.toPixPosition(center);
@@ -792,6 +1363,12 @@ export class View extends AbstractCanvas {
         ctx.stroke();
     }
 
+    /**
+     * @brief 作図座標の位置へ文字を描く。
+     * @param position 位置を表す二次元座標。
+     * @param text 表示・解析・読み上げに使う文字列。
+     * @param color 設定または描画する色。
+     */
     drawText(position : Vec2, text : string, color : string){
         const pos_pix = this.toPixPosition(position);
         const ctx = this.ctx;
@@ -801,6 +1378,12 @@ export class View extends AbstractCanvas {
         ctx.strokeText(text, pos_pix.x, pos_pix.y);
     }
 
+    /**
+     * @brief 二点で指定された矩形の輪郭を描く。
+     * @param shape 操作する作図要素。
+     * @param p1 一方の位置。
+     * @param p2 他方の位置。
+     */
     drawRect(shape : Shape | undefined, p1 : Vec2, p2 : Vec2){
         const [color, line_width] = this.getAttributes(shape);
 
@@ -822,18 +1405,47 @@ export class View extends AbstractCanvas {
 
 }
 
+/**
+ * @brief 目盛り・座標値・吸着位置の表示を表す。
+ */
 class CanvasGrid {
+    /**
+     * @brief 対象が所属する作図環境を取得する。
+     * @return 取得・生成した一つの作図の状態と資源。
+     */
     get env(): Env { return this.view.env; }
 
+    /**
+     * @brief この画面の描画と操作履歴。
+     */
     view : View;
+    /**
+     * @brief X軸の小目盛り間隔。
+     */
     subSpanX : number | undefined;
+    /**
+     * @brief Y軸の小目盛り間隔。
+     */
     subSpanY : number | undefined;
+    /**
+     * @brief 格子へ吸着させる候補位置。
+     */
     snapPosition : Vec2 = Vec2.zero();
 
+    /**
+     * @brief 目盛り・座標値・吸着位置の表示を初期化する。
+     * @param view 描画・入力・履歴を管理する表示。
+     */
     constructor(view : View){
         this.view = view;
     }
 
+    /**
+     * @brief 一軸の目盛り間隔を決め、格子線と座標値を描く。
+     * @param axis 描画する軸の番号。
+     * @param show_grid 格子線を描く指定。
+     * @param show_axis 座標軸を描く指定。
+     */
     drawGridAxis(axis : string, show_grid : boolean, show_axis : boolean){
         let size : number;
         let min_a : number;
@@ -946,6 +1558,11 @@ class CanvasGrid {
         }
     }
 
+    /**
+     * @brief 表示設定に従って両軸の格子と座標値を描く。
+     * @param show_grid 格子線を描く指定。
+     * @param show_axis 座標軸を描く指定。
+     */
     showGrid(show_grid : boolean, show_axis : boolean){
         if(show_grid || show_axis){
             this.drawGridAxis("X", show_grid, show_axis);
@@ -953,6 +1570,9 @@ class CanvasGrid {
         }
     }
 
+    /**
+     * @brief 現在のポインターから吸着先の格子位置を更新する。
+     */
     setSnapPosition(){
         if(isNaN(this.view.movePos.x) || this.subSpanX == undefined || this.subSpanY == undefined){
             return;
@@ -961,6 +1581,9 @@ class CanvasGrid {
         this.snapPosition = this.snap(this.view.movePos);
     }
 
+    /**
+     * @brief 格子へ吸着する位置の目印を描く。
+     */
     showPointer(){
         if(this.subSpanX == undefined || this.subSpanY == undefined){
             return;
@@ -975,6 +1598,11 @@ class CanvasGrid {
         this.view.drawLinesRaw(lines, "blue", 1);
     }
 
+    /**
+     * @brief 指定位置を有効な格子間隔へ丸める。
+     * @param position 位置を表す二次元座標。
+     * @return 取得・生成した二次元ベクトル。
+     */
     snap(position : Vec2) : Vec2 {
         if(this.subSpanX == undefined || this.subSpanY == undefined){
             return position;
@@ -991,13 +1619,24 @@ class CanvasGrid {
 
 console.log(`Loaded: view`);
 
+/**
+ * @brief 依存先の変更をたどり、必要な要素だけを再計算する。
+ * @param shape 操作する作図要素。
+ * @param changed 依存再計算の起点となる変更要素。
+ */
 export function recalc(shape : MathEntity, changed : Set<MathEntity>){
     const dependencies = shape.dependencies();
     for(const dep of dependencies){
         recalc(dep, changed);
     }
 
-    if( isShape(shape) && dependencies.some(x => changed.has(x)) ){
+    if( isShape(shape) && dependencies.some(
+        /**
+         * @brief 条件を満たす要素があるか調べるための判定を行う。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => changed.has(x)) ){
         shape.calc();
 
         changed.add(shape);

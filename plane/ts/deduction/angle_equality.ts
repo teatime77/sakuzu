@@ -1,3 +1,7 @@
+/**
+ * @file plane/ts/deduction/angle_equality.ts
+ * @brief 合同・相似の対応関係から等角の記述を生成し、等角関係を登録する。
+ */
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { MyError, TT, msg } from "@i18n";
@@ -9,18 +13,49 @@ import { addEqualAngles, findTrianglePairByAngles } from "../relations";
 import { Statement } from "../statement";
 import { reasonMsg } from "./reasons";
 
+/**
+ * @brief 理由を伴う等角の記述を表す。
+ */
 export class AngleEquality extends Statement {
-    constructor(env: Env, obj : { reason? : number, auxiliaryShapes? : MathEntity[], shapes : MathEntity[], mathText? : string }){
+    /**
+     * @brief 理由を伴う等角の記述を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 成立の理由を表す列挙値。
+         */
+        reason? : number,
+        /**
+         * @brief 理由の説明で参照する補助対象。
+         */
+        auxiliaryShapes? : MathEntity[],
+        /**
+         * @brief 操作・制約・履歴の対象とする作図要素。
+         */
+        shapes : MathEntity[],
+        /**
+         * @brief 数式として表示する文字列。
+         */
+        mathText? : string }){
         super(env, obj);
 
         const angles = this.selectedShapes as Angle[];
         Angle__setEqualAngleMarks(env, angles);
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
     reading(): Reading {
         return this.textReading(TT("the two angles are equal."));
     }
 
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
@@ -28,6 +63,10 @@ export class AngleEquality extends Statement {
         addEqualAngles(this.env, angleA, angleB);
     }
 
+    /**
+     * @brief 記録された理由で推論の対象を再検査する。
+     * @return 取得・生成した理由を伴う等角の記述。
+     */
     verify() : AngleEquality | undefined {
         let angleEquality : AngleEquality | undefined;
 
@@ -61,6 +100,13 @@ export class AngleEquality extends Statement {
 
 console.log(`Loaded: angle-equality`);
 
+/**
+ * @brief 合同として登録された三角形の対応角から等角の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angleA 一方の角。
+ * @param angleB 他方の角。
+ * @return 取得・生成した理由を伴う等角の記述。
+ */
 export function makeAngleEqualityByCongruentTriangles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     const triangleAB = findTrianglePairByAngles(angleA, angleB, env.relations.congruentTriangles);
     if(triangleAB != undefined){
@@ -85,6 +131,13 @@ export function makeAngleEqualityByCongruentTriangles(env: Env, angleA : Angle, 
     }
 }
 
+/**
+ * @brief 相似として登録された三角形の対応角から等角の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angleA 一方の角。
+ * @param angleB 他方の角。
+ * @return 取得・生成した理由を伴う等角の記述。
+ */
 export function makeAngleEqualityBySimilarTriangles(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
     const triangleAB = findTrianglePairByAngles(angleA, angleB, env.relations.similarTriangles);
     if(triangleAB != undefined){

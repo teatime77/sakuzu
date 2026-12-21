@@ -1,54 +1,128 @@
+/**
+ * @file plane/ts/operation.ts
+ * @brief 操作記録のデータ形式を定義し、JSONの読込・保存を行う。
+ */
 import type { Env } from "./env";
-/** 操作の記録形式と、JSON読込・保存。 */
 import { assert, msg, MyError, Vec2 } from "@i18n";
 import type { Anchor } from "@layout";
 import { saveBlob } from "@layout";
 import type { Point, Shape } from "./shape";
 import { isShape } from "./shape";
+/**
+ * @brief 対象がツール選択の記録かどうか調べる。
+ * @param obj 変換・探索・復元する値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isToolSelection(obj : any) : obj is ToolSelection {
     return obj instanceof ToolSelection;
 }
 
+/**
+ * @brief 対象が理由選択の記録かどうか調べる。
+ * @param obj 変換・探索・復元する値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isEnumSelection(obj : any) : obj is EnumSelection {
     return obj instanceof EnumSelection;
 }
 
+/**
+ * @brief 対象が属性設定の記録かどうか調べる。
+ * @param obj 変換・探索・復元する値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isPropertySetting(obj : any) : obj is PropertySetting {
     return obj instanceof PropertySetting;
 }
 
+/**
+ * @brief 対象が位置と図形を指定したクリックの記録かどうか調べる。
+ * @param obj 変換・探索・復元する値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isClickShape(obj : any) : obj is ClickShape {
     return obj instanceof ClickShape;
 }
 
+/**
+ * @brief 操作記録の共通形式を表す。
+ * @details 保存する操作はtool・click・enum・property・finishの五種類。tool/finishのnameはtool.tsの登録クラス名、propertyのidは所属Envの要素IDと対応する。再生側はplayback.tsがこの列を順に消費する。
+ */
 export abstract class Operation {
+    /**
+     * @brief 記録した操作を識別する通し番号。
+     */
     operationId : number;
+    /**
+     * @brief 操作の区切りでの図形配列の長さ。
+     */
     shapesLength = NaN;
+    /**
+     * @brief 操作の区切りでの関係変更記録の長さ。
+     */
     relationLogsLength = NaN;
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     abstract toString() : string;
+    /**
+     * @brief この操作の種類に必要な項目だけをJSON用の値へ変換する。
+     * @return 操作の種類をopで示す保存用オブジェクト。
+     */
     abstract toJson() : any;
 
+    /**
+     * @brief 操作記録の共通形式を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     */
     constructor(readonly env: Env){
         this.operationId = env.entity.Operation__maxId++;
     }
 
+    /**
+     * @brief 操作または対象の診断用の文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     dump() : string {
         return this.toString();
     }
 }
 
+/**
+ * @brief 位置と図形を指定したクリックの記録を表す。
+ */
 export class ClickShape extends Operation {
+    /**
+     * @brief 位置を表す二次元座標。
+     */
     position : Vec2;
+    /**
+     * @brief クリックした要素の識別子。未指定の場合もある。
+     */
     shapeId : string | undefined;
+    /**
+     * @brief クリックから新しく作った点。
+     */
     createdPoint? : Point;
 
+    /**
+     * @brief 位置と図形を指定したクリックの記録を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param position 位置を表す二次元座標。
+     * @param shapeId クリックした要素の識別子。
+     */
     constructor(env: Env, position : Vec2, shapeId : string | undefined){
         super(env);
         this.position = position;
         this.shapeId    = shapeId;
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         let shape_str = "";
 
@@ -58,6 +132,11 @@ export class ClickShape extends Operation {
             shape_str = `${this.shapeId} ${shape.constructor.name}`;
         }
 
+        /**
+         * @brief クリック座標の大きさに応じて表示用の桁数を選ぶ。
+         * @param n 要素数または演算の入力値。
+         * @return 小数第1位または第2位まで表示した座標文字列。
+         */
         const fnc = (n:number)=>(10 < Math.abs(n) ? n.toFixed(1) : n.toFixed(2));
 
         const x = fnc(this.position.x);
@@ -66,6 +145,10 @@ export class ClickShape extends Operation {
         return `click ${x} ${y} ${shape_str}`;
     }
 
+    /**
+     * @brief この操作の種類に必要な項目だけをJSON用の値へ変換する。
+     * @return 操作の種類をopで示す保存用オブジェクト。
+     */
     toJson() : any {
         const result: any = {
             op: "click",
@@ -80,6 +163,10 @@ export class ClickShape extends Operation {
         return result;
     }
 
+    /**
+     * @brief 操作または対象の診断用の文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     dump() : string {
         if(this.createdPoint == undefined){
             return this.toString();
@@ -90,62 +177,138 @@ export class ClickShape extends Operation {
     }
 }
 
+/**
+ * @brief ツール選択の記録を表す。
+ */
 export class ToolSelection extends Operation {
+    /**
+     * @brief 選択したツールのクラス名。保存・再生で共通に使う。
+     */
     toolName : string;
 
+    /**
+     * @brief ツール選択の記録を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param tool_name 選択するツールの登録名。
+     */
     constructor(env: Env, tool_name : string){
         super(env);
         this.toolName = tool_name;
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         return `tool  ${this.toolName}`;
     }
 
+    /**
+     * @brief この操作の種類に必要な項目だけをJSON用の値へ変換する。
+     * @return 操作の種類をopで示す保存用オブジェクト。
+     */
     toJson() : any {
         return { op: "tool", name: this.toolName };
     }
 }
 
+/**
+ * @brief 入力完了の記録を表す。
+ */
 export class ToolFinish extends Operation {
+    /**
+     * @brief 選択したツールのクラス名。保存・再生で共通に使う。
+     */
     toolName : string;
 
+    /**
+     * @brief 入力完了の記録を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param tool_name 選択するツールの登録名。
+     */
     constructor(env: Env, tool_name : string){
         super(env);
         this.toolName = tool_name;
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         return `finish  ${this.toolName}`;
     }
 
+    /**
+     * @brief この操作の種類に必要な項目だけをJSON用の値へ変換する。
+     * @return 操作の種類をopで示す保存用オブジェクト。
+     */
     toJson() : any {
         return { op: "finish", name: this.toolName };
     }
 }
 
+/**
+ * @brief 理由選択の記録を表す。
+ */
 export class EnumSelection extends Operation {
+    /**
+     * @brief 保持または設定する値。
+     */
     value     : number;
 
+    /**
+     * @brief 理由選択の記録を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param value 設定または比較する値。
+     */
     constructor(env: Env, value : number){
         super(env);
         this.value = value;
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         return `enum  ${this.value}`;
     }
 
+    /**
+     * @brief この操作の種類に必要な項目だけをJSON用の値へ変換する。
+     * @return 操作の種類をopで示す保存用オブジェクト。
+     */
     toJson() : any {
         return { op: "enum", value: this.value };
     }
 }
 
+/**
+ * @brief 属性設定の記録を表す。
+ */
 export class PropertySetting extends Operation {
+    /**
+     * @brief 対象を識別するID。
+     */
     id    : string;
+    /**
+     * @brief 対象の名前。
+     */
     name  : string;
+    /**
+     * @brief 保持または設定する値。
+     */
     value : string | number;
 
+    /**
+     * @brief 属性設定の記録を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param id 対象の識別子。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     */
     constructor(env: Env, id : string, name : string, value : string | number){
         super(env);
         this.id    = id;
@@ -154,6 +317,10 @@ export class PropertySetting extends Operation {
         // msg(`========== Property-Setting:${name} [${value}] ==================================================`)
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         if(typeof this.value == "string"){
 
@@ -165,6 +332,10 @@ export class PropertySetting extends Operation {
         }
     }
 
+    /**
+     * @brief この操作の種類に必要な項目だけをJSON用の値へ変換する。
+     * @return 操作の種類をopで示す保存用オブジェクト。
+     */
     toJson() : any {
         const result: any = {
             op: "property",
@@ -179,10 +350,23 @@ export class PropertySetting extends Operation {
 
 console.log(`Loaded: operation`);
 
+/**
+ * @brief 操作オブジェクト形式の外形を検査し、作図を消去して操作列を読み込む。
+ * @param env 状態と表示を所有する作図環境。
+ * @param data 渡す初期値または処理対象の値。
+ * @return 復元した操作インスタンスの配列。
+ * @details 入力はoperations配列を持つオブジェクト。versionは省略可能で、指定時は有限の数値かつ3以上。旧文字列操作と図形JSONは非対応。外形検査後にViewを消去して各opを読み込むため、未知のopなど途中の失敗では元の作図へ戻さない。
+ */
 export async function loadOperationsJSON(env: Env, data: any): Promise<Operation[]> {
     if(data == null || !Array.isArray(data.operations)
         || (data.version !== undefined && (typeof data.version !== "number" || !Number.isFinite(data.version) || data.version < 3))
-        || !data.operations.every((operation: any) => operation != null && typeof operation === "object" && !Array.isArray(operation) && typeof operation.op === "string")){
+        || !data.operations.every(
+            /**
+             * @brief すべての要素に要求する条件を判定する。
+             * @param operation 読み込むか適用する操作。
+             * @return 小数第1位または第2位まで表示した座標文字列。
+             */
+            (operation: any) => operation != null && typeof operation === "object" && !Array.isArray(operation) && typeof operation.op === "string")){
         throw new MyError("Expected operation objects (version 3 or later). Legacy operation strings and shape JSON are no longer supported.");
     }
 
@@ -231,6 +415,11 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
     return operations;
 }
 
+/**
+ * @brief 現在の操作列をJSONとしてダウンロードする。
+ * @param env 状態と表示を所有する作図環境。
+ * @param anchor クリックするリンク要素。
+ */
 export function saveJson(env: Env, anchor : Anchor){
     const text = getOperationsText(env);
 
@@ -239,10 +428,22 @@ export function saveJson(env: Env, anchor : Anchor){
     saveBlob(anchor, "movie", blob);
 }
 
+/**
+ * @brief 現在の操作列をversion 3のJSON文字列へ変換する。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 保存可能な操作JSONの文字列。
+ * @details version: 3とoperationsを持つオブジェクトを4空白のインデントで出力する。clickの座標はtoJsonで小数第2位へ丸める。
+ */
 export function getOperationsText(env: Env){
     const data = {
         version : 3,
-        operations : env.view!.operations.map(x => x.toJson())
+        operations : env.view!.operations.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 小数第1位または第2位まで表示した座標文字列。
+             */
+            x => x.toJson())
     };
 
     const doc_text = JSON.stringify(data, null, 4);

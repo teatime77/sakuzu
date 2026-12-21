@@ -1,3 +1,7 @@
+/**
+ * @file plane/ts/index.ts
+ * @brief 作図を組み込むアプリ向けの公開APIをまとめる。画面初期化は明示的に呼び出す。
+ */
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
 export { reasonToDoc } from "./deduction/reasons";

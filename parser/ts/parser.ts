@@ -1,24 +1,64 @@
+/**
+ * @file parser/ts/parser.ts
+ * @brief 数式の構文解析と、係数・親子参照を持つ数式木の操作を担当する。
+ */
 
 import { TokenType, isLetter, isLetterOrAt, Token, lexicalAnalysis, TokenSubType, isUnicodeLetter } from "./lex.js";
 
 import { assert, MyError, msg, range } from "./parser_util.js";
 
 
+/**
+ * @brief 証明用の式表示を選ぶ指定。
+ */
 export let isProof : boolean = false;
-export let termDic : { [id : number] : Term } = {};
+/**
+ * @brief 名前から共有の数式ノードへの対応。
+ */
+export let termDic : {
+    /**
+     * @brief キーに対応する値の型を定める。
+     * @param id 対象の識別子。
+     * @return 取得・生成した数式の項。
+     */
+    [id : number] : Term } = {};
 
+/**
+ * @brief 数式木の経路表示で使う区切り。
+ */
 export const pathSep = ":";
+/**
+ * @brief 現在参照できる変数宣言。
+ */
 export let variables : Variable[] = [];
+/**
+ * @brief 係数を項へ付けて表示する指定。
+ */
 let attachFactor : boolean = true;
 
+/**
+ * @brief 字句が関係演算子に該当するか調べる。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isRelationToken(text : string){
     return [ "==", "=", "!=", "<", ">", "<=", ">=", "in", "notin", "subset" ].includes(text);
 }
 
+/**
+ * @brief 字句が算術演算子に該当するか調べる。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 function isArithmeticToken(text : string){
     return ["cup", "cap"].includes(text);
 }
 
+/**
+ * @brief 文字列全体を解析し、親参照を設定した数式木を返す。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @return 取得・生成した数式の項。
+ */
 export function parseMath(text: string) : Term {
     // msg(`parse-Math:[${text}]`);
     const parser = new Parser(text);
@@ -32,6 +72,11 @@ export function parseMath(text: string) : Term {
     return trm;
 }
 
+/**
+ * @brief 名前が対応するギリシャ文字の表記か調べる。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isGreek(text : string) : boolean {
     assert(typeof text == "string");
     if(text.length == 0){
@@ -56,6 +101,11 @@ export function isGreek(text : string) : boolean {
     return false;
 }
 
+/**
+ * @brief 演算子名や文字名をTeX表記へ変換する。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @return 取得・生成した文字列。
+ */
 export function texName(text : string){
     switch(text){
     case "=="     : return "=";
@@ -90,44 +140,97 @@ export function texName(text : string){
     return text;
 }
 
+/**
+ * @brief 数式ノードの採番値。
+ */
 let termId : number = 0;
 
+/**
+ * @brief 有理数係数を表す。
+ */
 export class Rational{
+    /**
+     * @brief 係数の分子。
+     */
     numerator : number = 1;
+    /**
+     * @brief 係数の分母。
+     */
     denominator : number = 1;
+    /**
+     * @brief この係数が属する数式の項。
+     */
     parent : Term | null = null;
 
+    /**
+     * @brief 値1を表す新しい値を生成する。
+     * @return 取得・生成した有理数係数。
+     */
     static one() : Rational {
         return new Rational(1);
     }
 
+    /**
+     * @brief 有理数係数を初期化する。
+     * @param numerator 有理数係数の分子。
+     * @param denominator 有理数係数の分母。
+     */
     constructor(numerator : number, denominator : number = 1){
         this.numerator = numerator;
         this.denominator = denominator;
     }
 
+    /**
+     * @brief 分子・分母がともに一致するか調べる。
+     * @param r 比較または演算する有理数係数。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     * @details 約分などの同値変換はせず、分子と分母をそのまま比較する。
+     */
     eq(r : Rational) : boolean {
         return(this.numerator == r.numerator && this.denominator == r.denominator);
     }
 
+    /**
+     * @brief 分子と分母が指定値に一致するか調べる。
+     * @param numerator 有理数係数の分子。
+     * @param denominator 有理数係数の分母。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     is(numerator : number, denominator : number = 1) : boolean{
         return(this.numerator == numerator && this.denominator == denominator);
     }
 
+    /**
+     * @brief 分子と分母を更新する。
+     * @param numerator 有理数係数の分子。
+     * @param denominator 有理数係数の分母。
+     */
     set(numerator : number, denominator : number = 1){
         this.numerator   = numerator;
         this.denominator = denominator;
     }
 
+    /**
+     * @brief 指定値の成分をこの値へコピーする。
+     * @param r 比較または演算する有理数係数。
+     */
     copyFrom(r:Rational){
         this.numerator   = r.numerator;
         this.denominator = r.denominator;
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した有理数係数。
+     */
     clone() : Rational {
         return new Rational(this.numerator, this.denominator);
     }
 
+    /**
+     * @brief function toString() { [native code] }
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         if(this.denominator == 1){
 
@@ -139,6 +242,10 @@ export class Rational{
         }
     }
 
+    /**
+     * @brief 対象の係数と構造をTeXへ変換する。
+     * @return 取得・生成した文字列。
+     */
     tex() : string {
         if(this.denominator == 1){
 
@@ -150,6 +257,10 @@ export class Rational{
         }
     }
 
+    /**
+     * @brief 有理数を加え、分子と分母を更新する。
+     * @param r 比較または演算する有理数係数。
+     */
     addRational(r : Rational){
         const old_fval = this.fval();
 
@@ -159,33 +270,75 @@ export class Rational{
         assert(Math.abs(old_fval + r.fval() - this.fval()) < 0.00000001);
     }
 
+    /**
+     * @brief 指定した有理数を係数へ掛ける。
+     * @param rs 処理対象の有理数係数の配列。可変長引数として受け取る。
+     */
     setmul(... rs : Rational[]){
-        this.numerator   *= rs.reduce((acc, cur) => acc * cur.numerator,   1);
-        this.denominator *= rs.reduce((acc, cur) => acc * cur.denominator, 1);
+        this.numerator   *= rs.reduce(
+            /**
+             * @brief 現在の要素をここまでの集約値へ反映する。
+             * @param acc ここまでに集約した値。
+             * @param cur 現在集約している値。
+             * @return 取得・生成した数値。
+             */
+            (acc, cur) => acc * cur.numerator,   1);
+        this.denominator *= rs.reduce(
+            /**
+             * @brief 現在の要素をここまでの集約値へ反映する。
+             * @param acc ここまでに集約した値。
+             * @param cur 現在集約している値。
+             * @return 取得・生成した数値。
+             */
+            (acc, cur) => acc * cur.denominator, 1);
     }
 
+    /**
+     * @brief 指定した有理数で係数を割る。
+     * @param r 比較または演算する有理数係数。
+     */
     setdiv(r : Rational){
         this.numerator   *= r.denominator;
         this.denominator *= r.numerator;
     }
 
+    /**
+     * @brief 分子を分母で割った数値を求める。
+     * @return 取得・生成した数値。
+     */
     fval() : number {
         return this.numerator / this.denominator;
     }
 
+    /**
+     * @brief 数値の絶対値を求める。
+     * @return 取得・生成した数値。
+     */
     abs() : number {
         return Math.abs(this.fval());
     }
 
+    /**
+     * @brief 係数の符号を正にそろえる。
+     */
     setAbs() {
         this.numerator   = Math.abs(this.numerator);
         this.denominator = Math.abs(this.denominator);
     }
 
+    /**
+     * @brief 分母が1かどうか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isInt() : boolean {
         return this.denominator == 1;
     }
 
+    /**
+     * @brief 指定値との整除条件を調べる。
+     * @param r 比較または演算する有理数係数。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isDivisor(r : Rational) : boolean {
         const numerator   = r.numerator * this.denominator;
         const denominator = r.denominator * this.numerator;
@@ -193,72 +346,162 @@ export class Rational{
         return numerator % denominator == 0;
     }
 
+    /**
+     * @brief 整数として扱う数値を取得する。
+     * @return 取得・生成した数値。
+     */
     int() : number {
         assert(this.denominator == 1);
         return this.numerator;
     }
 
+    /**
+     * @brief 係数の符号を求める。
+     * @return 取得・生成した数値。
+     */
     sign() : number {
         return Math.sign(this.fval());
     }
 
+    /**
+     * @brief 係数の符号を反転する。
+     */
     changeSign(){
         this.numerator *= -1;
     }
 }
 
+/**
+ * @brief 数式の項を表す。
+ */
 export abstract class Term {
+    /**
+     * @brief 数式表示に付けるタブ識別子の採番値。
+     */
     static tabIdxCnt : number = 0;
+    /**
+     * @brief 数式ノードの通し番号。
+     */
     id : number;
+    /**
+     * @brief この数式表示のタブ識別子。
+     */
     tabIdx : number = 0;
+    /**
+     * @brief この項を引数または関数として含む親ノード。
+     */
     parent : App | null = null;
+    /**
+     * @brief 複製元の項。
+     */
     cloneFrom : Term | undefined;
 
     // 係数
+    /**
+     * @brief この項に掛かる有理数係数。
+     */
     value : Rational = new Rational(1);
 
+    /**
+     * @brief 簡約の途中で打消し表示する状態。
+     */
     canceled : boolean = false;
+    /**
+     * @brief 数式の強調表示に使う色名。
+     */
     colorName  : string | undefined;
+    /**
+     * @brief 同類項の構造照合に使う識別値。
+     */
     hash : bigint = 0n;
+    /**
+     * @brief 生成済みの数式文字列のキャッシュ。
+     */
     cachedString : string = "";
 
+    /**
+     * @brief 数式の項を初期化する。
+     */
     constructor(){
         this.id = termId++;
         this.value.parent = this;
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     * @return 取得・生成した文字列。
+     */
     abstract tex2() : string;
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した数式の項。
+     */
     abstract clone() : Term;
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     abstract strid() : string;
 
+    /**
+     * @brief 派生型の複製処理を呼び出す。
+     * @return 取得・生成した数式の項。
+     */
     clone2() : Term {
         return this.clone();
     }
 
+    /**
+     * @brief 数式の強調色を解除する。
+     */
     uncolor(){
         this.colorName = undefined;
     }
 
+    /**
+     * @brief 数式の強調色を赤にする。
+     */
     red(){
         this.colorName = "red";
     }
 
+    /**
+     * @brief 数式の強調色を青にする。
+     */
     blue(){
         this.colorName = "blue";
     }
 
+    /**
+     * @brief 数式に強調色が設定されているか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     colored(){
         return this.colorName != undefined;
     }
 
+    /**
+     * @brief 文字列表現によって二項が一致するか調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     eq(trm : Term) : boolean {
         return this.str() == trm.str();
     }
 
+    /**
+     * @brief 項に掛かる係数が一致するか調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     equal(trm : Term) : boolean {
         return this.value.eq(trm.value);
     }
 
+    /**
+     * @brief 指定先へ係数・強調状態・複製元をコピーする。
+     * @param dst 置換・挿入・移動先。
+     */
     copy(dst : Term){
         dst.cloneFrom = this;
         dst.value  = this.value.clone();
@@ -271,13 +514,17 @@ export abstract class Term {
     }
 
 
+    /**
+     * @brief 係数の符号を反転する。
+     */
     changeSign(){
         this.value.changeSign();
     }
 
     /**
-     * 
-     * @returns コピーしたルートと、thisと同じ位置の項を返す。
+     * @brief ルートを複製し、元の項と同じ経路にある複製項を得る。
+     * @return 複製した根と、元の項に対応する複製先の項。
+     * @details 根から木を複製し、この項への経路を複製先でたどる。元の項が木の根なら複製先の根もこの項の複製になる。
      */
     cloneRoot() : [ App, Term] {
         // ルートからthisに至るパスを得る。
@@ -303,6 +550,11 @@ export abstract class Term {
         return [root_cp, this_cp];
     }
 
+    /**
+     * @brief ルートからこの項までの添字経路を求める。
+     * @param path 数式木内での経路。
+     * @return 取得・生成した数式木の添字経路。
+     */
     getPath(path : Path = new Path([])) : Path {
         if(this.parent == null){
 
@@ -321,6 +573,10 @@ export abstract class Term {
         return this.parent.getPath(path);
     }
 
+    /**
+     * @brief 親参照をたどって根の演算ノードを取得する。
+     * @return 取得・生成した演算・関数適用の数式ノード。
+     */
     getRoot() : App {
         if(this.parent == null){
             if(this instanceof App){
@@ -332,6 +588,10 @@ export abstract class Term {
         return this.parent!.getRoot();
     }
 
+    /**
+     * @brief この項を含む根の等式の辺番号を求める。
+     * @return 取得・生成した数値。
+     */
     getRootEqSideIdx() : number {
         for(let term : Term = this; term.parent != null; term = term.parent){
             if(term.parent.isRootEq()){
@@ -342,6 +602,10 @@ export abstract class Term {
         throw new MyError();
     }
 
+    /**
+     * @brief この項を含む根の等式の直接の辺を取得する。
+     * @return この項が属する等式の辺。等式に属さなければnull。
+     */
     getEqSide() : Term | null {
         for(let term : Term = this; term.parent != null; term = term.parent!){
             if(term.parent.isRootEq()){
@@ -352,24 +616,42 @@ export abstract class Term {
         return null;
     }
 
+    /**
+     * @brief 数式木の親参照を更新する。
+     * @param parent 所属する親要素。
+     */
     setParent(parent : App | null){
         this.parent = parent;
         this.value.parent = this;
     }
 
+    /**
+     * @brief 数式ノードへ表示順の番号を割り当てる。
+     */
     setTabIdx(){
         this.tabIdx = ++Term.tabIdxCnt;
     }
 
+    /**
+     * @brief 数式木の親参照が指定した親と整合するか検査する。
+     * @param parent 所属する親要素。
+     */
     verifyParent(parent : App | null){
         assert(this.parent == parent);
         assert(this.value.parent == this)
     }
 
+    /**
+     * @brief 根から数式木の親参照の整合を検査する。
+     */
     verifyParent2(){
         this.verifyParent(this.parent);
     }
 
+    /**
+     * @brief 親の子参照を指定項へ置き換える。
+     * @param target 照合または変更の対象。
+     */
     replaceTerm(target : Term){
         const app : App = this.parent!;
         assert(app != null, "replace");
@@ -378,7 +660,13 @@ export abstract class Term {
             app.fnc = target;
         }
         else{
-            const idx = app.args.findIndex(x => x == this);
+            const idx = app.args.findIndex(
+                /**
+                 * @brief 位置を求める対象が条件を満たすか調べる。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x == this);
             assert(idx != -1, "replace idx");
             app.args[idx] = target;
         }
@@ -386,6 +674,10 @@ export abstract class Term {
         target.parent = app;
     }
 
+    /**
+     * @brief 親の引数列内での位置を求める。
+     * @return 取得・生成した数値。
+     */
     argIdx() : number {
         if(this.parent == null){
             throw new MyError();
@@ -397,6 +689,10 @@ export abstract class Term {
         return idx;
     }
 
+    /**
+     * @brief 親の引数列内で項を指定方向へ移動する。
+     * @param diff 変化量。
+     */
     argShift(diff : number){
         const idx = this.argIdx();
         const parent = this.parent as App;
@@ -404,6 +700,9 @@ export abstract class Term {
         parent.args.splice(idx + diff, 0, this);
     }
 
+    /**
+     * @brief 親の引数列からこの項を除く。
+     */
     remArg() {
         if(this.parent == null){
             throw new MyError();
@@ -417,6 +716,12 @@ export abstract class Term {
         }
     }
 
+    /**
+     * @brief 数式本体へ係数を付けた表記を生成する。
+     * @param text 表示・解析・読み上げに使う文字列。
+     * @param in_tex TeX用の表現を作る場合はtrue。
+     * @return 取得・生成した文字列。
+     */
     putValue(text : string, in_tex : boolean) : string {
         let val : string;
 
@@ -469,26 +774,47 @@ export abstract class Term {
         return val;
     }
 
+    /**
+     * @brief 係数を外側で扱うための数式本体の文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     str2() : string {
         assert(false, "str2");
         return "";
     }
 
+    /**
+     * @brief 係数を含む数式の文字列表現を生成する。
+     * @return 取得・生成した文字列。
+     */
     str() : string {
         const text = this.str2();
         return this.putValue(text, false);
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         return this.str();
     }
 
 
+    /**
+     * @brief 項の識別子と強調状態をTeXの属性へ埋め込む。
+     * @param text 表示・解析・読み上げに使う文字列。
+     * @return 取得・生成した文字列。
+     */
     htmldata(text : string) : string {
         termDic[this.id] = this;
         return `\\htmlData{id=${this.id}, tabidx=${this.tabIdx}}{${text}}`;
     }
     
+    /**
+     * @brief 対象の係数と構造をTeXへ変換する。
+     * @return 取得・生成した文字列。
+     */
     tex() : string {
         let text = this.tex2();
 
@@ -509,123 +835,247 @@ export abstract class Term {
         return text;
     }
 
+    /**
+     * @brief 指定名の演算・関数適用ノードか調べる。
+     * @param fnc_name 関数または演算子の名前。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isApp(fnc_name : string) : boolean {
         return this instanceof App && this.fncName == fnc_name;
     }
 
+    /**
+     * @brief 演算子として扱う項か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isOperator() : boolean {
         return this instanceof App && this.precedence() != -1;
     }
 
+    /**
+     * @brief 名前付き関数として扱う項か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isNamedFnc() : boolean {
         return this instanceof RefVar && isLetter(this.name[0]);
     }
 
+    /**
+     * @brief 演算子を関数部に持つ適用か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isOprFnc() : boolean {
         return this instanceof RefVar && ! isLetter(this.name[0]);
     }
 
+    /**
+     * @brief 等式ノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isEq() : boolean {
         return this instanceof App && (this.fncName == "==" || this.fncName == "=");
     }
 
+    /**
+     * @brief 親を持たない等式ノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isRootEq() : boolean {
         return this.isEq() && this.parent == null;
     }
 
+    /**
+     * @brief リストのノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isList() : boolean {
         return this instanceof App && this.fncName == "[]";
     }
 
+    /**
+     * @brief 加算ノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isAdd() : boolean {
         return this instanceof App && this.fncName == "+";
     }
 
+    /**
+     * @brief 減算ノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isSub() : boolean {
         return this instanceof App && this.fncName == "-";
     }
 
+    /**
+     * @brief 乗算ノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isMul() : boolean {
         return this instanceof App && this.fncName == "*";
     }
 
+    /**
+     * @brief 除算ノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isDiv() : boolean {
         return this instanceof App && this.fncName == "/";
     }
 
+    /**
+     * @brief ドット演算のノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isDot() : boolean {
         return this instanceof App && this.fncName == ".";
     }
 
+    /**
+     * @brief 平方根のノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isSqrt() : boolean {
         return this instanceof App && this.fncName == "sqrt";
     }
 
+    /**
+     * @brief 数値としてゼロを表す項か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isZero() : boolean {
         return this.value.numerator == 0;
     }
 
+    /**
+     * @brief 指定した数値を表す項か調べる。
+     * @param n 要素数または演算の入力値。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isValue(n : number) : boolean {
         return this instanceof ConstNum && this.value.fval() == n;
     }
 
+    /**
+     * @brief 数値1の定数か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isOne() : boolean {
         return this.isValue(1);
     }
 
+    /**
+     * @brief 項の係数が1か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isValueOne() : boolean {
         return this.value.is(1);
     }
 
+    /**
+     * @brief 整数として表せるか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isInt() : boolean {
         return this instanceof ConstNum && this.value.isInt();
     }
 
+    /**
+     * @brief 自然対数の底の記号か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isE() : boolean {
         return this instanceof RefVar && this.name == "e";
     }
 
+    /**
+     * @brief 虚数単位の記号か調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isI() : boolean {
         return this instanceof RefVar && this.name == "i";
     }
 
+    /**
+     * @brief 微分として扱うノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isDiff() : boolean {
         return this instanceof App && (this.fncName == "diff" || this.fncName == "pdiff");
     }
 
+    /**
+     * @brief 極限として扱うノードか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isLim() : boolean {
         return this instanceof App && this.fncName == "lim";
     }
 
+    /**
+     * @brief 等式の左辺を取得する。
+     * @return 取得・生成した数式の項。
+     */
     leftSide() : Term {
         assert(this.isEq());
         return (this as unknown as App).args[0];
     }
 
+    /**
+     * @brief 等式の右辺を取得する。
+     * @return 取得・生成した数式の項。
+     */
     rightSide() : Term {
         assert(this.isEq());
         return (this as unknown as App).args[1];
     }
 
+    /**
+     * @brief 除算の分子側を取得する。
+     * @return 取得・生成した数式の項。
+     */
     dividend() : Term {
         assert(this.isDiv());
         return (this as any as App).args[0];
     }
 
+    /**
+     * @brief 除算の分母側を取得する。
+     * @return 取得・生成した数式の項。
+     */
     divisor() : Term {
         assert(this.isDiv());
         return (this as any as App).args[1];
     }
 
+    /**
+     * @brief 整数として扱う数値を取得する。
+     */
     int() : number {
         throw new MyError();
     }
 
 
+    /**
+     * @brief 指定した変数への依存を数式木から調べる。
+     * @param dvar 微分の対象とする変数。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     depend(dvar : RefVar) : boolean {
-        return allTerms(this).some(x => dvar.eq(x));
+        return allTerms(this).some(
+            /**
+             * @brief 条件を満たす要素があるか調べるための判定を行う。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => dvar.eq(x));
     }
 
+    /**
+     * @brief 対応している定数・変数・平方根の式を数値評価する。
+     * @return 取得・生成した数値。
+     */
     calc() : number {
         if(this instanceof Rational){
             return this.fval();
@@ -655,17 +1105,30 @@ export abstract class Term {
         throw new MyError("unimplemented");
     }
 
+    /**
+     * @brief 別の数値定数の係数をコピーする。
+     * @param cns 数値定数の項。
+     */
     copyValue(cns : ConstNum){
         assert(this instanceof ConstNum);
         this.value.set(cns.value.numerator, cns.value.denominator);
     }
 
+    /**
+     * @brief 数式木を階層付きでログへ出力する。
+     * @param nest 診断表示の階層の深さ。
+     */
     dmpTerm(nest : string){
         if(this instanceof App){
 
             msg(`${nest}${this.id}`);
             this.fnc.dmpTerm(nest + "\t");
-            this.args.forEach(x => x.dmpTerm(nest + "\t"));
+            this.args.forEach(
+                /**
+                 * @brief 各要素へ表示・状態の更新を適用する。
+                 * @param x X成分または演算の入力値。
+                 */
+                x => x.dmpTerm(nest + "\t"));
         }
         else{
 
@@ -673,26 +1136,63 @@ export abstract class Term {
         }
     }
 
+    /**
+     * @brief 数式木内の項を列挙する。
+     * @return 取得・生成した数式の項の配列。
+     */
     allTerms() : Term[] {
         return [this];
     }
 
+    /**
+     * @brief 数式木内の項を指定配列へ追加する。
+     * @param terms 対象の項の配列。
+     */
     getAllTerms(terms : Term[]){
         terms.push(this);
         if(this instanceof App){
             this.fnc.getAllTerms(terms);
-            this.args.forEach(x => x.getAllTerms(terms));
+            this.args.forEach(
+                /**
+                 * @brief 各要素へ表示・状態の更新を適用する。
+                 * @param x X成分または演算の入力値。
+                 */
+                x => x.getAllTerms(terms));
         }
     }
 
+    /**
+     * @brief 数式木内の識別子参照を列挙する。
+     * @return 取得・生成した変数参照の項の配列。
+     */
     allIdRefs() : RefVar[] {
-        return this.allTerms().filter(x => x instanceof RefVar && isUnicodeLetter(x.name[0])) as RefVar[];
+        return this.allTerms().filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof RefVar && isUnicodeLetter(x.name[0])) as RefVar[];
     }
 
+    /**
+     * @brief 現在の数式の文字列をキャッシュする。
+     */
     setString(){
-        this.allTerms().forEach(x => x.cachedString = `${x}`);
+        this.allTerms().forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => x.cachedString = `${x}`);
     }
 
+    /**
+     * @brief 指定項がこの数式木に含まれるか調べる。
+     * @param term 対象となる数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     includesTerm(term : Term) : boolean {
         if(this instanceof App){
             return this.allTerms().includes(term);
@@ -703,31 +1203,68 @@ export abstract class Term {
     }
 }
 
+/**
+ * @brief 数式木の添字経路を表す。
+ * @details 数式木を子の添字でたどる。-1は通常の引数ではなく関数適用のfncを指す。
+ */
 export class Path extends Term {
+    /**
+     * @brief 親から子をたどる添字の列。
+     */
     indexes : number[] = [];
 
+    /**
+     * @brief 数式木の添字経路を初期化する。
+     * @param indexes 子をたどる添字の列。
+     */
     constructor(indexes : number[]){
         super();
         this.indexes = indexes.slice();
     }
 
+    /**
+     * @brief 係数と派生型が扱う構造の一致を調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     equal(trm : Term) : boolean {
-        return super.equal(trm) && trm instanceof Path && range(this.indexes.length).every(i => this.indexes[i] == trm.indexes[i]);
+        return super.equal(trm) && trm instanceof Path && range(this.indexes.length).every(
+            /**
+             * @brief すべての要素に要求する条件を判定する。
+             * @param i 対象の添字。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            i => this.indexes[i] == trm.indexes[i]);
     }
 
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     */
     strid() : string{
         throw new MyError();
     }
 
+    /**
+     * @brief 係数を含む数式の文字列表現を生成する。
+     * @return 取得・生成した文字列。
+     */
     str() : string {
         return `#${this.indexes.join(pathSep)}`;
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     * @return 取得・生成した文字列。
+     */
     tex2() : string {
         assert(false, "path:tex2");
         return "";
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した数式の項。
+     */
     clone() : Term {
         const path = new Path(this.indexes);
         this.copy(path);
@@ -735,6 +1272,12 @@ export class Path extends Term {
         return path;
     }
 
+    /**
+     * @brief 記録した添字経路に従って数式木内の項を取得する。
+     * @param root 操作する数式木の根。
+     * @param get_parent 経路の親を取得する場合はtrue。
+     * @return 取得・生成した数式の項。
+     */
     getTerm(root : App, get_parent : boolean = false) : Term {
         if(this.indexes.length == 0){
             return root;
@@ -759,12 +1302,33 @@ export class Path extends Term {
 }
 
 
+/**
+ * @brief 宣言された変数を表す。
+ */
 export class Variable {
+    /**
+     * @brief 対象の名前。
+     */
     name : string;
+    /**
+     * @brief 変数に指定した型を表す数式。
+     */
     type : Term | undefined;
+    /**
+     * @brief 変数の初期値を表す項。
+     */
     init : Term | undefined;
+    /**
+     * @brief 変数に対応する式。
+     */
     expr : Term | undefined;
 
+    /**
+     * @brief 宣言された変数を初期化する。
+     * @param name 対象の名前。
+     * @param type 作成または判定する種類。
+     * @param init 変数の初期値を表す項。
+     */
     constructor(name : string, type : Term | undefined, init : Term | undefined){
         variables.push(this);
         this.name = name;
@@ -779,6 +1343,10 @@ export class Variable {
         }
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した宣言された変数。
+     */
     clone() : Variable {
         const type = this.type != undefined ? this.type.clone() : undefined;
         const init = this.init != undefined ? this.init.clone() : undefined;
@@ -789,6 +1357,10 @@ export class Variable {
         return va;
     }
 
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return function toString() { [native code] }
+     */
     toString() : string {
         let s = this.name;
         if(this.type != undefined){
@@ -802,19 +1374,41 @@ export class Variable {
     }
 }
 
+/**
+ * @brief 変数参照の項を表す。
+ */
 export class RefVar extends Term{
+    /**
+     * @brief 対象の名前。
+     */
     name: string;
+    /**
+     * @brief 参照先となる変数宣言。
+     */
     refVar! : Variable | undefined;
 
+    /**
+     * @brief 変数参照の項を初期化する。
+     * @param name 対象の名前。
+     */
     constructor(name: string){
         super();
         this.name = name;
     }
 
+    /**
+     * @brief 係数と派生型が扱う構造の一致を調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     equal(trm : Term) : boolean {
         return super.equal(trm) && trm instanceof RefVar && this.name == trm.name;
     }
 
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     strid() : string{
         if(this.value.is(1)){
 
@@ -826,6 +1420,10 @@ export class RefVar extends Term{
         }
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した変数参照の項。
+     */
     clone() : RefVar {
         const ref = new RefVar(this.name);
         this.copy(ref);
@@ -833,6 +1431,10 @@ export class RefVar extends Term{
         return ref;
     }
 
+    /**
+     * @brief 派生型の複製処理を呼び出す。
+     * @return 取得・生成した数式の項。
+     */
     clone2() : Term {
         const term = this.clone();
         term.refVar = this.refVar;
@@ -840,26 +1442,54 @@ export class RefVar extends Term{
         return term;
     }
 
+    /**
+     * @brief 係数を外側で扱うための数式本体の文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     str2() : string {
         return this.name;
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     * @return 取得・生成した文字列。
+     */
     tex2() : string {
         return texName(this.name);
     }
 }
 
 
+/**
+ * @brief 数値定数の項を表す。
+ */
 export class ConstNum extends Term{
+    /**
+     * @brief 表示・解析・読み上げに使う文字列。
+     */
     text : string;
+    /**
+     * @brief 原点を表すゼロベクトルを生成する。
+     * @return 取得・生成した数値定数の項。
+     */
     static zero() : ConstNum {
         return new ConstNum(0);
     }
 
+    /**
+     * @brief 値1を表す新しい値を生成する。
+     * @return 取得・生成した数値定数の項。
+     */
     static one() : ConstNum {
         return new ConstNum(1);
     }
 
+    /**
+     * @brief 数値定数の項を初期化する。
+     * @param numerator 有理数係数の分子。
+     * @param denominator 有理数係数の分母。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
     constructor(numerator : number, denominator : number = 1, text : string = ""){
         super();
         this.value = new Rational(numerator, denominator);
@@ -877,18 +1507,36 @@ export class ConstNum extends Term{
         }
     }
 
+    /**
+     * @brief 係数と派生型が扱う構造の一致を調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     equal(trm : Term) : boolean {
         return super.equal(trm);
     }
 
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     strid() : string{
         return `${this.value}`;
     }
 
+    /**
+     * @brief 有理数係数から数値定数の項を生成する。
+     * @param r 演算する有理数係数。
+     * @return 取得・生成した数値定数の項。
+     */
     static fromRational(r : Rational) : ConstNum {
         return new ConstNum(r.numerator, r.denominator);
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した数値定数の項。
+     */
     clone() : ConstNum {
         const cns = new ConstNum(this.value.numerator, this.value.denominator);
         this.copy(cns);
@@ -896,64 +1544,136 @@ export class ConstNum extends Term{
         return cns;
     }
 
+    /**
+     * @brief 係数を含む数式の文字列表現を生成する。
+     * @return 取得・生成した文字列。
+     */
     str() : string {
         return this.value.toString();        
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     * @return 取得・生成した文字列。
+     */
     tex2() : string {
         return this.value.tex();
     }
 
+    /**
+     * @brief 整数として表せるか調べる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     isInt() : boolean {
         return this.value.isInt();
     }
 
+    /**
+     * @brief 整数として扱う数値を取得する。
+     * @return 取得・生成した数値。
+     */
     int() : number {
         return this.value.int();
     }
 }
 
 
+/**
+ * @brief 文字列の項を表す。
+ */
 export class Str extends Term{
+    /**
+     * @brief 表示・解析・読み上げに使う文字列。
+     */
     text : string;
 
+    /**
+     * @brief 文字列の項を初期化する。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
     constructor(text : string){
         super();
         this.text = text;
     }
 
+    /**
+     * @brief 係数と派生型が扱う構造の一致を調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     equal(trm : Term) : boolean {
         return trm instanceof Str && trm.text == this.text;
     }
 
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     strid() : string{
         return `"${this.text}"`;
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した文字列の項。
+     */
     clone() : Str {
         return new Str(this.text);
     }
 
+    /**
+     * @brief 係数を含む数式の文字列表現を生成する。
+     * @return 取得・生成した文字列。
+     */
     str() : string {
         return this.strid();        
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     * @return 取得・生成した文字列。
+     */
     tex2() : string {
         return this.strid();
     }
 }
 
+/**
+ * @brief 演算・関数適用の数式ノードを表す。
+ */
 export class App extends Term{
+    /**
+     * @brief 適用する関数または演算子の項。
+     */
     fnc : Term;
+    /**
+     * @brief 引数として渡された項または読み上げ対象。
+     */
     args: Term[];
+    /**
+     * @brief 表示時に括弧を省く指定。
+     */
     remParentheses : boolean = false;
 
-    static startEnd : { [start : string] : string } = {
+    /**
+     * @brief 入力内の開始位置と終了位置。
+     */
+    static startEnd : {
+        /**
+         * @brief キーに対応する値の型を定める。
+         * @param start 範囲の開始位置。
+         * @return 取得・生成した文字列。
+         */
+        [start : string] : string } = {
         "(" : ")",
         "[" : "]",
         "{" : "}",
     }
 
+    /**
+     * @brief 関数部を変数参照として取得する。
+     * @return 関数が変数参照ならその項、それ以外はnull。
+     */
     get refVar() : RefVar | null {
         if(this.fnc != null && this.fnc instanceof RefVar){
             return this.fnc;
@@ -963,6 +1683,10 @@ export class App extends Term{
         }
     }
 
+    /**
+     * @brief 関数部の名前を取得する。
+     * @return 取得・生成した文字列。
+     */
     get fncName() : string {
         if(this.fnc instanceof RefVar){
             return this.fnc.name;
@@ -973,6 +1697,11 @@ export class App extends Term{
     }
 
 
+    /**
+     * @brief 演算・関数適用の数式ノードを初期化する。
+     * @param fnc 適用する関数・演算子、または通知先。
+     * @param args 引数として渡す値の列。
+     */
     constructor(fnc: Term, args: Term[]){
         super();
         this.fnc    = fnc;
@@ -980,14 +1709,31 @@ export class App extends Term{
 
         this.args   = args.slice();
 
-        this.args.forEach(x => x.parent = this);
+        this.args.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             * @return 更新後のこのインスタンス。
+             */
+            x => x.parent = this);
     }
 
+    /**
+     * @brief 係数と派生型が扱う構造の一致を調べる。
+     * @param trm 対象の数式の項。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     equal(trm : Term) : boolean {
         if(super.equal(trm) && trm instanceof App){
             if(this.fnc.equal(trm.fnc)){
                 if(this.args.length == trm.args.length){
-                    return range(this.args.length).every(i => this.args[i].equal(trm.args[i]));
+                    return range(this.args.length).every(
+                        /**
+                         * @brief すべての要素に要求する条件を判定する。
+                         * @param i 対象の添字。
+                         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        i => this.args[i].equal(trm.args[i]));
                 }
             }
         }
@@ -996,13 +1742,29 @@ export class App extends Term{
     }
 
 
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     strid() : string{
         let s : string;
         if(this.fnc.isOprFnc()){
-            s = "(" + this.args.map(x => x.strid()).join(this.fncName) + ")";
+            s = "(" + this.args.map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param x X成分または演算の入力値。
+                 * @return 取得・生成した文字列。
+                 */
+                x => x.strid()).join(this.fncName) + ")";
         }
         else{
-            s = `${this.fncName}(${this.args.map(x => x.strid()).join(", ")})`;
+            s = `${this.fncName}(${this.args.map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param x X成分または演算の入力値。
+                 * @return 取得・生成した文字列。
+                 */
+                x => x.strid()).join(", ")})`;
 
         }
         if(this.value.is(1)){
@@ -1015,47 +1777,103 @@ export class App extends Term{
         }
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した演算・関数適用の数式ノード。
+     */
     clone() : App {
-        const app = new App(this.fnc.clone(), this.args.map(x => x.clone()));
+        const app = new App(this.fnc.clone(), this.args.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した数式の項。
+             */
+            x => x.clone()));
 
         this.copy(app);
 
         return app;
     }
 
+    /**
+     * @brief 派生型の複製処理を呼び出す。
+     * @return 取得・生成した演算・関数適用の数式ノード。
+     */
     clone2() : App {
-        const app = new App(this.fnc.clone2(), this.args.map(x => x.clone2()));
+        const app = new App(this.fnc.clone2(), this.args.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した数式の項。
+             */
+            x => x.clone2()));
 
         this.copy(app);
 
         return app;
     }
 
+    /**
+     * @brief 数式木の親参照を更新する。
+     * @param parent 所属する親要素。
+     */
     setParent(parent : App | null){
         super.setParent(parent);
 
         this.fnc.setParent(this);
 
-        this.args.forEach(x => x.setParent(this));
+        this.args.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.setParent(this));
     }
 
+    /**
+     * @brief 数式ノードへ表示順の番号を割り当てる。
+     */
     setTabIdx(){
         super.setTabIdx();
         this.fnc.setTabIdx();
-        this.args.forEach(x => x.setTabIdx());
+        this.args.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.setTabIdx());
     }
 
 
+    /**
+     * @brief 数式木の親参照が指定した親と整合するか検査する。
+     * @param parent 所属する親要素。
+     */
     verifyParent(parent : App | null){
         super.verifyParent(parent);
 
         this.fnc.verifyParent(this);
 
-        this.args.forEach(x => x.verifyParent(this));
+        this.args.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.verifyParent(this));
     }
 
+    /**
+     * @brief 係数を外側で扱うための数式本体の文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     str2() : string {
-        const args = this.args.map(x => x.str());
+        const args = this.args.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => x.str());
         
         let text : string;
         if(this.fnc instanceof App){
@@ -1102,8 +1920,18 @@ export class App extends Term{
         return text;
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     * @return 取得・生成した文字列。
+     */
     tex2() : string {
-        const args = this.args.map(x => x.tex());
+        const args = this.args.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => x.tex());
 
         let text : string;
         if(this.fnc instanceof App){
@@ -1156,7 +1984,13 @@ export class App extends Term{
             let ids : string;
             if(this.args[0].isApp(",")){
 
-                ids = (this.args[0] as App).args.map(x => x.tex()).join(" , ");
+                ids = (this.args[0] as App).args.map(
+                    /**
+                     * @brief 各要素を出力用の値へ変換する。
+                     * @param x X成分または演算の入力値。
+                     * @return 取得・生成した文字列。
+                     */
+                    x => x.tex()).join(" , ");
             }
             else{
                 ids = args[0];
@@ -1278,6 +2112,10 @@ export class App extends Term{
         return text;
     }
 
+    /**
+     * @brief 演算子の表示上の優先順位を求める。
+     * @return 取得・生成した数値。
+     */
     precedence() : number {
         switch(this.fncName){
         case "^": 
@@ -1300,35 +2138,72 @@ export class App extends Term{
         return -1;
     }
 
+    /**
+     * @brief 指定位置の引数を取得する。
+     * @param idx 対象の添字。
+     * @return 取得・生成した数式の項。
+     */
     getArg(idx : number){
         assert(0 <= idx && idx < this.args.length);
         return this.args[idx];
     }
 
+    /**
+     * @brief 指定位置の引数を置き換える。
+     * @param trm 対象の数式の項。
+     * @param idx 対象の添字。
+     */
     setArg(trm : Term, idx : number){
         this.args[idx] = trm;
         trm.parent = this;
     }
     
+    /**
+     * @brief 引数を末尾へ追加する。
+     * @param trm 対象の数式の項。
+     */
     addArg(trm : Term){
         this.args.push(trm);
         trm.parent = this;
     }
 
+    /**
+     * @brief 引数列を空にする。
+     */
     clearArgs(){
         this.args = [];
     }
 
+    /**
+     * @brief 複数の引数を末尾へ追加する。
+     * @param trms 演算に渡す項の配列。
+     */
     addArgs(trms : Term[]){
         this.args.push(... trms);
-        trms.forEach(x => x.parent = this);
+        trms.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             * @return 更新後のこのインスタンス。
+             */
+            x => x.parent = this);
     }
 
+    /**
+     * @brief 指定位置に引数を挿入する。
+     * @param trm 対象の数式の項。
+     * @param idx 対象の添字。
+     */
     insArg(trm : Term, idx : number){
         this.args.splice(idx, 0, trm);
         trm.parent = this;
     }
 
+    /**
+     * @brief 指定位置に複数の引数を挿入する。
+     * @param args 引数として渡す値の列。
+     * @param idx 対象の添字。
+     */
     insArgs(args : Term[], idx : number){
         assert(idx != -1, "ins parent mul 1");
 
@@ -1340,8 +2215,8 @@ export class App extends Term{
     }
 
     /**
-     * 
-     * @description 引数が1個だけの加算や乗算を、唯一の引数で置き換える。
+     * @brief 唯一の引数を取得する。
+     * @details 引数が1個だけの加算や乗算を、唯一の引数で置き換える。
      */
     oneArg() {
         assert(this.args.length == 1, "one arg");
@@ -1356,6 +2231,10 @@ export class App extends Term{
         arg1.value.setmul(this.value);
     }
 
+    /**
+     * @brief 数式木内の項を列挙する。
+     * @return 取得・生成した数式の項の配列。
+     */
     allTerms() : Term[] {
         const terms : Term[] = [];
         this.getAllTerms(terms);
@@ -1363,6 +2242,9 @@ export class App extends Term{
         return terms;
     }
 
+    /**
+     * @brief 数式木内の強調表示を解除する。
+     */
     clearHighlight(){
         const all_terms = this.allTerms();
         for(const term of all_terms){
@@ -1371,44 +2253,112 @@ export class App extends Term{
         }
     }
 
+    /**
+     * @brief 識別子に対応する数式ノードを検索する。
+     * @param id 対象の識別子。
+     * @return 取得・生成した数式の項。
+     */
     findTermById(id : number) : Term | undefined {
-        return this.allTerms().find(x => x.id == id);
+        return this.allTerms().find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.id == id);
     }
 }
 
+/**
+ * @brief 束縛変数を持つ数式ノードを表す。
+ */
 export class Binding extends App {
+    /**
+     * @brief 束縛する変数の配列。
+     */
     vars : Variable[] = [];
 
+    /**
+     * @brief 束縛変数を持つ数式ノードを初期化する。
+     * @param fnc 適用する関数・演算子、または通知先。
+     * @param args 引数として渡す値の列。
+     * @param vars 束縛する変数の配列。
+     */
     constructor(fnc: Term, args: Term[], vars : Variable[]){
         super(fnc, args);
         this.vars = vars.slice();
     }
 
+    /**
+     * @brief 係数を外側で処理するためのTeX本体を生成する。
+     */
     tex2() : string {
         throw new MyError();
     }
 
+    /**
+     * @brief 表示属性や係数を含む対象の複製を作る。
+     * @return 取得・生成した束縛変数を持つ数式ノード。
+     */
     clone() : Binding {
-        const bnd = new Binding(this.fnc.clone(), this.args.map(x => x.clone()), this.vars.map(x => x.clone()));
+        const bnd = new Binding(this.fnc.clone(), this.args.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した数式の項。
+             */
+            x => x.clone()), this.vars.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した宣言された変数。
+             */
+            x => x.clone()));
 
         this.copy(bnd);
 
         return bnd;
     }
 
+    /**
+     * @brief 構造の照合に用いる識別文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     strid() : string {
         const strid = super.strid();
-        const vars = this.vars.map(x => `${x}`).join(", ");
+        const vars = this.vars.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => `${x}`).join(", ");
 
         return `[${vars}:${strid}]`;
     }
 }
 
+/**
+ * @brief 数式の構文解析器を表す。
+ */
 export class Parser {
+    /**
+     * @brief 未消費の字句の列。
+     */
     tokens: Token[];
+    /**
+     * @brief 解析開始時の字句列の控え。
+     */
     tokens_cp: Token[];
+    /**
+     * @brief 現在処理中の字句。
+     */
     token!: Token;
 
+    /**
+     * @brief 数式の構文解析器を初期化する。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
     constructor(text: string){
         this.tokens = lexicalAnalysis(text);
         if(this.tokens.length == 0){
@@ -1419,6 +2369,9 @@ export class Parser {
         this.next();
     }
 
+    /**
+     * @brief 読み取り位置を次の要素へ進める。
+     */
     next(){
         if(this.tokens.length == 0){
 
@@ -1430,14 +2383,28 @@ export class Parser {
         }
     }
 
+    /**
+     * @brief 現在の字句位置を含む構文エラーを通知する。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
     showError(text : string){
         const i = this.tokens_cp.length - this.tokens.length;
-        const words = this.tokens_cp.map(x => x.text);
+        const words = this.tokens_cp.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => x.text);
 
         words.splice(i, 0, `<<${text}>>`);
         msg(`token err:${words.join(" ")}`);
     }
 
+    /**
+     * @brief 指定の字句を確認して次の字句へ進む。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
     nextToken(text : string){
         if(this.token.text != text){
             this.showError(text);
@@ -1447,14 +2414,26 @@ export class Parser {
         this.next();
     }
 
+    /**
+     * @brief 現在の字句を取得する。
+     * @return 取得・生成した文字列。
+     */
     current(){
         return this.token.text;
     }
 
+    /**
+     * @brief 次の要素を消費せずに参照する。
+     * @return 先読みした字句。対応する字句がなければnull。
+     */
     peek() : Token | null {
         return this.tokens.length == 0 ? null : this.tokens[0];
     }
 
+    /**
+     * @brief 区切り記号に従って項の並びを読み取る。
+     * @param terms 対象の項の配列。
+     */
     readList(terms:Term[]) : void {
         while(true){
             const trm = this.LogicalExpression();
@@ -1469,15 +2448,31 @@ export class Parser {
         }
     }
 
+    /**
+     * @brief 括弧で囲まれた引数列を読み取る。
+     * @param start 範囲の開始位置。
+     * @param end 範囲の終了位置。
+     * @param app 演算・関数適用の数式ノード。
+     */
     readArgs(start: string, end : string, app : App){
         this.nextToken(start);
 
         this.readList(app.args);
-        app.args.forEach(x => x.parent = app);
+        app.args.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した演算・関数適用の数式ノード。
+             */
+            x => x.parent = app);
 
         this.nextToken(end);
     }
 
+    /**
+     * @brief 定数・識別子・括弧などの一次式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     PrimaryExpression() : Term {
         let trm : Term;
 
@@ -1584,7 +2579,13 @@ export class Parser {
             }
             else{
 
-                const indexes = this.token.text.substring(1).split(pathSep).map(x => parseFloat(x));
+                const indexes = this.token.text.substring(1).split(pathSep).map(
+                    /**
+                     * @brief 各要素を出力用の値へ変換する。
+                     * @param x X成分または演算の入力値。
+                     * @return 取得・生成した数値。
+                     */
+                    x => parseFloat(x));
                 trm = new Path(indexes);
             }
 
@@ -1631,6 +2632,10 @@ export class Parser {
         return trm;
     }
 
+    /**
+     * @brief べき乗を含む式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     PowerExpression() : Term {
         const trm1 = this.PrimaryExpression();
         if(this.token.text == "^"){
@@ -1645,6 +2650,10 @@ export class Parser {
         return trm1;
     }
 
+    /**
+     * @brief 前置演算子を含む式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     UnaryExpression() : Term {
         if (this.token.text == "-") {
             // 負号の場合
@@ -1667,6 +2676,10 @@ export class Parser {
     }
 
     
+    /**
+     * @brief 除算で結ばれた式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     DivExpression() : Term {
         let trm1 = this.UnaryExpression();
         while(this.token.text == "/" || this.token.text == "%"){
@@ -1691,6 +2704,10 @@ export class Parser {
     }
 
     
+    /**
+     * @brief 乗算を含む式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     MultiplicativeExpression() : Term {
         let trm1 = this.DivExpression();
         if(this.current() != "*"){
@@ -1725,6 +2742,10 @@ export class Parser {
         return trm1;
     }
     
+    /**
+     * @brief 加減算を含む式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     AdditiveExpression() : Term {
         let nagative : boolean = false;
         if(this.token.text == "-"){
@@ -1758,6 +2779,10 @@ export class Parser {
         return trm1;
     }
 
+    /**
+     * @brief 区間表記を含む式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     IntervalExpression() : Term {
         const trm1 = this.AdditiveExpression();
         if(this.token.text == ".."){
@@ -1772,6 +2797,10 @@ export class Parser {
         return trm1;
     }
 
+    /**
+     * @brief 算術式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     ArithmeticExpression() : Term {
         const trm1 = this.IntervalExpression();
 
@@ -1790,6 +2819,10 @@ export class Parser {
         return app;
     }
 
+    /**
+     * @brief 識別子の並びを変数参照として読み取る。
+     * @return 取得・生成した変数参照の項の配列。
+     */
     readIds() : RefVar[]{
         const ref_vars : RefVar[] = [];
 
@@ -1812,6 +2845,10 @@ export class Parser {
         return ref_vars;
     }
 
+    /**
+     * @brief 変数の宣言を数式ノードとして読み取る。
+     * @return 取得・生成した演算・関数適用の数式ノード。
+     */
     VariableDeclaration() : App {
         const ref_vars = this.readIds();
         
@@ -1824,6 +2861,10 @@ export class Parser {
         return new App(operator("in"), [id_list, set]);
     }
 
+    /**
+     * @brief 角括弧のリストを読み取る。
+     * @return 取得・生成した演算・関数適用の数式ノード。
+     */
     readBracketList() : App {
         const ref = new RefVar("[]");
         const app = new App(ref, []);
@@ -1832,6 +2873,11 @@ export class Parser {
         return app;
     }
 
+    /**
+     * @brief 比較演算子で結ばれた式を解析する。
+     * @param in_and 論理積の内側で解析する場合はtrue。
+     * @return 取得・生成した数式の項。
+     */
     RelationalExpression(in_and : boolean = false) : Term {
         const next_token = this.peek();
         if(! isProof){
@@ -1871,6 +2917,10 @@ export class Parser {
         return trm1;
     }
 
+    /**
+     * @brief 論理積で結ばれた式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     AndExpression() : Term {
         const trm1 = this.RelationalExpression(true);
 
@@ -1891,6 +2941,10 @@ export class Parser {
         return app;
     }
 
+    /**
+     * @brief 論理和で結ばれた式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     OrExpression() : Term {
         const trm1 = this.AndExpression();
 
@@ -1911,6 +2965,10 @@ export class Parser {
         return app;
     }
 
+    /**
+     * @brief 論理式を解析する。
+     * @return 取得・生成した数式の項。
+     */
     LogicalExpression(){
         const trm1 = this.OrExpression();
 
@@ -1928,6 +2986,10 @@ export class Parser {
         }
     }
 
+    /**
+     * @brief 入力全体を一つの数式として解析する。
+     * @return 取得・生成した数式の項。
+     */
     RootExpression() : Term {
         let ret : Term;
 
@@ -1970,10 +3032,20 @@ export class Parser {
     }
 }
 
+/**
+ * @brief 演算子名を持つ変数参照を生成する。
+ * @param opr 処理する演算子。
+ * @return 取得・生成した変数参照の項。
+ */
 export function operator(opr : string) : RefVar {
     return new RefVar(opr);
 }
 
+/**
+ * @brief 数式木内の項を指定配列へ追加する。
+ * @param t 補間率または対象の項。
+ * @param terms 対象の項の配列。
+ */
 export function getAllTerms(t : Term, terms: Term[]){
     terms.push(t);
 
@@ -1981,10 +3053,20 @@ export function getAllTerms(t : Term, terms: Term[]){
         assert(t.fnc != null, "get all terms");
         getAllTerms(t.fnc, terms);
 
-        t.args.forEach(x => getAllTerms(x, terms));
+        t.args.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => getAllTerms(x, terms));
     }
 }
 
+/**
+ * @brief 数式木内の項を列挙する。
+ * @param trm 対象の数式の項。
+ * @return 取得・生成した数式の項の配列。
+ */
 export function allTerms(trm : Term) : Term[] {
     const terms : Term[] = [];
     getAllTerms(trm, terms);

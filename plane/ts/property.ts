@@ -1,5 +1,8 @@
+/**
+ * @file plane/ts/property.ts
+ * @brief 作図要素の属性を編集する部品と、再生中の属性入力を表示する。
+ */
 import type { Env } from "./env";
-/** 属性の編集部品、属性表示、編集ダイアログ。 */
 import { appMode, AppMode, assert, msg, MyError, range, TT, unique, Vec2 } from "@i18n";
 import type { CheckBox, Grid, InputColor, InputNumber, InputText, RadioButton, SelectionList, TextArea, UI } from "@layout";
 import { $checkbox, $dialog, $grid, $input_color, $input_number, $input_text, $label, $latex, $radio, $selection, $textarea, bgColor, fgColor, Layout } from "@layout";
@@ -19,17 +22,39 @@ import { waitForClick } from "./selection_dialog";
 import type { AbstractLine, Shape } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { isMotionBuilder } from "./tool";
+/**
+ * @brief 複数要素に共通する属性編集を表す。
+ */
 export abstract class Property {
+    /**
+     * @brief 対象が所属する作図環境を取得する。
+     * @return 取得・生成した一つの作図の状態と資源。
+     */
     get env(): Env { return this.widgets[0].env; }
 
+    /**
+     * @brief 同じ属性をまとめて編集する対象。
+     */
     widgets : Widget[];
+    /**
+     * @brief 対象の名前。
+     */
     name   : string;
 
+    /**
+     * @brief 複数要素に共通する属性編集を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     */
     constructor(widgets : Widget[], name : string){
         this.widgets = widgets;
         this.name   = name;
     }
 
+    /**
+     * @brief 入力部品または編集対象の属性値を更新する。
+     * @param newValue 変更後の値。
+     */
     setValue(newValue : any){
         msg(`set value:${this.name} ${newValue}`);
 
@@ -47,12 +72,28 @@ export abstract class Property {
         this.env.view!.dirty = true;
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     abstract ui() : UI;
 }
 
+/**
+ * @brief 文章属性の入力を表す。
+ */
 export class TextAreaProperty extends Property {
+    /**
+     * @brief 複数行の文章を入力する要素。
+     */
     textArea : TextArea;
 
+    /**
+     * @brief 文章属性の入力を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     */
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name);
         this.textArea = $textarea({
@@ -60,6 +101,10 @@ export class TextAreaProperty extends Property {
             cols : 20,
             rows : name == "mathText" ? 6 : 10,
             value : value,
+            /**
+             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
+             * @param ev ブラウザーから届いたイベント。
+             */
             change : async (ev : Event)=>{
                 this.setValue(this.textArea.getValue());
                 for(const widget of this.widgets){
@@ -73,22 +118,51 @@ export class TextAreaProperty extends Property {
         });
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.textArea;
     }
 }
 
+/**
+ * @brief 入力要素による属性編集を表す。
+ */
 export abstract class InputProperty extends Property {
+    /**
+     * @brief 属性編集に使用するinput要素を取得する。
+     * @return 取得・生成したDOM要素。
+     */
     abstract getInput()  : HTMLInputElement;
 
+    /**
+     * @brief 入力要素による属性編集を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param input_type 生成するinputの種類。
+     */
     constructor(widgets : Widget[], name : string, input_type : string){
         super(widgets, name);
     }
 
+    /**
+     * @brief 入力された値を対象属性と操作記録へ反映する。
+     * @param widget_id 変更対象の要素ID。
+     * @param name 対象の名前。
+     * @param new_value 設定する属性値。
+     */
     valueChanged(widget_id : string, name : string, new_value : string | number) : void {
         this.setValue(new_value);
 
-        const operation = this.env.view!.operations.find(x => x instanceof PropertySetting && x.id == widget_id && x.name == name) as PropertySetting;
+        const operation = this.env.view!.operations.find(
+            /**
+             * @brief 検索対象の要素が条件を満たすか調べる。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x instanceof PropertySetting && x.id == widget_id && x.name == name) as PropertySetting;
         if(operation != undefined){
             operation.value = new_value;
         }
@@ -98,15 +172,34 @@ export abstract class InputProperty extends Property {
     }
 }
 
+/**
+ * @brief 文字列属性の入力を表す。
+ */
 export class StringProperty extends InputProperty {
+    /**
+     * @brief 値を編集するinput要素。
+     */
     input : InputText;
+    /**
+     * @brief 保持または設定する値。
+     */
     value : string = "";
 
+    /**
+     * @brief 文字列属性の入力を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     */
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name, "text");
         this.value = value;
         this.input = $input_text({
             text : value,
+            /**
+             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
+             * @param ev ブラウザーから届いたイベント。
+             */
             change : async (ev : Event)=>{
                 const new_value = this.input.input.value;
                 msg(`change:${this.value}=>${new_value}`)
@@ -116,18 +209,41 @@ export class StringProperty extends InputProperty {
         });
     }
 
+    /**
+     * @brief 属性編集に使用するinput要素を取得する。
+     * @return 取得・生成したDOM要素。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * @brief 数値属性の入力を表す。
+ */
 export class NumberProperty extends InputProperty {
+    /**
+     * @brief 値を編集するinput要素。
+     */
     input : InputNumber;
 
+    /**
+     * @brief 数値属性の入力を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     * @param step 数値入力の刻み幅。
+     * @param min 入力値または表示範囲の下限。
+     * @param max 入力値または表示範囲の上限。
+     */
     constructor(widgets : Widget[], name : string, value : number, step : number, min : number, max : number){
         super(widgets, name, "number");
         this.input = $input_number({
@@ -135,6 +251,10 @@ export class NumberProperty extends InputProperty {
             value : value,
             min : min,
             max : max,
+            /**
+             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
+             * @param ev ブラウザーから届いたイベント。
+             */
             change : async (ev : Event)=>{
                 const new_value = this.input.getValue();
                 this.valueChanged(widgets[0].id, name, new_value);
@@ -142,18 +262,39 @@ export class NumberProperty extends InputProperty {
         })
     }
 
+    /**
+     * @brief 属性編集に使用するinput要素を取得する。
+     * @return 取得・生成したDOM要素。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * @brief 選択肢からの属性入力を表す。
+ */
 export class SelectProperty extends Property {
+    /**
+     * @brief 選択値を入力するselect要素。
+     */
     select : HTMLSelectElement;
 
+    /**
+     * @brief 選択肢からの属性入力を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     * @param option_texts 選択肢として表示する文字列。
+     */
     constructor(widgets : Widget[], name : string, value : number, option_texts:string[]){
         super(widgets, name);
         this.select = document.createElement("select");
@@ -172,25 +313,49 @@ export class SelectProperty extends Property {
         assert(0 <= value && value < option_texts.length);
         this.select.selectedIndex = value;
 
-        this.select.addEventListener("change", (ev : Event)=>{
+        this.select.addEventListener("change",
+            /**
+             * @brief changeイベントを受け取り、対応する状態・表示を更新する。
+             * @param ev ブラウザーから届いたイベント。
+             */
+            (ev : Event)=>{
             const idx = this.select.selectedIndex;
             this.setValue(idx);
             msg(`select ${idx} ${option_texts[idx]}`);
         });
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     */
     ui() : UI {
         throw new MyError();
     }
 }
 
+/**
+ * @brief 真偽値属性の入力を表す。
+ */
 export class BooleanProperty extends InputProperty {
+    /**
+     * @brief 値を編集するinput要素。
+     */
     input : CheckBox;
 
+    /**
+     * @brief 真偽値属性の入力を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     */
     constructor(widgets : Widget[], name : string, value : boolean){
         super(widgets, name, "checkbox");
         this.input = $checkbox({
             text : name,
+            /**
+             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
+             * @param ev ブラウザーから届いたイベント。
+             */
             change : async (ev : Event)=>{
                 this.BooleanValueChanged();
             }
@@ -199,22 +364,45 @@ export class BooleanProperty extends InputProperty {
         this.input.input.checked = value;
     }
 
+    /**
+     * @brief 属性編集に使用するinput要素を取得する。
+     * @return 取得・生成したDOM要素。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * @brief チェック入力の真偽値を編集対象へ反映する。
+     */
     BooleanValueChanged() : void {
         this.setValue(this.input.input.checked);
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * @brief 色属性の入力を表す。
+ */
 export class ColorProperty extends InputProperty {
+    /**
+     * @brief 値を編集するinput要素。
+     */
     input : InputColor;
 
+    /**
+     * @brief 色属性の入力を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     */
     constructor(widgets : Widget[], name : string, value : string){
         super(widgets, name, "color");
         this.input = $input_color({
@@ -222,22 +410,49 @@ export class ColorProperty extends InputProperty {
         });
     }
 
+    /**
+     * @brief 属性編集に使用するinput要素を取得する。
+     * @return 取得・生成したDOM要素。
+     */
     getInput()  : HTMLInputElement {
         return this.input.input;
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.input;
     }
 }
 
+/**
+ * @brief 画像一覧からの属性選択を表す。
+ */
 export class ImgSelectionProperty extends Property {
+    /**
+     * @brief 画像や項目を選ぶ一覧部品。
+     */
     selectionList : SelectionList;
 
+    /**
+     * @brief 画像一覧からの属性選択を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     * @param img_names 選択肢として表示する画像名。
+     */
     constructor(widgets : Widget[], name : string, value : number, img_names : string[]){
         super(widgets, name);
 
-        const img_urls = img_names.map(x => `${urlBase}/../plane/images/${x}.png`) as string[];
+        const img_urls = img_names.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => `${urlBase}/../plane/images/${x}.png`) as string[];
         const buttons : RadioButton[] = [];
         for(const [idx, url] of img_urls.entries()){
             const radio = $radio({
@@ -255,21 +470,41 @@ export class ImgSelectionProperty extends Property {
         this.selectionList = $selection({
             children : buttons,
             selectedIndex : value,
+            /**
+             * @brief 一覧で選んだ項目を対象へ反映する。
+             * @param index 対象の添字。
+             */
             selectionChanged : (index : number)=>{
                 this.setValue(index);
             }
         });
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.selectionList;
     }
 }
 
+/**
+ * @brief 図形一覧を編集する属性部品を表す。
+ */
 export class ShapesProperty extends Property {
 
+    /**
+     * @brief 選択に使うボタンの一覧。
+     */
     buttonsUI : UI;
 
+    /**
+     * @brief 図形一覧を編集する属性部品を初期化する。
+     * @param widgets 属性をまとめて変更する対象。
+     * @param name 対象の名前。
+     * @param value 設定または比較する値。
+     */
     constructor(widgets : Widget[], name : string, value : MathEntity[]){
         super(widgets, name);
 
@@ -278,7 +513,13 @@ export class ShapesProperty extends Property {
             this.env.property.ShapesProperty__one = this;
         }
 
-        const buttons = value.map(x => makeShapeButton(this.env, x, false));
+        const buttons = value.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成したクリックボタン。
+             */
+            x => makeShapeButton(this.env, x, false));
         for(const button of buttons){
             button.button.style.position = "";
         }
@@ -288,12 +529,22 @@ export class ShapesProperty extends Property {
         }
         else{
             this.buttonsUI = $grid({
-                columns : buttons.map(x => "auto").join(" "),
+                columns : buttons.map(
+                    /**
+                     * @brief 各要素を出力用の値へ変換する。
+                     * @param x X成分または演算の入力値。
+                     * @return 取得・生成した文字列。
+                     */
+                    x => "auto").join(" "),
                 children : buttons
             });
         }
     }
 
+    /**
+     * @brief 属性編集に使用する部品を取得する。
+     * @return 取得・生成したDOM部品と配置の共通部分。
+     */
     ui() : UI {
         return this.buttonsUI;
     }
@@ -301,6 +552,13 @@ export class ShapesProperty extends Property {
 
 console.log(`Loaded: property`);
 
+/**
+ * @brief 属性名と編集部品をグリッドへ追加する。
+ * @param grid 配置先のグリッド。
+ * @param nest 診断表示の階層の深さ。
+ * @param name 対象の名前。
+ * @param value 設定または比較する値。
+ */
 export function appendRow(grid : Grid, nest : number, name : string, value : UI){
     const label = $label({
         text : name
@@ -310,16 +568,36 @@ export function appendRow(grid : Grid, nest : number, name : string, value : UI)
     grid.addChild(value);
 }
 
+/**
+ * @brief 編集できない属性値をグリッドへ追加する。
+ * @param grid 配置先のグリッド。
+ * @param nest 診断表示の階層の深さ。
+ * @param name 対象の名前。
+ * @param text 表示・解析・読み上げに使う文字列。
+ */
 export function makeConstantProperty(grid : Grid, nest : number, name : string, text : string){
     grid.addChild($label({ text : name }));
     grid.addChild($label({ text : text }));
 }
 
+/**
+ * @brief 数式の属性値をTeXとして表示する。
+ * @param grid 配置先のグリッド。
+ * @param nest 診断表示の階層の深さ。
+ * @param name 対象の名前。
+ * @param text 表示・解析・読み上げに使う文字列。
+ */
 export function makeTexProperty(grid : Grid, nest : number, name : string, text : string){
     grid.addChild($label({ text : name }));
     grid.addChild($latex({ text : text }));
 }
 
+/**
+ * @brief 属性一覧へ見出しを追加する。
+ * @param grid 配置先のグリッド。
+ * @param nest 診断表示の階層の深さ。
+ * @param title 部品に表示する名前。
+ */
 export function appendTitle(grid : Grid, nest : number, title : string){
     const label = $label({
         text : title
@@ -333,18 +611,35 @@ export function appendTitle(grid : Grid, nest : number, title : string){
     grid.addChild(filler);
 }
 
+/**
+ * @brief 現在の属性画面に表示した名前をEnvへ記録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param used_property_names 表示した属性名を記録する集合。
+ */
 export function setUsed_property_names(env: Env, used_property_names : Set<string>){
     env.usedPropertyNames = used_property_names;
 }
 
+/**
+ * @brief 線種選択に使う画像名。
+ */
 export const lineKindImgNames = [ "line", "half_line_1", "half_line_2", "line_segment" ];
 
+/**
+ * @brief 属性設定を読み上げる文の対応。
+ */
 export const propertySettingText = new Map<string, string>([
     [ "angleMark", TT("Set the angle mark.")],
     [ "lineKind" , TT("Set the line kind.")],
     [ "name"     , TT("Set the name.")],
 ])
 
+/**
+ * @brief 対象の属性一覧と編集部品を所属画面へ表示する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param widget 属性を変更する要素。
+ * @param nest 診断表示の階層の深さ。
+ */
 export function showProperty(env: Env, widget : Widget | Widget[], nest : number) : void {
     if(nest == 0){
         setUsed_property_names(env, new Set<string>());
@@ -365,7 +660,13 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
             properties = names;
         }
         else{
-            properties = properties.filter(x => names.includes(x));
+            properties = properties.filter(
+                /**
+                 * @brief 条件を満たす要素を残す。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => names.includes(x));
         }
     }
 
@@ -374,7 +675,13 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
         grid.clear();
     }
 
-    const constructor_names = unique(widgets.map(x => x.constructor.name));
+    const constructor_names = unique(widgets.map(
+        /**
+         * @brief 各要素を出力用の値へ変換する。
+         * @param x X成分または演算の入力値。
+         * @return 取得・生成した文字列。
+         */
+        x => x.constructor.name));
     for(const constructor_name of constructor_names){
         appendTitle(grid, nest, constructor_name);
     }
@@ -407,9 +714,21 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
         }
         else if(name == "angleMark"){
 
-            const angles = widgets.filter(x => isAngle(x)) as Angle[];
+            const angles = widgets.filter(
+                /**
+                 * @brief 条件を満たす要素を残す。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => isAngle(x)) as Angle[];
 
-            const img_names = range(Angle__numMarks).map(i => `angle_${i}`);
+            const img_names = range(Angle__numMarks).map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param i 対象の添字。
+                 * @return 取得・生成した文字列。
+                 */
+                i => `angle_${i}`);
 
             property = new ImgSelectionProperty(angles, name, value, img_names);
         }
@@ -427,9 +746,21 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
         else if(name == "terms"){
             assert(Array.isArray(value));
             const terms = value as Term[];
-            assert(terms.every(x => x instanceof Term));
+            assert(terms.every(
+                /**
+                 * @brief すべての要素に要求する条件を判定する。
+                 * @param x X成分または演算の入力値。
+                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                 */
+                x => x instanceof Term));
 
-            const text = terms.map(x => x.tex()).join("\\quad , \\quad");
+            const text = terms.map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param x X成分または演算の入力値。
+                 * @return 取得・生成した文字列。
+                 */
+                x => x.tex()).join("\\quad , \\quad");
             makeTexProperty(grid, nest + 1, name, text);
             continue;
         }
@@ -518,9 +849,21 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
     Layout.root.updateRootLayout();
 }
 
+/**
+ * @brief 線種や角印などの画像選択を表示し、選択値を適用する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param widget 属性を変更する要素。
+ * @param operation 読み込むか適用する操作。
+ */
 export async function showPropertyDlg(env: Env, widget : Widget, operation :PropertySetting | undefined) : Promise<void>{
     const basic_names = [ "name", "lineKind", "angleMark"  ]
-    const names = widget.getProperties().filter(x => basic_names.includes(x));
+    const names = widget.getProperties().filter(
+        /**
+         * @brief 条件を満たす要素を残す。
+         * @param x X成分または演算の入力値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        x => basic_names.includes(x));
 
     const grid = $grid({
         columns  : "50% 50%",
@@ -547,7 +890,13 @@ export async function showPropertyDlg(env: Env, widget : Widget, operation :Prop
             break;
 
         case "angleMark":{
-                const img_names = range(Angle__numMarks).map(i => `angle_${i}`);
+                const img_names = range(Angle__numMarks).map(
+                    /**
+                     * @brief 各要素を出力用の値へ変換する。
+                     * @param i 対象の添字。
+                     * @return 取得・生成した文字列。
+                     */
+                    i => `angle_${i}`);
                 property = new ImgSelectionProperty([widget], name, value, img_names);
             }
             break;
@@ -592,8 +941,20 @@ export async function showPropertyDlg(env: Env, widget : Widget, operation :Prop
                     const value = operation.value as number;
 
                     const all_buttons = Array.from(dlg.html().getElementsByTagName("button")) as HTMLButtonElement[];
-                    const buttons = all_buttons.filter(x => x.dataset.property_name == operation.name);
-                    item  = buttons.find(x => x.dataset.operation_value == `${operation.value}`)!;
+                    const buttons = all_buttons.filter(
+                        /**
+                         * @brief 条件を満たす要素を残す。
+                         * @param x X成分または演算の入力値。
+                         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        x => x.dataset.property_name == operation.name);
+                    item  = buttons.find(
+                        /**
+                         * @brief 検索対象の要素が条件を満たすか調べる。
+                         * @param x X成分または演算の入力値。
+                         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+                         */
+                        x => x.dataset.operation_value == `${operation.value}`)!;
                     assert(item != undefined);
                     await movePointerAndHighlight(env, item);
 

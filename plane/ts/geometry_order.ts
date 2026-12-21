@@ -1,10 +1,25 @@
+/**
+ * @file plane/ts/geometry_order.ts
+ * @brief 点の周回方向を判定し、三点・四点の並びをそろえる。
+ */
 // Point ordering only; no relation state, registration or UI dependencies.
 import { assert, MyError } from "@i18n";
 import type { Point } from "./shape";
 
+/**
+ * @brief 三点の外積の符号から周回方向を調べる。
+ * @param points 対象の点の配列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isClockwise(points : Point[]) : boolean {
     assert(points.length == 3);
-    const [A, B, C] = points.map(x => x.position);
+    const [A, B, C] = points.map(
+        /**
+         * @brief 各要素を出力用の値へ変換する。
+         * @param x X成分または演算の入力値。
+         * @return 取得・生成した二次元ベクトル。
+         */
+        x => x.position);
     const AB = B.sub(A);
     const AC = C.sub(A);
     
@@ -14,6 +29,11 @@ export function isClockwise(points : Point[]) : boolean {
     return 0 < cross_product;
 }
 
+/**
+ * @brief 三点または四点の周回順を既存の条件に従ってそろえる。
+ * @param points 対象の点の配列。
+ * @return 取得・生成した座標と所属先を持つ点の配列。
+ */
 export function toClockwisePoints(points : Point[]) : Point[] {
     if(points.length == 3){
 
@@ -21,7 +41,13 @@ export function toClockwisePoints(points : Point[]) : Point[] {
             return points.slice();
         }
         else{
-            return [2, 1, 0].map(i => points[i]);
+            return [2, 1, 0].map(
+                /**
+                 * @brief 各要素を出力用の値へ変換する。
+                 * @param i 対象の添字。
+                 * @return 取得・生成した座標と所属先を持つ点。
+                 */
+                i => points[i]);
         }
     }
 

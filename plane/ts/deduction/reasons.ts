@@ -1,7 +1,14 @@
-/** 推論理由の説明・画像・教材への対応と使用記録。 */
+/**
+ * @file plane/ts/deduction/reasons.ts
+ * @brief 理由コードから説明文・画像・参照教材への対応を提供する。
+ */
 import { MyError, TT } from "@i18n";
 import { AngleEqualityReason, LengthEqualityReason, ShapeEquationReason, TriangleCongruenceReason, TriangleSimilarityReason } from "../enums";
 
+/**
+ * @brief 理由コードと現在の字幕言語の説明文を対応付ける。
+ * @return 取得・生成したキーと値の対応。
+ */
 function makeReasonMsgMap(){
     return new Map<number, string>([
         [ TriangleCongruenceReason.side_side_side, TT("Since three pairs of sides of two triangles are equal,")],
@@ -29,8 +36,16 @@ function makeReasonMsgMap(){
     ]);
 }
 
+/**
+ * @brief 理由の列挙値と説明文との対応。
+ */
 let reasonMsgMap : Map<number, string> | undefined;
 
+/**
+ * @brief 理由コードに対応する説明文を取得する。
+ * @param reason 選択した成立理由。
+ * @return 取得・生成した文字列。
+ */
 export function reasonMsg(reason : number) : string {
     if(reasonMsgMap == undefined){
         reasonMsgMap = makeReasonMsgMap();
@@ -44,12 +59,18 @@ export function reasonMsg(reason : number) : string {
     throw new MyError();
 }
 
+/**
+ * @brief 理由の列挙値と参照教材IDとの対応。教材関連図で利用する。
+ */
 export const reasonToDoc = new Map<number, number>([
     [ ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi, 18 ],
     [ ShapeEquationReason.sum_of_interior_angles_of_quadrilateral_is_2pi, 21 ],
     [ ShapeEquationReason.sum_of_interior_angles_of_quadrilateral_is_2pi, 23 ],
 ]);
 
+/**
+ * @brief 理由・線種・角印の列挙値と選択画像との対応。
+ */
 export const enumToImgName = new Map<number, string>([
     [ TriangleCongruenceReason.side_side_side, "side_side_side" ],
     [ TriangleCongruenceReason.side_angle_side, "side_angle_side" ],

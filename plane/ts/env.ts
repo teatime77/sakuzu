@@ -1,4 +1,7 @@
-/** 一つの作図に属するモデル・画面・編集状態。JSONには含めず、読込先として渡す。 */
+/**
+ * @file plane/ts/env.ts
+ * @brief 一つの作図に属するモデル・関係・画面・編集・再生の状態と寿命を管理する。
+ */
 import { cancelSpeech, PlayMode, Speech, Vec2 } from "@i18n";
 import type { Dialog, Grid } from "@layout";
 import { EntityState } from "./entity_state";
@@ -13,67 +16,196 @@ import type { Point } from "./shape";
 import type { Builder } from "./tool";
 import type { View } from "./view";
 
+/**
+ * @brief 一つの作図の状態と資源を表す。
+ * @details 作図モデル、relations.tsの関係、tool.tsの入力、view.tsの描画・履歴、playback.tsの再生を画面単位で所有する。操作JSONにはEnvを保存せず、読込・再生時に対象Envを渡す。
+ */
 export class Env {
+    /**
+     * @brief DOMの識別子を画面ごとに分離する接頭辞。
+     */
     readonly uid = Sys.allocateId();
+    /**
+     * @brief この画面の採番と依存順序の管理。
+     */
     readonly entity = new EntityState();
+    /**
+     * @brief 要素IDと所属するWidgetとの対応。
+     */
     readonly idMap = new Map<string, Widget>();
+    /**
+     * @brief この画面に登録された幾何関係。
+     */
     readonly relations = new Relations(this);
+    /**
+     * @brief この画面で使った理由の集合。
+     */
     readonly usedReasons = new Set<number>();
+    /**
+     * @brief 数式の選択・直接操作の状態。
+     */
     readonly textBlockEvent = new TextBlockEvent(this);
+    /**
+     * @brief 理由の種類ごとに再利用する選択ダイアログ。
+     */
     readonly menuDialogs = new Map<menuDialogType, Dialog>();
+    /**
+     * @brief この画面に属する属性ダイアログ。
+     */
     readonly propertyDialogs = new Set<Dialog>();
+    /**
+     * @brief 画面破棄時にイベントを解除する中止信号。
+     */
     readonly lifetime = new AbortController();
+    /**
+     * @brief この画面の描画と操作履歴。
+     */
     view!: View;
+    /**
+     * @brief この画面のUI領域。
+     */
     plane!: Plane;
+    /**
+     * @brief 配置や処理の起点となる要素。
+     */
     root?: Grid;
+    /**
+     * @brief 破棄が始まった後はtrue。
+     */
     disposed = false;
+    /**
+     * @brief ポインターが図形の近くにあるとみなす距離。単位はpx。
+     */
     nearThreshold = 8;
+    /**
+     * @brief 点の描画半径。作図座標の単位。
+     */
     pointRadius?: number;
+    /**
+     * @brief 角印の描画半径。作図座標の単位。
+     */
     angleRadius?: number;
+    /**
+     * @brief 入力の途中で生成した点。
+     */
     tempPoints: Point[] = [];
+    /**
+     * @brief 再生などでポインターが追う対象。
+     */
     capturedShape?: MathEntity;
+    /**
+     * @brief 現在表示している属性の名前。
+     */
     usedPropertyNames = new Set<string>();
+    /**
+     * @brief ツール名と現在のツールインスタンス。
+     */
     tool = {
         Builder__toolName: undefined as string | undefined,
         Builder__tool: undefined as Builder | undefined,
     };
+    /**
+     * @brief 図形一覧を編集する属性部品の状態。
+     */
     property = { ShapesProperty__one: undefined as ShapesProperty | undefined };
+    /**
+     * @brief 再生開始位置・再生中の状態・操作消費器。
+     */
     playback = {
         PlayBack__startIndex: NaN,
         View__isPlayBack: false,
         playBackOperations: undefined as PlayBack | undefined,
     };
+    /**
+     * @brief この画面の再生速度と停止状態。
+     */
     playMode = PlayMode.stop;
+    /**
+     * @brief 停止または再開始を識別する再生世代。
+     */
     playbackGeneration = 0;
+    /**
+     * @brief この画面のモーダル要素を接続する領域。
+     */
     modalHost!: HTMLDivElement;
+    /**
+     * @brief 移動中の再生ポインター画像。
+     */
     pointerMove!: HTMLImageElement;
+    /**
+     * @brief 停止時の再生ポインター画像。
+     */
     pointer!: HTMLImageElement;
+    /**
+     * @brief 再生ポインターの現在位置。単位はpx。
+     */
     pointerPix = Vec2.zero();
+    /**
+     * @brief 操作案内を表示するdialog要素。
+     */
     helpDialog?: HTMLDialogElement;
+    /**
+     * @brief 操作案内の本文要素。
+     */
     helpMessage?: HTMLElement;
+    /**
+     * @brief 案内を自動で閉じるタイマー。
+     */
     promptTimeout?: number;
+    /**
+     * @brief この画面の字幕・速度へ結び付けた音声。
+     */
     speech?: Speech;
 
+    /**
+     * @brief 一つの作図の状態と資源を初期化する。
+     */
     constructor() {
         Sys.envs.add(this);
         Sys.activeEnv ??= this;
     }
 
+    /**
+     * @brief 画面の識別接頭辞を付けたDOM IDを生成する。
+     * @param name 対象の名前。
+     * @return 画面の接頭辞を付けたDOM ID。
+     */
     domId(name: string): string { return `${this.uid}-${name}`; }
 
+    /**
+     * @brief このEnvをキーボード入力の対象にする。
+     */
     activate(): void {
         if (!this.disposed) Sys.activeEnv = this;
     }
 
-    /** 字幕と再生速度をこの作図へ固定し、他画面の選択変更から切り離す。 */
+    /**
+     * @brief 字幕出力先と再生モードをこのEnvへ固定した音声を生成する。
+     * @return 取得・生成したブラウザーの音声合成。
+     * @details 字幕と再生速度をこの作図へ固定し、他画面の選択変更から切り離す。
+     */
     createSpeech(): Speech {
-        const speech = new Speech(text => {
+        const speech = new Speech(
+            /**
+             * @brief ブラウザーの音声合成へ接続する通知処理を行う。
+             * @param text 表示・解析・読み上げに使う文字列。
+             */
+            text => {
             if (!this.disposed) this.plane.narration_box.setText(text);
-        }, () => this.playMode);
+        },
+            /**
+             * @brief ブラウザーの音声合成へ接続する通知処理を行う。
+             * @return 取得・生成した再生の停止・通常・早送り。
+             */
+            () => this.playMode);
         this.speech = speech;
         return speech;
     }
 
+    /**
+     * @brief このEnvで開いている属性・理由・案内ダイアログを一つ閉じる。
+     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+     */
     closeDialog(): boolean {
         for (const dialog of [...this.propertyDialogs, ...this.menuDialogs.values()]) {
             if (dialog.open()) { dialog.close(); return true; }
@@ -82,6 +214,10 @@ export class Env {
         return false;
     }
 
+    /**
+     * @brief 所有するイベント・表示更新・資源を終了する。
+     * @details 中止信号、描画フレーム、音声、ダイアログ、DOMと共有環境一覧への登録を解除する。二回目以降の呼出しは何もしない。
+     */
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
@@ -112,11 +248,31 @@ export class Env {
     }
 }
 
-/** アプリ全体で共有する環境一覧と入力・音声再生の対象。モデル処理は所属Envを使う。 */
+/**
+ * @brief 入力先と再生先のEnvを選ぶ共有状態を表す。
+ * @details activeEnvはキー入力の送り先、playbackEnvはapp/playback-control.tsが占有する再生先。モデルの計算には対象の所属Envを使う。
+ * @details アプリ全体で共有する環境一覧と入力・音声再生の対象。モデル処理は所属Envを使う。
+ */
 export class Sys {
+    /**
+     * @brief 次の画面の採番に使う通し番号。
+     */
     private static nextId = 0;
+    /**
+     * @brief 破棄されていない作図環境。
+     */
     static readonly envs = new Set<Env>();
+    /**
+     * @brief キー操作などの入力先となる作図環境。
+     */
     static activeEnv?: Env;
+    /**
+     * @brief アプリ内で音声を伴う再生を所有する作図環境。
+     */
     static playbackEnv?: Env;
+    /**
+     * @brief 他のEnvと重ならない画面識別子を採番する。
+     * @return 新しい画面の識別子。
+     */
     static allocateId(): string { return `plane-${++Sys.nextId}`; }
 }

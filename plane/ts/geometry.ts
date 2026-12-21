@@ -1,3 +1,7 @@
+/**
+ * @file plane/ts/geometry.ts
+ * @brief 垂線・交点の構成図形と、属性変更を補間するアニメーションを定義する。
+ */
 import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
@@ -10,10 +14,33 @@ import { setProperty } from "./property_context";
 import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines } from "./relations";
 import type { CircleArc } from "./shape";
 import { AbstractLine, Arc, Circle, Point, Shape } from "./shape";
+/**
+ * @brief 線上の指定点を通る垂線を表す。
+ */
 export class PerpendicularLine extends AbstractLine {
+    /**
+     * @brief 参照する線。
+     */
     line: AbstractLine;
 
-    constructor(env: Env, obj : { lineKind : number, pointA : Point, line : AbstractLine }){
+    /**
+     * @brief 線上の指定点を通る垂線を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 直線・半直線・線分を区別する値。
+         */
+        lineKind : number,
+        /**
+         * @brief 基準となる端点。
+         */
+        pointA : Point,
+        /**
+         * @brief 参照する線。
+         */
+        line : AbstractLine }){
         super(env, obj);
 
         this.line = obj.line;
@@ -21,25 +48,61 @@ export class PerpendicularLine extends AbstractLine {
     }
 
 
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
     setRelations(): void {
         super.setRelations();
         addPerpendicularPairs(this.env, this, this.line);
     }
 
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
     calc(){
         this.e = this.line.e.rot90().unit();
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
     reading() : Reading {
         return new Reading(this, TT('Draw a perpendicular line.'), []);
     }
 }
 
+/**
+ * @brief 二線の交点を表す。
+ */
 export class LineLineIntersection extends Point {
+    /**
+     * @brief 一方の線。
+     */
     lineA : AbstractLine;
+    /**
+     * @brief 他方の線。
+     */
     lineB : AbstractLine;
 
-    constructor(env: Env, obj : { position : Vec2, lineA:AbstractLine, lineB:AbstractLine }) {
+    /**
+     * @brief 二線の交点を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 位置を表す二次元座標。
+         */
+        position : Vec2,
+        /**
+         * @brief 一方の線。
+         */
+        lineA:AbstractLine,
+        /**
+         * @brief 他方の線。
+         */
+        lineB:AbstractLine }) {
         super(env, obj)
         this.lineA = obj.lineA;
         this.lineB = obj.lineB;
@@ -48,20 +111,34 @@ export class LineLineIntersection extends Point {
     }
 
 
+    /**
+     * @brief 再計算で先に評価する依存先の要素を列挙する。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
     dependencies() : MathEntity[] {
         return [ this.lineA, this.lineB ];
     }
 
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
     calc(){
         const position = calcLineLineIntersection(this.lineA, this.lineB);
 
         this.setPosition(position);
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
     reading(): Reading {
         return new Reading(this, TT('There is one intersection between the two lines.'), []);
     }
 
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
     setRelations(): void {
         super.setRelations();
         addPointOnLines(this.env, this, this.lineA);
@@ -69,13 +146,50 @@ export class LineLineIntersection extends Point {
     }
 }
 
+/**
+ * @brief 線と支持円の二交点を表す。
+ * @details 有限の線分や円弧の角度範囲ではなく、支持する直線と円の交点を計算する。接すると二点は同位置になる。交点がない入力では例外を送出する。
+ */
 export class LineArcIntersection extends Shape {
+    /**
+     * @brief 参照する線。
+     */
     line : AbstractLine;
+    /**
+     * @brief 交点計算などで参照する円または円弧。
+     */
     arc  : CircleArc;
+    /**
+     * @brief 基準となる端点。
+     */
     pointA : Point;
+    /**
+     * @brief もう一方の端点。
+     */
     pointB : Point;
 
-    constructor(env: Env, obj : { line:AbstractLine, arc:CircleArc, pointA : Point, pointB : Point }){
+    /**
+     * @brief 線と支持円の二交点を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 参照する線。
+         */
+        line:AbstractLine,
+        /**
+         * @brief 交点計算などで参照する円または円弧。
+         */
+        arc:CircleArc,
+        /**
+         * @brief 基準となる端点。
+         */
+        pointA : Point,
+        /**
+         * @brief もう一方の端点。
+         */
+        pointB : Point }){
         super(env, obj);
 
         this.line   = obj.line;
@@ -87,20 +201,35 @@ export class LineArcIntersection extends Shape {
     }
 
 
+    /**
+     * @brief この要素と構成要素を指定配列へ追加する。
+     * @param shapes 構成要素を追加する出力配列。
+     */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(this.pointA, this.pointB);
     }
 
+    /**
+     * @brief 再計算で先に評価する依存先の要素を列挙する。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
     dependencies() : MathEntity[] {
         return [ this.line, this.arc ];
     }
 
+    /**
+     * @brief 表示上の強調状態を変更する。
+     * @param mode 設定または実行するモード。
+     */
     setMode(mode : ShapeMode){
         this.pointA.setMode(mode);
         this.pointB.setMode(mode);
     }
 
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
     calc(){
 
         // 円/弧の中心
@@ -136,9 +265,16 @@ export class LineArcIntersection extends Shape {
         this.pointB.setPosition(positionB);
     }
 
+    /**
+     * @brief 現在の形状と表示属性に従って描画するための拡張点を提供する。既定では何もしない。
+     */
     draw() : void {
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
     reading(): Reading {
         if(this.arc instanceof Circle){
 
@@ -153,6 +289,9 @@ export class LineArcIntersection extends Shape {
         }
     }
 
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
@@ -164,13 +303,50 @@ export class LineArcIntersection extends Shape {
     }
 }
 
+/**
+ * @brief 二つの支持円の交点を表す。
+ * @details 円弧の角度範囲による絞込みは行わず、二つの支持円の交点を生成する。
+ */
 export class ArcArcIntersection extends Shape {
+    /**
+     * @brief 交点を求める一方の円または円弧。
+     */
     arc1 : CircleArc;
+    /**
+     * @brief 交点を求める他方の円または円弧。
+     */
     arc2 : CircleArc;
+    /**
+     * @brief 基準となる端点。
+     */
     pointA : Point;
+    /**
+     * @brief もう一方の端点。
+     */
     pointB : Point;
 
-    constructor(env: Env, obj : { arc1:CircleArc, arc2:CircleArc, pointA : Point, pointB : Point }){
+    /**
+     * @brief 二つの支持円の交点を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 交点を求める一方の円または円弧。
+         */
+        arc1:CircleArc,
+        /**
+         * @brief 交点を求める他方の円または円弧。
+         */
+        arc2:CircleArc,
+        /**
+         * @brief 基準となる端点。
+         */
+        pointA : Point,
+        /**
+         * @brief もう一方の端点。
+         */
+        pointB : Point }){
         super(env, obj);
 
         this.arc1   = obj.arc1;
@@ -182,20 +358,35 @@ export class ArcArcIntersection extends Shape {
     }
 
 
+    /**
+     * @brief この要素と構成要素を指定配列へ追加する。
+     * @param shapes 構成要素を追加する出力配列。
+     */
     getAllShapes(shapes : MathEntity[]){
         super.getAllShapes(shapes);
         shapes.push(this.pointA, this.pointB);
     }
 
+    /**
+     * @brief 再計算で先に評価する依存先の要素を列挙する。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
     dependencies() : MathEntity[] {
         return [ this.arc1, this.arc2 ];
     }
 
+    /**
+     * @brief 表示上の強調状態を変更する。
+     * @param mode 設定または実行するモード。
+     */
     setMode(mode : ShapeMode){
         this.pointA.setMode(mode);
         this.pointB.setMode(mode);
     }
 
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
     calc(){
         // 円/弧の中心
         const c1 = this.arc1.center;
@@ -238,9 +429,16 @@ export class ArcArcIntersection extends Shape {
         this.pointB.setPosition(positionB);
     }
 
+    /**
+     * @brief 現在の形状と表示属性に従って描画するための拡張点を提供する。既定では何もしない。
+     */
     draw() : void {
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
     reading(): Reading {
         if(this.arc1 instanceof Circle && this.arc2 instanceof Circle){
             return new Reading(this, TT('Find the intersection of two circles.'), []);
@@ -253,6 +451,9 @@ export class ArcArcIntersection extends Shape {
         }
     }
 
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
     setRelations(): void {
         super.setRelations();
 
@@ -264,13 +465,48 @@ export class ArcArcIntersection extends Shape {
     }
 }
 
+/**
+ * @brief 属性の変更前後の値を表す。
+ */
 export class PropertyChange {
+    /**
+     * @brief 属性を変更する対象要素。
+     */
     widget : Widget;
+    /**
+     * @brief 変更する属性の名前。
+     */
     propertyName : string;
+    /**
+     * @brief 変更前の値。
+     */
     oldValue : any;
+    /**
+     * @brief 変更後の値。
+     */
     newValue : any;
 
-    constructor(obj : { widget : Widget, propertyName : string, oldValue : any, newValue : any }){
+    /**
+     * @brief 属性の変更前後の値を初期化する。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(obj : {
+        /**
+         * @brief 属性を変更する対象要素。
+         */
+        widget : Widget,
+        /**
+         * @brief 変更する属性の名前。
+         */
+        propertyName : string,
+        /**
+         * @brief 変更前の値。
+         */
+        oldValue : any,
+        /**
+         * @brief 変更後の値。
+         */
+        newValue : any }){
         this.widget = obj.widget;
         this.propertyName = obj.propertyName;
         this.oldValue = obj.oldValue;
@@ -278,29 +514,62 @@ export class PropertyChange {
     }
 
 
+    /**
+     * @brief 記録した変更前の値を対象属性へ戻す。
+     */
     restore(){
         setProperty(this.widget, this.propertyName, this.oldValue);
     }
 }
 
+/**
+ * @brief 点の属性変更を補間するアニメーションを表す。
+ */
 export class Motion extends MathEntity {
+    /**
+     * @brief アニメーションで補間する属性変更の列。
+     */
     propertyChanges : PropertyChange[] = [];
 
-    constructor(env: Env, obj : { propertyChanges : PropertyChange[] }){
+    /**
+     * @brief 点の属性変更を補間するアニメーションを初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief アニメーションで補間する属性変更の列。
+         */
+        propertyChanges : PropertyChange[] }){
         super(env, obj);
         this.propertyChanges = obj.propertyChanges;
     }
 
 
+    /**
+     * @brief 対象属性の変更前後の値をアニメーションへ追加する。
+     * @param widget 属性を変更する要素。
+     * @param propertyName 変更する属性の名前。
+     * @param oldValue 変更前の値。
+     * @param newValue 変更後の値。
+     */
     addPropertyChange(widget : Widget, propertyName : string, oldValue : any, newValue : any){
         msg(`add Property Change ${propertyName} ${oldValue}=>${newValue}`);
         this.propertyChanges.push( new PropertyChange({ widget, propertyName, oldValue, newValue }) );
     }
 
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     */
     reading(): Reading {
         throw new MyError();
     }
 
+    /**
+     * @brief 点の位置の変更を経過時間に応じて補間する。
+     * @param speech 説明の読み上げに使う音声。
+     * @details 経過時間を3000msで割った比率で補間し、早送りでは比率を3倍にする。終了時の値を別途newValueへ確定する処理はない。
+     */
     async animate(speech : AbstractSpeech){
         const startTime = Date.now();
         while(true){
@@ -329,13 +598,26 @@ export class Motion extends MathEntity {
         }
     }
 
+    /**
+     * @brief 変更一覧を逆順にして変更前の属性値へ戻す。
+     */
     restorePropertyChanges(){
-        this.propertyChanges.reverse().forEach(x => x.restore());
+        this.propertyChanges.reverse().forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.restore());
     }
 }
 
 console.log(`Loaded: geometry`);
 
+/**
+ * @brief 対象が点の属性変更を補間するアニメーションかどうか調べる。
+ * @param obj 変換・探索・復元する値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isMotion(obj : any) : obj is Motion {
     return obj instanceof Motion;
 }

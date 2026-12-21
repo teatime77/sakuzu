@@ -1,5 +1,8 @@
+/**
+ * @file plane/ts/text_block.ts
+ * @brief 文字編集イベントを接続し、親要素から数式と表示内容を取得する。
+ */
 import type { Env } from "./env";
-/** 文字・数式の編集イベントと、親要素からの表示内容の取得。 */
 import type { App } from "@parser";
 import { isAngleEqualityConstraint } from "./constraint";
 import { isShapeEquation } from "./deduction/shape_equation";
@@ -7,22 +10,42 @@ import type { EquationTextBlockClass } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
 import { showProperty } from "./property";
 import { isShape } from "./shape";
+/**
+ * @brief 文字の選択・編集・ドラッグ入力を接続する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param caption 図形名などを表示する文字要素。
+ */
 export function setCaptionEvent(env: Env, caption : TextBlock) : void {
     caption.div.addEventListener("pointerdown", caption.captionPointerdown.bind(caption));
     caption.div.addEventListener("pointermove", caption.captionPointermove.bind(caption));
     caption.div.addEventListener("pointerup", caption.captionPointerup.bind(caption));
-    caption.div.addEventListener("click", (ev : MouseEvent)=>{
+    caption.div.addEventListener("click",
+        /**
+         * @brief clickイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        (ev : MouseEvent)=>{
         showProperty(env, caption, 0);
     });
 
-    caption.div.addEventListener("dblclick", (ev : MouseEvent)=>{
+    caption.div.addEventListener("dblclick",
+        /**
+         * @brief dblclickイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        (ev : MouseEvent)=>{
         caption.div.contentEditable = "true";
         caption.div.style.cursor = "text";
         caption.div.focus();
 
     });
 
-    caption.div.addEventListener("blur", (ev : FocusEvent)=>{
+    caption.div.addEventListener("blur",
+        /**
+         * @brief blurイベントを受け取り、対応する状態・表示を更新する。
+         * @param ev ブラウザーから届いたイベント。
+         */
+        (ev : FocusEvent)=>{
         caption.div.contentEditable = "false";
         caption.div.style.cursor = "move";
         caption.text = caption.div.innerText;
@@ -34,15 +57,31 @@ export function setCaptionEvent(env: Env, caption : TextBlock) : void {
     });
 }
 
+/**
+ * @brief 親が数式木を持つ種類の要素か調べる。
+ * @param x X成分または演算の入力値。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 export function isEquationTextBlock(x : MathEntity | undefined) : boolean {
     if(x == undefined){
         return false;
     }
 
     const guards = [isAngleEqualityConstraint , isShapeEquation];
-    return guards.some(c => c(x));
+    return guards.some(
+        /**
+         * @brief 条件を満たす要素があるか調べるための判定を行う。
+         * @param c 変換または判定する値。
+         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+         */
+        c => c(x));
 }
 
+/**
+ * @brief 文字要素の親が持つ数式木を取得する。
+ * @param self 数式表示を所有する要素。
+ * @return 取得・生成した演算・関数適用の数式ノード。
+ */
 export function getEquationOfTextBlock(self : TextBlock) : App | undefined {
     if(isEquationTextBlock(self.parent)){
         return (self.parent as EquationTextBlockClass).equation;
@@ -51,6 +90,11 @@ export function getEquationOfTextBlock(self : TextBlock) : App | undefined {
     return undefined;
 }
 
+/**
+ * @brief 文字要素の明示文または親図形の名前を取得する。
+ * @param self 数式表示を所有する要素。
+ * @return 取得・生成した文字列。
+ */
 export function getTextOfTextBlock(self : TextBlock) : string {
     let text = self.text;
     if(text == "" && isShape(self.parent)){

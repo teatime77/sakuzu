@@ -1,10 +1,18 @@
+/**
+ * @file plane/ts/playback_context.ts
+ * @brief 再生位置とポインターを管理し、再生中の移動・文字入力表示を補助する。
+ */
 import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
-/** 再生状態・ポインター・待機。モデルや属性画面からも利用するため、再生制御には依存しない。 */
 import { assert, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
 import { linear } from "@layout";
 import type { MathEntity } from "./json";
 import type { ToolSelection } from "./operation";
+/**
+ * @brief 履歴の要素に対応する再生開始位置を設定する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param shape 操作する作図要素。
+ */
 export function PlayBack__setStartIndex(env: Env, shape : MathEntity){
     if(env.playback.playBackOperations != undefined){
         const index = env.playback.playBackOperations.shapeToIndex.get(shape);
@@ -15,7 +23,17 @@ export function PlayBack__setStartIndex(env: Env, shape : MathEntity){
     }
 }
 
+/**
+ * @brief 所属画面へ再生ポインターのDOMを準備する。
+ * @param env 状態と表示を所有する作図環境。
+ */
 export function initPlay(env: Env){
+    /**
+     * @brief 所属画面の接頭辞を持つ再生ポインター画像を生成する。
+     * @param name 対象の名前。
+     * @param image 表示する画像。
+     * @return 取得・生成したDOM要素。
+     */
     const makePointer = (name: string, image: string) => {
         const element = document.createElement("img");
         element.id = env.domId(name);
@@ -30,6 +48,11 @@ export function initPlay(env: Env){
     env.pointer = makePointer("pointer", "pointer");
 }
 
+/**
+ * @brief 再生ポインターをピクセル座標へ移動する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param pix ピクセル単位の座標または距離。
+ */
 export async function movePointerPix(env: Env, pix : Vec2){
     if(getPlayMode(env) != PlayMode.fastForward){
         env.pointerMove.style.visibility = "visible";
@@ -56,6 +79,11 @@ export async function movePointerPix(env: Env, pix : Vec2){
     env.pointerPix = pix;
 }
 
+/**
+ * @brief 再生速度に応じてポインターを作図座標の位置へ移動する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param pos 判定または変換する位置。
+ */
 export async function movePointer(env: Env, pos : Vec2){
     const pix = env.view!.toPixPosition(pos);
     const rect = env.view!.canvas.getBoundingClientRect();
@@ -64,6 +92,11 @@ export async function movePointer(env: Env, pos : Vec2){
     await movePointerPix(env, new_pix);
 }
 
+/**
+ * @brief DOM要素の位置へ再生ポインターを移動する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param ele 操作するDOM要素。
+ */
 export async function movePointerToElement(env: Env, ele : HTMLElement){
     const rect = ele.getBoundingClientRect();
     const x = rect.x + 0.5 * rect.width;
@@ -72,6 +105,11 @@ export async function movePointerToElement(env: Env, ele : HTMLElement){
     await movePointerPix(env, new Vec2(x, y));
 }
 
+/**
+ * @brief 指定ツールの選択ボタンへ再生ポインターを移動する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param operation 読み込むか適用する操作。
+ */
 export async function moveToolSelectionPointer(env: Env, operation : ToolSelection){
     const id = env.domId(`${operation.toolName}-radio`);
     const radio = env.plane.tool_block.div.querySelector<HTMLElement>(`[id="${id}"]`)!;
@@ -80,13 +118,30 @@ export async function moveToolSelectionPointer(env: Env, operation : ToolSelecti
     await movePointerToElement(env, radio);
 }
 
+/**
+ * @brief 文字列を入力要素へ順に表示する。
+ * @param element 操作対象のDOM要素。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @param delay 入力間隔。単位はms。
+ */
 export async function typeIntoInput(element: HTMLInputElement, text: string, delay = 100) {
     for (let i = 0; i < text.length; i++) {
         element.value += text[i];
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await new Promise(
+            /**
+             * @brief 非同期処理の完了通知を接続する。
+             * @param resolve 待機を完了させる処理。
+             * @return 取得・生成したタイマーの識別子。
+             */
+            resolve => setTimeout(resolve, delay));
     }
 }
 
+/**
+ * @brief DOM要素へポインターを移動し、一時的に強調する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param item 現在扱う要素。
+ */
 export async function movePointerAndHighlight(env: Env, item : HTMLElement){
     const borderColor = item.style.borderColor;
 
@@ -96,9 +151,22 @@ export async function movePointerAndHighlight(env: Env, item : HTMLElement){
     item.style.borderColor = borderColor;
 }
 
+/**
+ * @brief 早送りに対応した共通の待機を行う。
+ * @param milliseconds 待機時間。単位はms。
+ */
 export async function sleepInFastForward(milliseconds : number) : Promise<void> {
-    return new Promise((resolve) => {
-        setTimeout(()=>{
+    return new Promise(
+        /**
+         * @brief 非同期処理の完了通知を接続する。
+         * @param resolve 待機を完了させる処理。
+         */
+        (resolve) => {
+        setTimeout(
+            /**
+             * @brief 待機時間後の処理を実行する。
+             */
+            ()=>{
             resolve();
         }, milliseconds);
     });

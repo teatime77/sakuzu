@@ -1,3 +1,7 @@
+/**
+ * @file parser/ts/tex.ts
+ * @brief 数式木からTeXと読み上げの流れを生成し、発話に合わせて項を強調する。
+ */
 
 import { AbstractSpeech, sleep } from '@i18n';
 
@@ -9,12 +13,30 @@ import { msg, MyError, assert, renderKatexSub } from "./parser_util.js";
 
 
 
+/**
+ * @brief 強調表示できる対象の契約を表す。
+ */
 export interface Highlightable {
+    /**
+     * @brief 指定した文字位置または選択状態に対応する表示を強調する。
+     * @param highlighted 強調対象に含める指定。
+     */
     highlight(highlighted : boolean) : void;
 }
 
+/**
+ * @brief TeX記号を読み上げ用の語へ変換する。
+ * @param symbol 解析する記号。
+ * @return 取得・生成した文字列。
+ */
 function symbol2words(symbol: string) : string {
-    const tbl: { [symbol: string]: string } = {
+    const tbl: {
+        /**
+         * @brief キーに対応する値の型を定める。
+         * @param symbol 解析する記号。
+         * @return 取得・生成した文字列。
+         */
+        [symbol: string]: string } = {
         "sin" : "sine",
         "cos" : "cosine",
         "tan" : "tangent",
@@ -42,7 +64,16 @@ function symbol2words(symbol: string) : string {
     }
 }
 
-const tex2words : {[key:string]:string} = {
+/**
+ * @brief TeX記号から読み上げ語への対応。
+ */
+const tex2words : {
+    /**
+     * @brief キーに対応する値の型を定める。
+     * @param key 辞書のキー。
+     * @return 取得・生成した文字列。
+     */
+    [key:string]:string} = {
     "dif"   : "diff",
     "Delta" : "delta",
     "lim"   :  "limit",
@@ -55,16 +86,35 @@ const tex2words : {[key:string]:string} = {
     "hbar"  : "h bar",
 };
 
+/**
+ * @brief 読み上げで演算子として扱う記号。
+ */
 const oprs = new Set<string>();
 
+/**
+ * @brief 指定文字が文字として扱われるか調べる。
+ * @param str 対象の文字列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 function isLetter(str : string) : boolean {
     return /^\p{Letter}+$/u.test(str);
 }
 
+/**
+ * @brief 指定文字が数字か調べる。
+ * @param str 対象の文字列。
+ * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+ */
 function isDigit(str : string) {
     return /^\d+$/.test(str);
 }
 
+/**
+ * @brief TeXノードに発音する語を対応付ける。
+ * @param tex_node 処理するTeX表示ノード。
+ * @param word 読み上げに使う語。
+ * @return 取得・生成した発話とTeX表示の対応区間。
+ */
 function pronunciationF(tex_node : TexNode, word : string) : Phrase | undefined {
     if(word.endsWith("{")){
         word = word.substring(0, word.length - 1);
@@ -111,12 +161,32 @@ function pronunciationF(tex_node : TexNode, word : string) : Phrase | undefined 
 }
 
 
+/**
+ * @brief 発話とTeX表示の対応区間を表す。
+ */
 export class Phrase {
+    /**
+     * @brief 項に対応するTeX表示ノード。
+     */
     texNode : TexNode;
+    /**
+     * @brief 発話に使う語の配列。
+     */
     words   : string[];
+    /**
+     * @brief 文字列または範囲の開始位置。
+     */
     start!  : number;
+    /**
+     * @brief 文字列または範囲の終了位置。
+     */
     end!    : number;
 
+    /**
+     * @brief 発話とTeX表示の対応区間を初期化する。
+     * @param tex_node 処理するTeX表示ノード。
+     * @param words 読み上げ語の配列。
+     */
     constructor(tex_node : TexNode, words : string[]){
         this.texNode = tex_node;
         this.words   = words;
@@ -129,6 +199,11 @@ export class Phrase {
     }
 }
 
+/**
+ * @brief 発話断片を連結し、文字位置を設定する。
+ * @param phrases 発話と表示の対応区間。
+ * @return 取得・生成した文字列。
+ */
 export function makeTextFromPhrases(phrases : Phrase[]) : string {
     let text = "";
     for(const phrase of phrases){
@@ -148,29 +223,64 @@ export function makeTextFromPhrases(phrases : Phrase[]) : string {
     return text;
 }
 
+/**
+ * @brief TeXと発話を対応付けるノードを表す。
+ */
 abstract class TexNode {
+    /**
+     * @brief 数式の読み方の指定。
+     */
     diction : string | undefined;
+    /**
+     * @brief 元の項と表示との対応。
+     */
     termTex : App | undefined;
 
+    /**
+     * @brief このTeXノードの読み上げ断片を追加する。
+     * @param phrases 発話と表示の対応区間。
+     */
     abstract makeSpeech(phrases : Phrase[]) : void;
 
+    /**
+     * @brief TeX表示に対応する数式ノードを取得する。
+     * @return 取得・生成した数式の項。
+     */
     term() : Term | undefined {
         return this.termTex;
     }
 
+    /**
+     * @brief 初期の表示文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     initString() : string {
         return "";
     }
 
+    /**
+     * @brief 発話の進行に合わせたTeX断片を順に生成する。
+     * @param speech 説明の読み上げに使う音声。
+     * @param highlightables 文字位置に応じて強調する対象。
+     */
     async *genTex(speech : AbstractSpeech | null, highlightables? : Map<string, Highlightable>) : AsyncGenerator<string, void, unknown> {
         yield "";
     }
 
+    /**
+     * @brief このノードの発話表現を指定する。
+     * @param text 表示・解析・読み上げに使う文字列。
+     * @return 取得・生成したTeXと発話を対応付けるノード。
+     */
     say(text : string) : TexNode {
         this.diction = text;
         return this;
     }
 
+    /**
+     * @brief TeXノードの構造をログへ出力する。
+     * @param nest 診断表示の階層の深さ。
+     */
     dmpNode(nest : string){
         const term = this.term();
         const id = (term == undefined ? "" : `${term.id}`);
@@ -181,7 +291,12 @@ abstract class TexNode {
         else if(this instanceof TexBlock){
 
             msg(`${nest}${id}`);
-            this.nodes.forEach(x => x.dmpNode(nest + "\t"));
+            this.nodes.forEach(
+                /**
+                 * @brief 各要素へ表示・状態の更新を適用する。
+                 * @param x X成分または演算の入力値。
+                 */
+                x => x.dmpNode(nest + "\t"));
         }
         else{
             throw new MyError();
@@ -189,27 +304,64 @@ abstract class TexNode {
     }
 }
 
+/**
+ * @brief 複数のTeXノードのまとまりを表す。
+ */
 abstract class TexBlock extends TexNode {
+    /**
+     * @brief 子のTeX表示ノード。
+     */
     nodes : TexNode[];
 
+    /**
+     * @brief 複数のTeXノードのまとまりを初期化する。
+     * @param nodes 子のTeX表示ノード。
+     */
     constructor(nodes : TexNode[]){
         super();
         this.nodes = nodes;
     }
 
+    /**
+     * @brief このTeXノードの読み上げ断片を追加する。
+     * @param phrases 発話と表示の対応区間。
+     */
     makeSpeech(phrases : Phrase[]) : void {
-        this.nodes.forEach(x => x.makeSpeech(phrases));
+        this.nodes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.makeSpeech(phrases));
     }
 }
 
 
+/**
+ * @brief 順に表示するTeXノード列を表す。
+ */
 class TexSeq extends TexBlock {
+    /**
+     * @brief 順に表示するTeXノード列を初期化する。
+     * @param nodes 子のTeX表示ノード。
+     */
     constructor(nodes : TexNode[]){
         super(nodes);
     }
 
+    /**
+     * @brief 発話の進行に合わせたTeX断片を順に生成する。
+     * @param speech 説明の読み上げに使う音声。
+     * @param highlightables 文字位置に応じて強調する対象。
+     */
     async *genTex(speech : AbstractSpeech | null, highlightables? : Map<string, Highlightable>) : AsyncGenerator<string, void, unknown> {
-        const arg_strs = this.nodes.map(x => x.initString());
+        const arg_strs = this.nodes.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した文字列。
+             */
+            x => x.initString());
 
         for(let [idx, node] of this.nodes.entries()){
             for await(const s of node.genTex(speech, highlightables)){
@@ -223,20 +375,44 @@ class TexSeq extends TexBlock {
     }
 }
 
+/**
+ * @brief TeX表現の末端ノードを表す。
+ */
 abstract class TexLeaf extends TexNode {
+    /**
+     * @brief 元の入力文字列における開始位置。
+     */
     charPos! : number;
+    /**
+     * @brief 表示と対応付ける発話区間。
+     */
     phrase : Phrase | undefined;
 
+    /**
+     * @brief TeX表現の末端ノードを初期化する。
+     */
     constructor(){
         super();
     }
 
+    /**
+     * @brief このノードのTeX文字列を取得する。
+     * @return 取得・生成した文字列。
+     */
     abstract texText() : string;
     
+    /**
+     * @brief このノードの発話文字列を取得する。
+     * @return 取得・生成した文字列。
+     */
     speechText() : string {
         return this.texText();
     }
 
+    /**
+     * @brief このTeXノードの読み上げ断片を追加する。
+     * @param phrases 発話と表示の対応区間。
+     */
     makeSpeech(phrases : Phrase[]) : void {
         let text : string;
         if(this.diction != undefined){
@@ -251,6 +427,11 @@ abstract class TexLeaf extends TexNode {
         }
     }
 
+    /**
+     * @brief 発話の進行に合わせたTeX断片を順に生成する。
+     * @param speech 説明の読み上げに使う音声。
+     * @param highlightables 文字位置に応じて強調する対象。
+     */
     async *genTex(speech : AbstractSpeech | null, highlightables? : Map<string, Highlightable>) : AsyncGenerator<string, void, unknown> {
         const tex_text = this.texText()
 
@@ -266,35 +447,71 @@ abstract class TexLeaf extends TexNode {
     }
 }
 
+/**
+ * @brief 数値のTeX表現を表す。
+ */
 class TexNum extends TexLeaf {
+    /**
+     * @brief 表示対象の数値定数。
+     */
     num : ConstNum;
 
+    /**
+     * @brief 数値のTeX表現を初期化する。
+     * @param num 表示対象の数値定数。
+     */
     constructor(num : ConstNum){
         super();
         this.num = num;
     }
 
+    /**
+     * @brief TeX表示に対応する数式ノードを取得する。
+     * @return 取得・生成した数式の項。
+     */
     term() : Term | undefined {
         return this.num;
     }
 
+    /**
+     * @brief このノードのTeX文字列を取得する。
+     * @return 取得・生成した文字列。
+     */
     texText() : string {
         return this.num.value.toString();
     }
 }
 
+/**
+ * @brief 変数参照のTeX表現を表す。
+ */
 class TexRef extends TexLeaf {
+    /**
+     * @brief 表示対象の変数参照。
+     */
     ref : RefVar;
 
+    /**
+     * @brief 変数参照のTeX表現を初期化する。
+     * @param ref 表示対象の変数参照。
+     */
     constructor(ref : RefVar){
         super();
         this.ref = ref;
     }
 
+    /**
+     * @brief TeX表示に対応する数式ノードを取得する。
+     * @return 取得・生成した数式の項。
+     */
     term() : Term | undefined {
         return this.ref;
     }
 
+    /**
+     * @brief このノードのTeX文字列を取得する。
+     * @return 取得・生成した文字列。
+     */
     texText() : string {
         if(isGreek(this.ref.name)){
 
@@ -307,6 +524,11 @@ class TexRef extends TexLeaf {
         // return this.ref.tex();
     }
 
+    /**
+     * @brief 発話の進行に合わせたTeX断片を順に生成する。
+     * @param speech 説明の読み上げに使う音声。
+     * @param highlightables 文字位置に応じて強調する対象。
+     */
     async *genTex(speech : AbstractSpeech | null, highlightables? : Map<string, Highlightable>) : AsyncGenerator<string, void, unknown> {
         if(highlightables != undefined){
 
@@ -330,14 +552,28 @@ class TexRef extends TexLeaf {
     }
 }
 
+/**
+ * @brief 文字列のTeX表現を表す。
+ */
 class TexStr extends TexLeaf {
+    /**
+     * @brief 表示対象の文字列。
+     */
     str : string;
 
+    /**
+     * @brief 文字列のTeX表現を初期化する。
+     * @param str 対象の文字列。
+     */
     constructor(str : string){
         super();
         this.str = str;
     }
 
+    /**
+     * @brief このノードの発話文字列を取得する。
+     * @return 取得・生成した文字列。
+     */
     speechText() : string {
         if(this.str == "\\lim_{"){
             msg("speech-Text:lim");
@@ -351,10 +587,18 @@ class TexStr extends TexLeaf {
         return symbol2words(this.str);
     }
     
+    /**
+     * @brief このノードのTeX文字列を取得する。
+     * @return 取得・生成した文字列。
+     */
     texText() : string {
         return texName(this.str);
     }
 
+    /**
+     * @brief 初期の表示文字列を生成する。
+     * @return 取得・生成した文字列。
+     */
     initString() : string {
         const list = [
             "{", "}", "(", ")", "}{", "}^{","^{"
@@ -369,26 +613,66 @@ class TexStr extends TexLeaf {
     }
 }
 
+/**
+ * @brief 表示を伴わない発話ノードを表す。
+ */
 class TexSpeech extends TexStr {
+    /**
+     * @brief 表示を伴わない発話ノードを初期化する。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
     constructor(text : string){
         super(text);
     }
 
+    /**
+     * @brief 発話の進行に合わせたTeX断片を順に生成する。
+     * @param speech 説明の読み上げに使う音声。
+     * @param highlightables 文字位置に応じて強調する対象。
+     */
     async *genTex(speech : AbstractSpeech | null, highlightables? : Map<string, Highlightable>) : AsyncGenerator<string, void, unknown> {
         yield "";
     }
 }
 
+/**
+ * @brief 表示を伴わない発話ノードを生成する。
+ * @param text 表示・解析・読み上げに使う文字列。
+ * @return 取得・生成した表示を伴わない発話ノード。
+ */
 function spc(text : string) : TexSpeech {
     return new TexSpeech(text);
 }
 
+/**
+ * @brief 指定ノードを順に処理する列を作る。
+ * @param params URLや描画に渡す引数。可変長引数として受け取る。
+ * @return 取得・生成した順に表示するTeXノード列。
+ */
 function seq(...params:any[]) : TexSeq {
-    return new TexSeq(params.map(x => makeFlow(x)));
+    return new TexSeq(params.map(
+        /**
+         * @brief 各要素を出力用の値へ変換する。
+         * @param x X成分または演算の入力値。
+         * @return 取得・生成したTeXと発話を対応付けるノード。
+         */
+        x => makeFlow(x)));
 }
 
+/**
+ * @brief 項のTeX表現を区切りノードを挟んで連結する。
+ * @param trms 演算に渡す項の配列。
+ * @param delimiter 項目を区切る文字列。
+ * @return 取得・生成したTeXと発話を対応付けるノード。
+ */
 function join(trms:Term[], delimiter : string) : TexNode {
-    const nodes = trms.map(x => makeTermFlow(x));
+    const nodes = trms.map(
+        /**
+         * @brief 各要素を出力用の値へ変換する。
+         * @param x X成分または演算の入力値。
+         * @return 取得・生成したTeXと発話を対応付けるノード。
+         */
+        x => makeTermFlow(x));
     if(trms.length == 1){
         return makeTermFlow(trms[0]);
     }
@@ -406,6 +690,12 @@ function join(trms:Term[], delimiter : string) : TexNode {
     }
 }
 
+/**
+ * @brief 係数を考慮したTeX表現を数式本体の前へ付ける。
+ * @param trm 対象の数式の項。
+ * @param node 処理対象のノード。
+ * @return 取得・生成したTeXと発話を対応付けるノード。
+ */
 function prependValue(trm : Term, node : TexNode) : TexNode {
     const fval = trm.value.fval();
     if(fval != 1 && trm.isAdd()){
@@ -427,6 +717,11 @@ function prependValue(trm : Term, node : TexNode) : TexNode {
 
 }
 
+/**
+ * @brief 数式木をTeXと読み上げの流れへ変換する。
+ * @param trm 対象の数式の項。
+ * @return 取得・生成したTeXと発話を対応付けるノード。
+ */
 export function makeFlow(trm : TexNode | Term | string) : TexNode {
     if(trm instanceof TexNode){
         return trm;
@@ -442,6 +737,11 @@ export function makeFlow(trm : TexNode | Term | string) : TexNode {
     }
 }
 
+/**
+ * @brief 項の種類に応じてTeXと発話のノードを生成する。
+ * @param trm 対象の数式の項。
+ * @return 取得・生成したTeXと発話を対応付けるノード。
+ */
 function makeTermFlow(trm : Term) : TexNode {
     if(trm instanceof RefVar){
         const ref = trm;
@@ -642,6 +942,11 @@ function makeTermFlow(trm : Term) : TexNode {
     }
 }
 
+/**
+ * @brief 数式からTeXノードと読み上げ全文を生成する。
+ * @param root 操作する数式木の根。
+ * @return 宣言した順に結果を並べた組。
+ */
 export function makeNodeTextByApp(root : Term) : [TexNode, string]{
     root.setParent(null);
     root.setTabIdx();
@@ -655,6 +960,13 @@ export function makeNodeTextByApp(root : Term) : [TexNode, string]{
     return [node, text];
 }
 
+/**
+ * @brief 数式の表示と発話を進め、対応する図形・項を強調する。
+ * @param speech 説明の読み上げに使う音声。
+ * @param root 操作する数式木の根。
+ * @param div 表示先のdiv要素。
+ * @param highlightables 文字位置に応じて強調する対象。
+ */
 export async function showFlow(speech : AbstractSpeech, root : Term, div : HTMLDivElement | HTMLSpanElement, highlightables? : Map<string, Highlightable>){
     div.innerHTML = "";
 

@@ -1,3 +1,7 @@
+/**
+ * @file layout/ts/index.ts
+ * @brief DOM部品、レイアウト、部品生成関数の公開APIをまとめる。
+ */
 
 export { saveBlob, CheckBox, Block, Grid, InputColor, InputNumber, InputText, SelectionList, Dialog, LaTeXBox, UI, Button, Layout, Flex, Anchor, RadioButton, TextArea, Img, TextBox, fgColor, bgColor } from "./main.js";
 

@@ -1,7 +1,14 @@
+/**
+ * @file vite.config.ts
+ * @brief 独立作図アプリのパス別名と、二つのHTMLを起点とする配信・ビルド設定を定義する。
+ */
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @brief プロジェクトの絶対パス。
+ */
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 // uroaの別アプリ用プラグインを外し、作図用の二つのHTMLだけをビルドする。

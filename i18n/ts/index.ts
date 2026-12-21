@@ -1,3 +1,7 @@
+/**
+ * @file i18n/ts/index.ts
+ * @brief 翻訳、音声、二次元ベクトル、UI配置計算の共通APIを公開する。
+ */
 
 export { AbstractSpeech, getIdFromText, initI18n, AppMode, appMode, Reading, token, TT, upperLatinLetters, isEdge, EngTextToId, textLanguageCode, setTextLanguageCode, loadTranslationMap } from "./reading.js";
 

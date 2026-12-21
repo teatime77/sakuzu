@@ -1,8 +1,16 @@
-/** 作図ごとの案内表示。取得・削除・タイマーは所属Env内に限定する。 */
+/**
+ * @file plane/ts/dom.ts
+ * @brief 所属Envの案内領域に短時間の入力ガイドを表示する。
+ */
 import { PlayMode } from "@i18n";
 import type { Env } from "./env";
 import { getPlayMode } from "./play_mode";
 
+/**
+ * @brief 所属画面へ入力ガイドを表示し、一定時間後に隠す。
+ * @param env 状態と表示を所有する作図環境。
+ * @param text 表示・解析・読み上げに使う文字列。
+ */
 export function showPrompt(env: Env, text: string): void {
     if (!env.helpDialog) {
         const dialog = document.createElement("dialog");
@@ -17,7 +25,11 @@ export function showPrompt(env: Env, text: string): void {
     if (env.promptTimeout !== undefined) window.clearTimeout(env.promptTimeout);
     env.helpMessage!.textContent = text;
     if (!env.helpDialog.open) env.helpDialog.show();
-    env.promptTimeout = window.setTimeout(() => {
+    env.promptTimeout = window.setTimeout(
+        /**
+         * @brief 待機時間後の処理を実行する。
+         */
+        () => {
         env.helpDialog?.close();
         env.promptTimeout = undefined;
     }, getPlayMode(env) === PlayMode.fastForward ? 50 : 3000);
