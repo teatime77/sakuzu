@@ -7,6 +7,7 @@ import { msg } from "@i18n";
 import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
 import { isAngle } from "./dimension_symbol";
+import { setTextBlockServices } from "./json";
 import { ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
 import { makeCanvas } from "./plane_ui";
@@ -16,15 +17,14 @@ import { setPropertyServices } from "./property_context";
 import { setRelationTypes } from "./relations";
 import { makeSelectionDlg } from "./selection_dialog";
 import { isTriangle } from "./shape";
-import { getEquationOfTextBlock, getTextOfTextBlock, setCaptionEvent } from "./text_block";
-import { makeCssClass, setTextBlockServices } from "./text_block_context";
+import { getEquationOfTextBlock, getTextOfTextBlock, makeCssClass, setCaptionEvent } from "./text_block";
 import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isShapeEquationBuilder } from "./tool";
 import { setToolActions } from "./tool_context";
 import { View } from "./view";
 
 /**
  * @brief ツール一覧・属性・文字表示・型判定の接続口を登録する。
- * @details 起動側が画面生成前に一度呼ぶ。tool.tsのカタログ、text_block_context.ts・property_context.tsの画面呼出先、relations.tsの型判定をここで接続する。モジュールの読込だけでは接続されない。
+ * @details 起動側が画面生成前に一度呼ぶ。tool.tsのカタログ、json.ts・property_context.tsの画面呼出先、relations.tsの型判定をここで接続する。モジュールの読込だけでは接続されない。
  * @details モデルと画面の接続を、画面生成前に明示的に初期化する。
  */
 export function initializePlaneServices(): void {

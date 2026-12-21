@@ -9,11 +9,11 @@ import type { App } from "@parser";
 import { parseMath } from "@parser";
 import type { LengthSymbol } from "./dimension_symbol";
 import { Angle, Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
-import { makeEquationTextBlock } from "./equation_text";
 import type { MathEntity, TextBlock } from "./json";
+import { makeEquationTextBlock } from "./json";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
 import type { AbstractLine, LineByPoints, Point, Shape } from "./shape";
-import { lastShape } from "./shape_order";
+import { lastShape } from "./shape";
 import { Statement } from "./statement";
 
 /**

@@ -2,7 +2,6 @@
  * @file plane/ts/playback.ts
  * @brief 操作列から作図を再構成し、生成した要素の説明・音声・強調を再生する。
  */
-import { getPlayMode, setPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { Sys } from "./env";
 import type { AbstractSpeech, Reading } from "@i18n";
@@ -13,7 +12,6 @@ import { ShapeMode } from "./enums";
 import { isMotion } from "./geometry";
 import type { MathEntity } from "./json";
 import { isTextBlock } from "./json";
-import { speakAndHighlight } from "./narration";
 import type { Operation } from "./operation";
 import { ClickShape, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
@@ -21,7 +19,7 @@ import { showProperty, showPropertyDlg } from "./property";
 import { setProperty } from "./property_context";
 import type { Shape } from "./shape";
 import { isShape } from "./shape";
-import { isStatement } from "./statement";
+import { isStatement, speakAndHighlight } from "./statement";
 import { Builder__setToolByName } from "./tool";
 import type { View } from "./view";
 /**
@@ -46,7 +44,7 @@ export async function playBack(env: Env, play_mode : PlayMode){
             play_mode = PlayMode.fastForward;
         }
 
-        setPlayMode(env, play_mode);
+        env.setPlayMode(play_mode);
 
         env.playback.playBackOperations = new PlayBack(env, view, operations_copy);
 
@@ -61,7 +59,7 @@ export async function playBack(env: Env, play_mode : PlayMode){
     }
     finally {
         env.playback.View__isPlayBack = false;
-        setPlayMode(env, PlayMode.stop);
+        env.setPlayMode(PlayMode.stop);
         if (ownsPlayback && Sys.playbackEnv === env) Sys.playbackEnv = undefined;
     }
 }
@@ -119,9 +117,9 @@ export class PlayBack {
      * @return 取得・生成した操作記録の共通形式。
      */
     next() : Operation {
-        if(this.index == this.env.playback.PlayBack__startIndex && getPlayMode(this.env) == PlayMode.fastForward){
+        if(this.index == this.env.playback.PlayBack__startIndex && this.env.getPlayMode() == PlayMode.fastForward){
             this.env.playback.PlayBack__startIndex = NaN;
-            setPlayMode(this.env, PlayMode.normal);
+            this.env.setPlayMode(PlayMode.normal);
         }
 
         const shapes = this.view.shapes.slice(this.viewShapesLength);
@@ -157,7 +155,7 @@ export class PlayBack {
         const named_all_shape_map = new Map<string, Shape>();
 
         while(!this.done()){
-            if(getPlayMode(this.env) == PlayMode.stop){
+            if(this.env.getPlayMode() == PlayMode.stop){
 
                 // view.operations = operations_copy;
                 break;
@@ -283,7 +281,7 @@ export class PlayBack {
 
         this.env.playback.View__isPlayBack = false;
 
-        setPlayMode(this.env, PlayMode.stop);
+        this.env.setPlayMode(PlayMode.stop);
         this.env.playback.PlayBack__startIndex = NaN;
     }
 }

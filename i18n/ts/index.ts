@@ -7,9 +7,9 @@ export { AbstractSpeech, getIdFromText, initI18n, AppMode, appMode, Reading, tok
 
 export type { Readable } from "./reading.js";
 
-export { check, assert, MyError, msg, getPlayMode, PlayMode, range, sleep, fetchText, remove } from "./util.js";
+export { check, assert, MyError, msg, getPlayMode, PlayMode, range, sleep, fetchText, remove, lastItem } from "./util.js";
 
-export { $, $div, sum, last, permutation, areSetsEqual, isSubSet, intersection, unique, setPlayMode, parseURL } from "./util.js";
+export { $, $div, sum, last, permutation, areSetsEqual, isSubSet, intersection, unique, setPlayMode, parseURL, urlOrigin, urlParams, urlBase, setUrlOriginParams } from "./util.js";
 
 export { Speech, setOnSpeak, langCodeList, voiceLanguageCode, initSpeech, setVoiceLanguageCode, cancelSpeech, disposeSpeech } from "./speech.js";
 

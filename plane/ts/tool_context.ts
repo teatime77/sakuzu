@@ -3,11 +3,10 @@
  * @brief 登録されたツールを名前で検索し、ツールボタンと履歴からの選択を接続する。
  */
 import type { Env } from "./env";
-import { appMode, AppMode, MyError } from "@i18n";
+import { appMode, AppMode, MyError, urlBase } from "@i18n";
 import type { RadioButton } from "@layout";
 import { $radio } from "@layout";
 import type { MathEntity } from "./json";
-import { urlBase } from "./plane_environment";
 import type { Statement } from "./statement";
 import type { Builder } from "./tool";
 

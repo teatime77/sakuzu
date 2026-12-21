@@ -3,7 +3,7 @@
  * @brief 作図要素の属性を編集する部品と、再生中の属性入力を表示する。
  */
 import type { Env } from "./env";
-import { appMode, AppMode, assert, msg, MyError, range, TT, unique, Vec2 } from "@i18n";
+import { appMode, AppMode, assert, msg, MyError, range, TT, unique, urlBase, Vec2 } from "@i18n";
 import type { CheckBox, Grid, InputColor, InputNumber, InputText, RadioButton, SelectionList, TextArea, UI } from "@layout";
 import { $checkbox, $dialog, $grid, $input_color, $input_number, $input_text, $label, $latex, $radio, $selection, $textarea, bgColor, fgColor, Layout } from "@layout";
 import { App, Term } from "@parser";
@@ -15,7 +15,6 @@ import { Motion } from "./geometry";
 import type { MathEntity, Widget } from "./json";
 import { isMathEntity, isTextBlock, isWidget, TextBlock } from "./json";
 import { isPropertySetting, PropertySetting } from "./operation";
-import { urlBase } from "./plane_environment";
 import { movePointerAndHighlight, movePointerToElement, typeIntoInput } from "./playback_context";
 import { setProperty } from "./property_context";
 import { waitForClick } from "./selection_dialog";

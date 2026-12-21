@@ -2,9 +2,9 @@
  * @file plane/ts/view.ts
  * @brief Canvasの座標変換・描画・近傍選択・入力と、操作履歴・再計算を管理する。
  */
-import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { msg, PlayMode, unique, Vec2 } from "@i18n";
+import type { UI } from "@layout";
 import { bgColor, fgColor } from "@layout";
 import { Angle, DimensionLine, LengthSymbol } from "./dimension_symbol";
 import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "./display_settings";
@@ -15,13 +15,35 @@ import type { MathEntity } from "./json";
 import { TextBlock } from "./json";
 import type { Operation } from "./operation";
 import { ClickShape } from "./operation";
-import type { UndoData } from "./plane_util";
 import type { RelationLog } from "./relation_history";
 import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
 import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
-import { removeDiv } from "./text_block_context";
+import { removeDiv } from "./text_block";
 import { SelectionTool, StatementBuilder } from "./tool";
+
+/**
+ * @brief 取り消し時に退避する操作と図形を表す。
+ */
+export class UndoData {
+    /**
+     * @brief 順番に記録した操作列。
+     */
+    operations : Operation[] = [];
+    /**
+     * @brief 操作・制約・履歴の対象とする作図要素。
+     */
+    shapes     : MathEntity[] = [];
+    /**
+     * @brief コレクションに加えた変更の記録。
+     */
+    relationLogs : RelationLog[] = [];
+    /**
+     * @brief 図形履歴の表示部品。
+     */
+    historyUIs   : UI[] = [];
+}
+
 /**
  * @brief Canvasと入力イベントの寿命管理を表す。
  */
@@ -465,7 +487,7 @@ export class View extends AbstractCanvas {
                  */
                 x => x.visible);
 
-            if(getPlayMode(this.env) != PlayMode.stop || ! this.env.plane!.editMode){
+            if(this.env.getPlayMode() != PlayMode.stop || ! this.env.plane!.editMode){
 
                 visible_shapes.forEach(
                     /**

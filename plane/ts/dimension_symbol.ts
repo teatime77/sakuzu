@@ -4,7 +4,6 @@
  */
 import type { Env } from "./env";
 import { MyError, Reading, TT, Vec2, assert, permutation, range } from "@i18n";
-import { drawLine, fromXPixScale, fromYPixScale } from "./canvas_coordinates";
 import { Angle__numMarks, Angle__outerAngleScale, NotationState } from "./display_settings";
 import { inRange, toDegree } from "./geometry_math";
 import type { MathEntity, TextBlock } from "./json";
@@ -449,8 +448,8 @@ export class DimensionLine extends Shape {
      */
     updateCaption(){
         const [text_width, text_height] = this.caption!.getSize();
-        const x = this.center.x - fromXPixScale(this.env, 0.5 * text_width);
-        const y = this.center.y + fromYPixScale(this.env, 0.5 * text_height);
+        const x = this.center.x - this.env.view!.fromXPixScale(0.5 * text_width);
+        const y = this.center.y + this.env.view!.fromYPixScale(0.5 * text_height);
 
         this.caption!.setTextPosition(x, y);
     }
@@ -633,7 +632,7 @@ export class LengthSymbol extends Shape {
     draw() : void {
         this.env.view!.drawLine(this, this.pointA.position, this.pointB.position);
 
-        const tick_half_length = fromXPixScale(this.env, 10);
+        const tick_half_length = this.env.view!.fromXPixScale(10);
 
         const A = this.pointA.position;
         const B = this.pointB.position;
@@ -649,7 +648,7 @@ export class LengthSymbol extends Shape {
             const tick_1 = center.add( e45.mul(- tick_half_length) );
             const tick_2 = center.add( e45.mul(  tick_half_length) );
 
-            drawLine(this.env, this, tick_1, tick_2);
+            this.env.view!.drawLine(this, tick_1, tick_2);
             return;
         }
 
@@ -674,7 +673,7 @@ export class LengthSymbol extends Shape {
             const tick_1 = pos.add( normal_minus );
             const tick_2 = pos.add( normal_plus );
 
-            drawLine(this.env, this, tick_1, tick_2);
+            this.env.view!.drawLine(this, tick_1, tick_2);
         }
     }
 

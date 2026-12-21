@@ -213,6 +213,16 @@ export function remove<T>(v : Array<T>, x : T, existence_check : boolean = true)
 }
 
 /**
+ * @brief 配列の末尾の要素を参照する。
+ * @param v 演算するベクトルまたはコレクションの要素。
+ * @return 入力配列の末尾要素。空配列ではundefined。
+ * @details 配列の末尾を取得する補助処理。
+ */
+export function lastItem<T>(v : Array<T>) : T {
+    return v[v.length - 1];
+}
+
+/**
  * @brief 数値配列の合計を求める。
  * @param v 演算するベクトルまたはコレクションの要素。
  * @return 取得・生成した数値。
@@ -366,4 +376,26 @@ export function parseURL(): [string, string, Map<string, string>, string] {
     });
     
     return [ parser.origin, parser.pathname, params, url_base];
+}
+
+/**
+ * @brief URLの起点。
+ */
+export let urlOrigin : string;
+
+/**
+ * @brief 現在のURLのクエリー引数。
+ */
+export let urlParams : Map<string, string>;
+
+/**
+ * @brief 相対URLを解決する基準。
+ */
+export let urlBase   : string;
+
+/**
+ * @brief 現在のURLから起点・引数・相対URLの基準を設定する。
+ */
+export function setUrlOriginParams(){
+    [ urlOrigin, , urlParams, urlBase ] = parseURL();
 }

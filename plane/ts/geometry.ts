@@ -2,7 +2,6 @@
  * @file plane/ts/geometry.ts
  * @brief 垂線・交点の構成図形と、属性変更を補間するアニメーションを定義する。
  */
-import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { MyError, PlayMode, Reading, TT, Vec2, msg, sleep } from "@i18n";
@@ -575,7 +574,7 @@ export class Motion extends MathEntity {
         while(true){
             const endTime = Date.now();
             let rate = (endTime - startTime) / 3000;
-            if(getPlayMode(this.env) == PlayMode.fastForward){
+            if(this.env.getPlayMode() == PlayMode.fastForward){
                 rate *= 3;
             }
             if(1 < rate){

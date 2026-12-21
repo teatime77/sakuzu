@@ -6,8 +6,7 @@ import type { Env } from "./env";
 import type { App } from "@parser";
 import { isAngleEqualityConstraint } from "./constraint";
 import { isShapeEquation } from "./deduction/shape_equation";
-import type { EquationTextBlockClass } from "./equation_text";
-import type { MathEntity, TextBlock } from "./json";
+import type { EquationTextBlockClass, MathEntity, TextBlock } from "./json";
 import { showProperty } from "./property";
 import { isShape } from "./shape";
 /**
@@ -101,4 +100,49 @@ export function getTextOfTextBlock(self : TextBlock) : string {
         text = self.parent.name;
     }
     return text;
+}
+
+/**
+ * @brief 文字・数式表示の共通CSSを一度だけ生成する。
+ */
+export function makeCssClass(){
+    if (document.getElementById("plane-text-styles")) return;
+    const styles = [
+`.tex_div {
+    position: absolute;
+    display: inline-block;
+    background-color: transparent;
+    cursor: move;
+    user-select: none;
+}`
+    ,
+`.selectable_tex {
+    position: absolute;
+    display: inline-block;
+    background-color: transparent;
+    cursor: pointer;
+    user-select: none;
+}`
+    ];
+
+    const element = document.createElement("style");
+    element.id = "plane-text-styles";
+    element.textContent = styles.join("\n");
+    document.head.append(element);
+}
+
+/**
+ * @brief 所属画面内の文字・数式表示のDOMを取り除く。
+ * @param env 状態と表示を所有する作図環境。
+ */
+export function removeDiv(env: Env){
+    for(const class_name of [ "tex_div", "selectable_tex" ]){
+        const tex_divs = Array.from(env.plane.canvas_block.div.getElementsByClassName(class_name)) as HTMLDivElement[];
+        tex_divs.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param x X成分または演算の入力値。
+             */
+            x => x.remove());
+    }
 }

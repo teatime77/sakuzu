@@ -11,16 +11,13 @@
 | 機能 | ファイル |
 |---|---|
 | 図形とその生成・型判定 | `shape.ts` |
-| 座標・角度の計算 | `geometry_math.ts`、`geometry_order.ts` |
-| 所属Envの画面を使う座標変換と描画補助 | `canvas_coordinates.ts` |
+| 座標・角度の計算と点の周回順 | `geometry_math.ts` |
 | 幾何関係の登録・検索・補角の登録 | `relations.ts` |
 | 関係の変更記録とundo/redo用コレクション | `relation_history.ts` |
 | 制約、角と長さの表示記号 | `constraint.ts`、`dimension_symbol.ts` |
 | 推論結果と、その条件判定・生成 | 対応する`deduction/*.ts` |
 | 推論理由の説明・画像・教材参照 | `deduction/reasons.ts` |
-| 数式を持つ要素の共通型と表示文字の生成 | `equation_text.ts` |
-| 文字・数式の要素と編集イベント | `json.ts`、`text_block.ts` |
-| 文字表示の接続口・DOM・スタイル | `text_block_context.ts` |
+| 文字・数式の要素と編集イベント・DOM・スタイル | `json.ts`、`text_block.ts` |
 | 属性の編集部品・属性表示・編集ダイアログ | `property.ts` |
 | 属性の状態・接続口・setter呼び出し | `property_context.ts` |
 | 作図履歴の表示と選択 | `shape_history.ts` |
@@ -30,9 +27,7 @@
 | 操作記録の形式・JSON読込・保存 | `operation.ts` |
 | 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
 | 再生状態・ポインター・待機 | `playback_context.ts` |
-| 作図ごとの環境と、入力・再生対象の管理 | `env.ts` |
-| 作図ごとの再生速度と音声サービスへの接続 | `play_mode.ts` |
-| 理由と補助図形の読み上げ・強調 | `narration.ts` |
+| 作図ごとの環境と、再生モード・案内・入力・再生対象の管理 | `env.ts` |
 | 画面の構成・起動・イベント接続 | `plane_ui.ts`、`bootstrap.ts` |
 
 型判定関数は対象のクラスと同じファイルにある。例えば`isAngle()`は`dimension_symbol.ts`、`isToolSelection()`は`operation.ts`、`isShapeEquationBuilder()`は`tool.ts`からimportする。

@@ -3,10 +3,10 @@
  * @brief 作図画面のメニュー・領域・表示設定とCanvasを生成する。
  */
 import type { Env } from "./env";
+import { setUrlOriginParams, urlBase, urlParams } from "@i18n";
 import type { Block, CheckBox, Grid, TextBox } from "@layout";
 import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
 import { saveJson } from "./operation";
-import { setUrlOriginParams, urlBase, urlParams } from "./plane_environment";
 import { makeToolButtons } from "./tool_context";
 /**
  * @brief 作図画面を構成する領域と表示設定を表す。

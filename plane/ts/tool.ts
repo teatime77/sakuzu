@@ -8,7 +8,7 @@ import { last, msg, MyError, permutation, TT, Vec2 } from "@i18n";
 import { fgColor, Grid } from "@layout";
 import type { App } from "@parser";
 import { RefVar } from "@parser";
-import { lastItem } from "./collections";
+import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
@@ -18,20 +18,17 @@ import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, DimensionLine, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
-import { showPrompt } from "./dom";
 import { AngleEqualityReason, LengthEqualityReason, LineKind, ShapeEquationReason, ShapeMode } from "./enums";
-import type { EquationTextBlock } from "./equation_text";
 import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "./geometry";
 import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "./geometry_math";
-import type { MathEntity } from "./json";
+import type { EquationTextBlock, MathEntity } from "./json";
 import { TextBlock } from "./json";
 import { isClickShape, isToolSelection, ToolSelection } from "./operation";
 import { propertyServices } from "./property_context";
 import { addShapeSetRelations, addSupplementaryAngles, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "./relations";
 import { showMenu } from "./selection_dialog";
-import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, Triangle } from "./shape";
+import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, sortShape, Triangle } from "./shape";
 import { makeShapeButton } from "./shape_history";
-import { sortShape } from "./shape_order";
 import { Statement } from "./statement";
 import { makeToolByType, setToolList } from "./tool_context";
 import type { View } from "./view";
@@ -1817,7 +1814,7 @@ export class LengthEqualityBuilder extends Builder {
                     lengthEquality = makeEqualLengthByRadiiEqual(this.env, this.lengthSymbolA, this.lengthSymbolB);
                     break;
                 case LengthEqualityReason.common_circle:
-                    showPrompt(this.env, TT("click the common circle."));
+                    this.env.showPrompt(TT("click the common circle."));
                     break;
                 case LengthEqualityReason.congruent_triangles:
                     lengthEquality = makeEqualLengthByCongruentTriangles(this.env, this.lengthSymbolA, this.lengthSymbolB);

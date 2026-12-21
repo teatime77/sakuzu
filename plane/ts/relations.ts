@@ -5,7 +5,7 @@
 import type { Env } from "./env";
 import { MyError, assert, intersection, msg, range } from "@i18n";
 import type { Angle, LengthSymbol } from "./dimension_symbol";
-import { isClockwise, toClockwisePoints } from "./geometry_order";
+import { isClockwise, toClockwisePoints } from "./geometry_math";
 import type { MathEntity } from "./json";
 import { MyArray, MyMap, MySet } from "./relation_history";
 import type { AbstractLine, CircleArc, Point, Triangle } from "./shape";

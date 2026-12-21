@@ -3,9 +3,8 @@
  * @brief 点・線・円弧・多角形のモデル、依存関係、所属、描画と移動を定義する。
  */
 import type { Env } from "./env";
-import { areSetsEqual, MyError, range, Reading, token, TT, Vec2 } from "@i18n";
+import { areSetsEqual, lastItem, MyError, range, Reading, token, TT, Vec2 } from "@i18n";
 import { fgColor } from "@layout";
-import { fromXPixScale, fromYPixScale } from "./canvas_coordinates";
 import type { Constraint } from "./constraint";
 import type { LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, getModeColor, modePointRadius, OverLineWidth } from "./display_settings";
@@ -191,8 +190,8 @@ export abstract class Shape extends MathEntity {
      * @return 取得・生成したDOM上の文字・数式表示。
      */
     makeCaption(parent : MathEntity) : TextBlock {
-        const x = fromXPixScale(this.env, 10);
-        const y = fromYPixScale(this.env, 20);
+        const x = this.env.view!.fromXPixScale(10);
+        const y = this.env.view!.fromYPixScale(20);
         return new TextBlock(this.env,  { parent, text : "", isTex : false, offset : new Vec2(x, y) });
     }
 
@@ -2066,4 +2065,31 @@ export function makeRay(env: Env, pointA: Point, pointB: Point) : LineByPoints{
  */
 export function Point__fromArgs(env: Env, position : Vec2) : Point {
     return new Point(env,  { position } );
+}
+
+/**
+ * @brief 作図要素を依存順序で並べた配列を得る。
+ * @param shapes 対象となる作図要素の配列。
+ * @return 取得・生成したの配列。
+ */
+export function sortShape<T>(shapes : T[]) : T[] {
+    return shapes.slice().sort(
+        /**
+         * @brief 二要素を比較し、並べる順序を決める。
+         * @param a 一方の値。
+         * @param b 他方の値。
+         * @return 取得・生成した数値。
+         */
+        (a:T, b:T) => (a as Shape).order - (b as Shape).order);
+}
+
+/**
+ * @brief 依存順序で最後の作図要素を選ぶ。
+ * @param shapes 対象となる作図要素の配列。
+ * @return 所属Viewにある最後の要素。
+ */
+export function lastShape<T>(shapes : T[]) : T {
+    const sorted_shapes = sortShape<T>(shapes);
+
+    return lastItem(sorted_shapes);
 }

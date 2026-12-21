@@ -2,7 +2,6 @@
  * @file plane/ts/playback_context.ts
  * @brief 再生位置とポインターを管理し、再生中の移動・文字入力表示を補助する。
  */
-import { getPlayMode } from "./play_mode";
 import type { Env } from "./env";
 import { assert, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
 import { linear } from "@layout";
@@ -54,7 +53,7 @@ export function initPlay(env: Env){
  * @param pix ピクセル単位の座標または距離。
  */
 export async function movePointerPix(env: Env, pix : Vec2){
-    if(getPlayMode(env) != PlayMode.fastForward){
+    if(env.getPlayMode() != PlayMode.fastForward){
         env.pointerMove.style.visibility = "visible";
 
         const step = 20;

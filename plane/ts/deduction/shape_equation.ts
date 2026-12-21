@@ -4,20 +4,17 @@
  */
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
-import { areSetsEqual, assert, check, intersection, msg, MyError, permutation, range, TT, unique } from "@i18n";
+import { areSetsEqual, assert, check, intersection, msg, MyError, permutation, range, TT, unique, lastItem } from "@i18n";
 import type { App } from "@parser";
 import { parseMath } from "@parser";
-import { lastItem } from "../collections";
 import { Angle, isAngle } from "../dimension_symbol";
 import { ShapeEquationReason } from "../enums";
-import type { EquationTextBlock } from "../equation_text";
-import { makeEquationTextBlock } from "../equation_text";
-import type { MathEntity, TextBlock } from "../json";
-import { showAuxiliaryShapes, speakReason } from "../narration";
+import type { EquationTextBlock, MathEntity, TextBlock } from "../json";
+import { makeEquationTextBlock } from "../json";
 import { addSupplementaryAngles, findAnglesInPolygon, getCommonPointOfLines } from "../relations";
 import type { Point, Shape } from "../shape";
 import { isPoint } from "../shape";
-import { Statement } from "../statement";
+import { showAuxiliaryShapes, speakReason, Statement } from "../statement";
 
 /**
  * @brief 図形から得られた等式を表す。

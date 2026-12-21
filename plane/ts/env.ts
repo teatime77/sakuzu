@@ -2,9 +2,8 @@
  * @file plane/ts/env.ts
  * @brief 一つの作図に属するモデル・関係・画面・編集・再生の状態と寿命を管理する。
  */
-import { cancelSpeech, PlayMode, Speech, Vec2 } from "@i18n";
+import { cancelSpeech, PlayMode, setPlayMode as setSpeechPlayMode, Speech, Vec2 } from "@i18n";
 import type { Dialog, Grid } from "@layout";
-import { EntityState } from "./entity_state";
 import type { MathEntity, Widget } from "./json";
 import { TextBlockEvent } from "./json";
 import type { PlayBack } from "./playback";
@@ -15,6 +14,28 @@ import type { menuDialogType } from "./statement";
 import type { Point } from "./shape";
 import type { Builder } from "./tool";
 import type { View } from "./view";
+
+/**
+ * @brief 画面内の採番と依存順序の状態を表す。
+ */
+export class EntityState {
+    /**
+     * @brief 所属画面での要素IDの採番値。
+     */
+    Widget__maxId = 0;
+    /**
+     * @brief 所属画面での操作IDの採番値。
+     */
+    Operation__maxId = 0;
+    /**
+     * @brief 使用済みの依存順序番号。
+     */
+    MathEntity__orderSet = new Set<MathEntity>();
+    /**
+     * @brief 多角形に順に割り当てる色の添字。
+     */
+    Polygon__colorIndex = 0;
+}
 
 /**
  * @brief 一つの作図の状態と資源を表す。
@@ -180,6 +201,21 @@ export class Env {
     }
 
     /**
+     * @brief 再生モードを取得する。
+     * @return 取得・生成した再生の停止・通常・早送り。
+     */
+    getPlayMode(): PlayMode { return this.playMode; }
+
+    /**
+     * @brief 再生モードを変更する。
+     * @param mode 設定または実行するモード。
+     */
+    setPlayMode(mode: PlayMode): void {
+        this.playMode = mode;
+        if (Sys.playbackEnv === this) setSpeechPlayMode(mode);
+    }
+
+    /**
      * @brief 字幕出力先と再生モードをこのEnvへ固定した音声を生成する。
      * @return 取得・生成したブラウザーの音声合成。
      * @details 字幕と再生速度をこの作図へ固定し、他画面の選択変更から切り離す。
@@ -212,6 +248,34 @@ export class Env {
         }
         if (this.helpDialog?.open) { this.helpDialog.close(); return true; }
         return false;
+    }
+
+    /**
+     * @brief 所属画面へ入力ガイドを表示し、一定時間後に隠す。
+     * @param text 表示・解析・読み上げに使う文字列。
+     */
+    showPrompt(text: string): void {
+        if (!this.helpDialog) {
+            const dialog = document.createElement("dialog");
+            dialog.id = this.domId("help");
+            dialog.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:10";
+            const message = document.createElement("span");
+            dialog.append(message);
+            document.body.append(dialog);
+            this.helpDialog = dialog;
+            this.helpMessage = message;
+        }
+        if (this.promptTimeout !== undefined) window.clearTimeout(this.promptTimeout);
+        this.helpMessage!.textContent = text;
+        if (!this.helpDialog.open) this.helpDialog.show();
+        this.promptTimeout = window.setTimeout(
+            /**
+             * @brief 待機時間後の処理を実行する。
+             */
+            () => {
+            this.helpDialog?.close();
+            this.promptTimeout = undefined;
+        }, this.getPlayMode() === PlayMode.fastForward ? 50 : 3000);
     }
 
     /**

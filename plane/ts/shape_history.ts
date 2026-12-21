@@ -3,12 +3,11 @@
  * @brief 生成した図形・記述を履歴ボタンへ対応付け、選択と再生開始位置を接続する。
  */
 import type { Env } from "./env";
-import { MyError, assert } from "@i18n";
+import { MyError, assert, urlBase } from "@i18n";
 import type { Button, UI } from "@layout";
 import { $button, Layout } from "@layout";
 import { ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
-import { urlBase } from "./plane_environment";
 import { PlayBack__setStartIndex } from "./playback_context";
 import { propertyServices } from "./property_context";
 import { isPolygon } from "./shape";

@@ -8,9 +8,47 @@ import type { AbstractSpeech, Readable } from "@i18n";
 import { assert, msg, MyError, Reading, Vec2 } from "@i18n";
 import type { Highlightable, Term } from "@parser";
 import { App, isGreek, operator, renderKatexSub } from "@parser";
-import { fromXPixScale, fromYPixScale, toXPix, toYPix } from "./canvas_coordinates";
+import type { AngleEqualityConstraint } from "./constraint";
+import type { ShapeEquation } from "./deduction/shape_equation";
 import { ShapeMode } from "./enums";
-import { textBlockServices } from "./text_block_context";
+
+/**
+ * @brief 文字表示から画面機能を呼ぶ接続契約を表す。
+ * @details TextBlockから画面操作へ接続する。実装は起動時に登録する。
+ */
+export interface TextBlockServices {
+    /**
+     * @brief 文字の選択・編集・ドラッグ入力を接続する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param caption 図形名などを表示する文字要素。
+     */
+    setCaptionEvent(env: Env, caption: TextBlock): void;
+    /**
+     * @brief 文字要素の親が持つ数式木を取得する。
+     * @param self 数式表示を所有する要素。
+     * @return 取得・生成した演算・関数適用の数式ノード。
+     */
+    getEquationOfTextBlock(self: TextBlock): App | undefined;
+    /**
+     * @brief 文字要素の明示文または親図形の名前を取得する。
+     * @param self 数式表示を所有する要素。
+     * @return 取得・生成した文字列。
+     */
+    getTextOfTextBlock(self: TextBlock): string;
+}
+
+/**
+ * @brief bootstrap.tsが接続する文字表示からの画面操作。
+ */
+export let textBlockServices: TextBlockServices;
+
+/**
+ * @brief 文字表示から画面機能を呼ぶ接続口を登録する。
+ * @param services 上位モジュールから接続する呼出先。
+ */
+export function setTextBlockServices(services: TextBlockServices): void {
+    textBlockServices = services;
+}
 /**
  * @brief DOMの項IDをたどって数式木内の選択項を取得する。
  * @param ev ブラウザーから届いたイベント。
@@ -641,16 +679,16 @@ export class TextBlock extends MathEntity {
      * @param y Y成分または演算の入力値。
      */
     setTextPosition(x : number, y : number){
-        this.div.style.left = `${this.env.view!.canvas.offsetLeft + toXPix(this.env, x + this.offset.x)}px`;
-        this.div.style.top  = `${this.env.view!.canvas.offsetTop  + toYPix(this.env, y + this.offset.y)}px`;
+        this.div.style.left = `${this.env.view!.canvas.offsetLeft + this.env.view!.toXPix(x + this.offset.x)}px`;
+        this.div.style.top  = `${this.env.view!.canvas.offsetTop  + this.env.view!.toYPix(y + this.offset.y)}px`;
     }
 
     /**
      * @brief 作図座標の位置を文字DOMの表示位置へ反映する。
      */
     updateTextPosition(){
-        this.div.style.left = `${this.env.view!.canvas.offsetLeft + toXPix(this.env, this.offset.x)}px`;
-        this.div.style.top  = `${this.env.view!.canvas.offsetTop  + toYPix(this.env, this.offset.y)}px`;
+        this.div.style.left = `${this.env.view!.canvas.offsetLeft + this.env.view!.toXPix(this.offset.x)}px`;
+        this.div.style.top  = `${this.env.view!.canvas.offsetTop  + this.env.view!.toYPix(this.offset.y)}px`;
     }
 
     /**
@@ -687,8 +725,8 @@ export class TextBlock extends MathEntity {
             return;
         }
 
-        this.offset.x += fromXPixScale(this.env, event.movementX);
-        this.offset.y -= fromYPixScale(this.env, event.movementY);
+        this.offset.x += this.env.view!.fromXPixScale(event.movementX);
+        this.offset.y -= this.env.view!.fromYPixScale(event.movementY);
 
         this.div.style.left = `${this.div.offsetLeft + event.movementX}px`;
         this.div.style.top  = `${this.div.offsetTop  + event.movementY}px`;
@@ -762,4 +800,49 @@ export function isMathEntity(obj : any) : obj is MathEntity {
  */
 export function setCapturedShape(env: Env, captured_shape : MathEntity | undefined){
     env.capturedShape = captured_shape;
+}
+
+/**
+ * @brief 数式表示の親となる要素の型を表す。
+ */
+export type EquationTextBlockClass = AngleEqualityConstraint | ShapeEquation;
+
+/**
+ * @brief 数式と文字表示を持つ要素の契約を表す。
+ */
+export interface EquationTextBlock {
+    /**
+     * @brief 図形に対応する等式の数式木。
+     */
+    equation  : App;
+    /**
+     * @brief 数式または文章を表示する文字要素。
+     */
+    textBlock : TextBlock;
+}
+
+/**
+ * @brief 数式のTeX文字表示を生成し、所属Viewの次の配置位置を進める。
+ * @param env 状態と表示を所有する作図環境。
+ * @param parent 所属する親要素。
+ * @param equation 図形に対応する等式の数式木。
+ * @return 取得・生成したDOM上の文字・数式表示。
+ */
+export function makeEquationTextBlock(env: Env, parent : EquationTextBlockClass, equation : App) : TextBlock {
+    const view = env.view!;
+
+    const text_block = new TextBlock(env,  {
+        parent,
+        text : equation.tex(),
+        isTex : true,
+        offset : Vec2.zero(),
+    });
+
+    text_block.setTextPosition(view.textBase.x, view.textBase.y);
+    text_block.updateTextDiv();
+
+    const rect = text_block.div.children[0].getBoundingClientRect();
+    view.textBase.y -= view.fromYPixScale(rect.height + 10);
+
+    return text_block;
 }

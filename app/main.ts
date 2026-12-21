@@ -4,7 +4,7 @@
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
-import { Env, Sys, getPlayMode, setPlayMode, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
@@ -83,7 +83,7 @@ async function start(): Promise<void> {
                  */
                 click: async () => {
                     if (Sys.playbackEnv === env) {
-                        setPlayMode(env, PlayMode.fastForward);
+                        env.setPlayMode(PlayMode.fastForward);
                         return;
                     }
                     if (isPlaying()) return;
@@ -138,7 +138,7 @@ async function start(): Promise<void> {
          */
         async () => {
         const file = openFile.files?.[0];
-        if (file === undefined || isPlaying() || getPlayMode(env) !== PlayMode.stop) {
+        if (file === undefined || isPlaying() || env.getPlayMode() !== PlayMode.stop) {
             return;
         }
         try {

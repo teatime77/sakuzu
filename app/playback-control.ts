@@ -3,7 +3,7 @@
  * @brief アプリ全体の再生の排他制御と、対象Envの停止・再生世代を管理する。
  */
 import { cancelSpeech, PlayMode } from "@i18n";
-import { Sys, playBack, setPlayMode, type Env } from "@plane";
+import { Sys, playBack, type Env } from "@plane";
 
 /**
  * @brief アプリ内で再生を所有しているEnvがあるか調べる。
@@ -18,7 +18,7 @@ export function isPlaying(): boolean { return Sys.playbackEnv !== undefined; }
 export function stop(env: Env): void {
     env.playbackGeneration++;
     if (Sys.playbackEnv === env) cancelSpeech();
-    setPlayMode(env, PlayMode.stop);
+    env.setPlayMode(PlayMode.stop);
 }
 
 /**
@@ -52,7 +52,7 @@ export async function runPlayback(env: Env, action:
         return !shouldStop();
     }
     finally {
-        setPlayMode(env, PlayMode.stop);
+        env.setPlayMode(PlayMode.stop);
         env.playback.View__isPlayBack = false;
         if (Sys.playbackEnv === env) Sys.playbackEnv = undefined;
     }
