@@ -68,6 +68,45 @@
             overflow: hidden;
             background-color: #ffffff;
         }
+        .popup-preview-layout {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+        }
+        .popup-preview-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            background-color: #f4f6f8;
+            border-bottom: 1px solid #cccccc;
+            flex-shrink: 0;
+        }
+        .popup-preview-toolbar button {
+            padding: 2px 8px;
+            border: 1px solid #888888;
+            background-color: #ffffff;
+            color: #222222;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .popup-preview-toolbar button.active {
+            background-color: #2b6cb0;
+            border-color: #2b6cb0;
+            color: #ffffff;
+        }
+        .popup-preview-viewport {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .popup-preview-stage {
+            width: 100%;
+            height: 100%;
+            transform-origin: center center;
+        }
     </style>
     <script src="../vendor/viz-standalone.js"></script>
     <script type="module" src="/app/main.ts"></script>

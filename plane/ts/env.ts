@@ -177,6 +177,10 @@ export class Env {
      * @brief この画面の字幕・速度へ結び付けた音声。
      */
     speech?: Speech;
+    /**
+     * @brief 表示変換された画面イベントからCanvas内のピクセル座標へ逆変換する処理。
+     */
+    canvasPixelFromEvent?: (event: MouseEvent) => Vec2;
 
     /**
      * @brief 一つの作図の状態と資源を初期化する。

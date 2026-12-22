@@ -476,7 +476,7 @@ export class SelectionTool extends Builder {
 }
 
 /**
- * @brief ポップアップ表示向けの単一選択と背景ドラッグによるスクロールを表す。
+ * @brief ポップアップ表示向けの単一選択、背景ドラッグ移動、およびドラッグ回転を表す。
  */
 export class PreviewSelectionTool extends SelectionTool {
     /**
@@ -484,9 +484,45 @@ export class PreviewSelectionTool extends SelectionTool {
      */
     selected : Shape | undefined;
     /**
+     * @brief ドラッグ時の操作モード（"move": スクロール移動、"rotate": 回転）。
+     */
+    dragMode : "move" | "rotate" = "move";
+    /**
+     * @brief 回転ドラッグ時の角度増分を通知するコールバック。
+     */
+    onRotate? : (deltaAngle : number) => void;
+    /**
+     * @brief 回転中心となる画面座標（clientX, clientY）を返すコールバック。
+     */
+    getRotateCenter? : () => Vec2;
+    /**
      * @brief 直前のポインター操作でドラッグ移動が発生したかどうか。
      */
     private dragged : boolean = false;
+    /**
+     * @brief 回転ドラッグ中かどうか。
+     */
+    private rotating : boolean = false;
+    /**
+     * @brief 回転ドラッグ開始時のクライアント座標。
+     */
+    private rotateStartClient : Vec2 | undefined;
+    /**
+     * @brief 回転ドラッグの直前の角度。単位はラジアン。
+     */
+    private lastRotateAngle : number = 0;
+
+    /**
+     * @brief ポインターイベントからCanvas内のピクセル座標を取得する。
+     * @param event 通知されたポインターイベント。
+     * @return Canvas内のピクセル座標。
+     */
+    private getCanvasPixel(event : PointerEvent) : Vec2 {
+        if(this.env.canvasPixelFromEvent != undefined){
+            return this.env.canvasPixelFromEvent(event);
+        }
+        return new Vec2(event.offsetX, event.offsetY);
+    }
 
     /**
      * @brief クリックした図形を単一選択し、複数選択は行わない。
@@ -512,7 +548,7 @@ export class PreviewSelectionTool extends SelectionTool {
     }
 
     /**
-     * @brief 図形のない場所でのポインター押下時にスクロール開始位置を記録する。
+     * @brief 現在のドラッグモードに応じてスクロール移動または回転を開始する。
      * @param event 通知された入力イベント。
      * @param view 描画・入力・履歴を管理する表示。
      * @param position 位置を表す二次元座標。
@@ -520,32 +556,62 @@ export class PreviewSelectionTool extends SelectionTool {
      */
     pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         this.dragged = false;
+        this.rotating = false;
+        this.downOffset = undefined;
+        this.minSave = undefined;
+        this.maxSave = undefined;
+
+        if(this.dragMode == "rotate"){
+            if(this.getRotateCenter == undefined || this.onRotate == undefined){
+                return;
+            }
+            const center = this.getRotateCenter();
+            this.rotating = true;
+            this.rotateStartClient = new Vec2(event.clientX, event.clientY);
+            this.lastRotateAngle = Math.atan2(event.clientY - center.y, event.clientX - center.x);
+            view.canvas.setPointerCapture(event.pointerId);
+            return;
+        }
+
         if(shape == undefined){
-            this.downOffset = new Vec2(event.offsetX, event.offsetY);
+            this.downOffset = this.getCanvasPixel(event);
             this.minSave = view.min.copy();
             this.maxSave = view.max.copy();
             view.canvas.setPointerCapture(event.pointerId);
         }
-        else{
-            this.downOffset = undefined;
-            this.minSave = undefined;
-            this.maxSave = undefined;
-        }
     }
 
     /**
-     * @brief 背景ドラッグ中に表示範囲を移動してウインドウ内をスクロール表示する。
+     * @brief ドラッグ中に表示範囲のスクロールまたは表示の回転を行う。
      * @param event 通知された入力イベント。
      * @param view 描画・入力・履歴を管理する表示。
      * @param position 位置を表す二次元座標。
      * @param shape 操作する作図要素。
      */
     pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        if(this.rotating){
+            if(this.getRotateCenter == undefined || this.onRotate == undefined || this.rotateStartClient == undefined){
+                return;
+            }
+            const currentClient = new Vec2(event.clientX, event.clientY);
+            if(currentClient.sub(this.rotateStartClient).len() > 3){
+                this.dragged = true;
+            }
+            const center = this.getRotateCenter();
+            const currentAngle = Math.atan2(event.clientY - center.y, event.clientX - center.x);
+            const deltaAngle = currentAngle - this.lastRotateAngle;
+            this.lastRotateAngle = currentAngle;
+            if(this.dragged && deltaAngle !== 0){
+                this.onRotate(deltaAngle);
+            }
+            return;
+        }
+
         if(this.downOffset == undefined){
             return;
         }
 
-        const offset = new Vec2(event.offsetX, event.offsetY);
+        const offset = this.getCanvasPixel(event);
         const deltaPix = offset.sub(this.downOffset);
         if(deltaPix.len() > 3){
             this.dragged = true;
@@ -570,7 +636,7 @@ export class PreviewSelectionTool extends SelectionTool {
     }
 
     /**
-     * @brief スクロール用ドラッグ操作を終了する。
+     * @brief 移動または回転のドラッグ操作を終了する。
      * @param event 通知された入力イベント。
      * @param view 描画・入力・履歴を管理する表示。
      * @param position 位置を表す二次元座標。
@@ -580,6 +646,8 @@ export class PreviewSelectionTool extends SelectionTool {
         if(view.canvas.hasPointerCapture(event.pointerId)){
             view.canvas.releasePointerCapture(event.pointerId);
         }
+        this.rotating = false;
+        this.rotateStartClient = undefined;
         this.downOffset = undefined;
         this.minSave = undefined;
         this.maxSave = undefined;

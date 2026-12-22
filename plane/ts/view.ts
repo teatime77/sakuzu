@@ -317,9 +317,14 @@ export class View extends AbstractCanvas {
      * @return 取得・生成した二次元ベクトル。
      */
     getPositionInCanvas(event : MouseEvent) : Vec2 {
-        const flipped_y = this.canvas.clientHeight - event.offsetY;
+        const pixel = this.env.canvasPixelFromEvent !== undefined
+            ? this.env.canvasPixelFromEvent(event)
+            : undefined;
+        const pixelX = pixel !== undefined ? pixel.x : event.offsetX;
+        const pixelY = pixel !== undefined ? pixel.y : event.offsetY;
+        const flipped_y = this.canvas.clientHeight - pixelY;
 
-        const x = linear(0, event.offsetX, this.canvas.clientWidth , this.min.x, this.max.x);
+        const x = linear(0, pixelX, this.canvas.clientWidth , this.min.x, this.max.x);
         const y = linear(0, flipped_y , this.canvas.clientHeight, this.min.y, this.max.y);
 
         return new Vec2(x, y);

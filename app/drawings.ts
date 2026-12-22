@@ -2,12 +2,88 @@
  * @file app/drawings.ts
  * @brief 名前付き作図（操作履歴JSON）の保存、一覧からの読込・復元、および定理一覧からのポップアップ表示を管理する。
  */
-import { PlayMode } from "@i18n";
+import { PlayMode, Vec2 } from "@i18n";
 import { $grid } from "@layout";
 import { Env, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setPreviewSelectionTool } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
+
+/**
+ * @brief ポップアップ内の図形表示に適用する中央基準の反転・回転変換を表す。
+ */
+class PreviewTransform {
+    /**
+     * @brief 表示変換の横方向成分のx係数。
+     */
+    private a = 1;
+    /**
+     * @brief 表示変換の縦方向成分のx係数。
+     */
+    private b = 0;
+    /**
+     * @brief 表示変換の横方向成分のy係数。
+     */
+    private c = 0;
+    /**
+     * @brief 表示変換の縦方向成分のy係数。
+     */
+    private d = 1;
+
+    /**
+     * @brief 現在の表示を上下反転する。
+     */
+    flipVertical(): void {
+        this.b *= -1;
+        this.d *= -1;
+    }
+
+    /**
+     * @brief 現在の表示を左右反転する。
+     */
+    flipHorizontal(): void {
+        this.a *= -1;
+        this.c *= -1;
+    }
+
+    /**
+     * @brief 現在の表示へ指定角度の回転を合成する。
+     * @param angle 回転角。単位はラジアン。
+     */
+    rotate(angle: number): void {
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const { a, b, c, d } = this;
+        this.a = cos * a - sin * b;
+        this.b = sin * a + cos * b;
+        this.c = cos * c - sin * d;
+        this.d = sin * c + cos * d;
+    }
+
+    /**
+     * @brief 現在の変換を表すCSSのmatrix文字列を返す。
+     * @return CSSのtransformプロパティへ設定する文字列。
+     */
+    css(): string {
+        return `matrix(${this.a}, ${this.b}, ${this.c}, ${this.d}, 0, 0)`;
+    }
+
+    /**
+     * @brief 画面上のマウス座標を、逆変換によってCanvas内のピクセル座標へ戻す。
+     * @param event ブラウザーから届いたマウスイベント。
+     * @param viewport 変換前の表示枠要素。
+     * @return Canvas内のピクセル座標。
+     */
+    fromEvent(event: MouseEvent, viewport: HTMLElement): Vec2 {
+        const rect = viewport.getBoundingClientRect();
+        const sx = event.clientX - (rect.left + rect.width / 2);
+        const sy = event.clientY - (rect.top + rect.height / 2);
+        const det = this.a * this.d - this.b * this.c;
+        const x = rect.width / 2 + (this.d * sx - this.c * sy) / det;
+        const y = rect.height / 2 + (-this.b * sx + this.a * sy) / det;
+        return new Vec2(x, y);
+    }
+}
 
 /**
  * @brief 作図JSONを保存・一覧表示するフォルダー。
@@ -331,10 +407,11 @@ export class DrawingBrowser {
             const displayName = fileName.replace(/\.json$/i, "");
             previewEnv = new Env();
             const targetEnv = previewEnv;
+            const transform = new PreviewTransform();
             popup = new PopupWindow({
                 title: displayName,
                 width: 640,
-                height: 420,
+                height: 460,
                 onResize: () => {
                     if (!targetEnv.disposed && targetEnv.view !== undefined) {
                         targetEnv.view.resizeCanvas();
@@ -350,6 +427,76 @@ export class DrawingBrowser {
             });
             this.popups.add(popup);
 
+            const layout = document.createElement("div");
+            layout.className = "popup-preview-layout";
+
+            const toolbar = document.createElement("div");
+            toolbar.className = "popup-preview-toolbar";
+
+            const flipVerticalButton = document.createElement("button");
+            flipVerticalButton.type = "button";
+            flipVerticalButton.textContent = "上下反転";
+
+            const flipHorizontalButton = document.createElement("button");
+            flipHorizontalButton.type = "button";
+            flipHorizontalButton.textContent = "左右反転";
+
+            const moveModeButton = document.createElement("button");
+            moveModeButton.type = "button";
+            moveModeButton.textContent = "移動";
+            moveModeButton.className = "active";
+
+            const rotateModeButton = document.createElement("button");
+            rotateModeButton.type = "button";
+            rotateModeButton.textContent = "回転";
+
+            toolbar.append(flipVerticalButton, flipHorizontalButton, moveModeButton, rotateModeButton);
+
+            const viewport = document.createElement("div");
+            viewport.className = "popup-preview-viewport";
+
+            const stage = document.createElement("div");
+            stage.className = "popup-preview-stage";
+            viewport.append(stage);
+
+            layout.append(toolbar, viewport);
+            popup.content.append(layout);
+
+            /**
+             * @brief 反転・回転の変換行列をステージへ反映する。
+             */
+            const applyTransform = (): void => {
+                stage.style.transform = transform.css();
+            };
+
+            targetEnv.canvasPixelFromEvent =
+                /**
+                 * @brief 反転・回転後のマウス座標をCanvas内のピクセル座標へ逆変換する。
+                 * @param event ブラウザーから届いたマウスイベント。
+                 * @return Canvas内のピクセル座標。
+                 */
+                (event: MouseEvent): Vec2 => {
+                    return transform.fromEvent(event, viewport);
+                };
+
+            flipVerticalButton.addEventListener("click",
+                /**
+                 * @brief 表示を上下反転する。
+                 */
+                () => {
+                    transform.flipVertical();
+                    applyTransform();
+                });
+
+            flipHorizontalButton.addEventListener("click",
+                /**
+                 * @brief 表示を左右反転する。
+                 */
+                () => {
+                    transform.flipHorizontal();
+                    applyTransform();
+                });
+
             const previewPlane = new Plane(targetEnv);
             previewPlane.canvas_block.div.style.width = "100%";
             previewPlane.canvas_block.div.style.height = "100%";
@@ -362,7 +509,7 @@ export class DrawingBrowser {
             });
             previewRoot.div.style.width = "100%";
             previewRoot.div.style.height = "100%";
-            popup.content.append(previewRoot.div);
+            stage.append(previewRoot.div);
 
             await initPlane(targetEnv, previewPlane, previewRoot);
             initRelations(targetEnv);
@@ -384,7 +531,52 @@ export class DrawingBrowser {
                     await playBack(targetEnv, PlayMode.fastForward);
                 });
             if (!targetEnv.disposed) {
-                setPreviewSelectionTool(targetEnv);
+                const previewTool = setPreviewSelectionTool(targetEnv);
+                previewTool.dragMode = "move";
+                previewTool.getRotateCenter =
+                    /**
+                     * @brief 表示枠の中央座標を返す。
+                     * @return 表示枠中央のクライアント座標。
+                     */
+                    (): Vec2 => {
+                        const rect = viewport.getBoundingClientRect();
+                        return new Vec2(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    };
+                previewTool.onRotate =
+                    /**
+                     * @brief 回転ドラッグによる角度増分を表示変換へ反映する。
+                     * @param deltaAngle 回転角の増分。単位はラジアン。
+                     */
+                    (deltaAngle: number): void => {
+                        transform.rotate(deltaAngle);
+                        applyTransform();
+                    };
+
+                /**
+                 * @brief 移動モードと回転モードの選択状態を切り替える。
+                 * @param mode 設定するドラッグモード。
+                 */
+                const setDragMode = (mode: "move" | "rotate"): void => {
+                    previewTool.dragMode = mode;
+                    moveModeButton.classList.toggle("active", mode === "move");
+                    rotateModeButton.classList.toggle("active", mode === "rotate");
+                };
+
+                moveModeButton.addEventListener("click",
+                    /**
+                     * @brief ドラッグ操作をスクロール移動モードへ切り替える。
+                     */
+                    () => {
+                        setDragMode("move");
+                    });
+
+                rotateModeButton.addEventListener("click",
+                    /**
+                     * @brief ドラッグ操作を回転モードへ切り替える。
+                     */
+                    () => {
+                        setDragMode("rotate");
+                    });
             }
         }
         catch (error) {
