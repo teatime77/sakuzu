@@ -21,10 +21,6 @@ export class Plane {
      */
     tool_block : Block;
     /**
-     * @brief 数式などの文字入力を置く領域。
-     */
-    text_block : Block;
-    /**
      * @brief Canvasを置く領域。
      */
     canvas_block : Block;
@@ -222,11 +218,6 @@ export class Plane {
             children : tool_buttons,
         });
 
-        this.text_block = $flex({
-            id : env.domId("text-block"),
-            children : [],
-        });
-
         this.canvas_block = $block({
             width:"960px",
             height:"480px",
@@ -262,7 +253,6 @@ export class Plane {
      * @brief 作図画面の属性・文字などの表示領域を空にする。
      */
     clearPlane(){
-        this.text_block.div.innerHTML = "";
         this.narration_box.div.innerHTML = "";
     }
 }

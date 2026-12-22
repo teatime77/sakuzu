@@ -6,20 +6,18 @@ import type { Env } from "./env";
 import { msg, PlayMode, unique, Vec2 } from "@i18n";
 import type { UI } from "@layout";
 import { bgColor, fgColor } from "@layout";
-import { Angle, DimensionLine, LengthSymbol } from "./dimension_symbol";
+import { Angle, LengthSymbol } from "./dimension_symbol";
 import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "./display_settings";
 import { LineKind, ShapeMode } from "./enums";
 import { Motion } from "./geometry";
 import { linear } from "./geometry_math";
 import type { MathEntity } from "./json";
-import { TextBlock } from "./json";
 import type { Operation } from "./operation";
 import { ClickShape } from "./operation";
 import type { RelationLog } from "./relation_history";
 import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
 import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
-import { removeDiv } from "./text_block";
 import { SelectionTool, StatementBuilder } from "./tool";
 
 /**
@@ -201,15 +199,6 @@ export class View extends AbstractCanvas {
     max! : Vec2;
 
     /**
-     * @brief 文字描画の基準寸法。
-     */
-    textBase : Vec2;
-    /**
-     * @brief 文字描画の縦方向の基準寸法。
-     */
-    textBaseY : number;
-
-    /**
      * @brief 次のフレームで再描画する必要がある状態。
      */
     dirty : boolean = false;
@@ -252,9 +241,6 @@ export class View extends AbstractCanvas {
 
         this.setMinMax(new Vec2(min_x, min_y), new Vec2(max_x,  max_y));
 
-        this.textBaseY = max_y - 0.1 * span_y;
-        this.textBase = new Vec2(min_x + 0.05 * span_x, this.textBaseY);
-
         env.view = this;
 
         this.resizeCanvas();
@@ -272,8 +258,6 @@ export class View extends AbstractCanvas {
              */
             x => x.hide());
 
-        removeDiv(this.env);
-
         this.env.entity.Widget__maxId = 1;
         this.env.idMap.clear();
 
@@ -285,14 +269,12 @@ export class View extends AbstractCanvas {
         this.env.tempPoints = [];
         this.env.capturedShape = undefined;
         this.env.usedReasons.clear();
-        this.env.textBlockEvent.clear();
         this.env.property.ShapesProperty__one = undefined;
         this.env.usedPropertyNames.clear();
         this.env.plane.property_block.clear();
         this.env.theorem.startOperationIndex = undefined;
         this.env.theorem.conclusionShapes.clear();
         this.dirty = true;
-        this.textBase.y = this.textBaseY;
 
         this.env.plane!.clearPlane();
         clearShapeList(this.env);
@@ -784,24 +766,16 @@ export class View extends AbstractCanvas {
 
         this.setMinMax(new Vec2(min_x, min_y), new Vec2(max_x, max_y));
 
-        this.allRealShapes().forEach(
-            /**
-             * @brief 各要素へ表示・状態の更新を適用する。
-             * @param x X成分または演算の入力値。
-             */
-            x => x.updateCaption());
-
         this.env.view!.dirty = true;
     }
 
     /**
-     * @brief 表示領域に合わせてCanvas寸法と文字位置を更新する。
+     * @brief 表示領域に合わせてCanvas寸法を更新する。
      */
     resizeCanvas() : void {
         this.canvas.width  = this.canvas.clientWidth;
         this.canvas.height = this.canvas.clientHeight;
 
-        this.updateTextBlockPositions();
         this.dirty = true;
 
         msg(`resize: w:${this.canvas.width} h:${this.canvas.height} max:${this.max}`);
@@ -958,41 +932,6 @@ export class View extends AbstractCanvas {
 
             recalc(shape, this.changed);
         }
-    }
-
-    /**
-     * @brief 名称・寸法・独立文字の位置を表示範囲へ合わせ直す。
-     */
-    updateTextBlockPositions(){
-        const shapes = this.allShapes();
-
-        const parents = shapes.filter(
-            /**
-             * @brief 条件を満たす要素を残す。
-             * @param x X成分または演算の入力値。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            x => (x instanceof Point || x instanceof DimensionLine) && x.caption != undefined) as (Point | DimensionLine)[];
-        parents.forEach(
-            /**
-             * @brief 各要素へ表示・状態の更新を適用する。
-             * @param x X成分または演算の入力値。
-             */
-            x => x.updateCaption());
-
-        const text_blocks = this.shapes.filter(
-            /**
-             * @brief 条件を満たす要素を残す。
-             * @param x X成分または演算の入力値。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            x => x instanceof TextBlock) as TextBlock[];
-        text_blocks.forEach(
-            /**
-             * @brief 各要素へ表示・状態の更新を適用する。
-             * @param x X成分または演算の入力値。
-             */
-            x => x.updateTextPosition());
     }
 
     /**

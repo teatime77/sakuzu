@@ -4,13 +4,10 @@
  */
 import type { Env } from "./env";
 import type { Vec2 } from "@i18n";
-import { MyError, Reading, TT, assert } from "@i18n";
-import type { App } from "@parser";
-import { parseMath } from "@parser";
+import { assert, MyError, Reading, TT } from "@i18n";
 import type { LengthSymbol } from "./dimension_symbol";
 import { Angle, Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
-import type { MathEntity, TextBlock } from "./json";
-import { makeEquationTextBlock } from "./json";
+import type { MathEntity } from "./json";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
 import type { AbstractLine, Point, Shape } from "./shape";
 import { lastShape, LineByPoints } from "./shape";
@@ -20,11 +17,6 @@ import { Statement } from "./statement";
  * @brief 作図要素への制約を表す。
  */
 export abstract class Constraint extends Statement {
-    /**
-     * @brief 数式または文章を表示する文字要素。
-     */
-    textBlock : TextBlock | undefined;
-
     /**
      * @brief 作図要素への制約を初期化する。
      * @param env 状態と表示を所有する作図環境。
@@ -36,17 +28,6 @@ export abstract class Constraint extends Statement {
          */
         shapes : MathEntity[]}){
         super(env, obj);
-    }
-
-    /**
-     * @brief この要素と構成要素を指定配列へ追加する。
-     * @param shapes 構成要素を追加する出力配列。
-     */
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        if(this.textBlock != undefined){
-            shapes.push(this.textBlock);
-        }
     }
 
     /**
@@ -231,13 +212,9 @@ export class LengthEqualityConstraint extends Constraint {
 
 /**
  * @brief 等角関係を登録する制約を表す。
- * @details 登録上の等角関係と角印をそろえる。座標を連立して角度を数値的に一致させる制約ではない。両角に名前がある場合だけ対応する等式表示も作る。
+ * @details 登録上の等角関係と角印をそろえる。座標を連立して角度を数値的に一致させる制約ではない。
  */
 export class AngleEqualityConstraint extends Constraint {
-    /**
-     * @brief 図形に対応する等式の数式木。
-     */
-    equation : App | undefined;
     /**
      * @brief 共通辺の二等分位置へ自動調整する対象の点。
      */
@@ -280,23 +257,7 @@ export class AngleEqualityConstraint extends Constraint {
             this.initBisectorConstraint(angles[0], angles[1]);
         }
 
-        if(angles.every(
-            /**
-             * @brief すべての要素に要求する条件を判定する。
-             * @param x X成分または演算の入力値。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            x => x.name != "")){
-            assert(angles.length == 2);
-            const text = `${angles[0].name} == ${angles[1].name}`;
-            this.equation = parseMath(text) as App;
-
-            this.textBlock = makeEquationTextBlock(env, this, this.equation);
-        }
-        else{
-
-            Angle__setEqualAngleMarks(env, angles);
-        }
+        Angle__setEqualAngleMarks(env, angles);
 
         this.calc();
     }

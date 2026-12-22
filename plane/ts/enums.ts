@@ -74,40 +74,6 @@ export enum TriangleCongruenceReason {
 };
 
 /**
- * @brief 図形由来の等式を作る理由を表す。
- */
-export enum ShapeEquationReason {
-    /**
-     * @brief 未指定または通常の状態。
-     */
-    none = 50,
-    /**
-     * @brief 角の和がπとなる等式。
-     */
-    sum_of_angles_is_pi,
-    /**
-     * @brief 二組の角の和が等しい。
-     */
-    sum_of_angles_is_equal,
-    /**
-     * @brief 二組の長さの和が等しい。
-     */
-    sum_of_lengths_is_equal,
-    /**
-     * @brief 三角形の内角の和がπ。
-     */
-    sum_of_interior_angles_of_triangle_is_pi,
-    /**
-     * @brief 四角形の内角の和が2π。
-     */
-    sum_of_interior_angles_of_quadrilateral_is_2pi,
-    /**
-     * @brief 外角と他の二内角の和の等式。
-     */
-    exterior_angle_theorem,
-}
-
-/**
  * @brief 等長を認める理由を表す。
  */
 export enum LengthEqualityReason {

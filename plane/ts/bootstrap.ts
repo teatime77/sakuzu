@@ -7,8 +7,6 @@ import { msg } from "@i18n";
 import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
 import { isAngle } from "./dimension_symbol";
-import { setTextBlockServices } from "./json";
-import { ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
 import { makeCanvas } from "./plane_ui";
 import { initPlay } from "./playback_context";
@@ -17,8 +15,7 @@ import { setPropertyServices } from "./property_context";
 import { setRelationTypes } from "./relations";
 import { makeSelectionDlg } from "./selection_dialog";
 import { isTriangle } from "./shape";
-import { getEquationOfTextBlock, getTextOfTextBlock, makeCssClass, setCaptionEvent } from "./text_block";
-import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isShapeEquationBuilder } from "./tool";
+import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog } from "./tool";
 import { setToolActions } from "./tool_context";
 import { View } from "./view";
 
@@ -29,11 +26,9 @@ import { View } from "./view";
  */
 export function initializePlaneServices(): void {
     initializeToolCatalog();
-    setTextBlockServices({ setCaptionEvent, getEquationOfTextBlock, getTextOfTextBlock });
     setPropertyServices({ showProperty });
     setToolActions({ setToolByShape: Builder__setToolByShape });
     setRelationTypes({ isTriangle, isAngle });
-    makeCssClass();
 }
 
 /**
@@ -146,8 +141,6 @@ export function viewEvent(env: Env, view : View){
             return;
         }
 
-        await env.textBlockEvent.keyDown(ev);
-
         if (ev.key === "Escape") {
             msg("Escape key pressed!");
             const closed = env.closeDialog();
@@ -156,13 +149,6 @@ export function viewEvent(env: Env, view : View){
             }
 
             await Builder__builderResetTool(env, view);
-        }
-        else if(ev.key == "Enter"){
-            if( isShapeEquationBuilder(env.tool.Builder__tool)){
-
-                view.addOperation(new ToolFinish(env, env.tool.Builder__toolName!));
-                await env.tool.Builder__tool.finish(view);
-            }
         }
     }, { signal: view.eventSignal });
 

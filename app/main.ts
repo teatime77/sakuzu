@@ -6,10 +6,8 @@ import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
 import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
-import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
-import "katex/dist/katex.min.css";
 import "./plane.css";
 
 /**
@@ -61,19 +59,9 @@ async function start(): Promise<void> {
     plane.theorem_list_button.click = async () => {
         await drawings.showForPopup();
     };
-    const lessons = new LessonBrowser(env, reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
     const controls = $flex({
         children: [
-            $button({
-                text: "教材グラフ",
-                /**
-                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                 */
-                click: async () => {
-                    lessons.show();
-                }
-            }),
             $button({
                 text: "Open JSON",
                 /**
@@ -157,10 +145,7 @@ async function start(): Promise<void> {
                 columns: "80px 960px 44px 300px",
                 children: [
                     plane.tool_block,
-                    $grid({
-                        rows: "480px 240px",
-                        children: [plane.canvas_block, plane.text_block]
-                    }),
+                    plane.canvas_block,
                     plane.shapes_block,
                     plane.property_block
                 ]
@@ -225,7 +210,6 @@ async function start(): Promise<void> {
             Layout.dispose();
         }, { once: true });
     document.documentElement.dataset.sakuzuReady = "true";
-    await lessons.load();
 }
 
 void start().catch(reportError);

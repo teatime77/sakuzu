@@ -4,21 +4,20 @@
  */
 import type { Env } from "./env";
 import { appMode, AppMode, assert, msg, MyError, range, TT, unique, urlBase, Vec2 } from "@i18n";
-import type { CheckBox, Grid, InputColor, InputNumber, InputText, RadioButton, SelectionList, TextArea, UI } from "@layout";
-import { $checkbox, $dialog, $grid, $input_color, $input_number, $input_text, $label, $latex, $radio, $selection, $textarea, bgColor, fgColor, Layout } from "@layout";
-import { App, Term } from "@parser";
+import type { CheckBox, Grid, InputColor, InputNumber, InputText, RadioButton, SelectionList, UI } from "@layout";
+import { $checkbox, $dialog, $grid, $input_color, $input_number, $input_text, $label, $radio, $selection, bgColor, fgColor, Layout } from "@layout";
 import { reasonMsg } from "./deduction/reasons";
 import type { Angle } from "./dimension_symbol";
 import { isAngle } from "./dimension_symbol";
 import { Angle__numMarks } from "./display_settings";
 import { Motion } from "./geometry";
 import type { MathEntity, Widget } from "./json";
-import { isMathEntity, isTextBlock, isWidget, TextBlock } from "./json";
+import { isMathEntity, isWidget } from "./json";
 import { isPropertySetting, PropertySetting } from "./operation";
-import { movePointerAndHighlight, movePointerToElement, typeIntoInput } from "./playback_context";
+import { movePointerAndHighlight } from "./playback_context";
 import { setProperty } from "./property_context";
 import { waitForClick } from "./selection_dialog";
-import type { AbstractLine, Shape } from "./shape";
+import type { AbstractLine } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { isMotionBuilder } from "./tool";
 /**
@@ -76,54 +75,6 @@ export abstract class Property {
      * @return 取得・生成したDOM部品と配置の共通部分。
      */
     abstract ui() : UI;
-}
-
-/**
- * @brief 文章属性の入力を表す。
- */
-export class TextAreaProperty extends Property {
-    /**
-     * @brief 複数行の文章を入力する要素。
-     */
-    textArea : TextArea;
-
-    /**
-     * @brief 文章属性の入力を初期化する。
-     * @param widgets 属性をまとめて変更する対象。
-     * @param name 対象の名前。
-     * @param value 設定または比較する値。
-     */
-    constructor(widgets : Widget[], name : string, value : string){
-        super(widgets, name);
-        this.textArea = $textarea({
-            id   : this.env.domId("text-block-text-area"),
-            cols : 20,
-            rows : name == "mathText" ? 6 : 10,
-            value : value,
-            /**
-             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            change : async (ev : Event)=>{
-                this.setValue(this.textArea.getValue());
-                for(const widget of this.widgets){
-
-                    if(widget instanceof TextBlock && !widget.isTex){
-
-                        widget.div.innerText = this.textArea.getValue();
-                    }
-                }
-            }
-        });
-    }
-
-    /**
-     * @brief 属性編集に使用する部品を取得する。
-     * @return 取得・生成したDOM部品と配置の共通部分。
-     */
-    ui() : UI {
-        return this.textArea;
-    }
 }
 
 /**
@@ -580,18 +531,6 @@ export function makeConstantProperty(grid : Grid, nest : number, name : string, 
 }
 
 /**
- * @brief 数式の属性値をTeXとして表示する。
- * @param grid 配置先のグリッド。
- * @param nest 診断表示の階層の深さ。
- * @param name 対象の名前。
- * @param text 表示・解析・読み上げに使う文字列。
- */
-export function makeTexProperty(grid : Grid, nest : number, name : string, text : string){
-    grid.addChild($label({ text : name }));
-    grid.addChild($latex({ text : text }));
-}
-
-/**
  * @brief 属性一覧へ見出しを追加する。
  * @param grid 配置先のグリッド。
  * @param nest 診断表示の階層の深さ。
@@ -630,7 +569,6 @@ export const lineKindImgNames = [ "line", "half_line_1", "half_line_2", "line_se
 export const propertySettingText = new Map<string, string>([
     [ "angleMark", TT("Set the angle mark.")],
     [ "lineKind" , TT("Set the line kind.")],
-    [ "name"     , TT("Set the name.")],
 ])
 
 /**
@@ -694,7 +632,7 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
         }
 
         if(appMode == AppMode.play){
-            if(![ "name", "reason", "selectedShapes", "auxiliaryShapes" ].includes(property_name)){
+            if(![ "reason", "selectedShapes", "auxiliaryShapes" ].includes(property_name)){
                 continue;
             }
         }
@@ -705,13 +643,9 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
             continue;
         }
 
-        let property : InputProperty | TextAreaProperty | SelectProperty | ImgSelectionProperty | ShapesProperty;
+        let property : InputProperty | SelectProperty | ImgSelectionProperty | ShapesProperty;
 
-        if(name == "mathText" || name == "text" &&  isTextBlock(widget)){
-
-            property = new TextAreaProperty(widgets, name, value as string);
-        }
-        else if(name == "angleMark"){
+        if(name == "angleMark"){
 
             const angles = widgets.filter(
                 /**
@@ -735,32 +669,6 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
 
             const text = reasonMsg(value);
             makeConstantProperty(grid, nest + 1, name, text);
-            continue;
-        }
-        else if(name == "equation"){
-            assert(value instanceof App);
-            makeTexProperty(grid, nest + 1, name, (value as App).tex());
-            continue;
-        }
-        else if(name == "terms"){
-            assert(Array.isArray(value));
-            const terms = value as Term[];
-            assert(terms.every(
-                /**
-                 * @brief すべての要素に要求する条件を判定する。
-                 * @param x X成分または演算の入力値。
-                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                 */
-                x => x instanceof Term));
-
-            const text = terms.map(
-                /**
-                 * @brief 各要素を出力用の値へ変換する。
-                 * @param x X成分または演算の入力値。
-                 * @return 取得・生成した文字列。
-                 */
-                x => x.tex()).join("\\quad , \\quad");
-            makeTexProperty(grid, nest + 1, name, text);
             continue;
         }
         else if(name == "selectedShapes" || name == "auxiliaryShapes"){
@@ -855,7 +763,7 @@ export function showProperty(env: Env, widget : Widget | Widget[], nest : number
  * @param operation 読み込むか適用する操作。
  */
 export async function showPropertyDlg(env: Env, widget : Widget, operation :PropertySetting | undefined) : Promise<void>{
-    const basic_names = [ "name", "lineKind", "angleMark"  ]
+    const basic_names = [ "lineKind", "angleMark" ];
     const names = widget.getProperties().filter(
         /**
          * @brief 条件を満たす要素を残す。
@@ -877,13 +785,9 @@ export async function showPropertyDlg(env: Env, widget : Widget, operation :Prop
             continue;
         }
 
-        let property : InputProperty | TextAreaProperty | SelectProperty | ImgSelectionProperty | ShapesProperty;
+        let property : InputProperty | SelectProperty | ImgSelectionProperty | ShapesProperty;
 
         switch(name){
-        case "name":
-            property = new StringProperty([widget], name, value);
-            break;
-
         case "lineKind":
             property = new ImgSelectionProperty([widget], name, value, lineKindImgNames);
             break;
@@ -965,15 +869,6 @@ export async function showPropertyDlg(env: Env, widget : Widget, operation :Prop
                     }
                 }
 
-                break;
-
-            case "name":{
-                    const input = (property as StringProperty).input.html() as HTMLInputElement;
-
-                    await movePointerToElement(env, input);
-                    await typeIntoInput(input, operation.value as string);
-                    (widget as Shape).setName(operation.value as string);
-                }
                 break;
 
             default:

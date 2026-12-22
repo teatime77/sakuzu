@@ -5,7 +5,6 @@
 import { cancelSpeech, PlayMode, setPlayMode as setSpeechPlayMode, Speech, Vec2 } from "@i18n";
 import type { Dialog, Grid } from "@layout";
 import type { MathEntity, Widget } from "./json";
-import { TextBlockEvent } from "./json";
 import type { PlayBack } from "./playback";
 import type { Plane } from "./plane_ui";
 import type { ShapesProperty } from "./property";
@@ -62,10 +61,6 @@ export class Env {
      * @brief この画面で使った理由の集合。
      */
     readonly usedReasons = new Set<number>();
-    /**
-     * @brief 数式の選択・直接操作の状態。
-     */
-    readonly textBlockEvent = new TextBlockEvent(this);
     /**
      * @brief 理由の種類ごとに再利用する選択ダイアログ。
      */

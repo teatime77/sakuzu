@@ -3,44 +3,30 @@
  * @brief 入力途中の作図状態を保持し、クリック・ドラッグから図形・制約・推論を生成する。
  */
 import type { Env } from "./env";
-import { simplify } from "@algebra";
-import { last, msg, MyError, permutation, TT, Vec2 } from "@i18n";
+import { last, msg, MyError, TT, Vec2 } from "@i18n";
 import { fgColor, Grid } from "@layout";
-import type { App } from "@parser";
-import { RefVar } from "@parser";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
-import { makeShapeEquation, ShapeEquation } from "./deduction/shape_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
-import { Angle, DimensionLine, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
+import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
-import { AngleEqualityReason, LengthEqualityReason, LineKind, ShapeEquationReason, ShapeMode } from "./enums";
+import { AngleEqualityReason, LengthEqualityReason, LineKind, ShapeMode } from "./enums";
 import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "./geometry";
 import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "./geometry_math";
-import type { EquationTextBlock, MathEntity } from "./json";
-import { TextBlock } from "./json";
+import type { MathEntity } from "./json";
 import { isClickShape, isToolSelection, ToolSelection } from "./operation";
 import { propertyServices } from "./property_context";
-import { addShapeSetRelations, addSupplementaryAngles, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "./relations";
+import { addShapeSetRelations, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "./relations";
 import { showMenu } from "./selection_dialog";
 import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, sortShape, Triangle } from "./shape";
 import { makeShapeButton } from "./shape_history";
 import { Statement } from "./statement";
 import { makeToolByType, setToolList } from "./tool_context";
 import type { View } from "./view";
-/**
- * @brief 対象が図形由来の等式を作るツールかどうか調べる。
- * @param obj 変換・探索・復元する値。
- * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
- */
-export function isShapeEquationBuilder(obj : any) : obj is ShapeEquationBuilder {
-    return obj instanceof ShapeEquationBuilder;
-}
-
 /**
  * @brief 対象が点の変更を記録するアニメーションツールかどうか調べる。
  * @param obj 変換・探索・復元する値。
@@ -433,13 +419,6 @@ export class SelectionTool extends Builder {
 
                 view.min = this.minSave!.sub(diff);
                 view.max = this.maxSave!.sub(diff);
-
-                view.allRealShapes().forEach(
-                    /**
-                     * @brief 各要素へ表示・状態の更新を適用する。
-                     * @param x X成分または演算の入力値。
-                     */
-                    x => x.updateCaption());
             }
             else{
 
@@ -630,15 +609,6 @@ export class PreviewSelectionTool extends SelectionTool {
         view.min = this.minSave!.sub(diff);
         view.max = this.maxSave!.sub(diff);
 
-        view.allRealShapes().forEach(
-            /**
-             * @brief 各図形のラベル位置を移動後の表示範囲へ更新する。
-             * @param x 更新対象の図形。
-             */
-            x => {
-                x.updateCaption();
-            });
-
         view.dirty = true;
     }
 
@@ -754,15 +724,6 @@ export class TheoremConclusionSelectionTool extends SelectionTool {
 
         view.min = this.minSave!.sub(diff);
         view.max = this.maxSave!.sub(diff);
-
-        view.allRealShapes().forEach(
-            /**
-             * @brief 各図形のラベル位置を移動後の表示範囲へ更新する。
-             * @param x 更新対象の図形。
-             */
-            x => {
-                x.updateCaption();
-            });
 
         view.dirty = true;
     }
@@ -918,7 +879,6 @@ export class PointBuilder extends Builder {
             if(shape != undefined){
                 new_point.setBound(shape);
             }
-            new_point.updateCaption();
 
             addShapeSetRelations(view, new_point);
 
@@ -1761,87 +1721,6 @@ export class AngleBuilder extends Builder {
 }
 
 /**
- * @brief 二点と離れ量から寸法線を作るツールを表す。
- */
-export class DimensionLineBuilder extends Builder {
-    /**
-     * @brief 基準となる端点。
-     */
-    pointA : Point | undefined;
-    /**
-     * @brief もう一方の端点。
-     */
-    pointB : Point | undefined;
-    /**
-     * @brief 入力中の寸法線。
-     */
-    dimLine : DimensionLine | undefined;
-
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.dimLine == undefined){
-            if(shape instanceof Point){
-
-                if(this.pointA == undefined){
-                    this.pointA = this.makePointOnClick(view, position, shape);
-                    this.pointA.setMode(ShapeMode.depend);
-                }
-                else{
-                    this.pointB = this.makePointOnClick(view, position, shape);
-                    this.pointB.setMode(ShapeMode.depend);
-
-                    const caption = new TextBlock(this.env, { text : "\\int \\frac{1}{2}", isTex : true, offset : Vec2.zero() });
-
-                    this.dimLine = new DimensionLine(this.env, { caption, pointA: this.pointA, pointB: this.pointB, shift : 0 });
-                }
-
-                this.env.view!.dirty = true;
-            }
-        }
-        else{
-
-            addShapeSetRelations(view, this.dimLine);
-            this.resetTool(this.dimLine);
-
-            this.pointA  = undefined;
-            this.pointB  = undefined;
-            this.dimLine = undefined;
-        }
-    }
-
-    /**
-     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        if(this.dimLine != undefined){
-
-            const normal = this.pointB!.sub(this.pointA!).rot90().unit();
-            const shift  = position.sub(this.pointB!.position).dot(normal);
-            this.dimLine.setShift( shift );
-        }
-    }
-
-    /**
-     * @brief 入力途中の図形や選択状態をプレビュー表示する。
-     * @param view 描画・入力・履歴を管理する表示。
-     */
-    drawTool(view: View): void {
-        if(this.dimLine != undefined){
-            this.dimLine.draw();
-        }
-    }
-}
-
-/**
  * @brief 線または二点に長さ記号を付けるツールを表す。
  */
 export class LengthSymbolBuilder extends LineByPointsBuilder {
@@ -1883,25 +1762,6 @@ export class LengthSymbolBuilder extends LineByPointsBuilder {
                 this.resetTool(symbol);
             }
         }
-    }
-}
-
-/**
- * @brief 文字を配置するツールを表す。
- */
-export class TextBlockBuilder extends Builder {
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        const text_block = new TextBlock(this.env, { text : "Text", isTex : false, offset : position });
-        text_block.updateTextPosition();
-
-        addShapeSetRelations(view, text_block);
-        this.resetTool(text_block);
     }
 }
 
@@ -2395,172 +2255,6 @@ export class PerpendicularConstraintBuilder extends ParallelPerpendicularLineBui
 }
 
 /**
- * @brief 二つの名前付き角の和がpiの式から補角関係を登録する。
- * @param env 状態と表示を所有する作図環境。
- * @param root 操作する数式木の根。
- */
-function checkSupplementaryAngles(env: Env, root : App){
-    if(root.isRootEq()){
-        for(const [side1, side2] of permutation(root.args)){
-            if(side1 instanceof RefVar && side1.name == "pi"){
-                if(side2.isAdd()){
-                    const add = side2 as App;
-                    if(add.args.length == 2 && add.args.every(
-                        /**
-                         * @brief すべての要素に要求する条件を判定する。
-                         * @param x X成分または演算の入力値。
-                         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                         */
-                        x => x instanceof RefVar)){
-                        const all_angles = env.view!.allRealShapes().filter(
-                            /**
-                             * @brief 条件を満たす要素を残す。
-                             * @param x X成分または演算の入力値。
-                             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                             */
-                            x => isAngle(x)) as Angle[];
-                        const refs = add.args as RefVar[];
-
-                        const angles = refs.map(
-                            /**
-                             * @brief 各要素を出力用の値へ変換する。
-                             * @param x X成分または演算の入力値。
-                             * @return 取得・生成した二線の向きと共通点で定義する角記号。
-                             */
-                            x => all_angles.find(
-                            /**
-                             * @brief 検索対象の要素が条件を満たすか調べる。
-                             * @param y Y成分または演算の入力値。
-                             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                             */
-                            y => y.name == x.name));
-                        if(angles.every(
-                            /**
-                             * @brief すべての要素に要求する条件を判定する。
-                             * @param x X成分または演算の入力値。
-                             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                             */
-                            x => x != undefined)){
-                            // msg(`check-Supplementary-Angles ${angles[0].name} ${angles[1].name}`);
-                            addSupplementaryAngles(env, angles[0], angles[1]);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * @brief 図形由来の式を簡約し、文字表示と補角の関係を更新する。
- * @param env 状態と表示を所有する作図環境。
- * @param eqText 数式文字の項選択処理。
- */
-async function simplifyEquationTextBlock(env: Env, eqText : EquationTextBlock){
-    const textBlock = eqText.textBlock;
-    const speech = env.createSpeech()
-    eqText.equation = await simplify(speech, textBlock.div, eqText.equation) as App;
-
-    textBlock.text = eqText.equation.tex();
-    textBlock.updateTextDiv();
-
-    checkSupplementaryAngles(env, eqText.equation);
-}
-
-/**
- * @brief 図形由来の等式を作るツールを表す。
- */
-export class ShapeEquationBuilder extends Builder {
-    /**
-     * @brief 成立の理由を表す列挙値。
-     */
-    reason : ShapeEquationReason = ShapeEquationReason.none;
-    /**
-     * @brief 操作・制約・履歴の対象とする作図要素。
-     */
-    shapes : Shape[] = [];
-
-    /**
-     * @brief ツールの入力状態を初期化する。
-     */
-    async init(){
-        this.reason  = await showMenu(this.env, ShapeEquationReason);
-    }
-
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape == undefined || this.shapes.includes(shape)){
-            return;
-        }
-
-        switch(this.reason){
-        case ShapeEquationReason.sum_of_angles_is_pi:
-        case ShapeEquationReason.sum_of_angles_is_equal:
-        case ShapeEquationReason.exterior_angle_theorem:
-            if(shape instanceof Angle){
-                if(shape.name == ""){
-                    msg(TT("The name of the shape is blank."))
-                    return;
-                }
-
-                this.shapes.push(shape);
-                shape.setMode(ShapeMode.depend);
-                // msg(`click eq ${this.shapes.length}`);
-
-                if(this.reason == ShapeEquationReason.exterior_angle_theorem && this.shapes.length == 3){
-                    await this.finish(view);
-                }
-            }
-            break;
-
-        case ShapeEquationReason.sum_of_lengths_is_equal:
-            throw new MyError();
-
-        case ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi:
-        case ShapeEquationReason.sum_of_interior_angles_of_quadrilateral_is_2pi:
-            if(shape instanceof Point){
-
-                this.shapes.push(shape);
-                shape.setMode(ShapeMode.depend);
-
-                const num_vertices = (this.reason == ShapeEquationReason.sum_of_interior_angles_of_triangle_is_pi ? 3 : 4);
-
-                if(this.shapes.length == num_vertices){
-                    await this.finish(view);
-                }
-            }
-            break;
-
-        default:
-            throw new MyError();
-        }
-    }
-
-    /**
-     * @brief 現在の入力から結果を生成して完了させる。
-     * @param view 描画・入力・履歴を管理する表示。
-     */
-    async finish(view : View){
-        // msg(`finish shapes ${this.shapes.length}`);
-
-        const shapeEquation = await makeShapeEquation(this.env, this.reason, this.shapes);
-        if(shapeEquation != undefined){
-            addShapeSetRelations(view, shapeEquation);
-            this.resetTool(shapeEquation);
-
-            await simplifyEquationTextBlock(this.env, shapeEquation);
-        }
-
-        this.shapes = [];
-    }
-}
-
-/**
  * @brief 点の変更を記録するアニメーションツールを表す。
  */
 export class MotionBuilder extends SelectionTool {
@@ -2684,8 +2378,6 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ EqualityConstraintBuilder , "equality_constraint", TT("equality constraint"), [ LengthEqualityConstraint, AngleEqualityConstraint ] ],
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
-    [ ShapeEquationBuilder      , "shape_equation"     , TT("shape equation")     , [ ShapeEquation ] ],
-    [ TextBlockBuilder          , "text"               , TT("text")               , [ TextBlock ] ],
 ];
 
 /**
@@ -2694,7 +2386,6 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
 const edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ RangeTool                 , "range"              , TT("range")              , [  ] ],
     [ EllipseBuilder            , "ellipse"            , TT("ellipse")            , [ Ellipse ] ],
-    [ DimensionLineBuilder      , "dimension_line"     , TT("dimension line")     , [ DimensionLine ] ],
     [ StatementBuilder          , "statement"          , TT("statement")          , [ Statement ] ],
     [ MotionBuilder             , "animation"          , TT("animation")          , [ Motion ] ],
 ];

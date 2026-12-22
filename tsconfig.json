@@ -13,11 +13,9 @@
         "paths": {
             "@plane": ["plane/ts/index.ts"],
             "@i18n": ["i18n/ts/index.ts"],
-            "@parser": ["parser/ts/index.ts"],
-            "@algebra": ["algebra/ts/index.ts"],
             "@layout": ["layout/ts/index.ts"]
         },
         "types": ["node", "vite/client"]
     },
-    "include": ["app/**/*.ts", "plane/ts/**/*.ts", "i18n/ts/**/*.ts", "parser/ts/**/*.ts", "algebra/ts/**/*.ts", "layout/ts/**/*.ts", "vite.config.ts"]
+    "include": ["app/**/*.ts", "plane/ts/**/*.ts", "i18n/ts/**/*.ts", "layout/ts/**/*.ts", "vite.config.ts"]
 }

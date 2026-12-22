@@ -6,7 +6,7 @@ import type { Env } from "./env";
 import { MyError, Reading, TT, Vec2, assert, permutation, range } from "@i18n";
 import { Angle__numMarks, Angle__outerAngleScale, NotationState } from "./display_settings";
 import { inRange, toDegree } from "./geometry_math";
-import type { MathEntity, TextBlock } from "./json";
+import type { MathEntity } from "./json";
 import { Mylist, angleKey, getCommonLineOfPoints, getCommonPointOfLines } from "./relations";
 import type { AbstractLine, ArcByRadius, CircleByRadius, Point } from "./shape";
 import { Shape, pairKey } from "./shape";
@@ -112,15 +112,6 @@ export class Angle extends Shape {
     }
 
     /**
-     * @brief 名称を更新し、付随する文字表示へ反映する。
-     * @param name 対象の名前。
-     */
-    setName(name : string){
-        super.setName(name);
-        this.setCaptionPosition();
-    }
-
-    /**
      * @brief 角記号の印の種類を変更する。
      * @param angle_mark 角印の種類。
      */
@@ -216,8 +207,6 @@ export class Angle extends Shape {
              * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
              */
             x => x instanceof Angle && this.intersection == x.intersection && (this.commonLineAA(x) || this.commonLineBB(x)) );
-
-        this.setCaptionPosition();
     }
 
     /**
@@ -249,36 +238,6 @@ export class Angle extends Shape {
                 this.env.view!.drawArc(this, center, radius, start, end);
             }
         }
-    }
-
-    /**
-     * @brief 角の向きに合わせて名称表示の位置を設定する。
-     */
-    setCaptionPosition(){
-        if(this.caption == undefined){
-            return;
-        }
-
-        let [start, end] = this.startEndAngle();
-        if(start > end){
-            end += 2 * Math.PI;
-        }
-        const mid_angle = (start + end) / 2;
-        const center = this.intersection.position;
-
-        const radius = this.env.angleRadius! * 2 + this.radiusPlus();
-
-        const dx = radius * Math.cos(mid_angle);
-        const dy = radius * Math.sin(mid_angle);
-        const caption_center = center.add(new Vec2(dx, dy));
-        const caption_center_pix = this.env.view!.toPixPosition(caption_center);
-
-        const rect = this.caption.div.getBoundingClientRect();
-        const x = caption_center_pix.x - 0.5 * rect.width;
-        const y = caption_center_pix.y - 0.5 * rect.height;
-
-        this.caption.div.style.left = `${x}px`;
-        this.caption.div.style.top  = `${y}px`;
     }
 
     /**
@@ -332,160 +291,6 @@ export class Angle extends Shape {
      */
     commonLineBB(angle : Angle) : boolean {
         return this.lineB == angle.lineB && this.directionB == angle.directionB;
-    }
-}
-
-/**
- * @brief 基準線から離して表示する寸法線を表す。
- */
-export class DimensionLine extends Shape {
-    /**
-     * @brief 基準となる端点。
-     */
-    pointA : Point;
-    /**
-     * @brief もう一方の端点。
-     */
-    pointB : Point;
-    /**
-     * @brief 寸法線を基準線から離す量。
-     */
-    shift  : number;
-
-    /**
-     * @brief 基準線に垂直な単位方向。
-     */
-    normal! : Vec2;
-    /**
-     * @brief 寸法線の離れ量を表すベクトル。
-     */
-    shiftVec! : Vec2;
-    /**
-     * @brief 中心点または中央の座標。
-     */
-    center! : Vec2;
-    /**
-     * @brief 表示・解析・読み上げに使う文字列。
-     */
-    text : string = "";
-
-    /**
-     * @brief 基準線から離して表示する寸法線を初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param obj 変換・探索・復元する値。
-     */
-    constructor(env: Env, obj : {
-        /**
-         * @brief 図形名や値を表示する文字要素。
-         */
-        caption : TextBlock,
-        /**
-         * @brief 基準となる端点。
-         */
-        pointA : Point,
-        /**
-         * @brief もう一方の端点。
-         */
-        pointB : Point,
-        /**
-         * @brief 寸法線を基準線から離す量。
-         */
-        shift : number }){
-        super(env, obj);
-        this.pointA    = obj.pointA;
-        this.pointB    = obj.pointB;
-        this.shift     = obj.shift;
-
-        this.calc();
-    }
-
-
-    /**
-     * @brief 寸法線の離れ量を更新して配置を計算し直す。
-     * @param shift 基準線から寸法線を離す量。
-     */
-    setShift(shift : number){
-        this.shift = shift;
-        this.calc();
-        this.env.view!.dirty = true;
-    }
-
-    /**
-     * @brief 属性画面へ公開するプロパティ名を列挙する。
-     * @return 取得・生成した文字列の配列。
-     */
-    getProperties(){
-        return super.getProperties().concat([
-            "text"
-        ])
-    }
-
-    /**
-     * @brief 再計算で先に評価する依存先の要素を列挙する。
-     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
-     */
-    dependencies() : MathEntity[] {
-        return [ this.pointA, this.pointB ];
-    }
-
-    /**
-     * @brief 保持する入力から計算値を更新する。
-     */
-    calc(){
-        const A = this.pointA.position;
-        const B = this.pointB.position;
-        const AB = B.sub(A);
-
-        this.normal = AB.rot90().unit();
-        this.shiftVec = this.normal.mul(this.shift);
-        this.center = A.add(B).mul(0.5).add(this.shiftVec);
-
-        this.updateCaption();
-    }
-
-    /**
-     * @brief 図形の現在位置に合わせて付随する名称・寸法文字を移動する。
-     */
-    updateCaption(){
-        const [text_width, text_height] = this.caption!.getSize();
-        const x = this.center.x - this.env.view!.fromXPixScale(0.5 * text_width);
-        const y = this.center.y + this.env.view!.fromYPixScale(0.5 * text_height);
-
-        this.caption!.setTextPosition(x, y);
-    }
-
-    /**
-     * @brief 現在の形状と表示属性に従って描画する。
-     */
-    draw() : void {
-        if(this.caption == undefined){
-            throw new MyError();
-        }
-
-        const A = this.pointA.position;
-        const B = this.pointB.position;
-        const AB = B.sub(A);
-
-        const A_shift = A.add(this.shiftVec);
-        const B_shift = B.add(this.shiftVec);
-
-        const shift_pix_len = this.env.view!.toXPixScale(Math.abs(this.shift));
-        const ratio = (shift_pix_len + 5) / shift_pix_len;
-        const shift_plus = this.shiftVec.mul(ratio);
-        const A_shift_plus = A.add(shift_plus);
-        const B_shift_plus = B.add(shift_plus);
-
-        const A_shift_inside = A_shift.add(AB.mul( 1/3));
-        const B_shift_inside = B_shift.add(AB.mul(-1/3));
-
-        const degree = toDegree( Math.atan2(-AB.y, AB.x) );
-        this.caption.setRotation(degree);
-
-        this.env.view!.drawLine(this, A, A_shift_plus);
-        this.env.view!.drawLine(this, B, B_shift_plus);
-
-        this.env.view!.drawLine(this, A_shift, A_shift_inside);
-        this.env.view!.drawLine(this, B_shift, B_shift_inside);
     }
 }
 
@@ -762,24 +567,6 @@ export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
          * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
          */
         x => isAngle(x)));
-
-    const named_angle = angles.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.name != "");
-    if(named_angle != undefined){
-        for(const angle of angles){
-            if(angle != named_angle){
-                angle.setAngleMark(NotationState.Angle__DefaultAngleMark);
-                angle.setName(named_angle.name);
-            }
-        }
-
-        return;
-    }
 
     for(const [angle1, angle2] of permutation([angles[0], angles[1]])){
         if(angle1.intersection == angle2.intersection){

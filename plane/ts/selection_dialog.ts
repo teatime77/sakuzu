@@ -7,7 +7,7 @@ import { assert, MyError, TT } from "@i18n";
 import type { UI } from "@layout";
 import { $dialog, $grid, $img, $label } from "@layout";
 import { enumToImgName } from "./deduction/reasons";
-import { AngleEqualityReason, LengthEqualityReason, ShapeEquationReason } from "./enums";
+import { AngleEqualityReason, LengthEqualityReason } from "./enums";
 import { EnumSelection, isEnumSelection } from "./operation";
 import { movePointerAndHighlight } from "./playback_context";
 import type { menuDialogType } from "./statement";
@@ -17,10 +17,9 @@ import type { menuDialogType } from "./statement";
  * @param env 状態と表示を所有する作図環境。
  */
 export async function makeSelectionDlg(env: Env){
-    const data : [string, string, (typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeEquationReason)][] = [
+    const data : [string, string, (typeof LengthEqualityReason | typeof AngleEqualityReason)][] = [
         [ TT("Reason for length equality"), "length-equality-reason", LengthEqualityReason ],
         [ TT("Reason for angle equality" ), "angle-equality-reason" , AngleEqualityReason ],
-        [ TT("Equation derived from shapes" ), "shape-equation-reason"       , ShapeEquationReason ],
     ];
 
     const titles = data.map(

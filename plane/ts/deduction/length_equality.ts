@@ -35,11 +35,7 @@ export class LengthEquality extends Statement {
         /**
          * @brief 操作・制約・履歴の対象とする作図要素。
          */
-        shapes : MathEntity[],
-        /**
-         * @brief 数式として表示する文字列。
-         */
-        mathText? : string }){
+        shapes : MathEntity[] }){
         super(env, obj);
 
         LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);

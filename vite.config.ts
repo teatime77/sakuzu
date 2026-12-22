@@ -22,8 +22,6 @@ export default defineConfig({
         alias: {
             "@plane": path.resolve(root, "plane/ts"),
             "@i18n": path.resolve(root, "i18n/ts"),
-            "@parser": path.resolve(root, "parser/ts"),
-            "@algebra": path.resolve(root, "algebra/ts"),
             "@layout": path.resolve(root, "layout/ts")
         }
     },

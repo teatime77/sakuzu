@@ -7,7 +7,6 @@ import { assert, MyError, Vec2, msg, $div, AbstractUI, pixUI, initGrid, setMinSi
 
 import type { AbstractUIAttr, IGrid } from "@i18n";
 
-import { renderKatexSub } from "@parser";
 
 import { setImgFile } from "./layout_util";
 
@@ -383,7 +382,7 @@ export abstract class UI extends AbstractUI {
 
             let size : Vec2;
             
-            if(this instanceof AbstractText && !(this instanceof LaTeXBox)){
+            if(this instanceof AbstractText){
                 size = this.getTextSize();
             }
             else{
@@ -665,66 +664,6 @@ export class TextBox extends TextDiv {
      */
     clearText(){
         this.setText("");
-    }
-}
-
-/**
- * @brief TeXを描画する文字部品を表す。
- */
-export class LaTeXBox extends TextDiv {
-    /**
-     * @brief クリック時に呼ぶ処理。
-     */
-    click? : MouseEventCallback;
-
-    /**
-     * @brief TeXを描画する文字部品を初期化する。
-     * @param data 渡す初期値または処理対象の値。
-     */
-    constructor(data : Attr & {
-        /**
-         * @brief 表示・解析・読み上げに使う文字列。
-         */
-        text : string,
-        /**
-         * @brief クリック時に呼ぶ処理。
-         */
-        click? : MouseEventCallback }){
-        super(data);
-        this.div.innerHTML = data.text;
-        this.click = data.click;
-
-        this.div.addEventListener("click",
-            /**
-             * @brief clickイベントを受け取り、対応する状態・表示を更新する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            async (ev:MouseEvent)=>{
-            if(this.click != undefined){
-                await this.click(ev);
-            }
-        });
-    }
-
-    /**
-     * @brief 保持する属性をDOMのスタイルへ反映する。
-     * @return 取得・生成したDOM部品と配置の共通部分。
-     */
-    setStyle() : UI {
-        super.setStyle();
-
-        renderKatexSub(this.div, this.text);
-
-        return this;
-    }
-
-    /**
-     * @brief 部品へ文字列を設定する。
-     * @param text 表示・解析・読み上げに使う文字列。
-     */
-    setText(text : string){
-        super.setText(text);
-        renderKatexSub(this.div, this.text);
     }
 }
 
@@ -2343,23 +2282,6 @@ export function $textbox(data : Attr & {
      */
     text : string }) : TextBox {
     return new TextBox(data).setStyle() as TextBox;
-}
-
-/**
- * @brief 指定IDに対応するDOM要素を取得する。
- * @param data 渡す初期値または処理対象の値。
- * @return 取得・生成したTeXを描画する文字部品。
- */
-export function $latex(data : Attr & {
-    /**
-     * @brief 表示・解析・読み上げに使う文字列。
-     */
-    text : string,
-    /**
-     * @brief クリック時に呼ぶ処理。
-     */
-    click? : MouseEventCallback }) : LaTeXBox {
-    return new LaTeXBox(data).setStyle() as LaTeXBox;
 }
 
 /**

@@ -5,13 +5,10 @@
 import type { Env } from "./env";
 import { Sys } from "./env";
 import type { AbstractSpeech, Reading } from "@i18n";
-import { assert, isEdge, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
-import { makeNodeTextByApp, parseMath, showFlow } from "@parser";
-import { isShapeEquation } from "./deduction/shape_equation";
+import { assert, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
 import { ShapeMode } from "./enums";
 import { isMotion } from "./geometry";
 import type { MathEntity } from "./json";
-import { isTextBlock } from "./json";
 import type { Operation } from "./operation";
 import { ClickShape, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
@@ -154,7 +151,6 @@ export class PlayBack {
         const speech = silent ? undefined : this.env.createSpeech();
 
         let new_shapes : MathEntity[] = view.shapes.slice();
-        const named_all_shape_map = new Map<string, Shape>();
 
         while(!this.done()){
             if(this.env.getPlayMode() == PlayMode.stop){
@@ -177,10 +173,7 @@ export class PlayBack {
                 let shape : Shape | undefined;
                 if(operation.shapeId != undefined){
                     shape = this.env.idMap.get(operation.shapeId) as Shape;
-                    if( isTextBlock(shape)){
-                        shape = undefined;
-                    }
-                    else if( isShape(shape)){
+                    if( isShape(shape)){
                     }
                     else{
                         msg(`no shape: ${operation.shapeId}`)
@@ -245,21 +238,6 @@ export class PlayBack {
                         x => x.show());
                     new_shapes = unique(new_shapes.concat(sub_shapes));
 
-                    const named_sub_shapes = sub_shapes.filter(
-                        /**
-                         * @brief 条件を満たす要素を残す。
-                         * @param x X成分または演算の入力値。
-                         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                         */
-                        x => isShape(x) && x.name != "") as Shape[];
-                    named_sub_shapes.forEach(
-                        /**
-                         * @brief 各要素へ表示・状態の更新を適用する。
-                         * @param x X成分または演算の入力値。
-                         * @return 取得・生成したキーと値の対応。
-                         */
-                        x => named_all_shape_map.set(x.name, x));
-
                     // shape.allShapes().forEach(x => x.show());
 
                     shape.setRelations();
@@ -268,7 +246,7 @@ export class PlayBack {
                         continue;
                     }
 
-                    await playShape(this.env, speech!, new_shapes, named_all_shape_map, shape);
+                    await playShape(this.env, speech!, new_shapes, shape);
                 }
 
                 start_shape_idx = view.shapes.length;
@@ -303,21 +281,18 @@ export class PlayBack {
 }
 
 /**
- * @brief 生成要素の属性を表示し、種類ごとの説明・数式・アニメーションを再生する。
+ * @brief 生成要素の属性を表示し、種類ごとの説明・アニメーションを再生する。
  * @param env 状態と表示を所有する作図環境。
  * @param speech 説明の読み上げに使う音声。
  * @param all_shapes 探索対象となる全作図要素。
- * @param named_all_shape_map 名前と既存要素との対応。
  * @param shape 操作する作図要素。
  */
-export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], named_all_shape_map : Map<string, Shape>, shape : MathEntity){
+export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], shape : MathEntity){
     showProperty(env, shape, 0);
 
     let highlighted = new Set<Reading>();
 
-    if( isShapeEquation(shape)){
-    }
-    else if( isStatement(shape)){
+    if( isStatement(shape)){
         await shape.showReasonAndStatement(speech);
     }
     else if( isMotion(shape)){
@@ -381,39 +356,6 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
          */
         x => x.readable.highlight(false));
     speech.callback = undefined;
-
-    if( isShapeEquation(shape)){
-        const [, text] = makeNodeTextByApp(shape.equation);
-
-        const div_child = shape.textBlock.div.children[0] as HTMLElement;
-
-        if(isEdge){
-
-            await showFlow(speech, shape.equation, shape.textBlock.div, named_all_shape_map);
-        }
-        else{
-
-            div_child.style.backgroundColor = "blue";
-            await speech.speak(text);
-        }
-
-        await speech.waitEnd();
-        div_child.style.backgroundColor = "";
-    }
-    else if( isTextBlock(shape) && shape.isTex){
-        const term = parseMath(shape.text);
-
-        await showFlow(speech, term, shape.div, named_all_shape_map);
-    }
-    else if( isStatement(shape) && shape.mathText != ""){
-        const term = parseMath(shape.mathText);
-
-        if(shape.latexBox == undefined){
-            shape.latexBox = shape.makeTexUI();
-        }
-
-        await showFlow(speech, term, shape.latexBox.div, named_all_shape_map);
-    }
 
     all_shapes.forEach(
         /**

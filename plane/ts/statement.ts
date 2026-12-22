@@ -5,14 +5,10 @@
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
-import { LaTeXBox } from "@layout";
 import { reasonMsg } from "./deduction/reasons";
-import { getModeColor } from "./display_settings";
-import type { ShapeEquationReason } from "./enums";
 import { AngleEqualityReason, LengthEqualityReason, ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
 import { Shape, Triangle } from "./shape";
-import type { StatementBuilder } from "./tool";
 /**
  * @brief 対象が理由・対象・補助対象を持つ記述かどうか調べる。
  * @param obj 変換・探索・復元する値。
@@ -25,7 +21,7 @@ export function isStatement(obj : any) : obj is Statement {
 /**
  * @brief 選択ダイアログを識別する理由列挙型を表す。
  */
-export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof ShapeEquationReason;
+export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason;
 
 /**
  * @brief 理由・対象・補助対象を持つ記述を表す。
@@ -36,14 +32,6 @@ export class Statement extends Shape {
      * @brief 成立の理由を表す列挙値。
      */
     reason : number = 0;
-    /**
-     * @brief 数式として表示する文字列。
-     */
-    mathText : string = "";
-    /**
-     * @brief 数式を描画する部品。
-     */
-    latexBox? : LaTeXBox;
     /**
      * @brief 理由の説明で参照する補助対象。
      */
@@ -70,11 +58,7 @@ export class Statement extends Shape {
         /**
          * @brief 理由の説明で参照する補助対象。
          */
-        auxiliaryShapes? : MathEntity[],
-        /**
-         * @brief 数式として表示する文字列。
-         */
-        mathText? : string }){
+        auxiliaryShapes? : MathEntity[] }){
         super(env, obj);
         this.selectedShapes = obj.shapes;
 
@@ -84,10 +68,6 @@ export class Statement extends Shape {
 
         if(obj.auxiliaryShapes != undefined){
             this.auxiliaryShapes = obj.auxiliaryShapes;
-        }
-
-        if(obj.mathText != undefined){
-            this.mathText = obj.mathText;
         }
     }
 
@@ -105,7 +85,7 @@ export class Statement extends Shape {
      */
     getProperties(){
         return super.getProperties().concat([
-            "reason", "selectedShapes", "auxiliaryShapes", "mathText"
+            "reason", "selectedShapes", "auxiliaryShapes"
         ]);
     }
 
@@ -116,26 +96,6 @@ export class Statement extends Shape {
     reading() : Reading {
         // msg(`empty reading:${this.constructor.name}`);
         return new Reading(this, "", []);
-    }
-
-
-    /**
-     * @brief 記述の数式テキストを表示する部品を生成する。
-     * @return 取得・生成したTeXを描画する文字部品。
-     */
-    makeTexUI() : LaTeXBox {
-        return new LaTeXBox({
-            parent : this.env.plane!.text_block,
-            text : "",
-            /**
-             * @brief クリックした図形と位置を入力途中の状態へ反映する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            click : async (ev : MouseEvent)=>{
-                const position = this.env.view!.getPositionInCanvas(ev);
-                await (this.env.tool.Builder__tool as StatementBuilder).clickWithMouseEvent(ev, this.env.view!, position, this);
-            }
-        });
     }
 
     /**
@@ -154,11 +114,6 @@ export class Statement extends Shape {
      */
     setMode(mode : ShapeMode){
         super.setMode(mode);
-        if(this.latexBox != undefined){
-            const color = (mode == ShapeMode.none ? "transparent" : getModeColor(mode));
-
-            this.latexBox.setBorderColor(color);
-        }
     }
 
     /**
@@ -184,24 +139,6 @@ export class Statement extends Shape {
              * @param x X成分または演算の入力値。
              */
             x => x.draw());
-    }
-
-    /**
-     * @brief この要素に対応する表示を見える状態にする。
-     */
-    show(){
-        if(this.latexBox != undefined){
-            this.latexBox.show();
-        }
-    }
-
-    /**
-     * @brief この要素に対応する表示を隠す。
-     */
-    hide(){
-        if(this.latexBox != undefined){
-            this.latexBox.hide();
-        }
     }
 
     /**

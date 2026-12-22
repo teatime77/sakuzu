@@ -11,7 +11,7 @@ import { defaultLineWidth, getModeColor, modePointRadius, OverLineWidth } from "
 import { LineKind, ShapeMode } from "./enums";
 import { calcFootOfPerpendicular, distanceFromLine, isBetweenAngles } from "./geometry_math";
 import type { Widget } from "./json";
-import { MathEntity, TextBlock } from "./json";
+import { MathEntity } from "./json";
 import { addCenterOfCircleArcs, addEqualCircleArcs, addParallelLines, addPointOnCircleArcs, addPointOnLines, getCircleArcsByPoint, getCommonLineOfPoints, getLinesByPoint } from "./relations";
 /**
  * @brief 対象が三角形かどうか調べる。
@@ -127,10 +127,6 @@ export function Arc__getAngles(center : Point | Vec2, pointA : Point | Vec2, poi
  */
 export abstract class Shape extends MathEntity {
     /**
-     * @brief 対象の名前。
-     */
-    name      : string = "";
-    /**
      * @brief 描画または文字の色。
      */
     color     : string = fgColor;
@@ -138,10 +134,6 @@ export abstract class Shape extends MathEntity {
      * @brief 図形の線幅。単位はpx。
      */
     lineWidth : number = defaultLineWidth;
-    /**
-     * @brief 図形名や値を表示する文字要素。
-     */
-    caption   : TextBlock | undefined;
     /**
      * @brief 再計算時に適用する制約の列。
      */
@@ -159,9 +151,6 @@ export abstract class Shape extends MathEntity {
      */
     constructor(env: Env, obj : any){
         super(env, obj);
-        if(obj.name != undefined){
-            this.name = obj.name;
-        }
 
         if(obj.color != undefined){
             this.color = obj.color;
@@ -170,55 +159,6 @@ export abstract class Shape extends MathEntity {
         if(obj.lineWidth != undefined){
             this.lineWidth = obj.lineWidth;
         }
-
-        this.caption = obj.caption;
-
-        if(this.caption == undefined && this.name != ""){
-            this.caption = this.makeCaption(this);
-        }
-
-        if(this.caption != undefined){
-            this.caption.parent = this;
-            this.caption.updateTextDiv();
-        }
-    }
-
-
-    /**
-     * @brief 図形に付随する名称表示の文字要素を生成する。
-     * @param parent 所属する親要素。
-     * @return 取得・生成したDOM上の文字・数式表示。
-     */
-    makeCaption(parent : MathEntity) : TextBlock {
-        const x = this.env.view!.fromXPixScale(10);
-        const y = this.env.view!.fromYPixScale(20);
-        return new TextBlock(this.env,  { parent, text : "", isTex : false, offset : new Vec2(x, y) });
-    }
-
-    /**
-     * @brief 名称を更新し、付随する文字表示へ反映する。
-     * @param name 対象の名前。
-     */
-    setName(name : string){
-        this.name = name;
-
-        if(this.name == ""){
-
-            if(this.caption != undefined){
-                this.caption.delete(new Set<string>());
-                this.caption = undefined;
-            }
-        }
-        else{
-
-            if(this.name != "" && this.caption == undefined){
-                this.caption = this.makeCaption(this);
-            }
-
-            this.caption!.updateTextDiv();
-        }
-
-        this.env.view!.dirty = true;
     }
 
     /**
@@ -227,7 +167,7 @@ export abstract class Shape extends MathEntity {
      */
     getProperties(){
         return super.getProperties().concat([
-            "name", "color", "lineWidth", "caption"
+            "color", "lineWidth"
         ]);
     }
 
@@ -274,12 +214,6 @@ export abstract class Shape extends MathEntity {
     }
 
     /**
-     * @brief 図形の現在位置に合わせて付随する名称・寸法文字を移動するための拡張点を提供する。既定では何もしない。
-     */
-    updateCaption(){
-    }
-
-    /**
      * @brief 図形のドラッグ開始時の状態を保持するための拡張点を提供する。既定では何もしない。
      * @param position 位置を表す二次元座標。
      */
@@ -306,26 +240,7 @@ export abstract class Shape extends MathEntity {
      * @return 取得・生成した引数を含む読み上げ文。
      */
     reading() : Reading {
-        const name = (this.name != "" ? this.name : this.constructor.name);
-        return new Reading(this, token(name), []);
-    }
-
-    /**
-     * @brief この要素に対応する表示を見える状態にする。
-     */
-    show(){
-        if(this.caption != undefined){
-            this.caption.show()
-        }
-    }
-
-    /**
-     * @brief この要素に対応する表示を隠す。
-     */
-    hide(){
-        if(this.caption != undefined){
-            this.caption.hide()
-        }
+        return new Reading(this, token(this.constructor.name), []);
     }
 
     /**
@@ -338,9 +253,6 @@ export abstract class Shape extends MathEntity {
         }
 
         super.delete(deleted);
-        if(this.caption != undefined){
-            this.caption.delete(deleted);
-        }
     }
 
     /**
@@ -395,10 +307,6 @@ export class Point extends Shape {
 
         this.position = obj.position;
 
-        if(this.name != "" && this.caption == undefined){
-            this.caption = this.makeCaption(this);
-        }
-
         if(obj.bound != undefined){
             this.setBound(obj.bound);
         }
@@ -416,8 +324,6 @@ export class Point extends Shape {
      */
     setPosition(position : Vec2){
         this.position = position;
-
-        this.updateCaption();
 
         this.env.view!.changed.add(this);
         this.env.view!.dirty = true;
@@ -450,16 +356,6 @@ export class Point extends Shape {
         this.bound.adjustPosition(this, this.position);
 
         this.setRelations();
-    }
-
-    /**
-     * @brief 図形の現在位置に合わせて付随する名称・寸法文字を移動する。
-     */
-    updateCaption(){
-        if(this.caption != undefined){
-            this.caption.updateTextDiv();
-            this.caption.setTextPosition(this.position.x, this.position.y);
-        }
     }
 
     /**
