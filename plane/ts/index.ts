@@ -5,14 +5,18 @@
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
 export { reasonToDoc } from "./deduction/reasons";
+export { Angle, LengthSymbol } from "./dimension_symbol";
 export { Env, Sys } from "./env";
 export { ShapeMode } from "./enums";
 export { MathEntity, Widget } from "./json";
 export { getOperationsText, loadOperationsJSON } from "./operation";
 export { Plane } from "./plane_ui";
 export { playBack } from "./playback";
-export { initRelations } from "./relations";
+export { getPointsFromLine, initRelations } from "./relations";
+export { AbstractLine, Point, Shape } from "./shape";
 export { Statement } from "./statement";
 export { removeDiv } from "./text_block";
+export { matchTheoremShapes } from "./theorem_matching";
+export type { MatchAngle, MatchGraph, MatchLengthSymbol, MatchLine, MatchPoint, TheoremMatchInput, TheoremMatchResult, TheoremMatchSolution } from "./theorem_matching";
 export { setPreviewSelectionTool, setTheoremConclusionSelectionTool } from "./tool";
 export { AbstractCanvas } from "./view";

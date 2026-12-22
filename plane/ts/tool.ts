@@ -496,6 +496,10 @@ export class PreviewSelectionTool extends SelectionTool {
      */
     getRotateCenter? : () => Vec2;
     /**
+     * @brief クリックで選択図形が変わったときに呼び出すコールバック。
+     */
+    onSelect? : (shape : Shape | undefined) => void;
+    /**
      * @brief 直前のポインター操作でドラッグ移動が発生したかどうか。
      */
     private dragged : boolean = false;
@@ -545,6 +549,9 @@ export class PreviewSelectionTool extends SelectionTool {
             this.selected = undefined;
         }
         view.dirty = true;
+        if(this.onSelect != undefined){
+            this.onSelect(this.selected);
+        }
     }
 
     /**

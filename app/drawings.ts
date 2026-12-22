@@ -4,7 +4,8 @@
  */
 import { PlayMode, Vec2 } from "@i18n";
 import { $grid } from "@layout";
-import { Env, initPlane, initRelations, loadOperationsJSON, MathEntity, Plane, playBack, setPreviewSelectionTool } from "@plane";
+import { AbstractLine, Angle, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode } from "@plane";
+import type { MatchAngle, MatchGraph, MatchLengthSymbol } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
@@ -66,6 +67,19 @@ class PreviewTransform {
      */
     css(): string {
         return `matrix(${this.a}, ${this.b}, ${this.c}, ${this.d}, 0, 0)`;
+    }
+
+    /**
+     * @brief 数学座標系(Y上向き)のベクトルや位置へ反転・回転の表示変換を適用する。
+     * @param v 変換対象の数学座標ベクトル。
+     * @return 表示変換後の数学座標系ベクトル。
+     */
+    transformMathVector(v: Vec2): Vec2 {
+        const px = v.x;
+        const py = -v.y;
+        const sx = this.a * px + this.c * py;
+        const sy = this.b * px + this.d * py;
+        return new Vec2(sx, -sy);
     }
 
     /**
@@ -435,6 +449,9 @@ export class DrawingBrowser {
                         this.popups.delete(popup);
                     }
                     targetEnv.dispose();
+                    if (!this.env.disposed && this.env.view !== undefined) {
+                        this.env.view.resetMode();
+                    }
                     this.env.activate();
                 },
             });
@@ -465,7 +482,22 @@ export class DrawingBrowser {
             rotateModeButton.type = "button";
             rotateModeButton.textContent = "回転";
 
-            toolbar.append(flipVerticalButton, flipHorizontalButton, moveModeButton, rotateModeButton);
+            const matchButton = document.createElement("button");
+            matchButton.type = "button";
+            matchButton.textContent = "対応を探索";
+
+            const clearMatchButton = document.createElement("button");
+            clearMatchButton.type = "button";
+            clearMatchButton.textContent = "対応クリア";
+
+            toolbar.append(
+                flipVerticalButton,
+                flipHorizontalButton,
+                moveModeButton,
+                rotateModeButton,
+                matchButton,
+                clearMatchButton
+            );
 
             const viewport = document.createElement("div");
             viewport.className = "popup-preview-viewport";
@@ -474,7 +506,11 @@ export class DrawingBrowser {
             stage.className = "popup-preview-stage";
             viewport.append(stage);
 
-            layout.append(toolbar, viewport);
+            const statusBar = document.createElement("div");
+            statusBar.className = "popup-preview-status";
+            statusBar.textContent = "定理側の角・寸法記号・点・直線をクリックしてから、作図側の同じ種類をクリックして対応付けできます。";
+
+            layout.append(toolbar, viewport, statusBar);
             popup.content.append(layout);
 
             /**
@@ -547,7 +583,9 @@ export class DrawingBrowser {
                     await playBack(targetEnv, PlayMode.fastForward, true);
                 });
             if (!targetEnv.disposed) {
-                if (typeof data.theoremStartIndex === "number") {
+                const hypothesisEntities = new Set<MathEntity>();
+                const hasTheoremRange = typeof data.theoremStartIndex === "number";
+                if (hasTheoremRange) {
                     const startIndex: number = data.theoremStartIndex;
                     const conclusionIds = new Set<string>(
                         Array.isArray(data.theoremConclusionShapeIds)
@@ -568,10 +606,12 @@ export class DrawingBrowser {
                             const createdAt = playBackOps.shapeToIndex.get(shape);
                             if (createdAt !== undefined && createdAt <= startIndex) {
                                 visibleEntities.add(shape);
+                                hypothesisEntities.add(shape);
                                 const subShapes: MathEntity[] = [];
                                 shape.getAllShapes(subShapes);
                                 for (const sub of subShapes) {
                                     visibleEntities.add(sub);
+                                    hypothesisEntities.add(sub);
                                 }
                             }
                         }
@@ -609,7 +649,391 @@ export class DrawingBrowser {
                         }
                     });
 
+                const anglePairs: [Angle, Angle][] = [];
+                const lengthSymbolPairs: [LengthSymbol, LengthSymbol][] = [];
+                const pointPairs: [Point, Point][] = [];
+                const linePairs: [AbstractLine, AbstractLine][] = [];
+                let pendingPopupShape: Angle | LengthSymbol | Point | AbstractLine | undefined;
+
+                /**
+                 * @brief 現在の対応付け件数をステータス欄へ表示する。
+                 * @param detail 追加で表示するメッセージ。
+                 */
+                const updateMatchStatus = (detail?: string): void => {
+                    const summary = `対応: 角 ${anglePairs.length}, 寸法 ${lengthSymbolPairs.length}, 点 ${pointPairs.length}, 直線 ${linePairs.length}`;
+                    if (detail !== undefined) {
+                        statusBar.textContent = `${summary} — ${detail}`;
+                    }
+                    else {
+                        statusBar.textContent = summary;
+                    }
+                };
+
+                /**
+                 * @brief 現在のユーザー指定ペアを両画面で強調表示する。
+                 */
+                const highlightUserPairs = (): void => {
+                    targetEnv.view.resetMode();
+                    this.env.view.resetMode();
+                    for (const [a, b] of anglePairs) {
+                        a.setMode(ShapeMode.depend);
+                        b.setMode(ShapeMode.depend);
+                    }
+                    for (const [a, b] of lengthSymbolPairs) {
+                        a.setMode(ShapeMode.depend);
+                        b.setMode(ShapeMode.depend);
+                    }
+                    for (const [a, b] of pointPairs) {
+                        a.setMode(ShapeMode.depend);
+                        b.setMode(ShapeMode.depend);
+                    }
+                    for (const [a, b] of linePairs) {
+                        a.setMode(ShapeMode.depend);
+                        b.setMode(ShapeMode.depend);
+                    }
+                    if (pendingPopupShape !== undefined) {
+                        pendingPopupShape.setMode(ShapeMode.target);
+                    }
+                    targetEnv.view.dirty = true;
+                    this.env.view.dirty = true;
+                };
+
+                /**
+                 * @brief 既存の1:1重複を除いて対応ペアを登録する。
+                 * @param list 登録先ペア配列。
+                 * @param a 定理側の要素。
+                 * @param b 作図側の要素。
+                 */
+                const upsertPair = <T,>(list: [T, T][], a: T, b: T): void => {
+                    for (let i = list.length - 1; i >= 0; i--) {
+                        if (list[i][0] === a || list[i][1] === b) {
+                            list.splice(i, 1);
+                        }
+                    }
+                    list.push([a, b]);
+                };
+
                 const previewTool = setPreviewSelectionTool(targetEnv);
+                previewTool.dragMode = "move";
+                previewTool.onSelect =
+                    /**
+                     * @brief 定理側で選択した図形を対応付けの待機対象にする。
+                     * @param shape 選択された図形。
+                     */
+                    (shape: Shape | undefined): void => {
+                        if (shape instanceof Angle) {
+                            pendingPopupShape = shape;
+                            highlightUserPairs();
+                            updateMatchStatus("作図側の「角」をクリックして対応付けてください。");
+                        }
+                        else if (shape instanceof LengthSymbol) {
+                            pendingPopupShape = shape;
+                            highlightUserPairs();
+                            updateMatchStatus("作図側の「寸法記号」をクリックして対応付けてください。");
+                        }
+                        else if (shape instanceof Point) {
+                            pendingPopupShape = shape;
+                            highlightUserPairs();
+                            updateMatchStatus("作図側の「点」をクリックして対応付けてください。");
+                        }
+                        else if (shape instanceof AbstractLine) {
+                            pendingPopupShape = shape;
+                            highlightUserPairs();
+                            updateMatchStatus("作図側の「直線」をクリックして対応付けてください。");
+                        }
+                        else {
+                            pendingPopupShape = undefined;
+                            highlightUserPairs();
+                            updateMatchStatus();
+                        }
+                    };
+
+                this.env.view.canvas.addEventListener("click",
+                    /**
+                     * @brief 定理側の図形が選択待機中のとき、作図側の同種図形クリックで対応ペアを追加する。
+                     * @param ev ブラウザーから届いたマウスイベント。
+                     */
+                    (ev: MouseEvent) => {
+                        if (pendingPopupShape === undefined || targetEnv.disposed) {
+                            return;
+                        }
+                        const position = this.env.view.getPositionInCanvas(ev);
+                        const clicked = this.env.view.getShape(position);
+                        if (clicked === undefined) {
+                            return;
+                        }
+                        if (pendingPopupShape instanceof Angle && clicked instanceof Angle) {
+                            upsertPair(anglePairs, pendingPopupShape, clicked);
+                        }
+                        else if (pendingPopupShape instanceof LengthSymbol && clicked instanceof LengthSymbol) {
+                            upsertPair(lengthSymbolPairs, pendingPopupShape, clicked);
+                        }
+                        else if (pendingPopupShape instanceof Point && clicked instanceof Point) {
+                            upsertPair(pointPairs, pendingPopupShape, clicked);
+                        }
+                        else if (pendingPopupShape instanceof AbstractLine && clicked instanceof AbstractLine) {
+                            upsertPair(linePairs, pendingPopupShape, clicked);
+                        }
+                        else {
+                            return;
+                        }
+                        ev.stopPropagation();
+                        ev.preventDefault();
+                        pendingPopupShape = undefined;
+                        highlightUserPairs();
+                        updateMatchStatus("対応を追加しました。");
+                    }, { capture: true, signal: targetEnv.lifetime.signal });
+
+                matchButton.addEventListener("click",
+                    /**
+                     * @brief GAとGBの点・直線の1:1対応をバックトラック探索する。
+                     */
+                    () => {
+                        if (targetEnv.disposed) {
+                            return;
+                        }
+                        const gaPointSet = new Set<Point>();
+                        const gaLineSet = new Set<AbstractLine>();
+                        const sourceEntities = hasTheoremRange
+                            ? Array.from(hypothesisEntities)
+                            : targetEnv.view.allRealShapes().filter(
+                                /**
+                                 * @brief 表示中の図形のみを残す。
+                                 * @param s 判定対象の図形。
+                                 * @return 表示中であればtrue。
+                                 */
+                                s => s.visible);
+                        for (const entity of sourceEntities) {
+                            if (entity instanceof Point) {
+                                gaPointSet.add(entity);
+                            }
+                            else if (entity instanceof AbstractLine) {
+                                gaLineSet.add(entity);
+                            }
+                        }
+                        for (const [angleA] of anglePairs) {
+                            gaPointSet.add(angleA.intersection);
+                            gaLineSet.add(angleA.lineA);
+                            gaLineSet.add(angleA.lineB);
+                        }
+                        for (const [symA] of lengthSymbolPairs) {
+                            gaPointSet.add(symA.pointA);
+                            gaPointSet.add(symA.pointB);
+                        }
+                        for (const [pointA] of pointPairs) {
+                            gaPointSet.add(pointA);
+                        }
+                        for (const [lineA] of linePairs) {
+                            gaLineSet.add(lineA);
+                        }
+
+                        const pointsB: Point[] = [];
+                        const linesB: AbstractLine[] = [];
+                        for (const shape of this.env.view.allRealShapes()) {
+                            if (!shape.visible) {
+                                continue;
+                            }
+                            if (shape instanceof Point) {
+                                pointsB.push(shape);
+                            }
+                            else if (shape instanceof AbstractLine) {
+                                linesB.push(shape);
+                            }
+                        }
+
+                        /**
+                         * @brief 指定した点・直線からマッチング用の変換済み図形グラフを作成する。
+                         * @param env 対象の作図環境。
+                         * @param points グラフに含める点の配列。
+                         * @param lines グラフに含める直線の配列。
+                         * @param mapVec 座標・方向ベクトルに適用する変換関数。
+                         * @return マッチング用の図形グラフ。
+                         */
+                        const buildGraph = (
+                            env: Env,
+                            points: Point[],
+                            lines: AbstractLine[],
+                            mapVec: (v: Vec2) => Vec2
+                        ): MatchGraph => {
+                            const pointIdSet = new Set(points.map(
+                                /**
+                                 * @brief 点のIDを取得する。
+                                 * @param p 対象の点。
+                                 * @return 点ID。
+                                 */
+                                p => p.id));
+                            return {
+                                points: points.map(
+                                    /**
+                                     * @brief 点データを変換済み座標で生成する。
+                                     * @param p 対象の点。
+                                     * @return 変換済みの点データ。
+                                     */
+                                    p => ({ id: p.id, position: mapVec(p.position) })),
+                                lines: lines.map(
+                                    /**
+                                     * @brief 直線データを変換済み方向ベクトルと所属点IDで生成する。
+                                     * @param l 対象の直線。
+                                     * @return 変換済みの直線データ。
+                                     */
+                                    l => ({
+                                        id: l.id,
+                                        e: mapVec(l.e),
+                                        pointIds: Array.from(getPointsFromLine(env, l))
+                                            .filter(
+                                                /**
+                                                 * @brief グラフ対象の点のみ残す。
+                                                 * @param p 判定対象の点。
+                                                 * @return 対象に含まれればtrue。
+                                                 */
+                                                p => pointIdSet.has(p.id))
+                                            .map(
+                                                /**
+                                                 * @brief 点のIDを取得する。
+                                                 * @param p 対象の点。
+                                                 * @return 点ID。
+                                                 */
+                                                p => p.id),
+                                    })),
+                            };
+                        };
+
+                        /**
+                         * @brief 角度からマッチング用の変換済み角度データを作成する。
+                         * @param angle 対象の角度。
+                         * @param mapVec 方向ベクトルに適用する変換関数。
+                         * @return 変換済みの角度データ。
+                         */
+                        const toMatchAngle = (angle: Angle, mapVec: (v: Vec2) => Vec2): MatchAngle => {
+                            return {
+                                intersectionId: angle.intersection.id,
+                                lineAId: angle.lineA.id,
+                                directionA: angle.directionA,
+                                eA: mapVec(angle.eA),
+                                lineBId: angle.lineB.id,
+                                directionB: angle.directionB,
+                                eB: mapVec(angle.eB),
+                            };
+                        };
+
+                        /**
+                         * @brief 寸法記号からマッチング用の寸法記号データを作成する。
+                         * @param sym 対象の寸法記号。
+                         * @return 寸法記号データ。
+                         */
+                        const toMatchLengthSymbol = (sym: LengthSymbol): MatchLengthSymbol => {
+                            return {
+                                pointAId: sym.pointA.id,
+                                pointBId: sym.pointB.id,
+                            };
+                        };
+
+                        /**
+                         * @brief GA側のベクトルへ反転・回転を適用する。
+                         * @param v 変換対象のベクトル。
+                         * @return 変換後のベクトル。
+                         */
+                        const mapVecA = (v: Vec2): Vec2 => {
+                            return transform.transformMathVector(v);
+                        };
+                        /**
+                         * @brief GB側のベクトルをそのまま返す。
+                         * @param v 対象のベクトル。
+                         * @return 元のベクトル。
+                         */
+                        const mapVecB = (v: Vec2): Vec2 => {
+                            return v;
+                        };
+
+                        const result = matchTheoremShapes({
+                            graphA: buildGraph(targetEnv, Array.from(gaPointSet), Array.from(gaLineSet), mapVecA),
+                            graphB: buildGraph(this.env, pointsB, linesB, mapVecB),
+                            anglePairs: anglePairs.map(
+                                /**
+                                 * @brief 角度ペアを変換済みデータへ変換する。
+                                 * @param pair 角度のペア。
+                                 * @return 変換済みの角度ペア。
+                                 */
+                                ([a, b]): [MatchAngle, MatchAngle] => [toMatchAngle(a, mapVecA), toMatchAngle(b, mapVecB)]),
+                            lengthSymbolPairs: lengthSymbolPairs.map(
+                                /**
+                                 * @brief 寸法記号ペアをIDデータへ変換する。
+                                 * @param pair 寸法記号のペア。
+                                 * @return 変換済みの寸法記号ペア。
+                                 */
+                                ([a, b]): [MatchLengthSymbol, MatchLengthSymbol] => [toMatchLengthSymbol(a), toMatchLengthSymbol(b)]),
+                            pointPairs: pointPairs.map(
+                                /**
+                                 * @brief 点ペアをIDペアへ変換する。
+                                 * @param pair 点のペア。
+                                 * @return 点IDペア。
+                                 */
+                                ([a, b]): [string, string] => [a.id, b.id]),
+                            linePairs: linePairs.map(
+                                /**
+                                 * @brief 直線ペアをIDペアへ変換する。
+                                 * @param pair 直線のペア。
+                                 * @return 直線IDペア。
+                                 */
+                                ([a, b]): [string, string] => [a.id, b.id]),
+                        });
+
+                        pendingPopupShape = undefined;
+                        targetEnv.view.resetMode();
+                        this.env.view.resetMode();
+
+                        /**
+                         * @brief IDペアに対応する両画面の図形へ指定した表示モードを設定する。
+                         * @param pairs 点または直線のIDペア配列。
+                         * @param mode 設定する表示モード。
+                         */
+                        const highlightPairs = (pairs: [string, string][], mode: ShapeMode): void => {
+                            for (const [idA, idB] of pairs) {
+                                const shapeA = targetEnv.idMap.get(idA);
+                                const shapeB = this.env.idMap.get(idB);
+                                if (shapeA instanceof Shape) {
+                                    shapeA.setMode(mode);
+                                }
+                                if (shapeB instanceof Shape) {
+                                    shapeB.setMode(mode);
+                                }
+                            }
+                        };
+
+                        if (result.status === "unique") {
+                            highlightPairs(result.commonPointPairs, ShapeMode.target);
+                            highlightPairs(result.commonLinePairs, ShapeMode.target);
+                            targetEnv.view.dirty = true;
+                            this.env.view.dirty = true;
+                            updateMatchStatus(`1:1対応が確定しました（点 ${result.commonPointPairs.length}組, 直線 ${result.commonLinePairs.length}組）。`);
+                        }
+                        else if (result.status === "multiple") {
+                            highlightPairs(result.commonPointPairs, ShapeMode.depend);
+                            highlightPairs(result.commonLinePairs, ShapeMode.depend);
+                            targetEnv.view.dirty = true;
+                            this.env.view.dirty = true;
+                            updateMatchStatus(`候補が複数（${result.solutions.length}件）あります。対応済みの点・直線に色を付けました。追加の点を対応付けて再探索してください。`);
+                        }
+                        else {
+                            highlightUserPairs();
+                            updateMatchStatus("マッチングに失敗しました。反転・回転や対応指定を確認してください。");
+                        }
+                    });
+
+                clearMatchButton.addEventListener("click",
+                    /**
+                     * @brief 指定済みの対応付けと色付けをすべてクリアする。
+                     */
+                    () => {
+                        anglePairs.length = 0;
+                        lengthSymbolPairs.length = 0;
+                        pointPairs.length = 0;
+                        linePairs.length = 0;
+                        pendingPopupShape = undefined;
+                        targetEnv.view.resetMode();
+                        this.env.view.resetMode();
+                        updateMatchStatus("対応付けをクリアしました。");
+                    });
                 previewTool.dragMode = "move";
                 previewTool.getRotateCenter =
                     /**
