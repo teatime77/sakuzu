@@ -16,6 +16,8 @@ export { getPointsFromLine, initRelations } from "./relations";
 export { AbstractLine, Point, Shape } from "./shape";
 export { Statement } from "./statement";
 export { removeDiv } from "./text_block";
+export { applyTheorem } from "./theorem_apply";
+export type { ApplyTheoremInput, ApplyTheoremResult } from "./theorem_apply";
 export { matchTheoremShapes } from "./theorem_matching";
 export type { MatchAngle, MatchGraph, MatchLengthSymbol, MatchLine, MatchPoint, TheoremMatchInput, TheoremMatchResult, TheoremMatchSolution } from "./theorem_matching";
 export { setPreviewSelectionTool, setTheoremConclusionSelectionTool } from "./tool";

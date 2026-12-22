@@ -4,8 +4,8 @@
  */
 import { PlayMode, Vec2 } from "@i18n";
 import { $grid } from "@layout";
-import { AbstractLine, Angle, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode } from "@plane";
-import type { MatchAngle, MatchGraph, MatchLengthSymbol } from "@plane";
+import { AbstractLine, Angle, applyTheorem, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode } from "@plane";
+import type { MatchAngle, MatchGraph, MatchLengthSymbol, TheoremMatchSolution } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
@@ -486,6 +486,11 @@ export class DrawingBrowser {
             matchButton.type = "button";
             matchButton.textContent = "対応を探索";
 
+            const applyButton = document.createElement("button");
+            applyButton.type = "button";
+            applyButton.textContent = "定理を適用";
+            applyButton.disabled = true;
+
             const clearMatchButton = document.createElement("button");
             clearMatchButton.type = "button";
             clearMatchButton.textContent = "対応クリア";
@@ -496,6 +501,7 @@ export class DrawingBrowser {
                 moveModeButton,
                 rotateModeButton,
                 matchButton,
+                applyButton,
                 clearMatchButton
             );
 
@@ -583,21 +589,20 @@ export class DrawingBrowser {
                     await playBack(targetEnv, PlayMode.fastForward, true);
                 });
             if (!targetEnv.disposed) {
-                const hypothesisEntities = new Set<MathEntity>();
                 const hasTheoremRange = typeof data.theoremStartIndex === "number";
+                const theoremStartIndex = hasTheoremRange ? (data.theoremStartIndex as number) : 0;
+                const theoremConclusionShapeIds: string[] = Array.isArray(data.theoremConclusionShapeIds)
+                    ? data.theoremConclusionShapeIds.filter(
+                        /**
+                         * @brief 文字列のIDのみを残す。
+                         * @param id 検査対象の値。
+                         * @return 文字列であればtrue。
+                         */
+                        (id: unknown): id is string => typeof id === "string")
+                    : [];
                 if (hasTheoremRange) {
-                    const startIndex: number = data.theoremStartIndex;
-                    const conclusionIds = new Set<string>(
-                        Array.isArray(data.theoremConclusionShapeIds)
-                            ? data.theoremConclusionShapeIds.filter(
-                                /**
-                                 * @brief 文字列のIDのみを残す。
-                                 * @param id 検査対象の値。
-                                 * @return 文字列であればtrue。
-                                 */
-                                (id: unknown): id is string => typeof id === "string")
-                            : []
-                    );
+                    const startIndex: number = theoremStartIndex;
+                    const conclusionIds = new Set<string>(theoremConclusionShapeIds);
                     const playBackOps = targetEnv.playback.playBackOperations;
                     const visibleEntities = new Set<MathEntity>();
 
@@ -606,12 +611,10 @@ export class DrawingBrowser {
                             const createdAt = playBackOps.shapeToIndex.get(shape);
                             if (createdAt !== undefined && createdAt <= startIndex) {
                                 visibleEntities.add(shape);
-                                hypothesisEntities.add(shape);
                                 const subShapes: MathEntity[] = [];
                                 shape.getAllShapes(subShapes);
                                 for (const sub of subShapes) {
                                     visibleEntities.add(sub);
-                                    hypothesisEntities.add(sub);
                                 }
                             }
                         }
@@ -654,6 +657,15 @@ export class DrawingBrowser {
                 const pointPairs: [Point, Point][] = [];
                 const linePairs: [AbstractLine, AbstractLine][] = [];
                 let pendingPopupShape: Angle | LengthSymbol | Point | AbstractLine | undefined;
+                let matchedSolution: TheoremMatchSolution | undefined;
+
+                /**
+                 * @brief 確定済みのマッチング結果を無効化し、「定理を適用」ボタンを無効化する。
+                 */
+                const invalidateMatch = (): void => {
+                    matchedSolution = undefined;
+                    applyButton.disabled = true;
+                };
 
                 /**
                  * @brief 現在の対応付け件数をステータス欄へ表示する。
@@ -780,6 +792,7 @@ export class DrawingBrowser {
                         ev.stopPropagation();
                         ev.preventDefault();
                         pendingPopupShape = undefined;
+                        invalidateMatch();
                         highlightUserPairs();
                         updateMatchStatus("対応を追加しました。");
                     }, { capture: true, signal: targetEnv.lifetime.signal });
@@ -794,15 +807,14 @@ export class DrawingBrowser {
                         }
                         const gaPointSet = new Set<Point>();
                         const gaLineSet = new Set<AbstractLine>();
-                        const sourceEntities = hasTheoremRange
-                            ? Array.from(hypothesisEntities)
-                            : targetEnv.view.allRealShapes().filter(
-                                /**
-                                 * @brief 表示中の図形のみを残す。
-                                 * @param s 判定対象の図形。
-                                 * @return 表示中であればtrue。
-                                 */
-                                s => s.visible);
+                        // B方針: ポップアップに表示されている仮定＋主張の図形全体をマッチング対象にする。
+                        const sourceEntities = targetEnv.view.allRealShapes().filter(
+                            /**
+                             * @brief 表示中の図形のみを残す。
+                             * @param s 判定対象の図形。
+                             * @return 表示中であればtrue。
+                             */
+                            s => s.visible);
                         for (const entity of sourceEntities) {
                             if (entity instanceof Point) {
                                 gaPointSet.add(entity);
@@ -1001,6 +1013,8 @@ export class DrawingBrowser {
                         };
 
                         if (result.status === "unique") {
+                            matchedSolution = result.solutions[0];
+                            applyButton.disabled = false;
                             highlightPairs(result.commonPointPairs, ShapeMode.target);
                             highlightPairs(result.commonLinePairs, ShapeMode.target);
                             targetEnv.view.dirty = true;
@@ -1008,6 +1022,7 @@ export class DrawingBrowser {
                             updateMatchStatus(`1:1対応が確定しました（点 ${result.commonPointPairs.length}組, 直線 ${result.commonLinePairs.length}組）。`);
                         }
                         else if (result.status === "multiple") {
+                            invalidateMatch();
                             highlightPairs(result.commonPointPairs, ShapeMode.depend);
                             highlightPairs(result.commonLinePairs, ShapeMode.depend);
                             targetEnv.view.dirty = true;
@@ -1015,8 +1030,41 @@ export class DrawingBrowser {
                             updateMatchStatus(`候補が複数（${result.solutions.length}件）あります。対応済みの点・直線に色を付けました。追加の点を対応付けて再探索してください。`);
                         }
                         else {
+                            invalidateMatch();
                             highlightUserPairs();
                             updateMatchStatus("マッチングに失敗しました。反転・回転や対応指定を確認してください。");
+                        }
+                    });
+
+                applyButton.addEventListener("click",
+                    /**
+                     * @brief 確定した1:1対応を使って定理の拘束を作図中の画面へ適用する。
+                     */
+                    () => {
+                        if (targetEnv.disposed || matchedSolution === undefined || isPlaying()) {
+                            return;
+                        }
+                        applyButton.disabled = true;
+                        try {
+                            const applied = applyTheorem({
+                                envA: targetEnv,
+                                envB: this.env,
+                                solution: matchedSolution,
+                                anglePairs,
+                                lengthSymbolPairs,
+                                theoremConclusionShapeIds,
+                            });
+                            if (applied.appliedCount === 0) {
+                                applyButton.disabled = false;
+                                updateMatchStatus("適用できる拘束（等角・等長・平行・垂直）が見つかりませんでした。");
+                                return;
+                            }
+                            this.env.showPrompt(`定理を適用しました（拘束 ${applied.appliedCount}件）。`);
+                            targetPopup.close();
+                        }
+                        catch (error) {
+                            applyButton.disabled = false;
+                            this.onError(error);
                         }
                     });
 
@@ -1030,6 +1078,7 @@ export class DrawingBrowser {
                         pointPairs.length = 0;
                         linePairs.length = 0;
                         pendingPopupShape = undefined;
+                        invalidateMatch();
                         targetEnv.view.resetMode();
                         this.env.view.resetMode();
                         updateMatchStatus("対応付けをクリアしました。");

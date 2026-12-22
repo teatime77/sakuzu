@@ -1,0 +1,321 @@
+/**
+ * @file plane/ts/theorem_apply.ts
+ * @brief 確定した1:1対応（仮定＋主張）に基づき、定理の拘束（等角・等長・平行・垂直）を作図側(GB)へ付与して位置を自動調整する。
+ */
+import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
+import { Angle, LengthSymbol } from "./dimension_symbol";
+import type { Env } from "./env";
+import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
+import { AbstractLine, LineByPoints } from "./shape";
+import type { TheoremMatchSolution } from "./theorem_matching";
+
+/**
+ * @brief B方針の定理適用処理への入力を表す。
+ */
+export interface ApplyTheoremInput {
+    /**
+     * @brief 定理側(GA)の作図環境。
+     */
+    readonly envA: Env;
+    /**
+     * @brief 適用先となる作図側(GB)の作図環境。
+     */
+    readonly envB: Env;
+    /**
+     * @brief 確定した点・直線の1:1対応解（仮定＋主張）。
+     */
+    readonly solution: TheoremMatchSolution;
+    /**
+     * @brief ユーザーが対応付けた角度のペア。
+     */
+    readonly anglePairs: [Angle, Angle][];
+    /**
+     * @brief ユーザーが対応付けた寸法記号のペア。
+     */
+    readonly lengthSymbolPairs: [LengthSymbol, LengthSymbol][];
+    /**
+     * @brief 「定理完了」後に選択された主張図形のGA側ID一覧。
+     */
+    readonly theoremConclusionShapeIds: string[];
+}
+
+/**
+ * @brief 定理適用で付与された拘束の件数を表す。
+ */
+export interface ApplyTheoremResult {
+    /**
+     * @brief 追加された拘束・関係の総数。
+     */
+    readonly appliedCount: number;
+}
+
+/**
+ * @brief GAの角度に対応するGB側の角度を、ユーザー対応表または頂点・2直線の対応から検索する。
+ * @param angleA GA側の角度。
+ * @param solution 点・直線の1:1対応解。
+ * @param userAngleMap ユーザー指定の角度対応表。
+ * @param anglesB GB側のすべての角度。
+ * @return 対応するGB側の角度。見つからなければundefined。
+ */
+function findMappedAngle(
+    angleA: Angle,
+    solution: TheoremMatchSolution,
+    userAngleMap: Map<Angle, Angle>,
+    anglesB: Angle[]
+): Angle | undefined {
+    const direct = userAngleMap.get(angleA);
+    if (direct !== undefined) {
+        return direct;
+    }
+    const vertexBId = solution.pointMap.get(angleA.intersection.id);
+    const lineAIdB = solution.lineMap.get(angleA.lineA.id);
+    const lineBIdB = solution.lineMap.get(angleA.lineB.id);
+    if (vertexBId === undefined || lineAIdB === undefined || lineBIdB === undefined) {
+        return undefined;
+    }
+
+    const candidates = anglesB.filter(
+        /**
+         * @brief 頂点と2直線が一致する角度かを判定する。
+         * @param b GB側の角度候補。
+         * @return 一致すればtrue。
+         */
+        b => {
+            if (b.intersection.id !== vertexBId) {
+                return false;
+            }
+            const sameOrder = b.lineA.id === lineAIdB && b.lineB.id === lineBIdB;
+            const swapOrder = b.lineA.id === lineBIdB && b.lineB.id === lineAIdB;
+            return sameOrder || swapOrder;
+        });
+
+    if (candidates.length === 1) {
+        return candidates[0];
+    }
+    return undefined;
+}
+
+/**
+ * @brief GAの寸法記号に対応するGB側の寸法記号を、ユーザー対応表または2端点の対応から検索する。
+ * @param symA GA側の寸法記号。
+ * @param solution 点・直線の1:1対応解。
+ * @param userLengthMap ユーザー指定の寸法記号対応表。
+ * @param symbolsB GB側のすべての寸法記号。
+ * @return 対応するGB側の寸法記号。見つからなければundefined。
+ */
+function findMappedLengthSymbol(
+    symA: LengthSymbol,
+    solution: TheoremMatchSolution,
+    userLengthMap: Map<LengthSymbol, LengthSymbol>,
+    symbolsB: LengthSymbol[]
+): LengthSymbol | undefined {
+    const direct = userLengthMap.get(symA);
+    if (direct !== undefined) {
+        return direct;
+    }
+    const pAIdB = solution.pointMap.get(symA.pointA.id);
+    const pBIdB = solution.pointMap.get(symA.pointB.id);
+    if (pAIdB === undefined || pBIdB === undefined) {
+        return undefined;
+    }
+    return symbolsB.find(
+        /**
+         * @brief 2端点が一致する寸法記号かを判定する。
+         * @param b GB側の寸法記号候補。
+         * @return 一致すればtrue。
+         */
+        b => (b.pointA.id === pAIdB && b.pointB.id === pBIdB)
+            || (b.pointA.id === pBIdB && b.pointB.id === pAIdB));
+}
+
+/**
+ * @brief 2要素の順不同キー文字列を生成する。
+ * @param id1 一方のID。
+ * @param id2 他方のID。
+ * @return 正規化されたペアキー。
+ */
+function unorderedPairKey(id1: string, id2: string): string {
+    return id1 < id2 ? `${id1}:${id2}` : `${id2}:${id1}`;
+}
+
+/**
+ * @brief 定理の主張に関わる拘束（等角・等長・平行・垂直）をGB側の対応図形へ付与し、座標を自動調整する。
+ * @param input 定理適用に必要な環境・対応解・主張ID一覧。
+ * @return 付与された拘束の件数。
+ */
+export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
+    const { envA, envB, solution, anglePairs, lengthSymbolPairs, theoremConclusionShapeIds } = input;
+    const conclusionSet = new Set(theoremConclusionShapeIds);
+    const filterByConclusion = conclusionSet.size > 0;
+
+    const userAngleMap = new Map<Angle, Angle>(anglePairs);
+    const userLengthMap = new Map<LengthSymbol, LengthSymbol>(lengthSymbolPairs);
+
+    const shapesB = envB.view.allRealShapes();
+    const anglesB = shapesB.filter(
+        /**
+         * @brief Angleインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return Angleであればtrue。
+         */
+        (s): s is Angle => s instanceof Angle);
+    const symbolsB = shapesB.filter(
+        /**
+         * @brief LengthSymbolインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return LengthSymbolであればtrue。
+         */
+        (s): s is LengthSymbol => s instanceof LengthSymbol);
+
+    const appliedAnglePairs = new Set<string>();
+    const appliedLengthPairs = new Set<string>();
+    const appliedParallelPairs = new Set<string>();
+    const appliedPerpPairs = new Set<string>();
+    let appliedCount = 0;
+
+    // 1. 等角関係（envA.relations.supplementaryAnglesの各側集合）から主張の等角をGBへ拘束する。
+    for (const [side0, side1] of envA.relations.supplementaryAngles) {
+        for (const eqSet of [side0, side1]) {
+            const group = Array.from(eqSet);
+            for (let i = 0; i < group.length; i++) {
+                for (let j = i + 1; j < group.length; j++) {
+                    const a1 = group[i];
+                    const a2 = group[j];
+                    if (filterByConclusion && !conclusionSet.has(a1.id) && !conclusionSet.has(a2.id)) {
+                        continue;
+                    }
+                    const b1 = findMappedAngle(a1, solution, userAngleMap, anglesB);
+                    const b2 = findMappedAngle(a2, solution, userAngleMap, anglesB);
+                    if (b1 === undefined || b2 === undefined || b1 === b2) {
+                        continue;
+                    }
+                    const key = unorderedPairKey(b1.id, b2.id);
+                    if (appliedAnglePairs.has(key)) {
+                        continue;
+                    }
+                    appliedAnglePairs.add(key);
+
+                    const constraint = new AngleEqualityConstraint(envB, { shapes: [b1, b2] });
+                    envB.view.addShape(constraint);
+                    constraint.setRelations();
+                    addEqualAngles(envB, b1, b2);
+                    appliedCount++;
+                }
+            }
+        }
+    }
+
+    // 2. 等長関係（envA.relations.equalLengths）から主張の等長をGBへ拘束する。
+    for (const eqSet of envA.relations.equalLengths) {
+        const group = Array.from(eqSet);
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                const s1 = group[i];
+                const s2 = group[j];
+                if (filterByConclusion && !conclusionSet.has(s1.id) && !conclusionSet.has(s2.id)) {
+                    continue;
+                }
+                const t1 = findMappedLengthSymbol(s1, solution, userLengthMap, symbolsB);
+                const t2 = findMappedLengthSymbol(s2, solution, userLengthMap, symbolsB);
+                if (t1 === undefined || t2 === undefined || t1 === t2) {
+                    continue;
+                }
+                const key = unorderedPairKey(t1.id, t2.id);
+                if (appliedLengthPairs.has(key)) {
+                    continue;
+                }
+                appliedLengthPairs.add(key);
+
+                const constraint = new LengthEqualityConstraint(envB, { lengthSymbolA: t1, lengthSymbolB: t2 });
+                envB.view.addShape(constraint);
+                constraint.setRelations();
+                addEqualLengths(envB, t1, t2);
+                appliedCount++;
+            }
+        }
+    }
+
+    // 3. 平行・垂直関係（envA.relations.perpendicularPairs）から主張の平行・垂直をGBへ拘束する。
+    for (const [side0, side1] of envA.relations.perpendicularPairs) {
+        // 同じ側の集合内は平行。
+        for (const parSet of [side0, side1]) {
+            const group = Array.from(parSet);
+            for (let i = 0; i < group.length; i++) {
+                for (let j = i + 1; j < group.length; j++) {
+                    const lA1 = group[i];
+                    const lA2 = group[j];
+                    if (filterByConclusion && !conclusionSet.has(lA1.id) && !conclusionSet.has(lA2.id)) {
+                        continue;
+                    }
+                    const idB1 = solution.lineMap.get(lA1.id);
+                    const idB2 = solution.lineMap.get(lA2.id);
+                    if (idB1 === undefined || idB2 === undefined || idB1 === idB2) {
+                        continue;
+                    }
+                    const wB1 = envB.idMap.get(idB1);
+                    const wB2 = envB.idMap.get(idB2);
+                    if (!(wB1 instanceof AbstractLine) || !(wB2 instanceof AbstractLine)) {
+                        continue;
+                    }
+                    const key = unorderedPairKey(wB1.id, wB2.id);
+                    if (appliedParallelPairs.has(key)) {
+                        continue;
+                    }
+                    appliedParallelPairs.add(key);
+
+                    const [first, second] = wB1.order < wB2.order ? [wB1, wB2] : [wB2, wB1];
+                    if (second instanceof LineByPoints) {
+                        const constraint = new ParallelConstraint(envB, { lineA: first, lineB: second });
+                        envB.view.addShape(constraint);
+                        constraint.setRelations();
+                    }
+                    else {
+                        addParallelLines(envB, first, second);
+                    }
+                    appliedCount++;
+                }
+            }
+        }
+
+        // 反対側の集合同士は垂直。
+        for (const lA1 of side0) {
+            for (const lA2 of side1) {
+                if (filterByConclusion && !conclusionSet.has(lA1.id) && !conclusionSet.has(lA2.id)) {
+                    continue;
+                }
+                const idB1 = solution.lineMap.get(lA1.id);
+                const idB2 = solution.lineMap.get(lA2.id);
+                if (idB1 === undefined || idB2 === undefined || idB1 === idB2) {
+                    continue;
+                }
+                const wB1 = envB.idMap.get(idB1);
+                const wB2 = envB.idMap.get(idB2);
+                if (!(wB1 instanceof AbstractLine) || !(wB2 instanceof AbstractLine)) {
+                    continue;
+                }
+                const key = unorderedPairKey(wB1.id, wB2.id);
+                if (appliedPerpPairs.has(key)) {
+                    continue;
+                }
+                appliedPerpPairs.add(key);
+
+                const [first, second] = wB1.order < wB2.order ? [wB1, wB2] : [wB2, wB1];
+                if (second instanceof LineByPoints) {
+                    const constraint = new PerpendicularConstraint(envB, { lineA: first, lineB: second });
+                    envB.view.addShape(constraint);
+                    constraint.setRelations();
+                }
+                else {
+                    addPerpendicularPairs(envB, first, second);
+                }
+                appliedCount++;
+            }
+        }
+    }
+
+    envB.view.resetMode();
+    envB.view.updateShapes();
+    envB.view.dirty = true;
+
+    return { appliedCount };
+}

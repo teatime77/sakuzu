@@ -12,8 +12,8 @@ import { Angle, Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } f
 import type { MathEntity, TextBlock } from "./json";
 import { makeEquationTextBlock } from "./json";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
-import type { AbstractLine, LineByPoints, Point, Shape } from "./shape";
-import { lastShape } from "./shape";
+import type { AbstractLine, Point, Shape } from "./shape";
+import { lastShape, LineByPoints } from "./shape";
 import { Statement } from "./statement";
 
 /**
@@ -141,16 +141,59 @@ export class LengthEqualityConstraint extends Constraint {
             throw new MyError();
         }
 
-        const length = this.lengthSymbolA.length();
-        const anchor = this.getAnchor();
-        if(anchor == undefined){
-            // msg(`no anchor for length-Symbol-B:${this.lengthSymbolB.id}`)
+        const otherA = this.getOtherPoint(this.lengthSymbolA);
+        const otherB = this.getOtherPoint(this.lengthSymbolB);
+        if(otherA != undefined && otherB != undefined){
+            // 両方の寸法記号がthis.pointを共有する場合（中点・二等辺三角形など）は垂直二等分線上へ射影する。
+            const mid = otherA.position.add(otherB.position).mul(0.5);
+            const ab = otherB.position.sub(otherA.position);
+            if(ab.len() > 1e-8){
+                const normal = ab.unit().rot90();
+                const offset = this.point.position.sub(mid);
+                const adjusted = mid.add(normal.mul(offset.dot(normal)));
+                this.point.setPosition(adjusted);
+            }
             return;
         }
 
-        const dir = this.point.position.sub(anchor.position).unit();
+        let length : number;
+        let anchor : Point | undefined;
+        if(otherB != undefined){
+            length = this.lengthSymbolA.length();
+            anchor = otherB;
+        }
+        else if(otherA != undefined){
+            length = this.lengthSymbolB.length();
+            anchor = otherA;
+        }
+        else{
+            return;
+        }
+
+        const vec = this.point.position.sub(anchor.position);
+        if(vec.len() <= 1e-8){
+            return;
+        }
+        const dir = vec.unit();
         const adjusted_position = anchor.position.add(dir.mul(length));
         this.point.setPosition(adjusted_position);
+    }
+
+    /**
+     * @brief 指定した寸法記号におけるthis.pointの反対側の端点を取得する。
+     * @param symbol 対象の長さ記号。
+     * @return 反対側の端点。this.pointを含まない場合はundefined。
+     */
+    private getOtherPoint(symbol : LengthSymbol) : Point | undefined {
+        if(symbol.pointA == this.point){
+            return symbol.pointB;
+        }
+        else if(symbol.pointB == this.point){
+            return symbol.pointA;
+        }
+        else{
+            return undefined;
+        }
     }
 
     /**
@@ -195,6 +238,30 @@ export class AngleEqualityConstraint extends Constraint {
      * @brief 図形に対応する等式の数式木。
      */
     equation : App | undefined;
+    /**
+     * @brief 共通辺の二等分位置へ自動調整する対象の点。
+     */
+    private bisectorPoint? : Point;
+    /**
+     * @brief 共通頂点。
+     */
+    private bisectorVertex? : Point;
+    /**
+     * @brief 外側の一方の直線。
+     */
+    private outerLineA? : AbstractLine;
+    /**
+     * @brief 外側の一方の直線の向き（1または-1）。
+     */
+    private outerDirA : number = 1;
+    /**
+     * @brief 外側の他方の直線。
+     */
+    private outerLineB? : AbstractLine;
+    /**
+     * @brief 外側の他方の直線の向き（1または-1）。
+     */
+    private outerDirB : number = 1;
 
     /**
      * @brief 等角関係を登録する制約を初期化する。
@@ -209,6 +276,10 @@ export class AngleEqualityConstraint extends Constraint {
         super(env, obj);
 
         const angles = this.selectedShapes as Angle[];
+        if(angles.length == 2){
+            this.initBisectorConstraint(angles[0], angles[1]);
+        }
+
         if(angles.every(
             /**
              * @brief すべての要素に要求する条件を判定する。
@@ -226,6 +297,117 @@ export class AngleEqualityConstraint extends Constraint {
 
             Angle__setEqualAngleMarks(env, angles);
         }
+
+        this.calc();
+    }
+
+    /**
+     * @brief 2つの角が頂点と1辺を共有している場合、その共通辺の端点を角の二等分線上へ調整する制約を設定する。
+     * @param angleA 一方の角。
+     * @param angleB 他方の角。
+     */
+    private initBisectorConstraint(angleA : Angle, angleB : Angle) : void {
+        if(angleA.intersection != angleB.intersection){
+            return;
+        }
+        const vertex = angleA.intersection;
+        let sharedLine : AbstractLine | undefined;
+        let outerLineA : AbstractLine | undefined;
+        let outerDirA = 1;
+        let outerLineB : AbstractLine | undefined;
+        let outerDirB = 1;
+
+        if(angleA.lineA == angleB.lineA && angleA.directionA == angleB.directionA){
+            sharedLine = angleA.lineA;
+            outerLineA = angleA.lineB;
+            outerDirA = angleA.directionB;
+            outerLineB = angleB.lineB;
+            outerDirB = angleB.directionB;
+        }
+        else if(angleA.lineA == angleB.lineB && angleA.directionA == angleB.directionB){
+            sharedLine = angleA.lineA;
+            outerLineA = angleA.lineB;
+            outerDirA = angleA.directionB;
+            outerLineB = angleB.lineA;
+            outerDirB = angleB.directionA;
+        }
+        else if(angleA.lineB == angleB.lineA && angleA.directionB == angleB.directionA){
+            sharedLine = angleA.lineB;
+            outerLineA = angleA.lineA;
+            outerDirA = angleA.directionA;
+            outerLineB = angleB.lineB;
+            outerDirB = angleB.directionB;
+        }
+        else if(angleA.lineB == angleB.lineB && angleA.directionB == angleB.directionB){
+            sharedLine = angleA.lineB;
+            outerLineA = angleA.lineA;
+            outerDirA = angleA.directionA;
+            outerLineB = angleB.lineA;
+            outerDirB = angleB.directionA;
+        }
+
+        if(!(sharedLine instanceof LineByPoints) || outerLineA == undefined || outerLineB == undefined){
+            return;
+        }
+        if(outerLineA == outerLineB){
+            return;
+        }
+
+        let movablePoint : Point | undefined;
+        if(sharedLine.pointA == vertex){
+            movablePoint = sharedLine.pointB;
+        }
+        else if(sharedLine.pointB == vertex){
+            movablePoint = sharedLine.pointA;
+        }
+        if(movablePoint == undefined){
+            return;
+        }
+
+        this.bisectorPoint = movablePoint;
+        this.bisectorVertex = vertex;
+        this.outerLineA = outerLineA;
+        this.outerDirA = outerDirA;
+        this.outerLineB = outerLineB;
+        this.outerDirB = outerDirB;
+        movablePoint.addConstraint(this);
+    }
+
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
+    calc(): void {
+        if(this.bisectorPoint != undefined){
+            this.bisectorPoint.calc();
+        }
+    }
+
+    /**
+     * @brief 共通辺の端点を外側2辺の角の二等分線上へ調整する。
+     * @param shape 操作する作図要素。
+     */
+    applyConstraint(shape : Shape){
+        if(this.bisectorPoint == undefined || shape != this.bisectorPoint || this.bisectorVertex == undefined || this.outerLineA == undefined || this.outerLineB == undefined){
+            return;
+        }
+        const e1 = this.outerLineA.e.mul(this.outerDirA).unit();
+        const e2 = this.outerLineB.e.mul(this.outerDirB).unit();
+        const currentVec = this.bisectorPoint.position.sub(this.bisectorVertex.position);
+        const dist = currentVec.len();
+        if(dist <= 1e-8){
+            return;
+        }
+
+        let bisectorDir = e1.add(e2);
+        if(bisectorDir.len() <= 1e-8){
+            const normal = e1.rot90();
+            bisectorDir = normal.dot(currentVec) >= 0 ? normal : normal.mul(-1);
+        }
+        else{
+            bisectorDir = bisectorDir.unit();
+        }
+
+        this.bisectorPoint.setPosition(this.bisectorVertex.position.add(bisectorDir.mul(dist)));
     }
 
     /**
