@@ -289,6 +289,8 @@ export class View extends AbstractCanvas {
         this.env.property.ShapesProperty__one = undefined;
         this.env.usedPropertyNames.clear();
         this.env.plane.property_block.clear();
+        this.env.theorem.startOperationIndex = undefined;
+        this.env.theorem.conclusionShapes.clear();
         this.dirty = true;
         this.textBase.y = this.textBaseY;
 
@@ -832,7 +834,16 @@ export class View extends AbstractCanvas {
      * @details 同じ位置に複数の候補があれば、点、長さ記号、角、線、曲線の順に探す。
      */
     getShape(position : Vec2) : Shape | undefined {
-        const shapes = this.allRealShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
+        const all = this.allRealShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
+        const shapes = this.env.plane!.editMode
+            ? all
+            : all.filter(
+                /**
+                 * @brief 表示中の図形のみを残す。
+                 * @param x 判定対象の図形。
+                 * @return 表示中であればtrue。
+                 */
+                x => x.visible);
         const point = shapes.filter(
             /**
              * @brief 条件を満たす要素を残す。

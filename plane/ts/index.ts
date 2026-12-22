@@ -14,5 +14,5 @@ export { playBack } from "./playback";
 export { initRelations } from "./relations";
 export { Statement } from "./statement";
 export { removeDiv } from "./text_block";
-export { setPreviewSelectionTool } from "./tool";
+export { setPreviewSelectionTool, setTheoremConclusionSelectionTool } from "./tool";
 export { AbstractCanvas } from "./view";

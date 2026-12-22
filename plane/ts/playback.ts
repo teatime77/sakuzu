@@ -26,8 +26,9 @@ import type { View } from "./view";
  * @brief 現在の操作列から作図を再構成して指定モードで再生する。
  * @param env 状態と表示を所有する作図環境。
  * @param play_mode 実行する再生モード。
+ * @param silent 読み上げ・ポインター移動・待機を省略して高速復元する場合はtrue。
  */
-export async function playBack(env: Env, play_mode : PlayMode){
+export async function playBack(env: Env, play_mode : PlayMode, silent : boolean = false){
     if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
         throw new MyError("Another playback is running, or this environment is closed.");
     }
@@ -50,7 +51,7 @@ export async function playBack(env: Env, play_mode : PlayMode){
 
         assert(view.shapes.length == 0);
 
-        await env.playback.playBackOperations.play();
+        await env.playback.playBackOperations.play(silent);
 
         view.restoreView();
 
@@ -141,15 +142,16 @@ export class PlayBack {
     }
 
     /**
-     * @brief 派生要素が再生時の動作を実装するための既定処理。
+     * @brief 記録された操作列を順に実行して作図を復元する。
+     * @param silent 読み上げ・ポインター移動・待機を省略して高速復元する場合はtrue。
      */
-    async play(){
+    async play(silent : boolean = false){
         this.env.playback.View__isPlayBack = true;
 
         const view : View = this.env.view!;
         let start_shape_idx = view.shapes.length;
 
-        const speech = this.env.createSpeech();
+        const speech = silent ? undefined : this.env.createSpeech();
 
         let new_shapes : MathEntity[] = view.shapes.slice();
         const named_all_shape_map = new Map<string, Shape>();
@@ -169,7 +171,9 @@ export class PlayBack {
             const operation = this.next();
             view.addOperation(operation);
             if(operation instanceof ClickShape){
-                await movePointer(this.env, operation.position);
+                if(!silent){
+                    await movePointer(this.env, operation.position);
+                }
                 let shape : Shape | undefined;
                 if(operation.shapeId != undefined){
                     shape = this.env.idMap.get(operation.shapeId) as Shape;
@@ -191,7 +195,9 @@ export class PlayBack {
                 await this.env.tool.Builder__tool!.click(view, operation.position, shape);
             }
             else if(operation instanceof ToolSelection){
-                await moveToolSelectionPointer(this.env, operation);
+                if(!silent){
+                    await moveToolSelectionPointer(this.env, operation);
+                }
                 await Builder__setToolByName(this.env, operation.toolName, false);
             }
             else if(operation instanceof ToolFinish){
@@ -211,7 +217,7 @@ export class PlayBack {
                     throw new MyError();
                 }
 
-                if([ "name", "lineKind", "angleMark" ].includes(operation.name)){
+                if(!silent && [ "name", "lineKind", "angleMark" ].includes(operation.name)){
                     await showPropertyDlg(this.env, shape, operation);
                 }
                 else{
@@ -258,19 +264,29 @@ export class PlayBack {
 
                     shape.setRelations();
 
-                    if(shape.mute){
+                    if(silent || shape.mute){
                         continue;
                     }
 
-                    await playShape(this.env, speech, new_shapes, named_all_shape_map, shape);
+                    await playShape(this.env, speech!, new_shapes, named_all_shape_map, shape);
                 }
 
                 start_shape_idx = view.shapes.length;
-                await speech.waitEnd();
+                if(speech != undefined){
+                    await speech.waitEnd();
+                }
             }
 
-            view.dirty = true;
+            if(!silent){
+                view.dirty = true;
+            }
         }
+
+        const trailingShapes = this.view.shapes.slice(this.viewShapesLength);
+        for(const shape of trailingShapes){
+            this.shapeToIndex.set(shape, this.index);
+        }
+        this.viewShapesLength = this.view.shapes.length;
 
         new_shapes.forEach(
             /**

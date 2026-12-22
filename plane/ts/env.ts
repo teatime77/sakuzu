@@ -11,7 +11,7 @@ import type { Plane } from "./plane_ui";
 import type { ShapesProperty } from "./property";
 import { Relations } from "./relations";
 import type { menuDialogType } from "./statement";
-import type { Point } from "./shape";
+import type { Point, Shape } from "./shape";
 import type { Builder } from "./tool";
 import type { View } from "./view";
 
@@ -181,6 +181,13 @@ export class Env {
      * @brief 表示変換された画面イベントからCanvas内のピクセル座標へ逆変換する処理。
      */
     canvasPixelFromEvent?: (event: MouseEvent) => Vec2;
+    /**
+     * @brief 定理の仮定・主張の記録状態。
+     */
+    theorem = {
+        startOperationIndex: undefined as number | undefined,
+        conclusionShapes: new Set<Shape>(),
+    };
 
     /**
      * @brief 一つの作図の状態と資源を初期化する。

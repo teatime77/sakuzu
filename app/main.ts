@@ -4,7 +4,7 @@
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
-import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack } from "@plane";
+import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
 import { LessonBrowser } from "./lessons";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
@@ -40,6 +40,21 @@ async function start(): Promise<void> {
     const env = new Env();
     const plane = new Plane(env);
     const drawings = new DrawingBrowser(env, reportError);
+    plane.theorem_start_button.click = async () => {
+        if (isPlaying()) {
+            return;
+        }
+        env.theorem.startOperationIndex = env.view.operations.length;
+        env.theorem.conclusionShapes.clear();
+        env.showPrompt("定理開始を記録しました。");
+    };
+    plane.theorem_finish_button.click = async () => {
+        if (isPlaying()) {
+            return;
+        }
+        setTheoremConclusionSelectionTool(env);
+        env.showPrompt("定理の主張となる図形をクリックして選択してください。");
+    };
     plane.drawing_list_button.click = async () => {
         await drawings.show();
     };

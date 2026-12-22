@@ -667,6 +667,134 @@ export function setPreviewSelectionTool(env: Env): PreviewSelectionTool {
 }
 
 /**
+ * @brief 定理完了後に定理の主張となる図形を複数選択・解除するためのツールを表す。
+ */
+export class TheoremConclusionSelectionTool extends SelectionTool {
+    /**
+     * @brief 直前のポインター操作でドラッグ移動が発生したかどうか。
+     */
+    private dragged : boolean = false;
+
+    /**
+     * @brief クリックした図形の選択状態をトグルする。複数選択を許可し、2回目のクリックで解除する。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    async click(view : View, position : Vec2, shape : Shape | undefined){
+        if(this.dragged){
+            this.dragged = false;
+            return;
+        }
+
+        if(shape == undefined){
+            return;
+        }
+
+        if(this.env.theorem.conclusionShapes.has(shape)){
+            this.env.theorem.conclusionShapes.delete(shape);
+            shape.setMode(ShapeMode.none);
+        }
+        else{
+            this.env.theorem.conclusionShapes.add(shape);
+            shape.setMode(ShapeMode.target);
+        }
+        view.dirty = true;
+    }
+
+    /**
+     * @brief 図形のない場所でのポインター押下時にスクロール開始位置を記録する。
+     * @param event 通知された入力イベント。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        this.dragged = false;
+        if(shape == undefined){
+            this.downOffset = new Vec2(event.offsetX, event.offsetY);
+            this.minSave = view.min.copy();
+            this.maxSave = view.max.copy();
+            view.canvas.setPointerCapture(event.pointerId);
+        }
+        else{
+            this.downOffset = undefined;
+            this.minSave = undefined;
+            this.maxSave = undefined;
+        }
+    }
+
+    /**
+     * @brief 背景ドラッグ中に表示範囲をスクロール移動する。
+     * @param event 通知された入力イベント。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        if(this.downOffset == undefined){
+            return;
+        }
+
+        const offset = new Vec2(event.offsetX, event.offsetY);
+        const deltaPix = offset.sub(this.downOffset);
+        if(deltaPix.len() > 3){
+            this.dragged = true;
+        }
+
+        const diff = view.fromPixScale(deltaPix);
+        diff.y *= -1;
+
+        view.min = this.minSave!.sub(diff);
+        view.max = this.maxSave!.sub(diff);
+
+        view.allRealShapes().forEach(
+            /**
+             * @brief 各図形のラベル位置を移動後の表示範囲へ更新する。
+             * @param x 更新対象の図形。
+             */
+            x => {
+                x.updateCaption();
+            });
+
+        view.dirty = true;
+    }
+
+    /**
+     * @brief スクロール用ドラッグ操作を終了する。
+     * @param event 通知された入力イベント。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
+        if(view.canvas.hasPointerCapture(event.pointerId)){
+            view.canvas.releasePointerCapture(event.pointerId);
+        }
+        this.downOffset = undefined;
+        this.minSave = undefined;
+        this.maxSave = undefined;
+    }
+}
+
+/**
+ * @brief 所属Envのツールを定理の主張選択ツールへ切り替え、選択済み図形を強調表示する。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 設定したTheoremConclusionSelectionToolのインスタンス。
+ */
+export function setTheoremConclusionSelectionTool(env: Env): TheoremConclusionSelectionTool {
+    const tool = new TheoremConclusionSelectionTool(env);
+    env.tool.Builder__toolName = TheoremConclusionSelectionTool.name;
+    env.tool.Builder__tool = tool;
+    env.view.resetMode();
+    for(const shape of env.theorem.conclusionShapes){
+        shape.setMode(ShapeMode.target);
+    }
+    env.view.dirty = true;
+    return tool;
+}
+
+/**
  * @brief 矩形による点の範囲選択を表す。
  */
 export class RangeTool extends Builder {

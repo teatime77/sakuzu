@@ -4,7 +4,7 @@
  */
 import { PlayMode, Vec2 } from "@i18n";
 import { $grid } from "@layout";
-import { Env, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setPreviewSelectionTool } from "@plane";
+import { Env, initPlane, initRelations, loadOperationsJSON, MathEntity, Plane, playBack, setPreviewSelectionTool } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
@@ -106,7 +106,7 @@ export async function saveDrawing(env: Env): Promise<void> {
     if (trimmed === "." || trimmed === ".." || /[\\/:*?"<>|\x00-\x1f]/.test(trimmed)) {
         throw new Error("ファイル名に使えない文字が含まれています。");
     }
-    const text = JSON.stringify({
+    const payload: Record<string, unknown> = {
         operations: env.view.operations.map(
             /**
              * @brief 各操作をJSONオブジェクトへ変換する。
@@ -114,7 +114,20 @@ export async function saveDrawing(env: Env): Promise<void> {
              * @return JSON化可能な操作オブジェクト。
              */
             op => op.toJson())
-    }, null, 4);
+    };
+    if (env.theorem.startOperationIndex !== undefined) {
+        payload.theoremStartIndex = env.theorem.startOperationIndex;
+    }
+    if (env.theorem.conclusionShapes.size > 0) {
+        payload.theoremConclusionShapeIds = Array.from(env.theorem.conclusionShapes,
+            /**
+             * @brief 選択された主張図形のIDを取得する。
+             * @param shape 選択された図形。
+             * @return 図形のID文字列。
+             */
+            shape => shape.id);
+    }
+    const text = JSON.stringify(payload, null, 4);
     await writeTextFile(`${DRAWINGS_FOLDER}/${trimmed}.json`, text);
 }
 
@@ -426,6 +439,8 @@ export class DrawingBrowser {
                 },
             });
             this.popups.add(popup);
+            // 途中の作図過程が見えないよう、復元と表示フィルタ完了までウインドウを隠す。
+            popup.element.style.visibility = "hidden";
 
             const layout = document.createElement("div");
             layout.className = "popup-preview-layout";
@@ -498,6 +513,7 @@ export class DrawingBrowser {
                 });
 
             const previewPlane = new Plane(targetEnv);
+            previewPlane.editMode = false;
             previewPlane.canvas_block.div.style.width = "100%";
             previewPlane.canvas_block.div.style.height = "100%";
             previewPlane.canvas_block.div.style.position = "relative";
@@ -528,9 +544,71 @@ export class DrawingBrowser {
                         targetEnv.view.addOperation(operation);
                     }
                     targetEnv.playback.PlayBack__startIndex = NaN;
-                    await playBack(targetEnv, PlayMode.fastForward);
+                    await playBack(targetEnv, PlayMode.fastForward, true);
                 });
             if (!targetEnv.disposed) {
+                if (typeof data.theoremStartIndex === "number") {
+                    const startIndex: number = data.theoremStartIndex;
+                    const conclusionIds = new Set<string>(
+                        Array.isArray(data.theoremConclusionShapeIds)
+                            ? data.theoremConclusionShapeIds.filter(
+                                /**
+                                 * @brief 文字列のIDのみを残す。
+                                 * @param id 検査対象の値。
+                                 * @return 文字列であればtrue。
+                                 */
+                                (id: unknown): id is string => typeof id === "string")
+                            : []
+                    );
+                    const playBackOps = targetEnv.playback.playBackOperations;
+                    const visibleEntities = new Set<MathEntity>();
+
+                    if (playBackOps !== undefined) {
+                        for (const shape of targetEnv.view.shapes) {
+                            const createdAt = playBackOps.shapeToIndex.get(shape);
+                            if (createdAt !== undefined && createdAt <= startIndex) {
+                                visibleEntities.add(shape);
+                                const subShapes: MathEntity[] = [];
+                                shape.getAllShapes(subShapes);
+                                for (const sub of subShapes) {
+                                    visibleEntities.add(sub);
+                                }
+                            }
+                        }
+                    }
+
+                    for (const id of conclusionIds) {
+                        const widget = targetEnv.idMap.get(id);
+                        if (widget instanceof MathEntity) {
+                            visibleEntities.add(widget);
+                        }
+                    }
+
+                    for (const entity of targetEnv.view.allShapes()) {
+                        if (visibleEntities.has(entity)) {
+                            entity.visible = true;
+                            entity.show();
+                        }
+                        else {
+                            entity.visible = false;
+                            entity.hide();
+                        }
+                    }
+                    targetEnv.view.dirty = true;
+                }
+
+                targetEnv.view.dirty = true;
+                const targetPopup = popup;
+                window.requestAnimationFrame(
+                    /**
+                     * @brief フィルタ後の初回描画完了に合わせてポップアップウインドウを表示する。
+                     */
+                    () => {
+                        if (!targetEnv.disposed) {
+                            targetPopup.element.style.visibility = "visible";
+                        }
+                    });
+
                 const previewTool = setPreviewSelectionTool(targetEnv);
                 previewTool.dragMode = "move";
                 previewTool.getRotateCenter =
