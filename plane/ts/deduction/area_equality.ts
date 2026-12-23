@@ -13,7 +13,7 @@ import type { Point, Polygon } from "../shape";
 import { Triangle } from "../shape";
 import { Statement } from "../statement";
 import type { PseudoEquation } from "./pseudo_equation";
-import { deduceAreaEqualityFromPseudoEquations } from "./pseudo_equation";
+import { deduceAreaEqualityFromPseudoEquations, deduceAreaEqualityFromRatio } from "./pseudo_equation";
 import { reasonMsg } from "./reasons";
 
 /**
@@ -121,8 +121,13 @@ export class AreaEquality extends Statement {
             break;
 
         case AreaEqualityReason.pseudo_equation:{
-                const [eq1, eq2] = this.auxiliaryShapes as PseudoEquation[];
-                result = makeAreaEqualityByPseudoEquations(this.env, eq1, eq2);
+                if(this.auxiliaryShapes.length == 1){
+                    result = makeAreaEqualityByRatio(this.env, this.auxiliaryShapes[0] as PseudoEquation, polyA, polyB);
+                }
+                else{
+                    const [eq1, eq2] = this.auxiliaryShapes as PseudoEquation[];
+                    result = makeAreaEqualityByPseudoEquations(this.env, eq1, eq2);
+                }
             }
             break;
 
@@ -313,5 +318,27 @@ export function makeAreaEqualityByPseudoEquations(env: Env, eq1 : PseudoEquation
         reason : AreaEqualityReason.pseudo_equation,
         auxiliaryShapes : [ eq1, eq2 ],
         shapes : [ polyA, polyB ]
+    });
+}
+
+/**
+ * @brief 比例式カード（a:b = c:d）と二長方形（ad, bc）から等積の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq 比例式カード。
+ * @param polyA 一方の長方形。
+ * @param polyB 他方の長方形。
+ * @return 導出できた等積の記述。導出できない場合はundefined。
+ */
+export function makeAreaEqualityByRatio(env: Env, eq : PseudoEquation, polyA : Polygon, polyB : Polygon) : AreaEquality | undefined {
+    const pair = deduceAreaEqualityFromRatio(env, eq, polyA, polyB);
+    if(pair == undefined){
+        msg(`can not deduce area equality from ratio pseudo-equation`);
+        return undefined;
+    }
+
+    return new AreaEquality(env, {
+        reason : AreaEqualityReason.pseudo_equation,
+        auxiliaryShapes : [ eq ],
+        shapes : pair
     });
 }

@@ -114,6 +114,7 @@ export function initRelations(env: Env){
 
     env.relations.equalLengths.clear();
     env.relations.lengthSums.clear();
+    env.relations.proportionalLengths.clear();
     env.relations.equalAreas.clear();
     env.relations.areaSums.clear();
     env.relations.equalCircleArcs.clear();
@@ -1023,6 +1024,15 @@ export function addLengthSum(env: Env, relation : LengthSumRelation) : void {
 }
 
 /**
+ * @brief 比例関係（a : b = c : d）を所属Envへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param relation 登録する比例関係。
+ */
+export function addLengthRatio(env: Env, relation : LengthRatioRelation) : void {
+    env.relations.proportionalLengths.push(relation);
+}
+
+/**
  * @brief 等積とする二多角形を既存グループへ登録・統合する。
  * @param env 状態と表示を所有する作図環境。
  * @param polyA 一方の多角形。
@@ -1199,6 +1209,20 @@ export interface LengthSumRelation {
 }
 
 /**
+ * @brief 4線分の比例関係（a : b = c : d）を表す。
+ */
+export interface LengthRatioRelation {
+    /**
+     * @brief 左辺の比（a : b）。
+     */
+    readonly left : [LengthSymbol, LengthSymbol];
+    /**
+     * @brief 右辺の比（c : d）。
+     */
+    readonly right : [LengthSymbol, LengthSymbol];
+}
+
+/**
  * @brief 面積の和の関係（多角形の分割和・2倍関係）を表す。
  */
 export interface AreaSumRelation {
@@ -1267,6 +1291,10 @@ export class Relations {
      */
     readonly lengthSums: MyArray<LengthSumRelation>;
     /**
+     * @brief 4線分の比例関係（a : b = c : d）の配列。
+     */
+    readonly proportionalLengths: MyArray<LengthRatioRelation>;
+    /**
      * @brief 等積と登録した多角形の組。
      */
     readonly equalAreas: MyArray<MySet<Polygon>>;
@@ -1300,6 +1328,7 @@ export class Relations {
         this.angleMap = new MyMap<string, Angle>(env);
         this.equalLengths = new MyArray<MySet<LengthSymbol>>(env);
         this.lengthSums = new MyArray<LengthSumRelation>(env);
+        this.proportionalLengths = new MyArray<LengthRatioRelation>(env);
         this.equalAreas = new MyArray<MySet<Polygon>>(env);
         this.areaSums = new MyArray<AreaSumRelation>(env);
         this.congruentTriangles = new MyArray<MyArray<Triangle>>(env);

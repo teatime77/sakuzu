@@ -102,13 +102,9 @@ export enum PseudoEquationKind {
      */
     area_half_equal,
     /**
-     * @brief 三角形の外角と他の二内角の和が等しい関係。
+     * @brief 4線分の比例関係（a : b = c : d）。
      */
-    exterior_angle,
-    /**
-     * @brief 三角形の内角の和が平角となる関係。
-     */
-    triangle_angle_sum_pi,
+    length_ratio,
 }
 
 /**

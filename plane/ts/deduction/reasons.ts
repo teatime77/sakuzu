@@ -20,8 +20,7 @@ function makeReasonMsgMap(){
         [ PseudoEquationKind.length_sum_equal, TT("Since the sum of the lengths is equal,")],
         [ PseudoEquationKind.area_sum_equal, TT("Since the sum of the areas is equal,")],
         [ PseudoEquationKind.area_half_equal, TT("Since the area of the triangle is half the parallelogram,")],
-        [ PseudoEquationKind.exterior_angle, TT("Since the exterior angle of a triangle equals the sum of two remote interior angles,")],
-        [ PseudoEquationKind.triangle_angle_sum_pi, TT("Since the sum of the interior angles of a triangle is π,")],
+        [ PseudoEquationKind.length_ratio, TT("Since the line segments are proportional,")],
 
         [ LengthEqualityReason.radii_equal, TT("Since the two circles have the same radius,")],
         [ LengthEqualityReason.common_circle, TT("Since two length symbols are the radii of the same circle,")],
@@ -79,8 +78,7 @@ export const enumToImgName = new Map<number, string>([
     [ PseudoEquationKind.length_sum_equal, "sum_of_lengths_is_equal" ],
     [ PseudoEquationKind.area_sum_equal, "polygon" ],
     [ PseudoEquationKind.area_half_equal, "triangle_congruence" ],
-    [ PseudoEquationKind.exterior_angle, "exterior_angle_theorem" ],
-    [ PseudoEquationKind.triangle_angle_sum_pi, "sum_of_interior_angles_of_triangle_is_pi" ],
+    [ PseudoEquationKind.length_ratio, "triangle_similarity" ],
 
     [ LengthEqualityReason.radii_equal, "radii_equal" ],
     [ LengthEqualityReason.common_circle, "common_circle" ],

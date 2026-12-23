@@ -9,7 +9,7 @@ import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
-import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByPseudoEquations, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
+import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByPseudoEquations, makeAreaEqualityByRatio, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByPseudoEquations, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
 import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
@@ -2008,7 +2008,7 @@ export class LengthEqualityBuilder extends Builder {
                     this.pseudoEqA = shape;
                     shape.setMode(ShapeMode.depend);
                 }
-                else if(shape != this.pseudoEqA){
+                else{
                     shape.setMode(ShapeMode.depend);
                     lengthEquality = makeEqualLengthByPseudoEquations(this.env, this.pseudoEqA, shape);
                 }
@@ -2221,6 +2221,17 @@ export class AreaEqualityBuilder extends Builder {
                     areaEquality = makeAreaEqualityByPseudoEquations(this.env, this.pseudoEqA, shape);
                 }
             }
+            else if(shape instanceof Polygon && this.pseudoEqA != undefined && this.pseudoEqA.kind == PseudoEquationKind.length_ratio){
+                if(this.polyA == undefined){
+                    this.polyA = shape;
+                    shape.setMode(ShapeMode.depend);
+                }
+                else if(this.polyB == undefined && shape != this.polyA){
+                    this.polyB = shape;
+                    shape.setMode(ShapeMode.depend);
+                    areaEquality = makeAreaEqualityByRatio(this.env, this.pseudoEqA, this.polyA, this.polyB);
+                }
+            }
         }
         else if(shape instanceof Polygon){
             if(this.polyA == undefined){
@@ -2417,7 +2428,6 @@ export class PseudoEquationBuilder extends Builder {
         switch(this.kind){
         case PseudoEquationKind.angle_sum_pi:
         case PseudoEquationKind.angle_sum_equal:
-        case PseudoEquationKind.exterior_angle:
             if(shape instanceof Angle){
                 this.shapes.push(shape);
                 shape.setMode(ShapeMode.depend);
@@ -2433,9 +2443,6 @@ export class PseudoEquationBuilder extends Builder {
                     if(candidate != undefined){
                         this.commitPseudoEquation(view, candidate);
                     }
-                }
-                else if(this.kind == PseudoEquationKind.exterior_angle && this.shapes.length == 3){
-                    await this.finish(view);
                 }
             }
             break;
@@ -2479,11 +2486,13 @@ export class PseudoEquationBuilder extends Builder {
             }
             break;
 
-        case PseudoEquationKind.triangle_angle_sum_pi:
-            if(shape instanceof Point){
+        case PseudoEquationKind.length_ratio:
+            if(shape instanceof LengthSymbol || shape instanceof PseudoEquation){
                 this.shapes.push(shape);
                 shape.setMode(ShapeMode.depend);
-                if(this.shapes.length == 3){
+
+                if((shape instanceof PseudoEquation && this.shapes.length == 2)
+                    || (shape instanceof LengthSymbol && this.shapes.length == 4)){
                     await this.finish(view);
                 }
             }

@@ -4,16 +4,16 @@
  */
 import type { Env } from "../env";
 import type { Reading } from "@i18n";
-import { areSetsEqual, assert, msg, MyError, permutation, range, TT, unique, Vec2, lastItem } from "@i18n";
+import { assert, msg, MyError, permutation, range, TT, unique, Vec2, lastItem } from "@i18n";
 import { bgColor, fgColor } from "@layout";
 import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "../dimension_symbol";
 import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../display_settings";
 import { PseudoEquationKind, ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
-import type { AngleSumRelation, AreaSumRelation, LengthSumRelation } from "../relations";
-import { addAngleSum, addAreaSum, addLengthSum, findAnglesInPolygon, getCommonPointOfLines, isEqualAngle, isEqualArea, isEqualLength } from "../relations";
+import type { AngleSumRelation, AreaSumRelation, LengthRatioRelation, LengthSumRelation } from "../relations";
+import { addAngleSum, addAreaSum, addLengthRatio, addLengthSum, getCommonLineOfPoints, getParallelLines, getTrianglesByLengthSymbol, isEqualAngle, isEqualArea, isEqualLength } from "../relations";
 import type { Point, Shape } from "../shape";
-import { isPoint, Polygon } from "../shape";
+import { Polygon } from "../shape";
 import { Statement } from "../statement";
 
 /**
@@ -103,6 +103,14 @@ export class PseudoEquation extends Statement {
      * @brief 面積の和の右辺となる全体の多角形。
      */
     areaTotal : Polygon | undefined;
+    /**
+     * @brief 比例式の左辺（a : b）。
+     */
+    ratioLeft : [LengthSymbol, LengthSymbol] | undefined;
+    /**
+     * @brief 比例式の右辺（c : d）。
+     */
+    ratioRight : [LengthSymbol, LengthSymbol] | undefined;
 
     /**
      * @brief 疑似数式を初期化する。
@@ -139,6 +147,14 @@ export class PseudoEquation extends Statement {
          */
         areaTotal? : Polygon,
         /**
+         * @brief 比例式の左辺（a : b）。
+         */
+        ratioLeft? : [LengthSymbol, LengthSymbol],
+        /**
+         * @brief 比例式の右辺（c : d）。
+         */
+        ratioRight? : [LengthSymbol, LengthSymbol],
+        /**
          * @brief 補助対象となる図形配列。
          */
         auxiliaryShapes? : MathEntity[],
@@ -158,6 +174,8 @@ export class PseudoEquation extends Statement {
         this.lengthTotal = obj.lengthTotal;
         this.areaTerms = obj.areaTerms ?? [];
         this.areaTotal = obj.areaTotal;
+        this.ratioLeft = obj.ratioLeft;
+        this.ratioRight = obj.ratioRight;
     }
 
     /**
@@ -173,7 +191,7 @@ export class PseudoEquation extends Statement {
      * @return 角の和の関係データ。
      */
     toAngleSumRelation() : AngleSumRelation {
-        if(this.kind == PseudoEquationKind.angle_sum_pi || this.kind == PseudoEquationKind.triangle_angle_sum_pi){
+        if(this.kind == PseudoEquationKind.angle_sum_pi){
             return {
                 kind : "pi",
                 terms : this.terms.slice(),
@@ -218,6 +236,20 @@ export class PseudoEquation extends Statement {
     }
 
     /**
+     * @brief この疑似数式に対応する比例関係を取得する。
+     * @return 比例関係データ。比例式でない場合はundefined。
+     */
+    toLengthRatioRelation() : LengthRatioRelation | undefined {
+        if(this.kind != PseudoEquationKind.length_ratio || this.ratioLeft == undefined || this.ratioRight == undefined){
+            return undefined;
+        }
+        return {
+            left : [this.ratioLeft[0], this.ratioLeft[1]],
+            right : [this.ratioRight[0], this.ratioRight[1]],
+        };
+    }
+
+    /**
      * @brief この疑似数式の幾何関係を所属Envへ登録する。
      */
     setRelations() : void {
@@ -227,6 +259,12 @@ export class PseudoEquation extends Statement {
             const rel = this.toLengthSumRelation();
             if(rel != undefined){
                 addLengthSum(this.env, rel);
+            }
+        }
+        else if(this.kind == PseudoEquationKind.length_ratio){
+            const rel = this.toLengthRatioRelation();
+            if(rel != undefined){
+                addLengthRatio(this.env, rel);
             }
         }
         else if(this.kind == PseudoEquationKind.area_sum_equal || this.kind == PseudoEquationKind.area_half_equal){
@@ -322,11 +360,11 @@ export class PseudoEquation extends Statement {
         else if(this.kind == PseudoEquationKind.length_sum_equal){
             this.drawLengthSum(ctx, rect);
         }
+        else if(this.kind == PseudoEquationKind.length_ratio){
+            this.drawLengthRatio(ctx, rect);
+        }
         else if(this.kind == PseudoEquationKind.area_sum_equal || this.kind == PseudoEquationKind.area_half_equal){
             this.drawAreaSum(ctx, rect);
-        }
-        else{
-            this.drawPolygonAngles(ctx, rect);
         }
 
         ctx.restore();
@@ -691,20 +729,24 @@ export class PseudoEquation extends Statement {
     }
 
     /**
-     * @brief 三角形の内角和や外角など複数頂点にまたがる角をカード内へ描画する。
+     * @brief 4線分の比例関係（a : b = c : d）をカード内へ描画する。
      * @param ctx 描画対象の2Dコンテキスト。
      * @param rect カードのピクセル矩形。
      */
-    private drawPolygonAngles(ctx : CanvasRenderingContext2D, rect : PseudoEquationCardRect) : void {
-        const allAngles = this.total != undefined ? this.terms.concat([this.total]) : this.terms;
-        const vertices = unique(allAngles.map(
+    private drawLengthRatio(ctx : CanvasRenderingContext2D, rect : PseudoEquationCardRect) : void {
+        if(this.ratioLeft == undefined || this.ratioRight == undefined){
+            return;
+        }
+
+        const allSyms = [this.ratioLeft[0], this.ratioLeft[1], this.ratioRight[0], this.ratioRight[1]];
+        const points = unique(allSyms.flatMap(
             /**
-             * @brief 角の頂点を取り出す。
-             * @param a 対象の角。
-             * @return 頂点の座標オブジェクト。
+             * @brief 長さ記号の両端点を取り出す。
+             * @param s 対象の長さ記号。
+             * @return 両端点の配列。
              */
-            a => a.intersection));
-        if(vertices.length == 0){
+            s => [s.pointA, s.pointB]));
+        if(points.length < 2){
             return;
         }
 
@@ -712,18 +754,18 @@ export class PseudoEquation extends Statement {
         let maxX = -Infinity;
         let minY = Infinity;
         let maxY = -Infinity;
-        for(const v of vertices){
-            minX = Math.min(minX, v.position.x);
-            maxX = Math.max(maxX, v.position.x);
-            minY = Math.min(minY, v.position.y);
-            maxY = Math.max(maxY, v.position.y);
+        for(const p of points){
+            minX = Math.min(minX, p.position.x);
+            maxX = Math.max(maxX, p.position.x);
+            minY = Math.min(minY, p.position.y);
+            maxY = Math.max(maxY, p.position.y);
         }
 
         const spanX = Math.max(maxX - minX, 1e-4);
         const spanY = Math.max(maxY - minY, 1e-4);
         const innerW = rect.width - CARD_PADDING * 2;
         const innerH = rect.height - CARD_PADDING * 2;
-        const scale = Math.min(innerW / spanX, innerH / spanY) * 0.8;
+        const scale = Math.min(innerW / spanX, innerH / spanY) * 0.84;
         const midX = (minX + maxX) * 0.5;
         const midY = (minY + maxY) * 0.5;
         const cx = rect.x + rect.width * 0.5;
@@ -733,49 +775,43 @@ export class PseudoEquation extends Statement {
             return new Vec2(cx + (p.x - midX) * scale, cy - (p.y - midY) * scale);
         };
 
-        // 頂点間を結ぶ辺を描画する。
-        ctx.strokeStyle = fgColor;
-        ctx.lineWidth = Math.max(2, defaultLineWidth - 1);
-        if(vertices.length >= 2){
-            ctx.beginPath();
-            for(let i = 0; i < vertices.length; i++){
-                const pix = toCardPix(vertices[i].position);
-                if(i == 0){
-                    ctx.moveTo(pix.x, pix.y);
+        // 左辺ペアと右辺ペアの対応を視覚的に区別できるよう、実線と破線（または色）で描く。
+        const pairs : [LengthSymbol, LengthSymbol][] = [this.ratioLeft, this.ratioRight];
+        for(const [pairIdx, pair] of pairs.entries()){
+            for(const sym of pair){
+                const aPix = toCardPix(sym.pointA.position);
+                const bPix = toCardPix(sym.pointB.position);
+                const vec = bPix.sub(aPix);
+                const len = vec.len();
+                if(len <= 1e-6){
+                    continue;
                 }
-                else{
-                    ctx.lineTo(pix.x, pix.y);
-                }
-            }
-            ctx.closePath();
-            ctx.stroke();
-        }
+                const ePix = vec.mul(1 / len);
+                const nPix = new Vec2(-ePix.y, ePix.x);
+                const color = sym.mode == ShapeMode.none ? sym.color : sym.modeColor();
 
-        // 外角の延長線を描画する。
-        const extLen = Math.min(innerW, innerH) * 0.3;
-        for(const angle of allAngles){
-            const vp = toCardPix(angle.intersection.position);
-            for(const dir of [angle.lineA.e.mul(angle.directionA), angle.lineB.e.mul(angle.directionB)]){
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = pairIdx == 0 ? 2.5 : 2;
+                if(pairIdx == 1){
+                    ctx.setLineDash([5, 3]);
+                }
                 ctx.beginPath();
-                ctx.moveTo(vp.x, vp.y);
-                ctx.lineTo(vp.x + dir.x * extLen, vp.y - dir.y * extLen);
+                ctx.moveTo(aPix.x, aPix.y);
+                ctx.lineTo(bPix.x, bPix.y);
                 ctx.stroke();
+                ctx.restore();
+
+                this.drawLengthTicksInCard(ctx, aPix.add(bPix).mul(0.5), ePix, nPix, sym.lengthKind, color);
             }
         }
 
-        // 各角の弧または直角印を描画する。
-        const baseRadius = Math.min(rect.width, rect.height) * 0.11;
-        for(const angle of allAngles){
-            const vp = toCardPix(angle.intersection.position);
-            this.drawAngleMarkInCard(ctx, vp.x, vp.y, baseRadius, angle, angle.outerAngle);
-        }
-
-        // 各頂点を描画する。
+        // 各端点を小さな円で描画する。
         ctx.fillStyle = fgColor;
-        for(const v of vertices){
-            const vp = toCardPix(v.position);
+        for(const p of points){
+            const pix = toCardPix(p.position);
             ctx.beginPath();
-            ctx.arc(vp.x, vp.y, 2.5, 0, Math.PI * 2);
+            ctx.arc(pix.x, pix.y, 2.5, 0, Math.PI * 2);
             ctx.fill();
         }
     }
@@ -934,61 +970,6 @@ export function makeAngleSumEqualPseudoEquation(env: Env, angles_arg : Angle[]) 
     }
 
     return undefined;
-}
-
-/**
- * @brief 外角と対する二内角の線構成を照合して疑似数式を生成する。
- * @param env 状態と表示を所有する作図環境。
- * @param angles 選択された3つの角。
- * @return 成立時は疑似数式、不成立時はundefined。
- */
-export function makeExteriorAnglePseudoEquation(env: Env, angles : Angle[]) : PseudoEquation | undefined {
-    if(angles.length != 3){
-        return undefined;
-    }
-
-    for(const [angle1, angle2, angle3] of permutation(angles)){
-        if(angle1.lineA == angle2.lineB && angle1.directionA == -angle2.directionB){
-            const intersection = getCommonPointOfLines(env, angle1.lineB, angle2.lineA);
-            if(angle3.intersection == intersection){
-                if(areSetsEqual([angle1.lineB, angle2.lineA], [angle3.lineA, angle3.lineB])){
-                    return new PseudoEquation(env, {
-                        kind : PseudoEquationKind.exterior_angle,
-                        terms : [angle1, angle2],
-                        total : angle3,
-                        shapes : angles,
-                        auxiliaryShapes : angles,
-                    });
-                }
-            }
-        }
-    }
-
-    return undefined;
-}
-
-/**
- * @brief 三角形の3頂点から内角和が平角の疑似数式を生成する。
- * @param env 状態と表示を所有する作図環境。
- * @param points 三角形の3頂点。
- * @return 成立時は疑似数式、不成立時はundefined。
- */
-export function makeTriangleAngleSumPseudoEquation(env: Env, points : Point[]) : PseudoEquation | undefined {
-    if(points.length != 3){
-        return undefined;
-    }
-
-    const angles = findAnglesInPolygon(env, points);
-    if(angles.length != 3){
-        return undefined;
-    }
-
-    return new PseudoEquation(env, {
-        kind : PseudoEquationKind.triangle_angle_sum_pi,
-        terms : angles,
-        shapes : angles,
-        auxiliaryShapes : angles,
-    });
 }
 
 /**
@@ -1257,33 +1238,255 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
         }
         return makeAreaHalfEqualPseudoEquation(env, shapes as Polygon[]);
 
-    case PseudoEquationKind.exterior_angle:
-        if(!shapes.every(
+    case PseudoEquationKind.length_ratio:
+        if(shapes.length == 2 && shapes.every(
             /**
-             * @brief すべて角かどうか調べる。
+             * @brief すべて疑似数式カードかどうか調べる。
              * @param x 判定対象の図形。
-             * @return 角であればtrue。
+             * @return PseudoEquationであればtrue。
              */
-            x => isAngle(x))){
-            return undefined;
+            x => x instanceof PseudoEquation)){
+            return deduceLengthRatioFromPseudoEquations(env, shapes[0] as PseudoEquation, shapes[1] as PseudoEquation);
         }
-        return makeExteriorAnglePseudoEquation(env, shapes as Angle[]);
-
-    case PseudoEquationKind.triangle_angle_sum_pi:
-        if(!shapes.every(
+        if(shapes.length == 4 && shapes.every(
             /**
-             * @brief すべて点かどうか調べる。
+             * @brief すべて長さ記号かどうか調べる。
              * @param x 判定対象の図形。
-             * @return 点であればtrue。
+             * @return 長さ記号であればtrue。
              */
-            x => isPoint(x))){
-            return undefined;
+            x => isLengthSymbol(x))){
+            return makeLengthRatioPseudoEquation(env, shapes as LengthSymbol[]);
         }
-        return makeTriangleAngleSumPseudoEquation(env, shapes as Point[]);
+        return undefined;
 
     default:
         throw new MyError();
     }
+}
+
+/**
+ * @brief 二つの長さ記号ペアが平行線によって比例関係にあるか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param a1 左辺の第1線分。
+ * @param b1 左辺の第2線分。
+ * @param a2 右辺の第1線分。
+ * @param b2 右辺の第2線分。
+ * @return 平行線による比例が成立すればtrue。
+ */
+function isParallelRatioPair(env: Env, a1 : LengthSymbol, b1 : LengthSymbol, a2 : LengthSymbol, b2 : LengthSymbol) : boolean {
+    const lenA1 = a1.length();
+    const lenB1 = b1.length();
+    const lenA2 = a2.length();
+    const lenB2 = b2.length();
+    if(lenA1 <= 1e-8 || lenB1 <= 1e-8 || lenA2 <= 1e-8 || lenB2 <= 1e-8){
+        return false;
+    }
+
+    // 数値的な比例関係 a1 / b1 == a2 / b2 を確認する。
+    const r1 = lenA1 / lenB1;
+    const r2 = lenA2 / lenB2;
+    if(Math.abs(r1 - r2) / Math.max(r1, r2) > 1e-2){
+        return false;
+    }
+
+    // 平行線と線分の比（タレス型）：左辺2線分が同一直線上、右辺2線分が同一直線上にあり、
+    // 対応する端点を結ぶ線分同士が平行であることを確認する。
+    const line1 = a1.line ?? getCommonLineOfPoints(env, a1.pointA, a1.pointB);
+    const line1B = b1.line ?? getCommonLineOfPoints(env, b1.pointA, b1.pointB);
+    const line2 = a2.line ?? getCommonLineOfPoints(env, a2.pointA, a2.pointB);
+    const line2B = b2.line ?? getCommonLineOfPoints(env, b2.pointA, b2.pointB);
+
+    const sameLine1 = line1 != undefined && line1 == line1B;
+    const sameLine2 = line2 != undefined && line2 == line2B;
+    if(sameLine1 && sameLine2 && line1 != line2){
+        // 平行登録された線が4端点の組を結んでいるか、または対応する2線分が平行か確認する。
+        const pts1 = unique([a1.pointA, a1.pointB, b1.pointA, b1.pointB]);
+        const pts2 = unique([a2.pointA, a2.pointB, b2.pointA, b2.pointB]);
+        for(const p1 of pts1){
+            for(const p2 of pts2){
+                const bridgeA = getCommonLineOfPoints(env, p1, p2);
+                if(bridgeA == undefined){
+                    continue;
+                }
+                const parallelSet = getParallelLines(env, bridgeA);
+                if(parallelSet == undefined){
+                    continue;
+                }
+                for(const q1 of pts1){
+                    if(q1 == p1){
+                        continue;
+                    }
+                    for(const q2 of pts2){
+                        if(q2 == p2){
+                            continue;
+                        }
+                        const bridgeB = getCommonLineOfPoints(env, q1, q2);
+                        if(bridgeB != undefined && bridgeB != bridgeA && parallelSet.has(bridgeB)){
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @brief 相似な三角形または平行線から4線分の比例式（a : b = c : d）を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param symbols_arg 選択された4つの長さ記号。
+ * @return 成立時は比例式の疑似数式、不成立時はundefined。
+ */
+export function makeLengthRatioPseudoEquation(env: Env, symbols_arg : LengthSymbol[]) : PseudoEquation | undefined {
+    if(symbols_arg.length != 4){
+        return undefined;
+    }
+
+    // 1. 登録済みの相似三角形（similarTriangles）の対応辺から比例式を生成する。
+    for(const simGroup of env.relations.similarTriangles){
+        for(const [a1, b1, a2, b2] of permutation(symbols_arg)){
+            const trisA1 = getTrianglesByLengthSymbol(a1, simGroup);
+            const trisB1 = getTrianglesByLengthSymbol(b1, simGroup);
+            const trisA2 = getTrianglesByLengthSymbol(a2, simGroup);
+            const trisB2 = getTrianglesByLengthSymbol(b2, simGroup);
+
+            for(const tri1 of trisA1){
+                if(!trisB1.includes(tri1)){
+                    continue;
+                }
+                const idxA1 = tri1.lines.indexOf(a1.line!);
+                const idxB1 = tri1.lines.indexOf(b1.line!);
+                if(idxA1 == -1 || idxB1 == -1 || idxA1 == idxB1){
+                    continue;
+                }
+
+                for(const tri2 of trisA2){
+                    if(tri2 == tri1 || !trisB2.includes(tri2)){
+                        continue;
+                    }
+                    const idxA2 = tri2.lines.indexOf(a2.line!);
+                    const idxB2 = tri2.lines.indexOf(b2.line!);
+                    if(idxA2 == idxA1 && idxB2 == idxB1){
+                        return new PseudoEquation(env, {
+                            kind : PseudoEquationKind.length_ratio,
+                            ratioLeft : [a1, b1],
+                            ratioRight : [a2, b2],
+                            shapes : [a1, b1, a2, b2],
+                            auxiliaryShapes : [tri1, tri2],
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. 平行線と線分の比（タレス型）から比例式を生成する。
+    for(const [a1, b1, a2, b2] of permutation(symbols_arg)){
+        if(isParallelRatioPair(env, a1, b1, a2, b2)){
+            return new PseudoEquation(env, {
+                kind : PseudoEquationKind.length_ratio,
+                ratioLeft : [a1, b1],
+                ratioRight : [a2, b2],
+                shapes : [a1, b1, a2, b2],
+                auxiliaryShapes : [a1, b1, a2, b2],
+            });
+        }
+    }
+
+    msg(`can not make length ratio pseudo-equation`);
+    return undefined;
+}
+
+/**
+ * @brief 二つの比ペア（a : b）と（c : d）が同値な順（または逆順）で一致するか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param p1 一方の比ペア。
+ * @param p2 他方の比ペア。
+ * @return 同順で一致なら1、逆順で一致なら-1、不一致なら0。
+ */
+function matchRatioPair(env: Env, p1 : [LengthSymbol, LengthSymbol], p2 : [LengthSymbol, LengthSymbol]) : 1 | -1 | 0 {
+    if(isEqualLength(env, p1[0], p2[0]) && isEqualLength(env, p1[1], p2[1])){
+        return 1;
+    }
+    if(isEqualLength(env, p1[0], p2[1]) && isEqualLength(env, p1[1], p2[0])){
+        return -1;
+    }
+    return 0;
+}
+
+/**
+ * @brief 二枚の比例式カードから推移律（a:b = c:d かつ c:d = e:f => a:b = e:f）で新しい比例カードを生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq1 一方の比例式カード。
+ * @param eq2 他方の比例式カード。
+ * @return 導出できた比例式カード。導出できない場合はundefined。
+ */
+export function deduceLengthRatioFromPseudoEquations(env: Env, eq1 : PseudoEquation, eq2 : PseudoEquation) : PseudoEquation | undefined {
+    if(eq1 == eq2){
+        return undefined;
+    }
+    const r1 = eq1.toLengthRatioRelation();
+    const r2 = eq2.toLengthRatioRelation();
+    if(r1 == undefined || r2 == undefined){
+        return undefined;
+    }
+
+    const pairs1 : [LengthSymbol, LengthSymbol][] = [r1.left, r1.right];
+    const pairs2 : [LengthSymbol, LengthSymbol][] = [r2.left, r2.right];
+
+    for(let i = 0; i < 2; i++){
+        for(let j = 0; j < 2; j++){
+            const m = matchRatioPair(env, pairs1[i], pairs2[j]);
+            if(m != 0){
+                const outLeft = pairs1[1 - i];
+                const rawRight = pairs2[1 - j];
+                const outRight : [LengthSymbol, LengthSymbol] = m == 1 ? rawRight : [rawRight[1], rawRight[0]];
+                if(matchRatioPair(env, outLeft, outRight) != 0){
+                    continue;
+                }
+                return new PseudoEquation(env, {
+                    kind : PseudoEquationKind.length_ratio,
+                    ratioLeft : [outLeft[0], outLeft[1]],
+                    ratioRight : [outRight[0], outRight[1]],
+                    shapes : [outLeft[0], outLeft[1], outRight[0], outRight[1]],
+                    auxiliaryShapes : [eq1, eq2],
+                });
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 単一の比例式カード（a:b = c:d）から既知の等長を用いて新たな等長を導出する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq 比例式カード。
+ * @return 導出できた等長ペア。導出できない場合はundefined。
+ */
+export function deduceLengthEqualityFromSingleRatio(env: Env, eq : PseudoEquation) : [LengthSymbol, LengthSymbol] | undefined {
+    const r = eq.toLengthRatioRelation();
+    if(r == undefined){
+        return undefined;
+    }
+    const [a, b] = r.left;
+    const [c, d] = r.right;
+
+    if(isEqualLength(env, b, d) && a != c){
+        return [a, c];
+    }
+    if(isEqualLength(env, a, c) && b != d){
+        return [b, d];
+    }
+    if(isEqualLength(env, a, b) && c != d){
+        return [c, d];
+    }
+    if(isEqualLength(env, c, d) && a != b){
+        return [a, b];
+    }
+    return undefined;
 }
 
 /**
@@ -1348,12 +1551,10 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
     if(eq1 == eq2){
         return undefined;
     }
-    if(eq1.kind == PseudoEquationKind.length_sum_equal
-        || eq2.kind == PseudoEquationKind.length_sum_equal
-        || eq1.kind == PseudoEquationKind.area_sum_equal
-        || eq2.kind == PseudoEquationKind.area_sum_equal
-        || eq1.kind == PseudoEquationKind.area_half_equal
-        || eq2.kind == PseudoEquationKind.area_half_equal){
+    if(eq1.kind != PseudoEquationKind.angle_sum_pi && eq1.kind != PseudoEquationKind.angle_sum_equal){
+        return undefined;
+    }
+    if(eq2.kind != PseudoEquationKind.angle_sum_pi && eq2.kind != PseudoEquationKind.angle_sum_equal){
         return undefined;
     }
 
@@ -1398,7 +1599,33 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
  * @return 導出できた等長ペア。導出できない場合はundefined。
  */
 export function deduceLengthEqualityFromPseudoEquations(env: Env, eq1 : PseudoEquation, eq2 : PseudoEquation) : [LengthSymbol, LengthSymbol] | undefined {
+    // 同じ比例式カードが指定された場合は単一カード内の等長導出（a:b = c:b => a = c 等）を試す。
     if(eq1 == eq2){
+        return deduceLengthEqualityFromSingleRatio(env, eq1);
+    }
+
+    // 比例式カード同士の比較：推移後の比例式から等長を導出する（a:b = c:d, e:b = c:d => a = e）。
+    const r1 = eq1.toLengthRatioRelation();
+    const r2 = eq2.toLengthRatioRelation();
+    if(r1 != undefined && r2 != undefined){
+        const pairs1 : [LengthSymbol, LengthSymbol][] = [r1.left, r1.right];
+        const pairs2 : [LengthSymbol, LengthSymbol][] = [r2.left, r2.right];
+        for(let i = 0; i < 2; i++){
+            for(let j = 0; j < 2; j++){
+                const m = matchRatioPair(env, pairs1[i], pairs2[j]);
+                if(m != 0){
+                    const [a, b] = pairs1[1 - i];
+                    const raw = pairs2[1 - j];
+                    const [c, d] : [LengthSymbol, LengthSymbol] = m == 1 ? raw : [raw[1], raw[0]];
+                    if(isEqualLength(env, b, d) && a != c){
+                        return [a, c];
+                    }
+                    if(isEqualLength(env, a, c) && b != d){
+                        return [b, d];
+                    }
+                }
+            }
+        }
         return undefined;
     }
 
@@ -1467,6 +1694,79 @@ export function deduceAreaEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqua
         if(rem1.length == 1 && rem2.length == 1 && !rem1[0].isEqual(rem2[0])){
             return [rem1[0], rem2[0]];
         }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 長方形または正方形の隣接する二辺の長さを取得する。
+ * @param poly 判定対象の多角形。
+ * @return 長方形であれば隣接二辺の長さの組、それ以外はundefined。
+ */
+function getRectangleSideLengths(poly : Polygon) : [number, number] | undefined {
+    if(poly.points.length != 4){
+        return undefined;
+    }
+    const p = poly.points;
+    const v0 = p[1].position.sub(p[0].position);
+    const v1 = p[2].position.sub(p[1].position);
+    const v2 = p[3].position.sub(p[2].position);
+    const v3 = p[0].position.sub(p[3].position);
+    const l0 = v0.len();
+    const l1 = v1.len();
+    if(l0 <= 1e-8 || l1 <= 1e-8){
+        return undefined;
+    }
+    if(Math.abs(v0.unit().dot(v1.unit())) > 1e-2){
+        return undefined;
+    }
+    if(Math.abs(v2.len() - l0) / l0 > 1e-2 || Math.abs(v3.len() - l1) / l1 > 1e-2){
+        return undefined;
+    }
+    return [l0, l1];
+}
+
+/**
+ * @brief 比例式カード（a:b = c:d）から積の等式（ad = bc）に対応する二長方形の等積を判定する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq 比例式カード。
+ * @param polyA 一方の長方形（または正方形）。
+ * @param polyB 他方の長方形（または正方形）。
+ * @return 成立すれば等積ペア、不成立ならundefined。
+ */
+export function deduceAreaEqualityFromRatio(env: Env, eq : PseudoEquation, polyA : Polygon, polyB : Polygon) : [Polygon, Polygon] | undefined {
+    if(polyA == polyB || polyA.isEqual(polyB)){
+        return undefined;
+    }
+    const r = eq.toLengthRatioRelation();
+    if(r == undefined){
+        return undefined;
+    }
+
+    const sidesA = getRectangleSideLengths(polyA);
+    const sidesB = getRectangleSideLengths(polyB);
+    if(sidesA == undefined || sidesB == undefined){
+        return undefined;
+    }
+
+    const [a, b] = r.left;
+    const [c, d] = r.right;
+    const matchPair = (sides : [number, number], s1 : LengthSymbol, s2 : LengthSymbol) : boolean => {
+        const l1 = s1.length();
+        const l2 = s2.length();
+        if(l1 <= 1e-8 || l2 <= 1e-8){
+            return false;
+        }
+        const direct = Math.abs(sides[0] - l1) / l1 < 1e-2 && Math.abs(sides[1] - l2) / l2 < 1e-2;
+        const swapped = Math.abs(sides[0] - l2) / l2 < 1e-2 && Math.abs(sides[1] - l1) / l1 < 1e-2;
+        return direct || swapped;
+    };
+
+    const ad_bc = (matchPair(sidesA, a, d) && matchPair(sidesB, b, c))
+        || (matchPair(sidesA, b, c) && matchPair(sidesB, a, d));
+    if(ad_bc){
+        return [polyA, polyB];
     }
 
     return undefined;
