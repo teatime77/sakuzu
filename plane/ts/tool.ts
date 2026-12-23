@@ -9,13 +9,14 @@ import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
+import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByPseudoEquations, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByPseudoEquations, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
 import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
-import { AngleEqualityReason, LengthEqualityReason, LineKind, PseudoEquationKind, ShapeMode } from "./enums";
+import { AngleEqualityReason, AreaEqualityReason, LengthEqualityReason, LineKind, PseudoEquationKind, ShapeMode } from "./enums";
 import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "./geometry";
 import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "./geometry_math";
 import type { MathEntity } from "./json";
@@ -2163,6 +2164,95 @@ export class AngleEqualityBuilder extends Builder {
 }
 
 /**
+ * @brief 理由を選んで等積を判定するツールを表す。
+ */
+export class AreaEqualityBuilder extends Builder {
+    /**
+     * @brief 最初に選んだ多角形。
+     */
+    polyA? : Polygon;
+    /**
+     * @brief 次に選んだ多角形。
+     */
+    polyB? : Polygon;
+    /**
+     * @brief 最初に選んだ疑似数式。
+     */
+    pseudoEqA? : PseudoEquation;
+    /**
+     * @brief 等積の判定で選択した理由。
+     */
+    areaEqualityReason : AreaEqualityReason = AreaEqualityReason.none;
+
+    /**
+     * @brief ツールの入力状態を初期化する。
+     */
+    async init(){
+        this.areaEqualityReason = await showMenu(this.env, AreaEqualityReason);
+    }
+
+    /**
+     * @brief 保持する要素または入力途中の状態を空にする。
+     */
+    clear(){
+        this.polyA = undefined;
+        this.polyB = undefined;
+        this.pseudoEqA = undefined;
+        this.areaEqualityReason = AreaEqualityReason.none;
+    }
+
+    /**
+     * @brief クリックした図形と位置を入力途中の状態へ反映する。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    async click(view : View, position : Vec2, shape : Shape | undefined){
+        let areaEquality : AreaEquality | undefined;
+
+        if(this.areaEqualityReason == AreaEqualityReason.pseudo_equation){
+            if(shape instanceof PseudoEquation){
+                if(this.pseudoEqA == undefined){
+                    this.pseudoEqA = shape;
+                    shape.setMode(ShapeMode.depend);
+                }
+                else if(shape != this.pseudoEqA){
+                    shape.setMode(ShapeMode.depend);
+                    areaEquality = makeAreaEqualityByPseudoEquations(this.env, this.pseudoEqA, shape);
+                }
+            }
+        }
+        else if(shape instanceof Polygon){
+            if(this.polyA == undefined){
+                this.polyA = shape;
+                shape.setMode(ShapeMode.depend);
+            }
+            else if(this.polyB == undefined && shape != this.polyA){
+                this.polyB = shape;
+                shape.setMode(ShapeMode.depend);
+
+                switch(this.areaEqualityReason){
+                case AreaEqualityReason.congruent_triangles:
+                    areaEquality = makeAreaEqualityByCongruentTriangles(this.env, this.polyA, this.polyB);
+                    break;
+                case AreaEqualityReason.same_base_parallel:
+                    areaEquality = makeAreaEqualityBySameBaseParallel(this.env, this.polyA, this.polyB);
+                    break;
+                default:
+                    throw new MyError();
+                }
+            }
+        }
+
+        if(areaEquality != undefined){
+            addShapeSetRelations(view, areaEquality);
+            this.resetTool(areaEquality);
+            this.clear();
+        }
+    }
+}
+
+/**
  * @brief 等長または等角の制約を付けるツールを表す。
  */
 export class EqualityConstraintBuilder extends Builder {
@@ -2364,6 +2454,31 @@ export class PseudoEquationBuilder extends Builder {
             }
             break;
 
+        case PseudoEquationKind.area_sum_equal:
+            if(shape instanceof Polygon){
+                this.shapes.push(shape);
+                shape.setMode(ShapeMode.depend);
+
+                if(this.shapes.length >= 3){
+                    const candidate = makePseudoEquation(this.env, this.kind, this.shapes);
+                    if(candidate != undefined){
+                        this.commitPseudoEquation(view, candidate);
+                    }
+                }
+            }
+            break;
+
+        case PseudoEquationKind.area_half_equal:
+            if(shape instanceof Polygon){
+                this.shapes.push(shape);
+                shape.setMode(ShapeMode.depend);
+
+                if(this.shapes.length == 2){
+                    await this.finish(view);
+                }
+            }
+            break;
+
         case PseudoEquationKind.triangle_angle_sum_pi:
             if(shape instanceof Point){
                 this.shapes.push(shape);
@@ -2526,6 +2641,7 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ TriangleSimilarityBuilder , "triangle_similarity", TT("triangle similarity"), [ TriangleSimilarity ] ],
     [ LengthEqualityBuilder     , "equal_length"       , TT("equal length")       , [ LengthEquality ] ],
     [ AngleEqualityBuilder      , "equal_angle"        , TT("equal angle")        , [ AngleEquality ] ],
+    [ AreaEqualityBuilder       , "polygon"            , TT("equal area")         , [ AreaEquality ] ],
     [ EqualityConstraintBuilder , "equality_constraint", TT("equality constraint"), [ LengthEqualityConstraint, AngleEqualityConstraint ] ],
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],

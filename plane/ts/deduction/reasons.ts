@@ -3,7 +3,7 @@
  * @brief 理由コードから説明文・画像・参照教材への対応を提供する。
  */
 import { MyError, TT } from "@i18n";
-import { AngleEqualityReason, LengthEqualityReason, PseudoEquationKind, TriangleCongruenceReason, TriangleSimilarityReason } from "../enums";
+import { AngleEqualityReason, AreaEqualityReason, LengthEqualityReason, PseudoEquationKind, TriangleCongruenceReason, TriangleSimilarityReason } from "../enums";
 
 /**
  * @brief 理由コードと現在の字幕言語の説明文を対応付ける。
@@ -18,6 +18,8 @@ function makeReasonMsgMap(){
         [ PseudoEquationKind.angle_sum_pi, TT("Since the sum of the angles is π,")],
         [ PseudoEquationKind.angle_sum_equal, TT("Since the sum of the angles is equal,")],
         [ PseudoEquationKind.length_sum_equal, TT("Since the sum of the lengths is equal,")],
+        [ PseudoEquationKind.area_sum_equal, TT("Since the sum of the areas is equal,")],
+        [ PseudoEquationKind.area_half_equal, TT("Since the area of the triangle is half the parallelogram,")],
         [ PseudoEquationKind.exterior_angle, TT("Since the exterior angle of a triangle equals the sum of two remote interior angles,")],
         [ PseudoEquationKind.triangle_angle_sum_pi, TT("Since the sum of the interior angles of a triangle is π,")],
 
@@ -30,6 +32,10 @@ function makeReasonMsgMap(){
         [ AngleEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,")],
         [ AngleEqualityReason.similar_triangles, TT("Since the two triangles are similar,") ],
         [ AngleEqualityReason.pseudo_equation, TT("From the pseudo-equations,") ],
+
+        [ AreaEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,") ],
+        [ AreaEqualityReason.same_base_parallel, TT("Since the two figures share a base and height,") ],
+        [ AreaEqualityReason.pseudo_equation, TT("From the pseudo-equations,") ],
 
         [ TriangleSimilarityReason.two_equal_angle_pairs, TT("Since both pairs of angles in two triangles are equal,")],
 
@@ -71,6 +77,8 @@ export const enumToImgName = new Map<number, string>([
     [ PseudoEquationKind.angle_sum_pi, "sum_of_angles_is_pi" ],
     [ PseudoEquationKind.angle_sum_equal, "sum_of_angles_is_equal" ],
     [ PseudoEquationKind.length_sum_equal, "sum_of_lengths_is_equal" ],
+    [ PseudoEquationKind.area_sum_equal, "polygon" ],
+    [ PseudoEquationKind.area_half_equal, "triangle_congruence" ],
     [ PseudoEquationKind.exterior_angle, "exterior_angle_theorem" ],
     [ PseudoEquationKind.triangle_angle_sum_pi, "sum_of_interior_angles_of_triangle_is_pi" ],
 
@@ -83,6 +91,10 @@ export const enumToImgName = new Map<number, string>([
     [ AngleEqualityReason.congruent_triangles, "triangle_congruence" ],
     [ AngleEqualityReason.similar_triangles, "triangle_similarity" ],
     [ AngleEqualityReason.pseudo_equation, "shape_equation" ],
+
+    [ AreaEqualityReason.congruent_triangles, "triangle_congruence" ],
+    [ AreaEqualityReason.same_base_parallel, "parallel_line" ],
+    [ AreaEqualityReason.pseudo_equation, "shape_equation" ],
 
     [ TriangleSimilarityReason.two_equal_angle_pairs, "two_equal_angle_pairs" ],
 

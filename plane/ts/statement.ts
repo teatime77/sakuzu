@@ -6,7 +6,7 @@ import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
 import { assert, Reading, sleep } from "@i18n";
 import { reasonMsg } from "./deduction/reasons";
-import { AngleEqualityReason, LengthEqualityReason, PseudoEquationKind, ShapeMode } from "./enums";
+import { AngleEqualityReason, AreaEqualityReason, LengthEqualityReason, PseudoEquationKind, ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
 import { Shape, Triangle } from "./shape";
 /**
@@ -21,7 +21,7 @@ export function isStatement(obj : any) : obj is Statement {
 /**
  * @brief 選択ダイアログを識別する理由列挙型を表す。
  */
-export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof PseudoEquationKind;
+export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof AreaEqualityReason | typeof PseudoEquationKind;
 
 /**
  * @brief 理由・対象・補助対象を持つ記述を表す。

@@ -10,10 +10,10 @@ import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "../dimension_symbo
 import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../display_settings";
 import { PseudoEquationKind, ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
-import type { AngleSumRelation, LengthSumRelation } from "../relations";
-import { addAngleSum, addLengthSum, findAnglesInPolygon, getCommonPointOfLines, isEqualAngle, isEqualLength } from "../relations";
+import type { AngleSumRelation, AreaSumRelation, LengthSumRelation } from "../relations";
+import { addAngleSum, addAreaSum, addLengthSum, findAnglesInPolygon, getCommonPointOfLines, isEqualAngle, isEqualArea, isEqualLength } from "../relations";
 import type { Point, Shape } from "../shape";
-import { isPoint } from "../shape";
+import { isPoint, Polygon } from "../shape";
 import { Statement } from "../statement";
 
 /**
@@ -95,6 +95,14 @@ export class PseudoEquation extends Statement {
      * @brief 長さの和の右辺となる全体の長さ記号。
      */
     lengthTotal : LengthSymbol | undefined;
+    /**
+     * @brief 面積の和の左辺を構成する多角形の配列。
+     */
+    areaTerms : Polygon[];
+    /**
+     * @brief 面積の和の右辺となる全体の多角形。
+     */
+    areaTotal : Polygon | undefined;
 
     /**
      * @brief 疑似数式を初期化する。
@@ -123,6 +131,14 @@ export class PseudoEquation extends Statement {
          */
         lengthTotal? : LengthSymbol,
         /**
+         * @brief 面積の和の左辺を構成する多角形の配列。
+         */
+        areaTerms? : Polygon[],
+        /**
+         * @brief 面積の和の右辺となる全体の多角形。
+         */
+        areaTotal? : Polygon,
+        /**
          * @brief 補助対象となる図形配列。
          */
         auxiliaryShapes? : MathEntity[],
@@ -140,6 +156,8 @@ export class PseudoEquation extends Statement {
         this.total = obj.total;
         this.lengthTerms = obj.lengthTerms ?? [];
         this.lengthTotal = obj.lengthTotal;
+        this.areaTerms = obj.areaTerms ?? [];
+        this.areaTotal = obj.areaTotal;
     }
 
     /**
@@ -185,6 +203,21 @@ export class PseudoEquation extends Statement {
     }
 
     /**
+     * @brief この疑似数式に対応する面積の和の関係を取得する。
+     * @return 面積の和の関係データ。面積の和でない場合はundefined。
+     */
+    toAreaSumRelation() : AreaSumRelation | undefined {
+        if((this.kind != PseudoEquationKind.area_sum_equal && this.kind != PseudoEquationKind.area_half_equal)
+            || this.areaTotal == undefined){
+            return undefined;
+        }
+        return {
+            terms : this.areaTerms.slice(),
+            total : this.areaTotal,
+        };
+    }
+
+    /**
      * @brief この疑似数式の幾何関係を所属Envへ登録する。
      */
     setRelations() : void {
@@ -194,6 +227,12 @@ export class PseudoEquation extends Statement {
             const rel = this.toLengthSumRelation();
             if(rel != undefined){
                 addLengthSum(this.env, rel);
+            }
+        }
+        else if(this.kind == PseudoEquationKind.area_sum_equal || this.kind == PseudoEquationKind.area_half_equal){
+            const rel = this.toAreaSumRelation();
+            if(rel != undefined){
+                addAreaSum(this.env, rel);
             }
         }
         else{
@@ -283,11 +322,167 @@ export class PseudoEquation extends Statement {
         else if(this.kind == PseudoEquationKind.length_sum_equal){
             this.drawLengthSum(ctx, rect);
         }
+        else if(this.kind == PseudoEquationKind.area_sum_equal || this.kind == PseudoEquationKind.area_half_equal){
+            this.drawAreaSum(ctx, rect);
+        }
         else{
             this.drawPolygonAngles(ctx, rect);
         }
 
         ctx.restore();
+    }
+
+    /**
+     * @brief 多角形の面積分割和または平行四辺形と半分の三角形をカード内へ描画する。
+     * @param ctx 描画対象の2Dコンテキスト。
+     * @param rect カードのピクセル矩形。
+     */
+    private drawAreaSum(ctx : CanvasRenderingContext2D, rect : PseudoEquationCardRect) : void {
+        if(this.areaTotal == undefined || this.areaTerms.length == 0){
+            return;
+        }
+
+        const uniqueTerms = unique(this.areaTerms);
+        const allPolys = [this.areaTotal, ...uniqueTerms];
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+
+        for(const poly of allPolys){
+            for(const pt of poly.points){
+                minX = Math.min(minX, pt.position.x);
+                maxX = Math.max(maxX, pt.position.x);
+                minY = Math.min(minY, pt.position.y);
+                maxY = Math.max(maxY, pt.position.y);
+            }
+        }
+
+        const spanX = Math.max(maxX - minX, 1e-4);
+        const spanY = Math.max(maxY - minY, 1e-4);
+        const innerW = rect.width - CARD_PADDING * 2;
+        const innerH = rect.height - CARD_PADDING * 2;
+        const scale = Math.min(innerW / spanX, innerH / spanY) * 0.86;
+        const midX = (minX + maxX) * 0.5;
+        const midY = (minY + maxY) * 0.5;
+        const cx = rect.x + rect.width * 0.5;
+        const cy = rect.y + rect.height * 0.5;
+
+        const toCardPix = (p : Vec2) : Vec2 => {
+            return new Vec2(cx + (p.x - midX) * scale, cy - (p.y - midY) * scale);
+        };
+
+        const drawPolyPath = (poly : Polygon) : Vec2[] => {
+            const pixList = poly.points.map(
+                /**
+                 * @brief 頂点をカード内のピクセル座標へ変換する。
+                 * @param pt 頂点。
+                 * @return ピクセル座標。
+                 */
+                pt => toCardPix(pt.position));
+            ctx.beginPath();
+            for(let i = 0; i < pixList.length; i++){
+                if(i == 0){
+                    ctx.moveTo(pixList[i].x, pixList[i].y);
+                }
+                else{
+                    ctx.lineTo(pixList[i].x, pixList[i].y);
+                }
+            }
+            ctx.closePath();
+            return pixList;
+        };
+
+        const drawCardHatch = (poly : Polygon, color : string, mark : number) : void => {
+            ctx.save();
+            const pixList = drawPolyPath(poly);
+            ctx.globalAlpha = 0.22;
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.clip();
+
+            let pMinX = Infinity;
+            let pMaxX = -Infinity;
+            let pMinY = Infinity;
+            let pMaxY = -Infinity;
+            for(const p of pixList){
+                pMinX = Math.min(pMinX, p.x);
+                pMaxX = Math.max(pMaxX, p.x);
+                pMinY = Math.min(pMinY, p.y);
+                pMaxY = Math.max(pMaxY, p.y);
+            }
+            const span = Math.max(pMaxX - pMinX, pMaxY - pMinY) + 12;
+            const step = 8;
+            ctx.globalAlpha = 0.6;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.2;
+
+            const pattern = (mark - 1) % 4;
+            const drawSlope = (slope : number) : void => {
+                ctx.beginPath();
+                for(let d = -span; d <= span * 2; d += step){
+                    if(slope == 1){
+                        ctx.moveTo(pMinX + d, pMinY);
+                        ctx.lineTo(pMinX + d - span, pMinY + span);
+                    }
+                    else if(slope == -1){
+                        ctx.moveTo(pMinX + d, pMinY);
+                        ctx.lineTo(pMinX + d + span, pMinY + span);
+                    }
+                    else{
+                        ctx.moveTo(pMinX, pMinY + d);
+                        ctx.lineTo(pMaxX, pMinY + d);
+                    }
+                }
+                ctx.stroke();
+            };
+
+            if(pattern == 0){
+                drawSlope(1);
+            }
+            else if(pattern == 1){
+                drawSlope(-1);
+            }
+            else if(pattern == 2){
+                drawSlope(1);
+                drawSlope(-1);
+            }
+            else{
+                drawSlope(0);
+            }
+            ctx.restore();
+        };
+
+        // 全体多角形の輪郭とハッチングを描画する。
+        const totalColor = this.areaTotal.mode == ShapeMode.none ? this.areaTotal.color : this.areaTotal.modeColor();
+        if(this.areaTotal.areaMark > 0){
+            drawCardHatch(this.areaTotal, totalColor, this.areaTotal.areaMark);
+        }
+        drawPolyPath(this.areaTotal);
+        ctx.strokeStyle = totalColor;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // 部分多角形を描画する。
+        for(const [idx, poly] of uniqueTerms.entries()){
+            const color = poly.mode == ShapeMode.none ? poly.color : poly.modeColor();
+            if(poly.areaMark > 0){
+                drawCardHatch(poly, color, poly.areaMark);
+            }
+            else{
+                ctx.save();
+                drawPolyPath(poly);
+                ctx.globalAlpha = idx % 2 == 0 ? 0.16 : 0.28;
+                ctx.fillStyle = fgColor;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            drawPolyPath(poly);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+        }
     }
 
     /**
@@ -882,6 +1077,118 @@ export function makeLengthSumEqualPseudoEquation(env: Env, symbols_arg : LengthS
 }
 
 /**
+ * @brief 多角形の分割和（S1 + S2 + ... = S）から面積の疑似数式を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param polygons_arg 選択された多角形の配列。
+ * @return 成立時は疑似数式、不成立時はundefined。
+ */
+export function makeAreaSumEqualPseudoEquation(env: Env, polygons_arg : Polygon[]) : PseudoEquation | undefined {
+    if(polygons_arg.length < 3){
+        return undefined;
+    }
+
+    // 面積最大の多角形を全体候補とする。
+    const sorted = polygons_arg.slice().sort(
+        /**
+         * @brief 面積降順に並べる。
+         * @param a 比較対象A。
+         * @param b 比較対象B。
+         * @return 面積差。
+         */
+        (a, b) => b.area() - a.area());
+    const total = sorted[0];
+    const terms = sorted.slice(1);
+    const totalArea = total.area();
+    if(totalArea <= 1e-8){
+        return undefined;
+    }
+
+    let sumArea = 0;
+    for(const term of terms){
+        if(!total.containsPoint(term.centroid())){
+            return undefined;
+        }
+        sumArea += term.area();
+    }
+
+    if(Math.abs(sumArea - totalArea) / totalArea > 1e-2){
+        return undefined;
+    }
+
+    return new PseudoEquation(env, {
+        kind : PseudoEquationKind.area_sum_equal,
+        areaTerms : terms,
+        areaTotal : total,
+        shapes : polygons_arg,
+        auxiliaryShapes : polygons_arg,
+    });
+}
+
+/**
+ * @brief 平行四辺形と面積がその半分となる三角形（T + T = P）から面積の疑似数式を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param polygons_arg 選択された2つの多角形（三角形1つと四角形1つ）。
+ * @return 成立時は疑似数式、不成立時はundefined。
+ */
+export function makeAreaHalfEqualPseudoEquation(env: Env, polygons_arg : Polygon[]) : PseudoEquation | undefined {
+    if(polygons_arg.length != 2){
+        return undefined;
+    }
+
+    const tri = polygons_arg.find(
+        /**
+         * @brief 三角形を探す。
+         * @param p 対象の多角形。
+         * @return 3頂点ならtrue。
+         */
+        p => p.points.length == 3);
+    const quad = polygons_arg.find(
+        /**
+         * @brief 四角形を探す。
+         * @param p 対象の多角形。
+         * @return 4頂点ならtrue。
+         */
+        p => p.points.length == 4);
+    if(tri == undefined || quad == undefined){
+        return undefined;
+    }
+
+    // 四角形が平行四辺形（対辺ベクトルが平行かつ等長）であることを確認する。
+    const q = quad.points;
+    const v01 = q[1].position.sub(q[0].position);
+    const v32 = q[2].position.sub(q[3].position);
+    if(v01.len() <= 1e-8 || v01.sub(v32).len() / v01.len() > 1e-2){
+        return undefined;
+    }
+
+    const quadArea = quad.area();
+    const triArea = tri.area();
+    if(quadArea <= 1e-8 || Math.abs(triArea * 2 - quadArea) / quadArea > 1e-2){
+        return undefined;
+    }
+
+    // 三角形が平行四辺形の1辺（2頂点）を共有していることを確認する。
+    const shared = tri.points.filter(
+        /**
+         * @brief 平行四辺形の頂点に含まれるか調べる。
+         * @param pt 判定対象の点。
+         * @return 含まれればtrue。
+         */
+        pt => quad.points.includes(pt));
+    if(shared.length < 2){
+        return undefined;
+    }
+
+    return new PseudoEquation(env, {
+        kind : PseudoEquationKind.area_half_equal,
+        areaTerms : [tri, tri],
+        areaTotal : quad,
+        shapes : polygons_arg,
+        auxiliaryShapes : polygons_arg,
+    });
+}
+
+/**
  * @brief 種別と選択図形から疑似数式を生成する。
  * @param env 状態と表示を所有する作図環境。
  * @param kind 疑似数式の種類。
@@ -925,6 +1232,30 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
             return undefined;
         }
         return makeLengthSumEqualPseudoEquation(env, shapes as LengthSymbol[]);
+
+    case PseudoEquationKind.area_sum_equal:
+        if(!shapes.every(
+            /**
+             * @brief すべて多角形かどうか調べる。
+             * @param x 判定対象の図形。
+             * @return 多角形であればtrue。
+             */
+            x => x instanceof Polygon)){
+            return undefined;
+        }
+        return makeAreaSumEqualPseudoEquation(env, shapes as Polygon[]);
+
+    case PseudoEquationKind.area_half_equal:
+        if(!shapes.every(
+            /**
+             * @brief すべて多角形かどうか調べる。
+             * @param x 判定対象の図形。
+             * @return 多角形であればtrue。
+             */
+            x => x instanceof Polygon)){
+            return undefined;
+        }
+        return makeAreaHalfEqualPseudoEquation(env, shapes as Polygon[]);
 
     case PseudoEquationKind.exterior_angle:
         if(!shapes.every(
@@ -1017,7 +1348,12 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
     if(eq1 == eq2){
         return undefined;
     }
-    if(eq1.kind == PseudoEquationKind.length_sum_equal || eq2.kind == PseudoEquationKind.length_sum_equal){
+    if(eq1.kind == PseudoEquationKind.length_sum_equal
+        || eq2.kind == PseudoEquationKind.length_sum_equal
+        || eq1.kind == PseudoEquationKind.area_sum_equal
+        || eq2.kind == PseudoEquationKind.area_sum_equal
+        || eq1.kind == PseudoEquationKind.area_half_equal
+        || eq2.kind == PseudoEquationKind.area_half_equal){
         return undefined;
     }
 
@@ -1084,6 +1420,51 @@ export function deduceLengthEqualityFromPseudoEquations(env: Env, eq1 : PseudoEq
     if(isEqualLength(env, rel1.total, rel2.total)){
         const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqLen, true);
         if(rem1.length == 1 && rem2.length == 1 && rem1[0] != rem2[0]){
+            return [rem1[0], rem2[0]];
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 二枚の面積疑似数式カードを比較し、和の等式・差の消去・半分から等積を導出する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq1 一方の疑似数式。
+ * @param eq2 他方の疑似数式。
+ * @return 導出できた等積ペア。導出できない場合はundefined。
+ */
+export function deduceAreaEqualityFromPseudoEquations(env: Env, eq1 : PseudoEquation, eq2 : PseudoEquation) : [Polygon, Polygon] | undefined {
+    if(eq1 == eq2){
+        return undefined;
+    }
+
+    const rel1 = eq1.toAreaSumRelation();
+    const rel2 = eq2.toAreaSumRelation();
+    if(rel1 == undefined || rel2 == undefined){
+        return undefined;
+    }
+
+    const eqArea = (a : Polygon, b : Polygon) : boolean => isEqualArea(env, a, b);
+
+    // 左辺がすべて等積なら右辺同士が等積（和の等式、および 2*T1 = P1, 2*T2 = P2, T1 = T2 => P1 = P2）。
+    const [allRem1, allRem2] = cancelEqualItems(rel1.terms, rel2.terms, eqArea, false);
+    if(allRem1.length == 0 && allRem2.length == 0 && !rel1.total.isEqual(rel2.total)){
+        return [rel1.total, rel2.total];
+    }
+
+    // 右辺が等積の場合：
+    if(isEqualArea(env, rel1.total, rel2.total)){
+        // 2*T1 = P1, 2*T2 = P2, P1 = P2 => T1 = T2（等しいものの半分は等しい）。
+        if(rel1.terms.length == 2 && rel2.terms.length == 2
+            && rel1.terms[0] == rel1.terms[1] && rel2.terms[0] == rel2.terms[1]
+            && !rel1.terms[0].isEqual(rel2.terms[0])){
+            return [rel1.terms[0], rel2.terms[0]];
+        }
+
+        // 左辺の残りが1対1なら残り同士が等積（差の消去）。
+        const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqArea, true);
+        if(rem1.length == 1 && rem2.length == 1 && !rem1[0].isEqual(rem2[0])){
             return [rem1[0], rem2[0]];
         }
     }

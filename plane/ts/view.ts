@@ -17,7 +17,7 @@ import type { Operation } from "./operation";
 import { ClickShape } from "./operation";
 import type { RelationLog } from "./relation_history";
 import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
-import { AbstractLine, CircleArcEllipse, isShape, Point, Shape } from "./shape";
+import { AbstractLine, CircleArcEllipse, isShape, Point, Polygon, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
 import { SelectionTool, StatementBuilder } from "./tool";
 
@@ -933,7 +933,30 @@ export class View extends AbstractCanvas {
              * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
              */
             x => x.isNear(position));
-        return circle;
+        if(circle != undefined){
+            return circle;
+        }
+
+        const polygons = shapes.filter(
+            /**
+             * @brief 多角形かつ指定座標を内部に含む要素のみを残す。
+             * @param x 判定対象の図形。
+             * @return 条件を満たせばtrue。
+             */
+            x => x instanceof Polygon && x.isNear(position)) as Polygon[];
+        if(polygons.length > 0){
+            polygons.sort(
+                /**
+                 * @brief 重なりがある場合に小さい多角形を優先するため面積昇順で並べる。
+                 * @param a 比較対象A。
+                 * @param b 比較対象B。
+                 * @return 面積差。
+                 */
+                (a, b) => a.area() - b.area());
+            return polygons[0];
+        }
+
+        return undefined;
     }
 
     /**
@@ -1230,6 +1253,99 @@ export class View extends AbstractCanvas {
     drawPolygon(shape : Shape, positions : Vec2[]){
         const [color, line_width] = this.getAttributes(shape);
         this.drawPolygonRaw(positions, color, line_width);
+    }
+
+    /**
+     * @brief 多角形の内部を半透明塗りとマーク番号に応じたハッチング線で描画する。
+     * @param positions 多角形の頂点座標列。
+     * @param color 描画色。
+     * @param mark ハッチング種別を示す番号（1以上）。
+     */
+    drawPolygonHatch(positions : Vec2[], color : string, mark : number) : void {
+        if(positions.length < 3){
+            return;
+        }
+
+        const pixList = positions.map(
+            /**
+             * @brief 作図座標をピクセル座標へ変換する。
+             * @param p 作図座標。
+             * @return ピクセル座標。
+             */
+            p => this.toPixPosition(p));
+        const ctx = this.ctx;
+        ctx.save();
+
+        ctx.beginPath();
+        for(let i = 0; i < pixList.length; i++){
+            if(i == 0){
+                ctx.moveTo(pixList[i].x, pixList[i].y);
+            }
+            else{
+                ctx.lineTo(pixList[i].x, pixList[i].y);
+            }
+        }
+        ctx.closePath();
+
+        // 薄い半透明塗り
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        // マーク番号に応じたハッチング線を描画する。
+        ctx.clip();
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for(const p of pixList){
+            minX = Math.min(minX, p.x);
+            maxX = Math.max(maxX, p.x);
+            minY = Math.min(minY, p.y);
+            maxY = Math.max(maxY, p.y);
+        }
+
+        const span = Math.max(maxX - minX, maxY - minY) + 20;
+        const step = 12;
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+
+        const pattern = (mark - 1) % 4;
+        const drawSlope = (slope : number) : void => {
+            ctx.beginPath();
+            for(let d = -span; d <= span * 2; d += step){
+                if(slope == 1){
+                    ctx.moveTo(minX + d, minY);
+                    ctx.lineTo(minX + d - span, minY + span);
+                }
+                else if(slope == -1){
+                    ctx.moveTo(minX + d, minY);
+                    ctx.lineTo(minX + d + span, minY + span);
+                }
+                else{
+                    ctx.moveTo(minX, minY + d);
+                    ctx.lineTo(maxX, minY + d);
+                }
+            }
+            ctx.stroke();
+        };
+
+        if(pattern == 0){
+            drawSlope(1);
+        }
+        else if(pattern == 1){
+            drawSlope(-1);
+        }
+        else if(pattern == 2){
+            drawSlope(1);
+            drawSlope(-1);
+        }
+        else{
+            drawSlope(0);
+        }
+
+        ctx.restore();
     }
 
     /**

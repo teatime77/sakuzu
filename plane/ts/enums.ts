@@ -94,6 +94,14 @@ export enum PseudoEquationKind {
      */
     length_sum_equal,
     /**
+     * @brief 多角形の面積の分割和が全体の面積と等しい関係。
+     */
+    area_sum_equal,
+    /**
+     * @brief 三角形の面積が平行四辺形の面積の半分である関係。
+     */
+    area_half_equal,
+    /**
      * @brief 三角形の外角と他の二内角の和が等しい関係。
      */
     exterior_angle,
@@ -154,6 +162,28 @@ export enum AngleEqualityReason {
      * @brief 疑似数式の比較に基づく等角。
      */
     pseudo_equation = 207,
+}
+
+/**
+ * @brief 等積を認める理由を表す。
+ */
+export enum AreaEqualityReason {
+    /**
+     * @brief 未指定または通常の状態。
+     */
+    none = 300,
+    /**
+     * @brief 合同な三角形に基づく等積。
+     */
+    congruent_triangles,
+    /**
+     * @brief 底辺と高さが等しい（平行線間の）図形に基づく等積。
+     */
+    same_base_parallel,
+    /**
+     * @brief 疑似数式の比較に基づく等積。
+     */
+    pseudo_equation,
 }
 
 /**

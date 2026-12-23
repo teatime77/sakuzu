@@ -1704,6 +1704,10 @@ export class Polygon extends Shape {
      * @brief 辺または選択された線の列。
      */
     lines  : AbstractLine[];
+    /**
+     * @brief 等積を示す塗り・ハッチングのマーク番号。0はマークなし。
+     */
+    areaMark : number = 0;
 
     /**
      * @brief 頂点と辺を持つ多角形を初期化する。
@@ -1771,35 +1775,99 @@ export class Polygon extends Shape {
     }
 
     /**
+     * @brief 多角形の面積を靴紐公式で計算する。
+     * @return 符号なしの面積。
+     */
+    area() : number {
+        const n = this.points.length;
+        if(n < 3){
+            return 0;
+        }
+
+        let sum = 0;
+        for(let i = 0; i < n; i++){
+            const p1 = this.points[i].position;
+            const p2 = this.points[(i + 1) % n].position;
+            sum += p1.x * p2.y - p2.x * p1.y;
+        }
+
+        return Math.abs(sum) * 0.5;
+    }
+
+    /**
+     * @brief 多角形の重心を計算する。
+     * @return 頂点の算術平均座標。
+     */
+    centroid() : Vec2 {
+        let sum = Vec2.zero();
+        for(const p of this.points){
+            sum = sum.add(p.position);
+        }
+        return sum.mul(1 / Math.max(1, this.points.length));
+    }
+
+    /**
+     * @brief 指定座標が多角形の内部にあるか調べる。
+     * @param position 判定する二次元座標。
+     * @return 内部にあればtrue、それ以外はfalse。
+     */
+    containsPoint(position : Vec2) : boolean {
+        const n = this.points.length;
+        if(n < 3){
+            return false;
+        }
+
+        let inside = false;
+        for(let i = 0, j = n - 1; i < n; j = i++){
+            const pi = this.points[i].position;
+            const pj = this.points[j].position;
+            const intersect = ((pi.y > position.y) != (pj.y > position.y))
+                && (position.x < (pj.x - pi.x) * (position.y - pi.y) / (pj.y - pi.y) + pi.x);
+            if(intersect){
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+
+    /**
+     * @brief 指定位置が多角形の内部にあるか調べる。
+     * @param position 位置を表す二次元座標。
+     * @return 内部にある場合はtrue、それ以外はfalse。
+     */
+    isNear(position : Vec2) : boolean {
+        return this.containsPoint(position);
+    }
+
+    /**
      * @brief 現在の形状と表示属性に従って描画する。
      */
     draw(): void {
         const color = this.modeColor();
+        const rawPositions = this.points.map(
+            /**
+             * @brief 各要素を出力用の値へ変換する。
+             * @param x X成分または演算の入力値。
+             * @return 取得・生成した二次元ベクトル。
+             */
+            x => x.position);
 
         if([ShapeMode.target1, ShapeMode.target2].includes(this.mode)){
-            const positions = this.points.map(
-                /**
-                 * @brief 各要素を出力用の値へ変換する。
-                 * @param x X成分または演算の入力値。
-                 * @return 取得・生成した二次元ベクトル。
-                 */
-                x => x.position);
-            this.env.view!.drawPolygonRaw(positions, color, NaN, true);
+            this.env.view!.drawPolygonRaw(rawPositions, color, NaN, true);
 
             return;
+        }
+
+        if(this.areaMark > 0){
+            this.env.view!.drawPolygonHatch(rawPositions, color, this.areaMark);
         }
 
         const radius = (this.mode == ShapeMode.none ? 1 : 2) * this.env.pointRadius!;
 
         let positions : Vec2[];
         if(this.mode == ShapeMode.none){
-            positions = this.points.map(
-                /**
-                 * @brief 各要素を出力用の値へ変換する。
-                 * @param x X成分または演算の入力値。
-                 * @return 取得・生成した二次元ベクトル。
-                 */
-                x => x.position);
+            positions = rawPositions;
         }
         else{
             positions = this.shrinkPoints();

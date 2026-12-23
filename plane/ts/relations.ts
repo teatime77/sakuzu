@@ -8,7 +8,7 @@ import type { Angle, LengthSymbol } from "./dimension_symbol";
 import { isClockwise, toClockwisePoints } from "./geometry_math";
 import type { MathEntity } from "./json";
 import { MyArray, MyMap, MySet } from "./relation_history";
-import type { AbstractLine, CircleArc, Point, Triangle } from "./shape";
+import type { AbstractLine, CircleArc, Point, Polygon, Triangle } from "./shape";
 import type { View } from "./view";
 /**
  * @brief 下位モジュールで使う図形の型判定接続を表す。
@@ -114,6 +114,8 @@ export function initRelations(env: Env){
 
     env.relations.equalLengths.clear();
     env.relations.lengthSums.clear();
+    env.relations.equalAreas.clear();
+    env.relations.areaSums.clear();
     env.relations.equalCircleArcs.clear();
     env.relations.congruentTriangles.clear();
     env.relations.similarTriangles.clear();
@@ -1021,6 +1023,81 @@ export function addLengthSum(env: Env, relation : LengthSumRelation) : void {
 }
 
 /**
+ * @brief 等積とする二多角形を既存グループへ登録・統合する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param polyA 一方の多角形。
+ * @param polyB 他方の多角形。
+ */
+export function addEqualAreas(env: Env, polyA : Polygon, polyB : Polygon) : void {
+    const sets : MySet<Polygon>[] = [];
+    for(const s of env.relations.equalAreas){
+        if(s.has(polyA) || s.has(polyB)){
+            sets.push(s);
+        }
+    }
+
+    if(sets.length == 0){
+        const new_set = new MySet<Polygon>(env, [ polyA, polyB ]);
+        env.relations.equalAreas.push(new_set);
+    }
+    else if(sets.length == 1){
+        sets[0].add(polyA);
+        sets[0].add(polyB);
+    }
+    else{
+        const target = sets[0];
+        for(let i = 1; i < sets.length; i++){
+            for(const poly of sets[i]){
+                target.add(poly);
+            }
+            env.relations.equalAreas.remove(sets[i]);
+        }
+        target.add(polyA);
+        target.add(polyB);
+    }
+}
+
+/**
+ * @brief 二つの多角形が等積として登録されているか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param polyA 一方の多角形。
+ * @param polyB 他方の多角形。
+ * @return 等積であればtrue、それ以外はfalse。
+ */
+export function isEqualArea(env: Env, polyA : Polygon, polyB : Polygon) : boolean {
+    if(polyA == polyB || polyA.isEqual(polyB)){
+        return true;
+    }
+
+    for(const s of env.relations.equalAreas){
+        let hasA = false;
+        let hasB = false;
+        for(const p of s){
+            if(p == polyA || p.isEqual(polyA)){
+                hasA = true;
+            }
+            if(p == polyB || p.isEqual(polyB)){
+                hasB = true;
+            }
+        }
+        if(hasA && hasB){
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @brief 面積の和の関係を所属Envへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param relation 登録する面積の和の関係。
+ */
+export function addAreaSum(env: Env, relation : AreaSumRelation) : void {
+    env.relations.areaSums.push(relation);
+}
+
+/**
  * @brief 二つの長さ記号の共通端点と残る両端点を取得する。
  * @param lengthSymbolA 一方の長さ記号。
  * @param lengthSymbolB 他方の長さ記号。
@@ -1122,6 +1199,20 @@ export interface LengthSumRelation {
 }
 
 /**
+ * @brief 面積の和の関係（多角形の分割和・2倍関係）を表す。
+ */
+export interface AreaSumRelation {
+    /**
+     * @brief 左辺を構成する多角形の配列。
+     */
+    readonly terms : Polygon[];
+    /**
+     * @brief 右辺となる全体の多角形。
+     */
+    readonly total : Polygon;
+}
+
+/**
  * @brief 一つの作図に登録された幾何関係を表す。
  * @details 登録済みの所属・等長・等角・三角形の対応をEnv単位で保持する。座標の近さによる幾何判定や一般の推移閉包の計算は行わない。変更の記録はrelation_history.tsのコレクションがView.relationLogsへ追加する。
  * @details この作図の幾何関係。内部の変更記録も同じEnvへ書き込む。
@@ -1176,6 +1267,14 @@ export class Relations {
      */
     readonly lengthSums: MyArray<LengthSumRelation>;
     /**
+     * @brief 等積と登録した多角形の組。
+     */
+    readonly equalAreas: MyArray<MySet<Polygon>>;
+    /**
+     * @brief 面積の和の関係（分割和・2倍関係）の配列。
+     */
+    readonly areaSums: MyArray<AreaSumRelation>;
+    /**
      * @brief 対応頂点順に登録した合同な三角形。
      */
     readonly congruentTriangles: MyArray<MyArray<Triangle>>;
@@ -1201,6 +1300,8 @@ export class Relations {
         this.angleMap = new MyMap<string, Angle>(env);
         this.equalLengths = new MyArray<MySet<LengthSymbol>>(env);
         this.lengthSums = new MyArray<LengthSumRelation>(env);
+        this.equalAreas = new MyArray<MySet<Polygon>>(env);
+        this.areaSums = new MyArray<AreaSumRelation>(env);
         this.congruentTriangles = new MyArray<MyArray<Triangle>>(env);
         this.similarTriangles = new MyArray<MyArray<Triangle>>(env);
     }
