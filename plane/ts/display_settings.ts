@@ -53,6 +53,16 @@ export const dependColor = "blue";
 export const targetColor = "red";
 
 /**
+ * @brief 定理の仮定（制約）を表す表示色。
+ */
+export const assumptionColor = "#3399ff";
+
+/**
+ * @brief 証明された要素を表す表示色。
+ */
+export const provedColor = "#ff4444";
+
+/**
  * @brief 図形の既定線幅。単位はpx。
  */
 export const defaultLineWidth = 3;

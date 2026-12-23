@@ -74,6 +74,32 @@ export enum TriangleCongruenceReason {
 };
 
 /**
+ * @brief 疑似数式（局所図カード）の種類を表す。
+ */
+export enum PseudoEquationKind {
+    /**
+     * @brief 未指定または通常の状態。
+     */
+    none = 50,
+    /**
+     * @brief 角の和が平角となる関係。
+     */
+    angle_sum_pi,
+    /**
+     * @brief 角の分割和が全体の角と等しい関係。
+     */
+    angle_sum_equal,
+    /**
+     * @brief 三角形の外角と他の二内角の和が等しい関係。
+     */
+    exterior_angle,
+    /**
+     * @brief 三角形の内角の和が平角となる関係。
+     */
+    triangle_angle_sum_pi,
+}
+
+/**
  * @brief 等長を認める理由を表す。
  */
 export enum LengthEqualityReason {
@@ -116,6 +142,10 @@ export enum AngleEqualityReason {
      * @brief 相似な三角形の対応に基づく等角。
      */
     similar_triangles = 206,
+    /**
+     * @brief 疑似数式の比較に基づく等角。
+     */
+    pseudo_equation = 207,
 }
 
 /**

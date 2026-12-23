@@ -4,6 +4,7 @@
  */
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
+export { PseudoEquation } from "./deduction/pseudo_equation";
 export { Angle, LengthSymbol } from "./dimension_symbol";
 export { Env, Sys } from "./env";
 export { ShapeMode } from "./enums";

@@ -103,6 +103,7 @@ function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
 export function initRelations(env: Env){
     env.relations.perpendicularPairs.clear();
     env.relations.supplementaryAngles.clear();
+    env.relations.angleSums.clear();
     env.relations.rightAngles.clear();
 
     env.relations.pointsToLengthSymbol.clear();
@@ -840,31 +841,70 @@ export function findAngle(env: Env, angle_points_arg : Point[]) : Angle | undefi
  * @param angle2 他方の角。
  */
 export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
-    const angle_sets = env.relations.supplementaryAngles.flat().filter(
-        /**
-         * @brief 条件を満たす要素を残す。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(angle1) || x.has(angle2));
+    const findPair = (angle : Angle) : [[MySet<Angle>, MySet<Angle>], 0 | 1] | undefined => {
+        for(const pair of env.relations.supplementaryAngles){
+            if(pair[0].has(angle)){
+                return [pair, 0];
+            }
+            if(pair[1].has(angle)){
+                return [pair, 1];
+            }
+        }
+        return undefined;
+    };
 
-    let angle_set : MySet<Angle>;
+    const loc1 = findPair(angle1);
+    const loc2 = findPair(angle2);
 
-    switch(angle_sets.length){
-    case 0 :
-        angle_set = new MySet<Angle>(env);
+    if(loc1 == undefined && loc2 == undefined){
+        const angle_set = new MySet<Angle>(env, [angle1, angle2]);
         env.relations.supplementaryAngles.push([angle_set, new MySet<Angle>(env)]);
-        break;
-
-    case 1 :
-        angle_set = angle_sets[0];
-        break;
-    default :
-        throw new MyError();
+        return;
     }
 
-    angle_set.add(angle1);
-    angle_set.add(angle2);
+    if(loc1 != undefined && loc2 == undefined){
+        loc1[0][loc1[1]].add(angle2);
+        return;
+    }
+
+    if(loc1 == undefined && loc2 != undefined){
+        loc2[0][loc2[1]].add(angle1);
+        return;
+    }
+
+    const [pair1, side1] = loc1!;
+    const [pair2, side2] = loc2!;
+    if(pair1 == pair2){
+        if(side1 == side2){
+            return;
+        }
+        // 補角同士が等しい場合は両方とも直角として登録する。
+        for(const a of pair1[0]){
+            env.relations.rightAngles.add(a);
+        }
+        for(const a of pair1[1]){
+            env.relations.rightAngles.add(a);
+        }
+        return;
+    }
+
+    // 異なる補角ペア同士を対応側ごとに統合する。
+    for(const a of pair2[side2]){
+        pair1[side1].add(a);
+    }
+    for(const a of pair2[1 - side2]){
+        pair1[1 - side1].add(a);
+    }
+    env.relations.supplementaryAngles.remove(pair2);
+}
+
+/**
+ * @brief 角の和の関係を所属Envへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param relation 登録する角の和の関係。
+ */
+export function addAngleSum(env: Env, relation : AngleSumRelation) : void {
+    env.relations.angleSums.push(relation);
 }
 
 /**
@@ -875,7 +915,12 @@ export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
  */
 export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean {
-    if(angleA.isRightAngle() && angleB.isRightAngle()){
+    if(angleA == angleB){
+        return true;
+    }
+
+    if((angleA.isRightAngle() || env.relations.rightAngles.has(angleA))
+        && (angleB.isRightAngle() || env.relations.rightAngles.has(angleB))){
         return true;
     }
 
@@ -1024,6 +1069,24 @@ export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, le
 
 
 /**
+ * @brief 角の和の関係（平角または角の分割和）を表す。
+ */
+export interface AngleSumRelation {
+    /**
+     * @brief 平角（pi）か全体の角との一致（equal）かを表す種別。
+     */
+    readonly kind : "pi" | "equal";
+    /**
+     * @brief 左辺を構成する角の配列。
+     */
+    readonly terms : Angle[];
+    /**
+     * @brief kindがequalのときの右辺（全体の角）。
+     */
+    readonly total? : Angle;
+}
+
+/**
  * @brief 一つの作図に登録された幾何関係を表す。
  * @details 登録済みの所属・等長・等角・三角形の対応をEnv単位で保持する。座標の近さによる幾何判定や一般の推移閉包の計算は行わない。変更の記録はrelation_history.tsのコレクションがView.relationLogsへ追加する。
  * @details この作図の幾何関係。内部の変更記録も同じEnvへ書き込む。
@@ -1041,6 +1104,10 @@ export class Relations {
      * @brief 同じ関係に属する角の組。
      */
     readonly supplementaryAngles: MyArray<[MySet<Angle>, MySet<Angle>]>;
+    /**
+     * @brief 角の和の関係（平角・分割和）の配列。
+     */
+    readonly angleSums: MyArray<AngleSumRelation>;
     /**
      * @brief 直角として登録した角。
      */
@@ -1086,6 +1153,7 @@ export class Relations {
         this.perpendicularPairs = new MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>(env);
         this.equalCircleArcs = new MyArray<MySet<CircleArc>>(env);
         this.supplementaryAngles = new MyArray<[MySet<Angle>, MySet<Angle>]>(env);
+        this.angleSums = new MyArray<AngleSumRelation>(env);
         this.rightAngles = new MySet<Angle>(env);
         this.pointsToLengthSymbol = new MyMap<string, LengthSymbol>(env);
         this.centerOfCircleArcs = new MyMap<Point, MySet<CircleArc>>(env);

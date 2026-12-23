@@ -3,7 +3,7 @@
  * @brief 理由コードから説明文・画像・参照教材への対応を提供する。
  */
 import { MyError, TT } from "@i18n";
-import { AngleEqualityReason, LengthEqualityReason, TriangleCongruenceReason, TriangleSimilarityReason } from "../enums";
+import { AngleEqualityReason, LengthEqualityReason, PseudoEquationKind, TriangleCongruenceReason, TriangleSimilarityReason } from "../enums";
 
 /**
  * @brief 理由コードと現在の字幕言語の説明文を対応付ける。
@@ -15,6 +15,11 @@ function makeReasonMsgMap(){
         [ TriangleCongruenceReason.side_angle_side, TT("Since two pairs of sides of two triangles are equal, and the included angles are equal,")],
         [ TriangleCongruenceReason.angle_side_angle, TT("Since two pairs of angles of two triangles are equal, and the included sides are equal,")],
 
+        [ PseudoEquationKind.angle_sum_pi, TT("Since the sum of the angles is π,")],
+        [ PseudoEquationKind.angle_sum_equal, TT("Since the sum of the angles is equal,")],
+        [ PseudoEquationKind.exterior_angle, TT("Since the exterior angle of a triangle equals the sum of two remote interior angles,")],
+        [ PseudoEquationKind.triangle_angle_sum_pi, TT("Since the sum of the interior angles of a triangle is π,")],
+
         [ LengthEqualityReason.radii_equal, TT("Since the two circles have the same radius,")],
         [ LengthEqualityReason.common_circle, TT("Since two length symbols are the radii of the same circle,")],
         [ LengthEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,")],
@@ -22,6 +27,7 @@ function makeReasonMsgMap(){
 
         [ AngleEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,")],
         [ AngleEqualityReason.similar_triangles, TT("Since the two triangles are similar,") ],
+        [ AngleEqualityReason.pseudo_equation, TT("From the pseudo-equations,") ],
 
         [ TriangleSimilarityReason.two_equal_angle_pairs, TT("Since both pairs of angles in two triangles are equal,")],
 
@@ -60,6 +66,11 @@ export const enumToImgName = new Map<number, string>([
     [ TriangleCongruenceReason.side_angle_side, "side_angle_side" ],
     [ TriangleCongruenceReason.angle_side_angle, "angle_side_angle" ],
 
+    [ PseudoEquationKind.angle_sum_pi, "sum_of_angles_is_pi" ],
+    [ PseudoEquationKind.angle_sum_equal, "sum_of_angles_is_equal" ],
+    [ PseudoEquationKind.exterior_angle, "exterior_angle_theorem" ],
+    [ PseudoEquationKind.triangle_angle_sum_pi, "sum_of_interior_angles_of_triangle_is_pi" ],
+
     [ LengthEqualityReason.radii_equal, "radii_equal" ],
     [ LengthEqualityReason.common_circle, "common_circle" ],
     [ LengthEqualityReason.congruent_triangles, "triangle_congruence" ],
@@ -67,6 +78,7 @@ export const enumToImgName = new Map<number, string>([
 
     [ AngleEqualityReason.congruent_triangles, "triangle_congruence" ],
     [ AngleEqualityReason.similar_triangles, "triangle_similarity" ],
+    [ AngleEqualityReason.pseudo_equation, "shape_equation" ],
 
     [ TriangleSimilarityReason.two_equal_angle_pairs, "two_equal_angle_pairs" ],
 

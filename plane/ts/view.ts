@@ -7,6 +7,7 @@ import { msg, PlayMode, unique, Vec2 } from "@i18n";
 import type { UI } from "@layout";
 import { bgColor, fgColor } from "@layout";
 import { Angle, LengthSymbol } from "./dimension_symbol";
+import { isPseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "./display_settings";
 import { LineKind, ShapeMode } from "./enums";
 import { Motion } from "./geometry";
@@ -476,32 +477,39 @@ export class View extends AbstractCanvas {
                  */
                 x => x.visible);
 
-            if(this.env.getPlayMode() != PlayMode.stop || ! this.env.plane!.editMode){
+            const drawList = (this.env.getPlayMode() != PlayMode.stop || ! this.env.plane!.editMode)
+                ? visible_shapes
+                : shapes;
 
-                visible_shapes.forEach(
-                    /**
-                     * @brief 各要素へ表示・状態の更新を適用する。
-                     * @param c 変換または判定する値。
-                     */
-                    c => c.draw());
-            }
-            else{
+            const main_shapes = drawList.filter(
+                /**
+                 * @brief 疑似数式以外の通常図形のみを残す。
+                 * @param x 判定対象の図形。
+                 * @return 通常図形ならtrue。
+                 */
+                x => !isPseudoEquation(x));
+            const card_shapes = drawList.filter(
+                /**
+                 * @brief 疑似数式カードのみを残す。
+                 * @param x 判定対象の図形。
+                 * @return 疑似数式カードならtrue。
+                 */
+                x => isPseudoEquation(x));
 
-                shapes.forEach(
-                    /**
-                     * @brief 各要素へ表示・状態の更新を適用する。
-                     * @param c 変換または判定する値。
-                     */
-                    c => c.draw());
-            }
+            main_shapes.forEach(
+                /**
+                 * @brief 各要素へ表示・状態の更新を適用する。
+                 * @param c 変換または判定する値。
+                 */
+                c => c.draw());
 
-            visible_shapes.filter(
+            main_shapes.filter(
                 /**
                  * @brief 条件を満たす要素を残す。
                  * @param x X成分または演算の入力値。
                  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
                  */
-                x =>  x.mode != ShapeMode.none).forEach(
+                x => x.visible && x.mode != ShapeMode.none).forEach(
                 /**
                  * @brief 各要素へ表示・状態の更新を適用する。
                  * @param c 変換または判定する値。
@@ -509,6 +517,14 @@ export class View extends AbstractCanvas {
                 c => c.draw());
 
             this.env.tool.Builder__tool!.drawTool(this);
+
+            // 疑似数式カードはキャンバス左側の最前面に描画する。
+            card_shapes.forEach(
+                /**
+                 * @brief 各疑似数式カードを描画する。
+                 * @param c 描画対象のカード。
+                 */
+                c => c.draw());
 
             if(this.env.plane!.snap_to_grid.checked()){
                 this.grid.showPointer();
@@ -818,6 +834,24 @@ export class View extends AbstractCanvas {
                  * @return 表示中であればtrue。
                  */
                 x => x.visible);
+
+        const pseudo_eq = shapes.filter(
+            /**
+             * @brief 疑似数式カードのみを残す。
+             * @param x 判定対象の図形。
+             * @return PseudoEquationであればtrue。
+             */
+            x => x instanceof PseudoEquation).find(
+            /**
+             * @brief 指定座標がカード枠内にあるか調べる。
+             * @param x 判定対象のカード。
+             * @return 枠内であればtrue。
+             */
+            x => x.isNear(position));
+        if(pseudo_eq != undefined){
+            return pseudo_eq;
+        }
+
         const point = shapes.filter(
             /**
              * @brief 条件を満たす要素を残す。

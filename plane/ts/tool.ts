@@ -8,13 +8,14 @@ import { fgColor, Grid } from "@layout";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
-import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
+import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
+import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
-import { AngleEqualityReason, LengthEqualityReason, LineKind, ShapeMode } from "./enums";
+import { AngleEqualityReason, LengthEqualityReason, LineKind, PseudoEquationKind, ShapeMode } from "./enums";
 import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "./geometry";
 import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "./geometry_math";
 import type { MathEntity } from "./json";
@@ -27,6 +28,15 @@ import { makeShapeButton } from "./shape_history";
 import { Statement } from "./statement";
 import { makeToolByType, setToolList } from "./tool_context";
 import type { View } from "./view";
+/**
+ * @brief 対象が疑似数式を作るツールかどうか調べる。
+ * @param obj 判定対象の値。
+ * @return PseudoEquationBuilderであればtrue、それ以外はfalse。
+ */
+export function isPseudoEquationBuilder(obj : any) : obj is PseudoEquationBuilder {
+    return obj instanceof PseudoEquationBuilder;
+}
+
 /**
  * @brief 対象が点の変更を記録するアニメーションツールかどうか調べる。
  * @param obj 変換・探索・復元する値。
@@ -2054,6 +2064,10 @@ export class AngleEqualityBuilder extends Builder {
      */
     angleB? : Angle;
     /**
+     * @brief 最初に選んだ疑似数式。
+     */
+    pseudoEqA? : PseudoEquation;
+    /**
      * @brief 等角の判定で選択した理由。
      */
     angleEqualityReason : AngleEqualityReason = AngleEqualityReason.none;
@@ -2071,6 +2085,7 @@ export class AngleEqualityBuilder extends Builder {
     clear(){
         this.angleA = undefined;
         this.angleB = undefined;
+        this.pseudoEqA = undefined;
         this.angleEqualityReason = AngleEqualityReason.none;
     }
 
@@ -2083,7 +2098,19 @@ export class AngleEqualityBuilder extends Builder {
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let angleEquality : AngleEquality | undefined;
 
-        if(this.angleA == undefined || this.angleB == undefined){
+        if(this.angleEqualityReason == AngleEqualityReason.pseudo_equation){
+            if(shape instanceof PseudoEquation){
+                if(this.pseudoEqA == undefined){
+                    this.pseudoEqA = shape;
+                    shape.setMode(ShapeMode.depend);
+                }
+                else if(shape != this.pseudoEqA){
+                    shape.setMode(ShapeMode.depend);
+                    angleEquality = makeAngleEqualityByPseudoEquations(this.env, this.pseudoEqA, shape);
+                }
+            }
+        }
+        else if(this.angleA == undefined || this.angleB == undefined){
 
             if(shape instanceof Angle){
                 if(this.angleA == undefined){
@@ -2105,19 +2132,6 @@ export class AngleEqualityBuilder extends Builder {
                         throw new MyError();
                     }
                 }
-            }
-        }
-        else{
-
-            switch(this.angleEqualityReason){
-            case AngleEqualityReason.congruent_triangles:
-                break;
-
-            case AngleEqualityReason.similar_triangles:
-                break;
-
-            default:
-                throw new MyError();
             }
         }
 
@@ -2255,6 +2269,112 @@ export class PerpendicularConstraintBuilder extends ParallelPerpendicularLineBui
 }
 
 /**
+ * @brief 疑似数式カードを作るツールを表す。
+ */
+export class PseudoEquationBuilder extends Builder {
+    /**
+     * @brief 疑似数式の種類。
+     */
+    kind : PseudoEquationKind = PseudoEquationKind.none;
+    /**
+     * @brief 入力途中の対象図形。
+     */
+    shapes : Shape[] = [];
+
+    /**
+     * @brief ツールの入力状態を初期化する。
+     */
+    async init(){
+        this.kind = await showMenu(this.env, PseudoEquationKind);
+    }
+
+    /**
+     * @brief 保持する入力途中の状態を空にする。
+     */
+    clear(){
+        this.shapes = [];
+        this.kind = PseudoEquationKind.none;
+    }
+
+    /**
+     * @brief クリックした図形を入力途中の状態へ反映する。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    async click(view : View, position : Vec2, shape : Shape | undefined){
+        if(shape == undefined || this.shapes.includes(shape)){
+            return;
+        }
+
+        switch(this.kind){
+        case PseudoEquationKind.angle_sum_pi:
+        case PseudoEquationKind.angle_sum_equal:
+        case PseudoEquationKind.exterior_angle:
+            if(shape instanceof Angle){
+                this.shapes.push(shape);
+                shape.setMode(ShapeMode.depend);
+
+                if(this.kind == PseudoEquationKind.angle_sum_pi && this.shapes.length >= 2){
+                    const candidate = makePseudoEquation(this.env, this.kind, this.shapes);
+                    if(candidate != undefined){
+                        this.commitPseudoEquation(view, candidate);
+                    }
+                }
+                else if(this.kind == PseudoEquationKind.angle_sum_equal && this.shapes.length >= 3){
+                    const candidate = makePseudoEquation(this.env, this.kind, this.shapes);
+                    if(candidate != undefined){
+                        this.commitPseudoEquation(view, candidate);
+                    }
+                }
+                else if(this.kind == PseudoEquationKind.exterior_angle && this.shapes.length == 3){
+                    await this.finish(view);
+                }
+            }
+            break;
+
+        case PseudoEquationKind.triangle_angle_sum_pi:
+            if(shape instanceof Point){
+                this.shapes.push(shape);
+                shape.setMode(ShapeMode.depend);
+                if(this.shapes.length == 3){
+                    await this.finish(view);
+                }
+            }
+            break;
+
+        default:
+            throw new MyError();
+        }
+    }
+
+    /**
+     * @brief 成立した疑似数式をViewへ登録し、ツール状態を初期化する。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param pseudoEq 生成された疑似数式。
+     */
+    private commitPseudoEquation(view : View, pseudoEq : PseudoEquation) : void {
+        addShapeSetRelations(view, pseudoEq);
+        this.resetTool(pseudoEq);
+        this.shapes = [];
+    }
+
+    /**
+     * @brief 現在の入力から疑似数式を生成して完了させる。
+     * @param view 描画・入力・履歴を管理する表示。
+     */
+    async finish(view : View){
+        const pseudoEq = makePseudoEquation(this.env, this.kind, this.shapes);
+        if(pseudoEq != undefined){
+            this.commitPseudoEquation(view, pseudoEq);
+        }
+        else{
+            this.shapes = [];
+        }
+    }
+}
+
+/**
  * @brief 点の変更を記録するアニメーションツールを表す。
  */
 export class MotionBuilder extends SelectionTool {
@@ -2378,6 +2498,7 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ EqualityConstraintBuilder , "equality_constraint", TT("equality constraint"), [ LengthEqualityConstraint, AngleEqualityConstraint ] ],
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
+    [ PseudoEquationBuilder     , "shape_equation"     , TT("pseudo equation")    , [ PseudoEquation ] ],
 ];
 
 /**

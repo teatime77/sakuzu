@@ -7,10 +7,13 @@ import type { Reading } from "@i18n";
 import { MyError, TT, msg } from "@i18n";
 import type { Angle } from "../dimension_symbol";
 import { Angle__setEqualAngleMarks } from "../dimension_symbol";
+import { provedColor } from "../display_settings";
 import { AngleEqualityReason } from "../enums";
 import type { MathEntity } from "../json";
 import { addEqualAngles, findTrianglePairByAngles } from "../relations";
 import { Statement } from "../statement";
+import type { PseudoEquation } from "./pseudo_equation";
+import { deduceAngleEqualityFromPseudoEquations } from "./pseudo_equation";
 import { reasonMsg } from "./reasons";
 
 /**
@@ -39,6 +42,9 @@ export class AngleEquality extends Statement {
 
         const angles = this.selectedShapes as Angle[];
         Angle__setEqualAngleMarks(env, angles);
+        for(const angle of angles){
+            angle.color = provedColor;
+        }
     }
 
     /**
@@ -76,6 +82,12 @@ export class AngleEquality extends Statement {
 
         case AngleEqualityReason.similar_triangles:
             angleEquality = makeAngleEqualityBySimilarTriangles(this.env, angleA, angleB);
+            break;
+
+        case AngleEqualityReason.pseudo_equation:{
+                const [eq1, eq2] = this.auxiliaryShapes as PseudoEquation[];
+                angleEquality = makeAngleEqualityByPseudoEquations(this.env, eq1, eq2);
+            }
             break;
 
         default:
@@ -150,4 +162,26 @@ export function makeAngleEqualityBySimilarTriangles(env: Env, angleA : Angle, an
 
         return undefined;
     }
+}
+
+/**
+ * @brief 二枚の疑似数式カードを比較して等角の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq1 一方の疑似数式。
+ * @param eq2 他方の疑似数式。
+ * @return 導出できた等角の記述。導出できない場合はundefined。
+ */
+export function makeAngleEqualityByPseudoEquations(env: Env, eq1 : PseudoEquation, eq2 : PseudoEquation) : AngleEquality | undefined {
+    const pair = deduceAngleEqualityFromPseudoEquations(env, eq1, eq2);
+    if(pair == undefined){
+        msg(`can not deduce angle equality from pseudo-equations`);
+        return undefined;
+    }
+
+    const [angleA, angleB] = pair;
+    return new AngleEquality(env, {
+        reason : AngleEqualityReason.pseudo_equation,
+        auxiliaryShapes : [ eq1, eq2 ],
+        shapes : [ angleA, angleB ]
+    });
 }

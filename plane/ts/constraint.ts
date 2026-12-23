@@ -7,6 +7,7 @@ import type { Vec2 } from "@i18n";
 import { assert, MyError, Reading, TT } from "@i18n";
 import type { LengthSymbol } from "./dimension_symbol";
 import { Angle, Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
+import { assumptionColor } from "./display_settings";
 import type { MathEntity } from "./json";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
 import type { AbstractLine, Point, Shape } from "./shape";
@@ -94,7 +95,11 @@ export class LengthEqualityConstraint extends Constraint {
 
         this.calc();
 
-        LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);
+        const lengthSymbols = this.selectedShapes as LengthSymbol[];
+        LengthSymbol__setEqualLengthKinds(env, lengthSymbols);
+        for(const symbol of lengthSymbols){
+            symbol.color = assumptionColor;
+        }
     }
 
 
@@ -258,6 +263,9 @@ export class AngleEqualityConstraint extends Constraint {
         }
 
         Angle__setEqualAngleMarks(env, angles);
+        for(const angle of angles){
+            angle.color = assumptionColor;
+        }
 
         this.calc();
     }
@@ -455,6 +463,8 @@ export abstract class ParallelPerpendicularConstraint extends LineConstraint {
         super(env, obj);
 
         this.lineB.pointB.addConstraint(this);
+        this.lineA.color = assumptionColor;
+        this.lineB.color = assumptionColor;
         this.calc();
     }
 

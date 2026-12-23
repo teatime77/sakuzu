@@ -7,6 +7,7 @@ import type { Reading } from "@i18n";
 import { MyError, TT, msg } from "@i18n";
 import type { LengthSymbol } from "../dimension_symbol";
 import { LengthSymbol__setEqualLengthKinds } from "../dimension_symbol";
+import { provedColor } from "../display_settings";
 import { LengthEqualityReason } from "../enums";
 import type { MathEntity } from "../json";
 import { addEqualLengths, areEqualCircleArcs, findTrianglePairByLengthSymbols, getCommonPoint } from "../relations";
@@ -38,7 +39,11 @@ export class LengthEquality extends Statement {
         shapes : MathEntity[] }){
         super(env, obj);
 
-        LengthSymbol__setEqualLengthKinds(env, this.selectedShapes as LengthSymbol[]);
+        const symbols = this.selectedShapes as LengthSymbol[];
+        LengthSymbol__setEqualLengthKinds(env, symbols);
+        for(const symbol of symbols){
+            symbol.color = provedColor;
+        }
     }
 
     /**
