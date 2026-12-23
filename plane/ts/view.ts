@@ -454,81 +454,91 @@ export class View extends AbstractCanvas {
     }
 
     /**
+     * @brief 現在の図形と疑似数式カードを即座にCanvasへ描画する。
+     */
+    renderNow() : void {
+        if(this.disposed){
+            return;
+        }
+        this.dirty = false;
+
+        this.repaint();
+        this.env.entity.Polygon__colorIndex = 0;
+
+        this.grid.showGrid(this.env.plane!.show_axis.checked(), this.env.plane!.show_grid.checked());
+
+        const shapes = this.allRealShapes();
+        const visible_shapes = shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.visible);
+
+        const drawList = (this.env.getPlayMode() != PlayMode.stop || ! this.env.plane!.editMode)
+            ? visible_shapes
+            : shapes;
+
+        const main_shapes = drawList.filter(
+            /**
+             * @brief 疑似数式以外の通常図形のみを残す。
+             * @param x 判定対象の図形。
+             * @return 通常図形ならtrue。
+             */
+            x => !isPseudoEquation(x));
+        const card_shapes = drawList.filter(
+            /**
+             * @brief 疑似数式カードのみを残す。
+             * @param x 判定対象の図形。
+             * @return 疑似数式カードならtrue。
+             */
+            x => isPseudoEquation(x));
+
+        main_shapes.forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param c 変換または判定する値。
+             */
+            c => c.draw());
+
+        main_shapes.filter(
+            /**
+             * @brief 条件を満たす要素を残す。
+             * @param x X成分または演算の入力値。
+             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
+             */
+            x => x.visible && x.mode != ShapeMode.none).forEach(
+            /**
+             * @brief 各要素へ表示・状態の更新を適用する。
+             * @param c 変換または判定する値。
+             */
+            c => c.draw());
+
+        this.env.tool.Builder__tool!.drawTool(this);
+
+        // 疑似数式カードはキャンバス左側の最前面に描画する。
+        card_shapes.forEach(
+            /**
+             * @brief 各疑似数式カードを描画する。
+             * @param c 描画対象のカード。
+             */
+            c => c.draw());
+
+        if(this.env.plane!.snap_to_grid.checked()){
+            this.grid.showPointer();
+        }
+    }
+
+    /**
      * @brief 変更時にCanvasを再描画し、次の描画フレームを予約する。
      */
     drawShapes(){
-        if (this.disposed) return;
+        if (this.disposed){
+            return;
+        }
         if(this.dirty){
-            this.dirty = false;
-
-            // msg("redraw");
-
-            this.repaint();
-            this.env.entity.Polygon__colorIndex = 0;
-
-            this.grid.showGrid(this.env.plane!.show_axis.checked(), this.env.plane!.show_grid.checked());
-
-            const shapes = this.allRealShapes();
-            const visible_shapes = shapes.filter(
-                /**
-                 * @brief 条件を満たす要素を残す。
-                 * @param x X成分または演算の入力値。
-                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                 */
-                x => x.visible);
-
-            const drawList = (this.env.getPlayMode() != PlayMode.stop || ! this.env.plane!.editMode)
-                ? visible_shapes
-                : shapes;
-
-            const main_shapes = drawList.filter(
-                /**
-                 * @brief 疑似数式以外の通常図形のみを残す。
-                 * @param x 判定対象の図形。
-                 * @return 通常図形ならtrue。
-                 */
-                x => !isPseudoEquation(x));
-            const card_shapes = drawList.filter(
-                /**
-                 * @brief 疑似数式カードのみを残す。
-                 * @param x 判定対象の図形。
-                 * @return 疑似数式カードならtrue。
-                 */
-                x => isPseudoEquation(x));
-
-            main_shapes.forEach(
-                /**
-                 * @brief 各要素へ表示・状態の更新を適用する。
-                 * @param c 変換または判定する値。
-                 */
-                c => c.draw());
-
-            main_shapes.filter(
-                /**
-                 * @brief 条件を満たす要素を残す。
-                 * @param x X成分または演算の入力値。
-                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                 */
-                x => x.visible && x.mode != ShapeMode.none).forEach(
-                /**
-                 * @brief 各要素へ表示・状態の更新を適用する。
-                 * @param c 変換または判定する値。
-                 */
-                c => c.draw());
-
-            this.env.tool.Builder__tool!.drawTool(this);
-
-            // 疑似数式カードはキャンバス左側の最前面に描画する。
-            card_shapes.forEach(
-                /**
-                 * @brief 各疑似数式カードを描画する。
-                 * @param c 描画対象のカード。
-                 */
-                c => c.draw());
-
-            if(this.env.plane!.snap_to_grid.checked()){
-                this.grid.showPointer();
-            }
+            this.renderNow();
         }
 
         this.frameId = window.requestAnimationFrame(this.drawShapes.bind(this));

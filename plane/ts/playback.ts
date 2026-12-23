@@ -139,6 +139,92 @@ export class PlayBack {
     }
 
     /**
+     * @brief 現在の操作添字を取得する。
+     * @return 次に実行する操作の0始まり添字。
+     */
+    getCurrentIndex() : number {
+        return this.index;
+    }
+
+    /**
+     * @brief 記録されている総操作数を取得する。
+     * @return 操作列の要素数。
+     */
+    getTotalCount() : number {
+        return this.operations.length;
+    }
+
+    /**
+     * @brief 自動実行向けに、音声・待機なしで1操作だけ進めて再描画する。
+     * @return 実行した操作。すでに終端ならundefined。
+     */
+    async stepSilent() : Promise<Operation | undefined> {
+        if(this.done()){
+            return undefined;
+        }
+
+        const view : View = this.env.view!;
+        const start_shape_idx = view.shapes.length;
+        const operation = this.next();
+        view.addOperation(operation);
+
+        if(operation instanceof ClickShape){
+            let shape : Shape | undefined;
+            if(operation.shapeId != undefined){
+                shape = this.env.idMap.get(operation.shapeId) as Shape;
+                if(!isShape(shape)){
+                    throw new MyError(`no shape: ${operation.shapeId}`);
+                }
+            }
+            await this.env.tool.Builder__tool!.click(view, operation.position, shape);
+        }
+        else if(operation instanceof ToolSelection){
+            await Builder__setToolByName(this.env, operation.toolName, false);
+        }
+        else if(operation instanceof ToolFinish){
+            assert(this.env.tool.Builder__toolName == operation.toolName);
+            await this.env.tool.Builder__tool!.finish(view);
+        }
+        else if(operation instanceof PropertySetting){
+            const shape = view.allShapes().find(
+                /**
+                 * @brief 対象IDの図形を探す。
+                 * @param x 探索対象の作図要素。
+                 * @return IDが一致すればtrue。
+                 */
+                x => x.id == operation.id);
+            if(shape == undefined){
+                throw new MyError(`no shape for Property-Setting:${operation.id}`);
+            }
+            setProperty(shape, operation.name, operation.value);
+        }
+        else if(operation instanceof EnumSelection){
+            // 通常は直前のToolSelection内のshowMenuで消費される。
+            return operation;
+        }
+        else{
+            throw new MyError();
+        }
+
+        if(this.env.tool.Builder__tool!.done){
+            this.env.tool.Builder__tool!.done = false;
+            const shapes = view.shapes.slice(start_shape_idx);
+            for(const shape of shapes){
+                const sub_shapes : Shape[] = [];
+                shape.getAllShapes(sub_shapes);
+                for(const sub of unique(sub_shapes)){
+                    sub.show();
+                }
+                shape.setRelations();
+            }
+        }
+
+        view.updateShapes();
+        view.renderNow();
+        return operation;
+    }
+
+    /**
      * @brief 記録された操作列を順に実行して作図を復元する。
      * @param silent 読み上げ・ポインター移動・待機を省略して高速復元する場合はtrue。
      */

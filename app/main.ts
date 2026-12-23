@@ -6,6 +6,7 @@ import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { $button, $flex, $grid, Layout } from "@layout";
 import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
+import { installAutomationBridge } from "./automation_bridge";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
 import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
 import "./plane.css";
@@ -209,6 +210,7 @@ async function start(): Promise<void> {
             disposeSpeech();
             Layout.dispose();
         }, { once: true });
+    installAutomationBridge(env);
     document.documentElement.dataset.sakuzuReady = "true";
 }
 
