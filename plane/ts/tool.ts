@@ -15,6 +15,7 @@ import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation"
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
+import type { CaseBranchSpec } from "./case_tree";
 import { defaultLineWidth, dependColor, NotationState } from "./display_settings";
 import { AngleEqualityReason, AreaEqualityReason, LengthEqualityReason, LineKind, PseudoEquationKind, ShapeMode } from "./enums";
 import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "./geometry";
@@ -2530,6 +2531,108 @@ export class PseudoEquationBuilder extends Builder {
 }
 
 /**
+ * @brief 円または直線を1回クリックして3通りの場合分け木を生成するツールを表す。
+ */
+export class CaseSplitBuilder extends Builder {
+    /**
+     * @brief 円または直線のクリック位置から3つの場合（線上・内側/正側・外側/負側）を生成して分岐する。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    async click(view : View, position : Vec2, shape : Shape | undefined){
+        if(!(shape instanceof CircleArc || shape instanceof AbstractLine)){
+            return;
+        }
+
+        // 直前に追加されたこのCaseSplitBuilder自身のクリック操作を除いた操作列を親のベースとする。
+        const baseOps = view.operations.slice(0, Math.max(0, view.operations.length - 1));
+        const baseOpsJson = baseOps.map(
+            /**
+             * @brief 操作をJSON形式へ変換する。
+             * @param op 操作記録。
+             * @return JSONオブジェクト。
+             */
+            op => op.toJson());
+
+        let specs : CaseBranchSpec[] = [];
+
+        if(shape instanceof CircleArc){
+            const center = shape.center.position;
+            const radius = shape.radius();
+            const vec = position.sub(center);
+            const dir = vec.len() > 1e-8 ? vec.unit() : new Vec2(1, 0);
+
+            const posOn = center.add(dir.mul(radius));
+            const posIn = center.add(dir.mul(radius * 0.8));
+            const posOut = center.add(dir.mul(radius * 1.2));
+
+            specs = [
+                {
+                    branchKind : "on_circle",
+                    extraOpsJson : [
+                        { op : "tool", name : PointBuilder.name },
+                        { op : "click", x : posOn.x, y : posOn.y, shapeId : shape.id },
+                    ],
+                },
+                {
+                    branchKind : "inside_circle",
+                    extraOpsJson : [
+                        { op : "tool", name : PointBuilder.name },
+                        { op : "click", x : posIn.x, y : posIn.y },
+                    ],
+                },
+                {
+                    branchKind : "outside_circle",
+                    extraOpsJson : [
+                        { op : "tool", name : PointBuilder.name },
+                        { op : "click", x : posOut.x, y : posOut.y },
+                    ],
+                },
+            ];
+        }
+        else{
+            const foot = calcFootFrom2Pos(position, shape.pointA.position, shape.pointA.position.add(shape.e));
+            const normal = shape.e.rot90().unit();
+            const offset = view.fromXPixScale(40);
+
+            const posOn = foot;
+            const posPos = foot.add(normal.mul(offset));
+            const posNeg = foot.add(normal.mul(-offset));
+
+            specs = [
+                {
+                    branchKind : "on_line",
+                    extraOpsJson : [
+                        { op : "tool", name : PointBuilder.name },
+                        { op : "click", x : posOn.x, y : posOn.y, shapeId : shape.id },
+                    ],
+                },
+                {
+                    branchKind : "half_plane_pos",
+                    extraOpsJson : [
+                        { op : "tool", name : PointBuilder.name },
+                        { op : "click", x : posPos.x, y : posPos.y },
+                    ],
+                },
+                {
+                    branchKind : "half_plane_neg",
+                    extraOpsJson : [
+                        { op : "tool", name : PointBuilder.name },
+                        { op : "click", x : posNeg.x, y : posNeg.y },
+                    ],
+                },
+            ];
+        }
+
+        const firstChild = this.env.caseTree.splitCurrent(baseOpsJson, specs);
+        if(this.env.switchCaseNode != undefined){
+            await this.env.switchCaseNode(firstChild.id);
+        }
+    }
+}
+
+/**
  * @brief 点の変更を記録するアニメーションツールを表す。
  */
 export class MotionBuilder extends SelectionTool {
@@ -2655,6 +2758,7 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
     [ PseudoEquationBuilder     , "shape_equation"     , TT("pseudo equation")    , [ PseudoEquation ] ],
+    [ CaseSplitBuilder          , "bullet_list"        , TT("case split")         , [  ] ],
 ];
 
 /**

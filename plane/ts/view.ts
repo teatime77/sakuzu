@@ -16,7 +16,7 @@ import type { MathEntity } from "./json";
 import type { Operation } from "./operation";
 import { ClickShape } from "./operation";
 import type { RelationLog } from "./relation_history";
-import { getParallelLines, getPerpendicularLines, getPointsFromLine, initRelations } from "./relations";
+import { getParallelLines, getPerpendicularLines, getPointsFromLine, hasContradiction, initRelations } from "./relations";
 import { AbstractLine, CircleArcEllipse, isShape, Point, Polygon, Shape } from "./shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
 import { SelectionTool, StatementBuilder } from "./tool";
@@ -275,6 +275,9 @@ export class View extends AbstractCanvas {
         this.env.plane.property_block.clear();
         this.env.theorem.startOperationIndex = undefined;
         this.env.theorem.conclusionShapes.clear();
+        if(!this.env.caseTree.isSwitching && !this.env.playback.View__isPlayBack){
+            this.env.caseTree.reset();
+        }
         this.dirty = true;
 
         this.env.plane!.clearPlane();
@@ -528,6 +531,9 @@ export class View extends AbstractCanvas {
         if(this.env.plane!.snap_to_grid.checked()){
             this.grid.showPointer();
         }
+
+        // 場合分けの木構造をキャンバス右上へ描画する。
+        this.env.caseTree.draw(this.ctx, this.canvas.width);
     }
 
     /**
@@ -551,6 +557,17 @@ export class View extends AbstractCanvas {
     async click(event : MouseEvent){
         msg("click");
         let position = this.getPositionInCanvas(event);
+        const pix = this.toPixPosition(position);
+
+        // キャンバス右上の場合分け木ノードがクリックされた場合はそのケースへ切り替える。
+        const clickedNode = this.env.caseTree.hitTest(pix);
+        if(clickedNode != undefined){
+            if(this.env.switchCaseNode != undefined){
+                await this.env.switchCaseNode(clickedNode.id);
+            }
+            return;
+        }
+
         if(this.env.plane!.snap_to_grid.checked()){
             position = this.grid.snap(position);
         }
@@ -588,6 +605,12 @@ export class View extends AbstractCanvas {
 
                 await this.env.tool.Builder__tool!.click(this, position, shape);
             }
+        }
+
+        // 場合分け中の葉ノードで大小関係と等号の矛盾が検出された場合は自動で棄却する。
+        if(this.env.caseTree.hasBranches() && this.env.caseTree.current.status == "open" && hasContradiction(this.env)){
+            this.env.caseTree.setNodeStatus(this.env.caseTree.current, "rejected");
+            this.env.showPrompt("仮定と大小関係の矛盾を検出したため、このケースを棄却しました。");
         }
 
         this.dirty = true;

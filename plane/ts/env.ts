@@ -4,6 +4,7 @@
  */
 import { cancelSpeech, PlayMode, setPlayMode as setSpeechPlayMode, Speech, Vec2 } from "@i18n";
 import type { Dialog, Grid } from "@layout";
+import { CaseTree } from "./case_tree";
 import type { MathEntity, Widget } from "./json";
 import type { PlayBack } from "./playback";
 import type { Plane } from "./plane_ui";
@@ -57,6 +58,14 @@ export class Env {
      * @brief この画面に登録された幾何関係。
      */
     readonly relations = new Relations(this);
+    /**
+     * @brief 場合分けの木構造状態。
+     */
+    readonly caseTree = new CaseTree();
+    /**
+     * @brief 指定IDの場合分けノードへ画面状態を切り替える処理。
+     */
+    switchCaseNode?: (nodeId: string) => Promise<void>;
     /**
      * @brief この画面で使った理由の集合。
      */

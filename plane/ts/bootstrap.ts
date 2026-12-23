@@ -3,13 +3,14 @@
  * @brief 作図機能間の接続口を初期化し、所属Envの画面と入力イベントを接続する。
  */
 import type { Env } from "./env";
-import { msg } from "@i18n";
+import { msg, PlayMode } from "@i18n";
 import { Sys } from "./env";
 import type { Grid, RadioButton, UI } from "@layout";
 import { isAngle } from "./dimension_symbol";
-import { ToolFinish } from "./operation";
+import { loadOperationsJSON, ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
 import { makeCanvas } from "./plane_ui";
+import { playBack } from "./playback";
 import { initPlay } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setPropertyServices } from "./property_context";
@@ -85,6 +86,41 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
         () => env.activate(), {signal: view.eventSignal});
 
     viewEvent(env, view);
+
+    env.switchCaseNode = async (nodeId : string) : Promise<void> => {
+        if(env.caseTree.isSwitching){
+            return;
+        }
+        const target = env.caseTree.findNode(nodeId);
+        if(target == undefined){
+            return;
+        }
+
+        // 切り替え前に現在ノードの操作列を保存する。
+        if(env.caseTree.current != target){
+            env.caseTree.saveCurrentOperations(view.operations.map(
+                /**
+                 * @brief 操作をJSON形式へ変換する。
+                 * @param op 操作記録。
+                 * @return JSONオブジェクト。
+                 */
+                op => op.toJson()));
+        }
+
+        env.caseTree.isSwitching = true;
+        try {
+            env.caseTree.current = target;
+            const operations = await loadOperationsJSON(env, { version : 3, operations : target.operationsJson });
+            for(const op of operations){
+                view.addOperation(op);
+            }
+            await playBack(env, PlayMode.fastForward, true);
+            view.renderNow();
+        }
+        finally {
+            env.caseTree.isSwitching = false;
+        }
+    };
 
     await Builder__setToolByName(env, SelectionTool.name, false);
 

@@ -1108,6 +1108,139 @@ export function addAreaSum(env: Env, relation : AreaSumRelation) : void {
 }
 
 /**
+ * @brief 同値関係と狭義の大小関係（greater > smaller）から矛盾（a > a）の有無を検出する。
+ * @param items 出現する要素一覧。
+ * @param edges 狭義の大小関係 [大きい要素, 小さい要素] の配列。
+ * @param isEqual 二要素が既知の等値関係にあるか判定する関数。
+ * @return 矛盾があればtrue、なければfalse。
+ */
+function hasOrderContradiction<T>(
+    items : T[],
+    edges : [T, T][],
+    isEqual : (a : T, b : T) => boolean
+) : boolean {
+    if(edges.length == 0){
+        return false;
+    }
+
+    // 等値クラスごとに代表インデックスを割り当てる。
+    const reps : T[] = [];
+    const getClass = (item : T) : number => {
+        for(let i = 0; i < reps.length; i++){
+            if(isEqual(reps[i], item)){
+                return i;
+            }
+        }
+        reps.push(item);
+        return reps.length - 1;
+    };
+
+    for(const item of items){
+        getClass(item);
+    }
+
+    const n = reps.length;
+    const reach : boolean[][] = Array.from({ length : n }, () => Array<boolean>(n).fill(false));
+
+    for(const [hi, lo] of edges){
+        const u = getClass(hi);
+        const v = getClass(lo);
+        if(u == v){
+            return true;
+        }
+        reach[u][v] = true;
+    }
+
+    // ワーシャル・フロイド法で推移閉包を計算し、閉路（x > x）があれば矛盾とする。
+    for(let k = 0; k < n; k++){
+        for(let i = 0; i < n; i++){
+            if(!reach[i][k]){
+                continue;
+            }
+            for(let j = 0; j < n; j++){
+                if(reach[k][j]){
+                    reach[i][j] = true;
+                }
+            }
+            if(reach[i][i]){
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @brief 登録済みの角の和（a + b = c => c > a, c > b）と等角関係に矛盾があるか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 矛盾があればtrue、なければfalse。
+ */
+export function hasAngleContradiction(env: Env) : boolean {
+    const items : Angle[] = [];
+    const edges : [Angle, Angle][] = [];
+    for(const rel of env.relations.angleSums){
+        if(rel.kind == "equal" && rel.total != undefined && rel.terms.length >= 2){
+            items.push(rel.total);
+            for(const term of rel.terms){
+                items.push(term);
+                edges.push([rel.total, term]);
+            }
+        }
+    }
+    return hasOrderContradiction(items, edges, (a, b) => isEqualAngle(env, a, b));
+}
+
+/**
+ * @brief 登録済みの長さの和（a + b = c => c > a, c > b）と等長関係に矛盾があるか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 矛盾があればtrue、なければfalse。
+ */
+export function hasLengthContradiction(env: Env) : boolean {
+    const items : LengthSymbol[] = [];
+    const edges : [LengthSymbol, LengthSymbol][] = [];
+    for(const rel of env.relations.lengthSums){
+        if(rel.terms.length >= 2){
+            items.push(rel.total);
+            for(const term of rel.terms){
+                items.push(term);
+                edges.push([rel.total, term]);
+            }
+        }
+    }
+    return hasOrderContradiction(items, edges, (a, b) => isEqualLength(env, a, b));
+}
+
+/**
+ * @brief 登録済みの面積の和（S1 + S2 = S => S > S1, S > S2）と等積関係に矛盾があるか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 矛盾があればtrue、なければfalse。
+ */
+export function hasAreaContradiction(env: Env) : boolean {
+    const items : Polygon[] = [];
+    const edges : [Polygon, Polygon][] = [];
+    for(const rel of env.relations.areaSums){
+        if(rel.terms.length >= 2){
+            items.push(rel.total);
+            for(const term of rel.terms){
+                items.push(term);
+                edges.push([rel.total, term]);
+            }
+        }
+    }
+    return hasOrderContradiction(items, edges, (a, b) => isEqualArea(env, a, b));
+}
+
+/**
+ * @brief 角・長さ・面積のいずれかに等号と不等号の矛盾が生じているか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @return 矛盾があればtrue、なければfalse。
+ */
+export function hasContradiction(env: Env) : boolean {
+    return hasAngleContradiction(env) || hasLengthContradiction(env) || hasAreaContradiction(env);
+}
+
+/**
  * @brief 二つの長さ記号の共通端点と残る両端点を取得する。
  * @param lengthSymbolA 一方の長さ記号。
  * @param lengthSymbolB 他方の長さ記号。

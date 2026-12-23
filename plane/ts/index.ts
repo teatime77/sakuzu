@@ -4,6 +4,7 @@
  */
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
+export { CaseNode, CaseTree } from "./case_tree";
 export { PseudoEquation } from "./deduction/pseudo_equation";
 export { Angle, LengthSymbol } from "./dimension_symbol";
 export { Env, Sys } from "./env";
@@ -12,7 +13,7 @@ export { MathEntity, Widget } from "./json";
 export { ClickShape, EnumSelection, getOperationsText, loadOperationsJSON, PropertySetting, ToolFinish, ToolSelection } from "./operation";
 export { Plane } from "./plane_ui";
 export { PlayBack, playBack } from "./playback";
-export { getPointsFromLine, initRelations } from "./relations";
+export { getPointsFromLine, hasContradiction, initRelations } from "./relations";
 export { AbstractLine, Point, Shape } from "./shape";
 export { Statement } from "./statement";
 export { applyTheorem } from "./theorem_apply";
