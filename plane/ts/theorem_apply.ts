@@ -3,11 +3,12 @@
  * @brief 確定した1:1対応（仮定＋主張）に基づき、定理の拘束（等角・等長・平行・垂直）を作図側(GB)へ付与して位置を自動調整する。
  */
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
+import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
 import type { Env } from "./env";
-import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
-import { AbstractLine, LineByPoints } from "./shape";
+import { addEqualAngles, addEqualAreas, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
+import { AbstractLine, LineByPoints, Polygon } from "./shape";
 import type { TheoremMatchSolution } from "./theorem_matching";
 
 /**
@@ -130,6 +131,42 @@ function findMappedLengthSymbol(
 }
 
 /**
+ * @brief GAの多角形に対応するGB側の多角形を頂点IDの対応から検索する。
+ * @param polyA GA側の多角形。
+ * @param solution 点・直線の1:1対応解。
+ * @param polygonsB GB側のすべての多角形。
+ * @return 対応するGB側の多角形。見つからなければundefined。
+ */
+function findMappedPolygon(
+    polyA : Polygon,
+    solution : TheoremMatchSolution,
+    polygonsB : Polygon[]
+) : Polygon | undefined {
+    const mappedIds : string[] = [];
+    for(const pt of polyA.points){
+        const idB = solution.pointMap.get(pt.id);
+        if(idB == undefined){
+            return undefined;
+        }
+        mappedIds.push(idB);
+    }
+    const targetSet = new Set(mappedIds);
+    return polygonsB.find(
+        /**
+         * @brief 頂点集合が一致する多角形かを判定する。
+         * @param b GB側の多角形候補。
+         * @return 一致すればtrue。
+         */
+        b => b.points.length == targetSet.size && b.points.every(
+            /**
+             * @brief 各頂点が対応集合に含まれるか調べる。
+             * @param pt 頂点。
+             * @return 含まれればtrue。
+             */
+            pt => targetSet.has(pt.id)));
+}
+
+/**
  * @brief 2要素の順不同キー文字列を生成する。
  * @param id1 一方のID。
  * @param id2 他方のID。
@@ -167,9 +204,17 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
          * @return LengthSymbolであればtrue。
          */
         (s): s is LengthSymbol => s instanceof LengthSymbol);
+    const polygonsB = shapesB.filter(
+        /**
+         * @brief Polygonインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return Polygonであればtrue。
+         */
+        (s): s is Polygon => s instanceof Polygon);
 
     const appliedAnglePairs = new Set<string>();
     const appliedLengthPairs = new Set<string>();
+    const appliedAreaPairs = new Set<string>();
     const appliedParallelPairs = new Set<string>();
     const appliedPerpPairs = new Set<string>();
     let appliedCount = 0;
@@ -317,6 +362,36 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 }
                 first.color = provedColor;
                 second.color = provedColor;
+                appliedCount++;
+            }
+        }
+    }
+
+    // 4. 等積関係（envA.relations.equalAreas）から主張の等積をGBへ付与する。
+    for (const areaSet of envA.relations.equalAreas) {
+        const group = Array.from(areaSet);
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                const pA1 = group[i];
+                const pA2 = group[j];
+                if (filterByConclusion && !conclusionSet.has(pA1.id) && !conclusionSet.has(pA2.id)) {
+                    continue;
+                }
+                const pB1 = findMappedPolygon(pA1, solution, polygonsB);
+                const pB2 = findMappedPolygon(pA2, solution, polygonsB);
+                if (pB1 === undefined || pB2 === undefined || pB1 === pB2) {
+                    continue;
+                }
+                const key = unorderedPairKey(pB1.id, pB2.id);
+                if (appliedAreaPairs.has(key)) {
+                    continue;
+                }
+                appliedAreaPairs.add(key);
+
+                addEqualAreas(envB, pB1, pB2);
+                Polygon__setEqualAreaMarks(envB, [pB1, pB2]);
+                pB1.color = provedColor;
+                pB2.color = provedColor;
                 appliedCount++;
             }
         }

@@ -1310,13 +1310,13 @@ export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, le
 
 
 /**
- * @brief 角の和の関係（平角または角の分割和）を表す。
+ * @brief 角の和の関係（直角・平角・周角・分割和）を表す。
  */
 export interface AngleSumRelation {
     /**
-     * @brief 平角（pi）か全体の角との一致（equal）かを表す種別。
+     * @brief 直角（right）・平角（pi）・周角（two_pi）・分割和（equal）の種別。
      */
-    readonly kind : "pi" | "equal";
+    readonly kind : "right" | "pi" | "two_pi" | "equal";
     /**
      * @brief 左辺を構成する角の配列。
      */
@@ -1342,17 +1342,25 @@ export interface LengthSumRelation {
 }
 
 /**
- * @brief 4線分の比例関係（a : b = c : d）を表す。
+ * @brief 線分の積による比例関係（leftNum / leftDen = rightNum / rightDen）を表す。
  */
 export interface LengthRatioRelation {
     /**
-     * @brief 左辺の比（a : b）。
+     * @brief 左辺の分子を構成する長さ記号の配列。
      */
-    readonly left : [LengthSymbol, LengthSymbol];
+    readonly leftNum : LengthSymbol[];
     /**
-     * @brief 右辺の比（c : d）。
+     * @brief 左辺の分母を構成する長さ記号の配列。
      */
-    readonly right : [LengthSymbol, LengthSymbol];
+    readonly leftDen : LengthSymbol[];
+    /**
+     * @brief 右辺の分子を構成する長さ記号の配列。
+     */
+    readonly rightNum : LengthSymbol[];
+    /**
+     * @brief 右辺の分母を構成する長さ記号の配列。
+     */
+    readonly rightDen : LengthSymbol[];
 }
 
 /**

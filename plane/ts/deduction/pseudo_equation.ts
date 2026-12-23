@@ -11,7 +11,7 @@ import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../di
 import { PseudoEquationKind, ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
 import type { AngleSumRelation, AreaSumRelation, LengthRatioRelation, LengthSumRelation } from "../relations";
-import { addAngleSum, addAreaSum, addLengthRatio, addLengthSum, getCommonLineOfPoints, getParallelLines, getTrianglesByLengthSymbol, isEqualAngle, isEqualArea, isEqualLength } from "../relations";
+import { addAngleSum, addAreaSum, addLengthRatio, addLengthSum, getCommonLineOfPoints, getParallelLines, getTrianglesByLengthSymbol, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations";
 import type { Point, Shape } from "../shape";
 import { Polygon } from "../shape";
 import { Statement } from "../statement";
@@ -104,13 +104,21 @@ export class PseudoEquation extends Statement {
      */
     areaTotal : Polygon | undefined;
     /**
-     * @brief 比例式の左辺（a : b）。
+     * @brief 比例式の左辺分子を構成する長さ記号の配列。
      */
-    ratioLeft : [LengthSymbol, LengthSymbol] | undefined;
+    ratioLeftNum : LengthSymbol[];
     /**
-     * @brief 比例式の右辺（c : d）。
+     * @brief 比例式の左辺分母を構成する長さ記号の配列。
      */
-    ratioRight : [LengthSymbol, LengthSymbol] | undefined;
+    ratioLeftDen : LengthSymbol[];
+    /**
+     * @brief 比例式の右辺分子を構成する長さ記号の配列。
+     */
+    ratioRightNum : LengthSymbol[];
+    /**
+     * @brief 比例式の右辺分母を構成する長さ記号の配列。
+     */
+    ratioRightDen : LengthSymbol[];
 
     /**
      * @brief 疑似数式を初期化する。
@@ -147,13 +155,21 @@ export class PseudoEquation extends Statement {
          */
         areaTotal? : Polygon,
         /**
-         * @brief 比例式の左辺（a : b）。
+         * @brief 比例式の左辺分子。
          */
-        ratioLeft? : [LengthSymbol, LengthSymbol],
+        ratioLeftNum? : LengthSymbol[],
         /**
-         * @brief 比例式の右辺（c : d）。
+         * @brief 比例式の左辺分母。
          */
-        ratioRight? : [LengthSymbol, LengthSymbol],
+        ratioLeftDen? : LengthSymbol[],
+        /**
+         * @brief 比例式の右辺分子。
+         */
+        ratioRightNum? : LengthSymbol[],
+        /**
+         * @brief 比例式の右辺分母。
+         */
+        ratioRightDen? : LengthSymbol[],
         /**
          * @brief 補助対象となる図形配列。
          */
@@ -174,8 +190,10 @@ export class PseudoEquation extends Statement {
         this.lengthTotal = obj.lengthTotal;
         this.areaTerms = obj.areaTerms ?? [];
         this.areaTotal = obj.areaTotal;
-        this.ratioLeft = obj.ratioLeft;
-        this.ratioRight = obj.ratioRight;
+        this.ratioLeftNum = obj.ratioLeftNum ?? [];
+        this.ratioLeftDen = obj.ratioLeftDen ?? [];
+        this.ratioRightNum = obj.ratioRightNum ?? [];
+        this.ratioRightDen = obj.ratioRightDen ?? [];
     }
 
     /**
@@ -194,6 +212,18 @@ export class PseudoEquation extends Statement {
         if(this.kind == PseudoEquationKind.angle_sum_pi){
             return {
                 kind : "pi",
+                terms : this.terms.slice(),
+            };
+        }
+        else if(this.kind == PseudoEquationKind.angle_sum_right){
+            return {
+                kind : "right",
+                terms : this.terms.slice(),
+            };
+        }
+        else if(this.kind == PseudoEquationKind.angle_sum_2pi){
+            return {
+                kind : "two_pi",
                 terms : this.terms.slice(),
             };
         }
@@ -240,12 +270,18 @@ export class PseudoEquation extends Statement {
      * @return 比例関係データ。比例式でない場合はundefined。
      */
     toLengthRatioRelation() : LengthRatioRelation | undefined {
-        if(this.kind != PseudoEquationKind.length_ratio || this.ratioLeft == undefined || this.ratioRight == undefined){
+        if(this.kind != PseudoEquationKind.length_ratio){
+            return undefined;
+        }
+        if(this.ratioLeftNum.length == 0 && this.ratioLeftDen.length == 0
+            && this.ratioRightNum.length == 0 && this.ratioRightDen.length == 0){
             return undefined;
         }
         return {
-            left : [this.ratioLeft[0], this.ratioLeft[1]],
-            right : [this.ratioRight[0], this.ratioRight[1]],
+            leftNum : this.ratioLeftNum.slice(),
+            leftDen : this.ratioLeftDen.slice(),
+            rightNum : this.ratioRightNum.slice(),
+            rightDen : this.ratioRightDen.slice(),
         };
     }
 
@@ -354,7 +390,10 @@ export class PseudoEquation extends Statement {
         ctx.rect(rect.x + inset, rect.y + inset, rect.width - inset * 2, rect.height - inset * 2);
         ctx.clip();
 
-        if(this.kind == PseudoEquationKind.angle_sum_pi || this.kind == PseudoEquationKind.angle_sum_equal){
+        if(this.kind == PseudoEquationKind.angle_sum_pi
+            || this.kind == PseudoEquationKind.angle_sum_right
+            || this.kind == PseudoEquationKind.angle_sum_2pi
+            || this.kind == PseudoEquationKind.angle_sum_equal){
             this.drawSingleVertexAngles(ctx, rect);
         }
         else if(this.kind == PseudoEquationKind.length_sum_equal){
@@ -734,11 +773,13 @@ export class PseudoEquation extends Statement {
      * @param rect カードのピクセル矩形。
      */
     private drawLengthRatio(ctx : CanvasRenderingContext2D, rect : PseudoEquationCardRect) : void {
-        if(this.ratioLeft == undefined || this.ratioRight == undefined){
+        const leftSyms = unique([...this.ratioLeftNum, ...this.ratioLeftDen]);
+        const rightSyms = unique([...this.ratioRightNum, ...this.ratioRightDen]);
+        const allSyms = unique([...leftSyms, ...rightSyms]);
+        if(allSyms.length == 0){
             return;
         }
 
-        const allSyms = [this.ratioLeft[0], this.ratioLeft[1], this.ratioRight[0], this.ratioRight[1]];
         const points = unique(allSyms.flatMap(
             /**
              * @brief 長さ記号の両端点を取り出す。
@@ -775,10 +816,10 @@ export class PseudoEquation extends Statement {
             return new Vec2(cx + (p.x - midX) * scale, cy - (p.y - midY) * scale);
         };
 
-        // 左辺ペアと右辺ペアの対応を視覚的に区別できるよう、実線と破線（または色）で描く。
-        const pairs : [LengthSymbol, LengthSymbol][] = [this.ratioLeft, this.ratioRight];
-        for(const [pairIdx, pair] of pairs.entries()){
-            for(const sym of pair){
+        // 左辺を実線、右辺を破線で描いて対応を視覚的に区別する。
+        const groups : LengthSymbol[][] = [leftSyms, rightSyms];
+        for(const [groupIdx, group] of groups.entries()){
+            for(const sym of group){
                 const aPix = toCardPix(sym.pointA.position);
                 const bPix = toCardPix(sym.pointB.position);
                 const vec = bPix.sub(aPix);
@@ -792,8 +833,8 @@ export class PseudoEquation extends Statement {
 
                 ctx.save();
                 ctx.strokeStyle = color;
-                ctx.lineWidth = pairIdx == 0 ? 2.5 : 2;
-                if(pairIdx == 1){
+                ctx.lineWidth = groupIdx == 0 ? 2.5 : 2;
+                if(groupIdx == 1){
                     ctx.setLineDash([5, 3]);
                 }
                 ctx.beginPath();
@@ -913,6 +954,102 @@ export function makeAngleSumPiPseudoEquation(env: Env, angles_arg : Angle[]) : P
             if(first_angle.lineA == last_angle.lineB && first_angle.directionA == -last_angle.directionB){
                 return new PseudoEquation(env, {
                     kind : PseudoEquationKind.angle_sum_pi,
+                    terms : angles,
+                    shapes : angles,
+                    auxiliaryShapes : angles,
+                });
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 向きを保って連結し両端が直交する角列から余角（和＝直角）の疑似数式を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angles_arg 選択された角の配列。
+ * @return 成立時は疑似数式、不成立時はundefined。
+ */
+export function makeAngleSumRightPseudoEquation(env: Env, angles_arg : Angle[]) : PseudoEquation | undefined {
+    if(angles_arg.length < 2){
+        return undefined;
+    }
+
+    const intersections = unique(angles_arg.map(
+        /**
+         * @brief 角の頂点を取り出す。
+         * @param x 対象の角。
+         * @return 頂点。
+         */
+        x => x.intersection));
+    if(intersections.length != 1){
+        return undefined;
+    }
+
+    for(const angles of permutation(angles_arg)){
+        if(range(angles.length - 1).every(
+            /**
+             * @brief 隣接する角同士が連結するか調べる。
+             * @param i 対象の添字。
+             * @return 連結する場合はtrue。
+             */
+            i => angles[i].commonLineBA(angles[i + 1]))){
+            const first_angle = angles[0];
+            const last_angle = lastItem(angles);
+            const eFirst = first_angle.lineA.e.mul(first_angle.directionA);
+            const eLast = last_angle.lineB.e.mul(last_angle.directionB);
+            const perpByRel = isPerpendicular(env, first_angle.lineA, last_angle.lineB);
+            const perpByGeom = Math.abs(eFirst.dot(eLast)) < 1e-2 && eFirst.cross(eLast) > 0;
+            if(perpByGeom || (perpByRel && eFirst.cross(eLast) > 0)){
+                return new PseudoEquation(env, {
+                    kind : PseudoEquationKind.angle_sum_right,
+                    terms : angles,
+                    shapes : angles,
+                    auxiliaryShapes : angles,
+                });
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 向きを保って連結し一周する角列から周角（和＝2π）の疑似数式を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angles_arg 選択された角の配列。
+ * @return 成立時は疑似数式、不成立時はundefined。
+ */
+export function makeAngleSum2PiPseudoEquation(env: Env, angles_arg : Angle[]) : PseudoEquation | undefined {
+    if(angles_arg.length < 2){
+        return undefined;
+    }
+
+    const intersections = unique(angles_arg.map(
+        /**
+         * @brief 角の頂点を取り出す。
+         * @param x 対象の角。
+         * @return 頂点。
+         */
+        x => x.intersection));
+    if(intersections.length != 1){
+        return undefined;
+    }
+
+    for(const angles of permutation(angles_arg)){
+        if(range(angles.length - 1).every(
+            /**
+             * @brief 隣接する角同士が連結するか調べる。
+             * @param i 対象の添字。
+             * @return 連結する場合はtrue。
+             */
+            i => angles[i].commonLineBA(angles[i + 1]))){
+            const first_angle = angles[0];
+            const last_angle = lastItem(angles);
+            if(first_angle.lineA == last_angle.lineB && first_angle.directionA == last_angle.directionB){
+                return new PseudoEquation(env, {
+                    kind : PseudoEquationKind.angle_sum_2pi,
                     terms : angles,
                     shapes : angles,
                     auxiliaryShapes : angles,
@@ -1190,6 +1327,30 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
         }
         return makeAngleSumPiPseudoEquation(env, shapes as Angle[]);
 
+    case PseudoEquationKind.angle_sum_right:
+        if(!shapes.every(
+            /**
+             * @brief すべて角かどうか調べる。
+             * @param x 判定対象の図形。
+             * @return 角であればtrue。
+             */
+            x => isAngle(x))){
+            return undefined;
+        }
+        return makeAngleSumRightPseudoEquation(env, shapes as Angle[]);
+
+    case PseudoEquationKind.angle_sum_2pi:
+        if(!shapes.every(
+            /**
+             * @brief すべて角かどうか調べる。
+             * @param x 判定対象の図形。
+             * @return 角であればtrue。
+             */
+            x => isAngle(x))){
+            return undefined;
+        }
+        return makeAngleSum2PiPseudoEquation(env, shapes as Angle[]);
+
     case PseudoEquationKind.angle_sum_equal:
         if(!shapes.every(
             /**
@@ -1371,8 +1532,10 @@ export function makeLengthRatioPseudoEquation(env: Env, symbols_arg : LengthSymb
                     if(idxA2 == idxA1 && idxB2 == idxB1){
                         return new PseudoEquation(env, {
                             kind : PseudoEquationKind.length_ratio,
-                            ratioLeft : [a1, b1],
-                            ratioRight : [a2, b2],
+                            ratioLeftNum : [a1],
+                            ratioLeftDen : [b1],
+                            ratioRightNum : [a2],
+                            ratioRightDen : [b2],
                             shapes : [a1, b1, a2, b2],
                             auxiliaryShapes : [tri1, tri2],
                         });
@@ -1387,8 +1550,10 @@ export function makeLengthRatioPseudoEquation(env: Env, symbols_arg : LengthSymb
         if(isParallelRatioPair(env, a1, b1, a2, b2)){
             return new PseudoEquation(env, {
                 kind : PseudoEquationKind.length_ratio,
-                ratioLeft : [a1, b1],
-                ratioRight : [a2, b2],
+                ratioLeftNum : [a1],
+                ratioLeftDen : [b1],
+                ratioRightNum : [a2],
+                ratioRightDen : [b2],
                 shapes : [a1, b1, a2, b2],
                 auxiliaryShapes : [a1, b1, a2, b2],
             });
@@ -1417,7 +1582,7 @@ function matchRatioPair(env: Env, p1 : [LengthSymbol, LengthSymbol], p2 : [Lengt
 }
 
 /**
- * @brief 二枚の比例式カードから推移律（a:b = c:d かつ c:d = e:f => a:b = e:f）で新しい比例カードを生成する。
+ * @brief 二枚の比例式カードから推移律または合成（掛け算・約分）で新しい比例カードを生成する。
  * @param env 状態と表示を所有する作図環境。
  * @param eq1 一方の比例式カード。
  * @param eq2 他方の比例式カード。
@@ -1433,27 +1598,72 @@ export function deduceLengthRatioFromPseudoEquations(env: Env, eq1 : PseudoEquat
         return undefined;
     }
 
-    const pairs1 : [LengthSymbol, LengthSymbol][] = [r1.left, r1.right];
-    const pairs2 : [LengthSymbol, LengthSymbol][] = [r2.left, r2.right];
+    // 1. 通常の2線分比同士なら、まず推移律（a:b = c:d, c:d = e:f => a:b = e:f）を試す。
+    if(r1.leftNum.length == 1 && r1.leftDen.length == 1 && r1.rightNum.length == 1 && r1.rightDen.length == 1
+        && r2.leftNum.length == 1 && r2.leftDen.length == 1 && r2.rightNum.length == 1 && r2.rightDen.length == 1){
+        const pairs1 : [LengthSymbol, LengthSymbol][] = [[r1.leftNum[0], r1.leftDen[0]], [r1.rightNum[0], r1.rightDen[0]]];
+        const pairs2 : [LengthSymbol, LengthSymbol][] = [[r2.leftNum[0], r2.leftDen[0]], [r2.rightNum[0], r2.rightDen[0]]];
 
-    for(let i = 0; i < 2; i++){
-        for(let j = 0; j < 2; j++){
-            const m = matchRatioPair(env, pairs1[i], pairs2[j]);
-            if(m != 0){
-                const outLeft = pairs1[1 - i];
-                const rawRight = pairs2[1 - j];
-                const outRight : [LengthSymbol, LengthSymbol] = m == 1 ? rawRight : [rawRight[1], rawRight[0]];
-                if(matchRatioPair(env, outLeft, outRight) != 0){
-                    continue;
+        for(let i = 0; i < 2; i++){
+            for(let j = 0; j < 2; j++){
+                const m = matchRatioPair(env, pairs1[i], pairs2[j]);
+                if(m != 0){
+                    const outLeft = pairs1[1 - i];
+                    const rawRight = pairs2[1 - j];
+                    const outRight : [LengthSymbol, LengthSymbol] = m == 1 ? rawRight : [rawRight[1], rawRight[0]];
+                    if(matchRatioPair(env, outLeft, outRight) != 0){
+                        continue;
+                    }
+                    return new PseudoEquation(env, {
+                        kind : PseudoEquationKind.length_ratio,
+                        ratioLeftNum : [outLeft[0]],
+                        ratioLeftDen : [outLeft[1]],
+                        ratioRightNum : [outRight[0]],
+                        ratioRightDen : [outRight[1]],
+                        shapes : [outLeft[0], outLeft[1], outRight[0], outRight[1]],
+                        auxiliaryShapes : [eq1, eq2],
+                    });
                 }
-                return new PseudoEquation(env, {
-                    kind : PseudoEquationKind.length_ratio,
-                    ratioLeft : [outLeft[0], outLeft[1]],
-                    ratioRight : [outRight[0], outRight[1]],
-                    shapes : [outLeft[0], outLeft[1], outRight[0], outRight[1]],
-                    auxiliaryShapes : [eq1, eq2],
-                });
             }
+        }
+    }
+
+    // 2. 比例式の合成（掛け算＋約分）：チェバの定理・メネラウスの定理向け。
+    // 左右の入れ替えや逆比の向き（4通り）のうち、等長線分の約分が発生するものを採用する。
+    const eqLen = (a : LengthSymbol, b : LengthSymbol) : boolean => isEqualLength(env, a, b);
+    const variants2 : LengthRatioRelation[] = [
+        r2,
+        { leftNum : r2.rightNum, leftDen : r2.rightDen, rightNum : r2.leftNum, rightDen : r2.leftDen },
+        { leftNum : r2.leftDen, leftDen : r2.leftNum, rightNum : r2.rightDen, rightDen : r2.rightNum },
+        { leftNum : r2.rightDen, leftDen : r2.rightNum, rightNum : r2.leftDen, rightDen : r2.leftNum },
+    ];
+
+    for(const v2 of variants2){
+        let lNum = r1.leftNum.concat(v2.leftNum);
+        let lDen = r1.leftDen.concat(v2.leftDen);
+        let rNum = r1.rightNum.concat(v2.rightNum);
+        let rDen = r1.rightDen.concat(v2.rightDen);
+        const beforeCount = lNum.length + lDen.length + rNum.length + rDen.length;
+
+        // 各辺の分子と分母を約分する。
+        [lNum, lDen] = cancelEqualItems(lNum, lDen, eqLen, false);
+        [rNum, rDen] = cancelEqualItems(rNum, rDen, eqLen, false);
+        // 両辺の分子同士・分母同士を約分する。
+        [lNum, rNum] = cancelEqualItems(lNum, rNum, eqLen, false);
+        [lDen, rDen] = cancelEqualItems(lDen, rDen, eqLen, false);
+
+        const afterCount = lNum.length + lDen.length + rNum.length + rDen.length;
+        if(afterCount < beforeCount && afterCount >= 2){
+            const allShapes = unique([...lNum, ...lDen, ...rNum, ...rDen]);
+            return new PseudoEquation(env, {
+                kind : PseudoEquationKind.length_ratio,
+                ratioLeftNum : lNum,
+                ratioLeftDen : lDen,
+                ratioRightNum : rNum,
+                ratioRightDen : rDen,
+                shapes : allShapes,
+                auxiliaryShapes : [eq1, eq2],
+            });
         }
     }
 
@@ -1461,7 +1671,7 @@ export function deduceLengthRatioFromPseudoEquations(env: Env, eq1 : PseudoEquat
 }
 
 /**
- * @brief 単一の比例式カード（a:b = c:d）から既知の等長を用いて新たな等長を導出する。
+ * @brief 単一の比例式カードから既知の等長を用いて新たな等長を導出する。
  * @param env 状態と表示を所有する作図環境。
  * @param eq 比例式カード。
  * @return 導出できた等長ペア。導出できない場合はundefined。
@@ -1471,8 +1681,27 @@ export function deduceLengthEqualityFromSingleRatio(env: Env, eq : PseudoEquatio
     if(r == undefined){
         return undefined;
     }
-    const [a, b] = r.left;
-    const [c, d] = r.right;
+
+    // 約分後に a / b = 1 または 1 = c / d となった場合は a = b または c = d。
+    if(r.leftNum.length == 1 && r.leftDen.length == 1 && r.rightNum.length == 0 && r.rightDen.length == 0){
+        if(r.leftNum[0] != r.leftDen[0]){
+            return [r.leftNum[0], r.leftDen[0]];
+        }
+    }
+    if(r.rightNum.length == 1 && r.rightDen.length == 1 && r.leftNum.length == 0 && r.leftDen.length == 0){
+        if(r.rightNum[0] != r.rightDen[0]){
+            return [r.rightNum[0], r.rightDen[0]];
+        }
+    }
+
+    if(r.leftNum.length != 1 || r.leftDen.length != 1 || r.rightNum.length != 1 || r.rightDen.length != 1){
+        return undefined;
+    }
+
+    const a = r.leftNum[0];
+    const b = r.leftDen[0];
+    const c = r.rightNum[0];
+    const d = r.rightDen[0];
 
     if(isEqualLength(env, b, d) && a != c){
         return [a, c];
@@ -1551,10 +1780,13 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
     if(eq1 == eq2){
         return undefined;
     }
-    if(eq1.kind != PseudoEquationKind.angle_sum_pi && eq1.kind != PseudoEquationKind.angle_sum_equal){
-        return undefined;
-    }
-    if(eq2.kind != PseudoEquationKind.angle_sum_pi && eq2.kind != PseudoEquationKind.angle_sum_equal){
+    const angleKinds = [
+        PseudoEquationKind.angle_sum_pi,
+        PseudoEquationKind.angle_sum_right,
+        PseudoEquationKind.angle_sum_2pi,
+        PseudoEquationKind.angle_sum_equal,
+    ];
+    if(!angleKinds.includes(eq1.kind) || !angleKinds.includes(eq2.kind)){
         return undefined;
     }
 
@@ -1562,8 +1794,16 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
     const rel1 = eq1.toAngleSumRelation();
     const rel2 = eq2.toAngleSumRelation();
 
-    // 両方が平角（a + ... = pi）の場合：等しい角を消去して残り1対1なら等角。
-    if(rel1.kind == "pi" && rel2.kind == "pi"){
+    // 両方が同じ定数和（直角・平角・周角）の場合：
+    if(rel1.kind != "equal" && rel1.kind == rel2.kind){
+        // 2*a = 定数, 2*b = 定数 => a = b（等しいものの半分は等しい）。
+        if(rel1.terms.length == 2 && rel2.terms.length == 2
+            && isEqualAngle(env, rel1.terms[0], rel1.terms[1])
+            && isEqualAngle(env, rel2.terms[0], rel2.terms[1])
+            && rel1.terms[0] != rel2.terms[0]){
+            return [rel1.terms[0], rel2.terms[0]];
+        }
+
         const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqAngle, true);
         if(rem1.length == 1 && rem2.length == 1 && rem1[0] != rem2[0]){
             return [rem1[0], rem2[0]];
@@ -1579,8 +1819,17 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
             return [rel1.total, rel2.total];
         }
 
-        // 右辺が等しく左辺の残りが1対1なら残り同士が等しい（差の消去）。
+        // 右辺が等しい場合：
         if(isEqualAngle(env, rel1.total, rel2.total)){
+            // 2*a = c, 2*b = c => a = b（等しいものの半分は等しい）。
+            if(rel1.terms.length == 2 && rel2.terms.length == 2
+                && isEqualAngle(env, rel1.terms[0], rel1.terms[1])
+                && isEqualAngle(env, rel2.terms[0], rel2.terms[1])
+                && rel1.terms[0] != rel2.terms[0]){
+                return [rel1.terms[0], rel2.terms[0]];
+            }
+
+            // 左辺の残りが1対1なら残り同士が等しい（差の消去）。
             const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqAngle, true);
             if(rem1.length == 1 && rem2.length == 1 && rem1[0] != rem2[0]){
                 return [rem1[0], rem2[0]];
@@ -1608,20 +1857,23 @@ export function deduceLengthEqualityFromPseudoEquations(env: Env, eq1 : PseudoEq
     const r1 = eq1.toLengthRatioRelation();
     const r2 = eq2.toLengthRatioRelation();
     if(r1 != undefined && r2 != undefined){
-        const pairs1 : [LengthSymbol, LengthSymbol][] = [r1.left, r1.right];
-        const pairs2 : [LengthSymbol, LengthSymbol][] = [r2.left, r2.right];
-        for(let i = 0; i < 2; i++){
-            for(let j = 0; j < 2; j++){
-                const m = matchRatioPair(env, pairs1[i], pairs2[j]);
-                if(m != 0){
-                    const [a, b] = pairs1[1 - i];
-                    const raw = pairs2[1 - j];
-                    const [c, d] : [LengthSymbol, LengthSymbol] = m == 1 ? raw : [raw[1], raw[0]];
-                    if(isEqualLength(env, b, d) && a != c){
-                        return [a, c];
-                    }
-                    if(isEqualLength(env, a, c) && b != d){
-                        return [b, d];
+        if(r1.leftNum.length == 1 && r1.leftDen.length == 1 && r1.rightNum.length == 1 && r1.rightDen.length == 1
+            && r2.leftNum.length == 1 && r2.leftDen.length == 1 && r2.rightNum.length == 1 && r2.rightDen.length == 1){
+            const pairs1 : [LengthSymbol, LengthSymbol][] = [[r1.leftNum[0], r1.leftDen[0]], [r1.rightNum[0], r1.rightDen[0]]];
+            const pairs2 : [LengthSymbol, LengthSymbol][] = [[r2.leftNum[0], r2.leftDen[0]], [r2.rightNum[0], r2.rightDen[0]]];
+            for(let i = 0; i < 2; i++){
+                for(let j = 0; j < 2; j++){
+                    const m = matchRatioPair(env, pairs1[i], pairs2[j]);
+                    if(m != 0){
+                        const [a, b] = pairs1[1 - i];
+                        const raw = pairs2[1 - j];
+                        const [c, d] : [LengthSymbol, LengthSymbol] = m == 1 ? raw : [raw[1], raw[0]];
+                        if(isEqualLength(env, b, d) && a != c){
+                            return [a, c];
+                        }
+                        if(isEqualLength(env, a, c) && b != d){
+                            return [b, d];
+                        }
                     }
                 }
             }
@@ -1740,7 +1992,7 @@ export function deduceAreaEqualityFromRatio(env: Env, eq : PseudoEquation, polyA
         return undefined;
     }
     const r = eq.toLengthRatioRelation();
-    if(r == undefined){
+    if(r == undefined || r.leftNum.length != 1 || r.leftDen.length != 1 || r.rightNum.length != 1 || r.rightDen.length != 1){
         return undefined;
     }
 
@@ -1750,8 +2002,10 @@ export function deduceAreaEqualityFromRatio(env: Env, eq : PseudoEquation, polyA
         return undefined;
     }
 
-    const [a, b] = r.left;
-    const [c, d] = r.right;
+    const a = r.leftNum[0];
+    const b = r.leftDen[0];
+    const c = r.rightNum[0];
+    const d = r.rightDen[0];
     const matchPair = (sides : [number, number], s1 : LengthSymbol, s2 : LengthSymbol) : boolean => {
         const l1 = s1.length();
         const l2 = s2.length();

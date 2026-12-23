@@ -86,6 +86,14 @@ export enum PseudoEquationKind {
      */
     angle_sum_pi,
     /**
+     * @brief 角の和が直角（余角）となる関係。
+     */
+    angle_sum_right,
+    /**
+     * @brief 角の和が周角（2π）となる関係。
+     */
+    angle_sum_2pi,
+    /**
      * @brief 角の分割和が全体の角と等しい関係。
      */
     angle_sum_equal,

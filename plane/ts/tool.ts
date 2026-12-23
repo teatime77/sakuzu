@@ -2428,12 +2428,16 @@ export class PseudoEquationBuilder extends Builder {
 
         switch(this.kind){
         case PseudoEquationKind.angle_sum_pi:
+        case PseudoEquationKind.angle_sum_right:
+        case PseudoEquationKind.angle_sum_2pi:
         case PseudoEquationKind.angle_sum_equal:
             if(shape instanceof Angle){
                 this.shapes.push(shape);
                 shape.setMode(ShapeMode.depend);
 
-                if(this.kind == PseudoEquationKind.angle_sum_pi && this.shapes.length >= 2){
+                if((this.kind == PseudoEquationKind.angle_sum_pi
+                    || this.kind == PseudoEquationKind.angle_sum_right
+                    || this.kind == PseudoEquationKind.angle_sum_2pi) && this.shapes.length >= 2){
                     const candidate = makePseudoEquation(this.env, this.kind, this.shapes);
                     if(candidate != undefined){
                         this.commitPseudoEquation(view, candidate);

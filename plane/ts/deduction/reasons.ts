@@ -16,6 +16,8 @@ function makeReasonMsgMap(){
         [ TriangleCongruenceReason.angle_side_angle, TT("Since two pairs of angles of two triangles are equal, and the included sides are equal,")],
 
         [ PseudoEquationKind.angle_sum_pi, TT("Since the sum of the angles is π,")],
+        [ PseudoEquationKind.angle_sum_right, TT("Since the sum of the angles is a right angle,")],
+        [ PseudoEquationKind.angle_sum_2pi, TT("Since the sum of the angles is 2π,")],
         [ PseudoEquationKind.angle_sum_equal, TT("Since the sum of the angles is equal,")],
         [ PseudoEquationKind.length_sum_equal, TT("Since the sum of the lengths is equal,")],
         [ PseudoEquationKind.area_sum_equal, TT("Since the sum of the areas is equal,")],
@@ -74,6 +76,8 @@ export const enumToImgName = new Map<number, string>([
     [ TriangleCongruenceReason.angle_side_angle, "angle_side_angle" ],
 
     [ PseudoEquationKind.angle_sum_pi, "sum_of_angles_is_pi" ],
+    [ PseudoEquationKind.angle_sum_right, "perpendicular_line" ],
+    [ PseudoEquationKind.angle_sum_2pi, "sum_of_interior_angles_of_quadrilateral_is_2pi" ],
     [ PseudoEquationKind.angle_sum_equal, "sum_of_angles_is_equal" ],
     [ PseudoEquationKind.length_sum_equal, "sum_of_lengths_is_equal" ],
     [ PseudoEquationKind.area_sum_equal, "polygon" ],
