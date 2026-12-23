@@ -33,10 +33,12 @@ function makeReasonMsgMap(){
         [ AngleEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,")],
         [ AngleEqualityReason.similar_triangles, TT("Since the two triangles are similar,") ],
         [ AngleEqualityReason.pseudo_equation, TT("From the pseudo-equations,") ],
+        [ AngleEqualityReason.equivalence_class, TT("Since these two angles are equal to another angle,") ],
 
         [ AreaEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,") ],
         [ AreaEqualityReason.same_base_parallel, TT("Since the two figures share a base and height,") ],
         [ AreaEqualityReason.pseudo_equation, TT("From the pseudo-equations,") ],
+        [ AreaEqualityReason.equivalence_class, TT("Since these two figures have equal area to another figure,") ],
 
         [ TriangleSimilarityReason.two_equal_angle_pairs, TT("Since both pairs of angles in two triangles are equal,")],
 
@@ -93,10 +95,12 @@ export const enumToImgName = new Map<number, string>([
     [ AngleEqualityReason.congruent_triangles, "triangle_congruence" ],
     [ AngleEqualityReason.similar_triangles, "triangle_similarity" ],
     [ AngleEqualityReason.pseudo_equation, "shape_equation" ],
+    [ AngleEqualityReason.equivalence_class, "equivalence_class" ],
 
     [ AreaEqualityReason.congruent_triangles, "triangle_congruence" ],
     [ AreaEqualityReason.same_base_parallel, "parallel_line" ],
     [ AreaEqualityReason.pseudo_equation, "shape_equation" ],
+    [ AreaEqualityReason.equivalence_class, "equivalence_class" ],
 
     [ TriangleSimilarityReason.two_equal_angle_pairs, "two_equal_angle_pairs" ],
 

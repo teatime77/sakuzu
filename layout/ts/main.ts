@@ -1609,6 +1609,14 @@ export class Grid extends Block implements IGrid {
      * @brief 計算後の行高。単位はpx。
      */
     rowsPix    : number[] = [];
+    /**
+     * @brief 初期化時に指定された列幅文字列。
+     */
+    columnsSpec : string | undefined;
+    /**
+     * @brief 初期化時に指定された行高文字列。
+     */
+    rowsSpec : string | undefined;
 
     /**
      * @brief 行列に子部品を配置する領域を初期化する。
@@ -1628,9 +1636,9 @@ export class Grid extends Block implements IGrid {
          */
         children : UI[] }){
         super(data);
-        data.columns = autoToAst(data.columns);
-        data.rows    = autoToAst(data.rows);
-        initGrid(this, data.columns, data.rows);
+        this.columnsSpec = autoToAst(data.columns);
+        this.rowsSpec    = autoToAst(data.rows);
+        initGrid(this, this.columnsSpec, this.rowsSpec);
     }
 
     /**
@@ -1644,7 +1652,8 @@ export class Grid extends Block implements IGrid {
     /**
      * @brief 子部品と属性から必要な最小寸法を設定する。
      */
-    setMinSize() : void {        
+    setMinSize() : void {
+        initGrid(this, this.columnsSpec, this.rowsSpec);
         setMinSizeGrid(this);
     }
 
@@ -1732,6 +1741,10 @@ export class Flex extends Grid {
      * @brief 内容領域の内側の余白。
      */
     static padding = 2;
+    /**
+     * @brief Flexの並び方向（rowまたはcolumn）。
+     */
+    direction : string;
 
     /**
      * @brief 子部品をFlexで配置する領域を初期化する。
@@ -1754,13 +1767,17 @@ export class Flex extends Grid {
          * @brief 所属する子要素の配列。
          */
         children : UI[] }){
-        if((data.direction ?? "row") == "row"){
-            data.columns = Array(data.children.length).fill("*").join(" ");
-        }
-        else{
-            data.rows    = Array(data.children.length).fill("*").join(" ");
+        const dir = data.direction ?? "row";
+        if(data.children.length > 0){
+            if(dir == "row"){
+                data.columns = Array(data.children.length).fill("*").join(" ");
+            }
+            else{
+                data.rows    = Array(data.children.length).fill("*").join(" ");
+            }
         }
         super(data);
+        this.direction = dir;
 
         this.div.style.width = Flex.initialWidth;
         this.children.forEach(
@@ -1769,6 +1786,21 @@ export class Flex extends Grid {
              * @param x X成分または演算の入力値。
              */
             x => this.div.append(x.html()));
+    }
+
+    /**
+     * @brief 動的に追加・削除された子部品に合わせて行列配置を更新してから最小寸法を計算する。
+     */
+    setMinSize() : void {
+        if(this.direction == "row"){
+            this.columnsSpec = this.children.length > 0 ? Array(this.children.length).fill("*").join(" ") : undefined;
+            this.rowsSpec = undefined;
+        }
+        else{
+            this.columnsSpec = undefined;
+            this.rowsSpec = this.children.length > 0 ? Array(this.children.length).fill("*").join(" ") : undefined;
+        }
+        super.setMinSize();
     }
 }
 

@@ -8,7 +8,7 @@ import { intersection, msg, MyError, TT } from "@i18n";
 import { provedColor } from "../display_settings";
 import { AreaEqualityReason } from "../enums";
 import type { MathEntity } from "../json";
-import { addEqualAreas, getCommonLineOfPoints, getParallelLines } from "../relations";
+import { addEqualAreas, getCommonLineOfPoints, getParallelLines, isEqualArea } from "../relations";
 import type { Point, Polygon } from "../shape";
 import { Triangle } from "../shape";
 import { Statement } from "../statement";
@@ -129,6 +129,10 @@ export class AreaEquality extends Statement {
                     result = makeAreaEqualityByPseudoEquations(this.env, eq1, eq2);
                 }
             }
+            break;
+
+        case AreaEqualityReason.equivalence_class:
+            result = makeAreaEqualityByEquivalenceClass(this.env, polyA, polyB);
             break;
 
         default:
@@ -341,4 +345,23 @@ export function makeAreaEqualityByRatio(env: Env, eq : PseudoEquation, polyA : P
         auxiliaryShapes : [ eq ],
         shapes : pair
     });
+}
+
+/**
+ * @brief 同じ既知の等積グループ（推移律）にある二多角形から等積の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param polyA 一方の多角形。
+ * @param polyB 他方の多角形。
+ * @return 成立時は等積の記述、不成立時はundefined。
+ */
+export function makeAreaEqualityByEquivalenceClass(env: Env, polyA : Polygon, polyB : Polygon) : AreaEquality | undefined {
+    if(polyA != polyB && !polyA.isEqual(polyB) && isEqualArea(env, polyA, polyB)){
+        return new AreaEquality(env, {
+            reason : AreaEqualityReason.equivalence_class,
+            shapes : [ polyA, polyB ]
+        });
+    }
+
+    msg(`can not make Area-Equality by equivalence class`);
+    return undefined;
 }

@@ -10,7 +10,7 @@ import { Angle__setEqualAngleMarks } from "../dimension_symbol";
 import { provedColor } from "../display_settings";
 import { AngleEqualityReason } from "../enums";
 import type { MathEntity } from "../json";
-import { addEqualAngles, findTrianglePairByAngles } from "../relations";
+import { addEqualAngles, findTrianglePairByAngles, isEqualAngle } from "../relations";
 import { Statement } from "../statement";
 import type { PseudoEquation } from "./pseudo_equation";
 import { deduceAngleEqualityFromPseudoEquations } from "./pseudo_equation";
@@ -88,6 +88,10 @@ export class AngleEquality extends Statement {
                 const [eq1, eq2] = this.auxiliaryShapes as PseudoEquation[];
                 angleEquality = makeAngleEqualityByPseudoEquations(this.env, eq1, eq2);
             }
+            break;
+
+        case AngleEqualityReason.equivalence_class:
+            angleEquality = makeAngleEqualityByEquivalenceClass(this.env, angleA, angleB);
             break;
 
         default:
@@ -184,4 +188,23 @@ export function makeAngleEqualityByPseudoEquations(env: Env, eq1 : PseudoEquatio
         auxiliaryShapes : [ eq1, eq2 ],
         shapes : [ angleA, angleB ]
     });
+}
+
+/**
+ * @brief 同じ既知の等角グループ（推移律・直角一致）にある二角から等角の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param angleA 一方の角。
+ * @param angleB 他方の角。
+ * @return 成立時は等角の記述、不成立時はundefined。
+ */
+export function makeAngleEqualityByEquivalenceClass(env: Env, angleA : Angle, angleB : Angle) : AngleEquality | undefined {
+    if(angleA != angleB && isEqualAngle(env, angleA, angleB)){
+        return new AngleEquality(env, {
+            reason : AngleEqualityReason.equivalence_class,
+            shapes : [ angleA, angleB ]
+        });
+    }
+
+    msg(`can not make Angle-Equality by equivalence class`);
+    return undefined;
 }

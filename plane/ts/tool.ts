@@ -8,8 +8,8 @@ import { fgColor, Grid } from "@layout";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
-import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
-import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByPseudoEquations, makeAreaEqualityByRatio, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
+import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByEquivalenceClass, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
+import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByEquivalenceClass, makeAreaEqualityByPseudoEquations, makeAreaEqualityByRatio, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByPseudoEquations, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
 import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
@@ -2147,6 +2147,9 @@ export class AngleEqualityBuilder extends Builder {
                     case AngleEqualityReason.similar_triangles:
                         angleEquality = makeAngleEqualityBySimilarTriangles(this.env, this.angleA, this.angleB);
                         break;
+                    case AngleEqualityReason.equivalence_class:
+                        angleEquality = makeAngleEqualityByEquivalenceClass(this.env, this.angleA, this.angleB);
+                        break;
                     default:
                         throw new MyError();
                     }
@@ -2249,6 +2252,9 @@ export class AreaEqualityBuilder extends Builder {
                     break;
                 case AreaEqualityReason.same_base_parallel:
                     areaEquality = makeAreaEqualityBySameBaseParallel(this.env, this.polyA, this.polyB);
+                    break;
+                case AreaEqualityReason.equivalence_class:
+                    areaEquality = makeAreaEqualityByEquivalenceClass(this.env, this.polyA, this.polyB);
                     break;
                 default:
                     throw new MyError();

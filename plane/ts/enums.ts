@@ -166,6 +166,10 @@ export enum AngleEqualityReason {
      * @brief 疑似数式の比較に基づく等角。
      */
     pseudo_equation = 207,
+    /**
+     * @brief 登録済みの同値な組（推移律・直角一致）に基づく等角。
+     */
+    equivalence_class = 208,
 }
 
 /**
@@ -188,6 +192,10 @@ export enum AreaEqualityReason {
      * @brief 疑似数式の比較に基づく等積。
      */
     pseudo_equation,
+    /**
+     * @brief 登録済みの同値な組（推移律）に基づく等積。
+     */
+    equivalence_class,
 }
 
 /**
