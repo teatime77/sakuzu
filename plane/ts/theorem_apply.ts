@@ -4,6 +4,7 @@
  */
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { Angle, LengthSymbol } from "./dimension_symbol";
+import { provedColor } from "./display_settings";
 import type { Env } from "./env";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
 import { AbstractLine, LineByPoints } from "./shape";
@@ -196,6 +197,8 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                     appliedAnglePairs.add(key);
 
                     const constraint = new AngleEqualityConstraint(envB, { shapes: [b1, b2] });
+                    b1.color = provedColor;
+                    b2.color = provedColor;
                     envB.view.addShape(constraint);
                     constraint.setRelations();
                     addEqualAngles(envB, b1, b2);
@@ -227,6 +230,8 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 appliedLengthPairs.add(key);
 
                 const constraint = new LengthEqualityConstraint(envB, { lengthSymbolA: t1, lengthSymbolB: t2 });
+                t1.color = provedColor;
+                t2.color = provedColor;
                 envB.view.addShape(constraint);
                 constraint.setRelations();
                 addEqualLengths(envB, t1, t2);
@@ -272,6 +277,8 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                     else {
                         addParallelLines(envB, first, second);
                     }
+                    first.color = provedColor;
+                    second.color = provedColor;
                     appliedCount++;
                 }
             }
@@ -308,6 +315,8 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 else {
                     addPerpendicularPairs(envB, first, second);
                 }
+                first.color = provedColor;
+                second.color = provedColor;
                 appliedCount++;
             }
         }

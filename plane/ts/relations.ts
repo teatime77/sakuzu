@@ -113,6 +113,7 @@ export function initRelations(env: Env){
     env.relations.angleMap.clear();
 
     env.relations.equalLengths.clear();
+    env.relations.lengthSums.clear();
     env.relations.equalCircleArcs.clear();
     env.relations.congruentTriangles.clear();
     env.relations.similarTriangles.clear();
@@ -976,27 +977,47 @@ export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangl
 
 // Equal lengths and corresponding sides of parallel/congruent/similar shapes.
 /**
- * @brief 等長とする二記号を最初の既存グループへ加える。
+ * @brief 等長とする二記号を既存グループへ登録・統合する。
  * @param env 状態と表示を所有する作図環境。
  * @param lengthSymbolA 一方の長さ記号。
  * @param lengthSymbolB 他方の長さ記号。
  */
 export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol){
-    let set = env.relations.equalLengths.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(lengthSymbolA) || x.has(lengthSymbolB));
-    if(set == undefined){
-        set = new MySet<LengthSymbol>(env, [ lengthSymbolA, lengthSymbolB ]);
-        env.relations.equalLengths.push(set);
+    const sets : MySet<LengthSymbol>[] = [];
+    for(const s of env.relations.equalLengths){
+        if(s.has(lengthSymbolA) || s.has(lengthSymbolB)){
+            sets.push(s);
+        }
+    }
+
+    if(sets.length == 0){
+        const new_set = new MySet<LengthSymbol>(env, [ lengthSymbolA, lengthSymbolB ]);
+        env.relations.equalLengths.push(new_set);
+    }
+    else if(sets.length == 1){
+        sets[0].add(lengthSymbolA);
+        sets[0].add(lengthSymbolB);
     }
     else{
-        set.add(lengthSymbolA);
-        set.add(lengthSymbolB);
+        const target = sets[0];
+        for(let i = 1; i < sets.length; i++){
+            for(const sym of sets[i]){
+                target.add(sym);
+            }
+            env.relations.equalLengths.remove(sets[i]);
+        }
+        target.add(lengthSymbolA);
+        target.add(lengthSymbolB);
     }
+}
+
+/**
+ * @brief 長さの和の関係を所属Envへ登録する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param relation 登録する長さの和の関係。
+ */
+export function addLengthSum(env: Env, relation : LengthSumRelation) : void {
+    env.relations.lengthSums.push(relation);
 }
 
 /**
@@ -1087,6 +1108,20 @@ export interface AngleSumRelation {
 }
 
 /**
+ * @brief 長さの和の関係（線分の分割和）を表す。
+ */
+export interface LengthSumRelation {
+    /**
+     * @brief 左辺を構成する部分長さ記号の配列。
+     */
+    readonly terms : LengthSymbol[];
+    /**
+     * @brief 右辺となる全体の長さ記号。
+     */
+    readonly total : LengthSymbol;
+}
+
+/**
  * @brief 一つの作図に登録された幾何関係を表す。
  * @details 登録済みの所属・等長・等角・三角形の対応をEnv単位で保持する。座標の近さによる幾何判定や一般の推移閉包の計算は行わない。変更の記録はrelation_history.tsのコレクションがView.relationLogsへ追加する。
  * @details この作図の幾何関係。内部の変更記録も同じEnvへ書き込む。
@@ -1137,6 +1172,10 @@ export class Relations {
      */
     readonly equalLengths: MyArray<MySet<LengthSymbol>>;
     /**
+     * @brief 長さの和の関係（線分の分割和）の配列。
+     */
+    readonly lengthSums: MyArray<LengthSumRelation>;
+    /**
      * @brief 対応頂点順に登録した合同な三角形。
      */
     readonly congruentTriangles: MyArray<MyArray<Triangle>>;
@@ -1161,6 +1200,7 @@ export class Relations {
         this.pointOnLines = new MyMap<Point, MySet<AbstractLine>>(env);
         this.angleMap = new MyMap<string, Angle>(env);
         this.equalLengths = new MyArray<MySet<LengthSymbol>>(env);
+        this.lengthSums = new MyArray<LengthSumRelation>(env);
         this.congruentTriangles = new MyArray<MyArray<Triangle>>(env);
         this.similarTriangles = new MyArray<MyArray<Triangle>>(env);
     }

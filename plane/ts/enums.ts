@@ -90,6 +90,10 @@ export enum PseudoEquationKind {
      */
     angle_sum_equal,
     /**
+     * @brief 線分の分割和が全体の長さと等しい関係。
+     */
+    length_sum_equal,
+    /**
      * @brief 三角形の外角と他の二内角の和が等しい関係。
      */
     exterior_angle,
@@ -123,6 +127,10 @@ export enum LengthEqualityReason {
      * @brief 登録済みの同値な組に基づく関係。
      */
     equivalence_class = 108,
+    /**
+     * @brief 疑似数式の比較に基づく等長。
+     */
+    pseudo_equation = 109,
 };
 
 /**

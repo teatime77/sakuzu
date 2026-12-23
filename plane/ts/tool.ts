@@ -9,7 +9,7 @@ import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
-import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
+import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByPseudoEquations, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
 import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
@@ -1967,6 +1967,10 @@ export class LengthEqualityBuilder extends Builder {
      */
     lengthSymbolB? : LengthSymbol;
     /**
+     * @brief 最初に選んだ疑似数式。
+     */
+    pseudoEqA? : PseudoEquation;
+    /**
      * @brief 等長の判定で選択した理由。
      */
     lengthEqualityReason : LengthEqualityReason | undefined;
@@ -1984,6 +1988,7 @@ export class LengthEqualityBuilder extends Builder {
     clear(){
         this.lengthSymbolA = undefined;
         this.lengthSymbolB = undefined;
+        this.pseudoEqA = undefined;
         this.lengthEqualityReason = LengthEqualityReason.none;
     }
 
@@ -1996,7 +2001,19 @@ export class LengthEqualityBuilder extends Builder {
     async click(view : View, position : Vec2, shape : Shape | undefined){
         let lengthEquality : LengthEquality | undefined;
 
-        if(shape instanceof LengthSymbol){
+        if(this.lengthEqualityReason == LengthEqualityReason.pseudo_equation){
+            if(shape instanceof PseudoEquation){
+                if(this.pseudoEqA == undefined){
+                    this.pseudoEqA = shape;
+                    shape.setMode(ShapeMode.depend);
+                }
+                else if(shape != this.pseudoEqA){
+                    shape.setMode(ShapeMode.depend);
+                    lengthEquality = makeEqualLengthByPseudoEquations(this.env, this.pseudoEqA, shape);
+                }
+            }
+        }
+        else if(shape instanceof LengthSymbol){
             if(this.lengthSymbolA == undefined){
                 this.lengthSymbolA = shape;
                 shape.setMode(ShapeMode.depend);
@@ -2329,6 +2346,20 @@ export class PseudoEquationBuilder extends Builder {
                 }
                 else if(this.kind == PseudoEquationKind.exterior_angle && this.shapes.length == 3){
                     await this.finish(view);
+                }
+            }
+            break;
+
+        case PseudoEquationKind.length_sum_equal:
+            if(shape instanceof LengthSymbol){
+                this.shapes.push(shape);
+                shape.setMode(ShapeMode.depend);
+
+                if(this.shapes.length >= 3){
+                    const candidate = makePseudoEquation(this.env, this.kind, this.shapes);
+                    if(candidate != undefined){
+                        this.commitPseudoEquation(view, candidate);
+                    }
                 }
             }
             break;

@@ -13,6 +13,8 @@ import type { MathEntity } from "../json";
 import { addEqualLengths, areEqualCircleArcs, findTrianglePairByLengthSymbols, getCommonPoint } from "../relations";
 import type { Circle, CircleArc } from "../shape";
 import { Statement } from "../statement";
+import type { PseudoEquation } from "./pseudo_equation";
+import { deduceLengthEqualityFromPseudoEquations } from "./pseudo_equation";
 import { reasonMsg } from "./reasons";
 
 /**
@@ -94,6 +96,12 @@ export class LengthEquality extends Statement {
         case LengthEqualityReason.equivalence_class:{
                 const [lengthSymbolA, lengthSymbolB] = this.selectedShapes as LengthSymbol[];
                 lengthEquality = makeEqualLengthByEquivalenceClass(this.env, lengthSymbolA, lengthSymbolB);
+            }
+            break;
+
+        case LengthEqualityReason.pseudo_equation:{
+                const [eq1, eq2] = this.auxiliaryShapes as PseudoEquation[];
+                lengthEquality = makeEqualLengthByPseudoEquations(this.env, eq1, eq2);
             }
             break;
 
@@ -215,4 +223,26 @@ export function makeEqualLengthByEquivalenceClass(env: Env, lengthSymbolA : Leng
     }
 
     return undefined;
+}
+
+/**
+ * @brief 二枚の疑似数式カードを比較して等長の記述を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq1 一方の疑似数式。
+ * @param eq2 他方の疑似数式。
+ * @return 導出できた等長の記述。導出できない場合はundefined。
+ */
+export function makeEqualLengthByPseudoEquations(env: Env, eq1 : PseudoEquation, eq2 : PseudoEquation) : LengthEquality | undefined {
+    const pair = deduceLengthEqualityFromPseudoEquations(env, eq1, eq2);
+    if(pair == undefined){
+        msg(`can not deduce length equality from pseudo-equations`);
+        return undefined;
+    }
+
+    const [lengthSymbolA, lengthSymbolB] = pair;
+    return new LengthEquality(env, {
+        reason : LengthEqualityReason.pseudo_equation,
+        auxiliaryShapes : [ eq1, eq2 ],
+        shapes : [ lengthSymbolA, lengthSymbolB ]
+    });
 }

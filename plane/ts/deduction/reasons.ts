@@ -17,6 +17,7 @@ function makeReasonMsgMap(){
 
         [ PseudoEquationKind.angle_sum_pi, TT("Since the sum of the angles is π,")],
         [ PseudoEquationKind.angle_sum_equal, TT("Since the sum of the angles is equal,")],
+        [ PseudoEquationKind.length_sum_equal, TT("Since the sum of the lengths is equal,")],
         [ PseudoEquationKind.exterior_angle, TT("Since the exterior angle of a triangle equals the sum of two remote interior angles,")],
         [ PseudoEquationKind.triangle_angle_sum_pi, TT("Since the sum of the interior angles of a triangle is π,")],
 
@@ -24,6 +25,7 @@ function makeReasonMsgMap(){
         [ LengthEqualityReason.common_circle, TT("Since two length symbols are the radii of the same circle,")],
         [ LengthEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,")],
         [ LengthEqualityReason.equivalence_class, TT("Since these two length symbols are equal to another length symbol,")],
+        [ LengthEqualityReason.pseudo_equation, TT("From the pseudo-equations,")],
 
         [ AngleEqualityReason.congruent_triangles, TT("Since the two triangles are congruent,")],
         [ AngleEqualityReason.similar_triangles, TT("Since the two triangles are similar,") ],
@@ -68,6 +70,7 @@ export const enumToImgName = new Map<number, string>([
 
     [ PseudoEquationKind.angle_sum_pi, "sum_of_angles_is_pi" ],
     [ PseudoEquationKind.angle_sum_equal, "sum_of_angles_is_equal" ],
+    [ PseudoEquationKind.length_sum_equal, "sum_of_lengths_is_equal" ],
     [ PseudoEquationKind.exterior_angle, "exterior_angle_theorem" ],
     [ PseudoEquationKind.triangle_angle_sum_pi, "sum_of_interior_angles_of_triangle_is_pi" ],
 
@@ -75,6 +78,7 @@ export const enumToImgName = new Map<number, string>([
     [ LengthEqualityReason.common_circle, "common_circle" ],
     [ LengthEqualityReason.congruent_triangles, "triangle_congruence" ],
     [ LengthEqualityReason.equivalence_class, "equivalence_class" ],
+    [ LengthEqualityReason.pseudo_equation, "shape_equation" ],
 
     [ AngleEqualityReason.congruent_triangles, "triangle_congruence" ],
     [ AngleEqualityReason.similar_triangles, "triangle_similarity" ],

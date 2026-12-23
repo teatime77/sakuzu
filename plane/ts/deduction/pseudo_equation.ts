@@ -6,12 +6,12 @@ import type { Env } from "../env";
 import type { Reading } from "@i18n";
 import { areSetsEqual, assert, msg, MyError, permutation, range, TT, unique, Vec2, lastItem } from "@i18n";
 import { bgColor, fgColor } from "@layout";
-import { Angle, isAngle } from "../dimension_symbol";
+import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "../dimension_symbol";
 import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../display_settings";
 import { PseudoEquationKind, ShapeMode } from "../enums";
 import type { MathEntity } from "../json";
-import type { AngleSumRelation } from "../relations";
-import { addAngleSum, findAnglesInPolygon, getCommonPointOfLines, isEqualAngle } from "../relations";
+import type { AngleSumRelation, LengthSumRelation } from "../relations";
+import { addAngleSum, addLengthSum, findAnglesInPolygon, getCommonPointOfLines, isEqualAngle, isEqualLength } from "../relations";
 import type { Point, Shape } from "../shape";
 import { isPoint } from "../shape";
 import { Statement } from "../statement";
@@ -84,14 +84,22 @@ export class PseudoEquation extends Statement {
      */
     terms : Angle[];
     /**
-     * @brief 和の右辺となる全体の角。平角の場合はundefined。
+     * @brief 和の右辺となる全体の角。平角または長さの和の場合はundefined。
      */
     total : Angle | undefined;
+    /**
+     * @brief 長さの和の左辺を構成する長さ記号の配列。
+     */
+    lengthTerms : LengthSymbol[];
+    /**
+     * @brief 長さの和の右辺となる全体の長さ記号。
+     */
+    lengthTotal : LengthSymbol | undefined;
 
     /**
      * @brief 疑似数式を初期化する。
      * @param env 状態と表示を所有する作図環境。
-     * @param obj 疑似数式の種別・構成角・補助図形。
+     * @param obj 疑似数式の種別・構成要素・補助図形。
      */
     constructor(env: Env, obj : {
         /**
@@ -99,13 +107,21 @@ export class PseudoEquation extends Statement {
          */
         kind : PseudoEquationKind,
         /**
-         * @brief 和の左辺を構成する角の配列。
+         * @brief 角の和の左辺を構成する角の配列。
          */
-        terms : Angle[],
+        terms? : Angle[],
         /**
-         * @brief 和の右辺となる全体の角。
+         * @brief 角の和の右辺となる全体の角。
          */
         total? : Angle,
+        /**
+         * @brief 長さの和の左辺を構成する長さ記号の配列。
+         */
+        lengthTerms? : LengthSymbol[],
+        /**
+         * @brief 長さの和の右辺となる全体の長さ記号。
+         */
+        lengthTotal? : LengthSymbol,
         /**
          * @brief 補助対象となる図形配列。
          */
@@ -120,8 +136,10 @@ export class PseudoEquation extends Statement {
             auxiliaryShapes : obj.auxiliaryShapes,
         });
         this.kind = obj.kind;
-        this.terms = obj.terms;
+        this.terms = obj.terms ?? [];
         this.total = obj.total;
+        this.lengthTerms = obj.lengthTerms ?? [];
+        this.lengthTotal = obj.lengthTotal;
     }
 
     /**
@@ -153,12 +171,34 @@ export class PseudoEquation extends Statement {
     }
 
     /**
+     * @brief この疑似数式に対応する長さの和の関係を取得する。
+     * @return 長さの和の関係データ。長さの和でない場合はundefined。
+     */
+    toLengthSumRelation() : LengthSumRelation | undefined {
+        if(this.kind != PseudoEquationKind.length_sum_equal || this.lengthTotal == undefined){
+            return undefined;
+        }
+        return {
+            terms : this.lengthTerms.slice(),
+            total : this.lengthTotal,
+        };
+    }
+
+    /**
      * @brief この疑似数式の幾何関係を所属Envへ登録する。
      */
     setRelations() : void {
         super.setRelations();
 
-        addAngleSum(this.env, this.toAngleSumRelation());
+        if(this.kind == PseudoEquationKind.length_sum_equal){
+            const rel = this.toLengthSumRelation();
+            if(rel != undefined){
+                addLengthSum(this.env, rel);
+            }
+        }
+        else{
+            addAngleSum(this.env, this.toAngleSumRelation());
+        }
     }
 
     /**
@@ -240,11 +280,161 @@ export class PseudoEquation extends Statement {
         if(this.kind == PseudoEquationKind.angle_sum_pi || this.kind == PseudoEquationKind.angle_sum_equal){
             this.drawSingleVertexAngles(ctx, rect);
         }
+        else if(this.kind == PseudoEquationKind.length_sum_equal){
+            this.drawLengthSum(ctx, rect);
+        }
         else{
             this.drawPolygonAngles(ctx, rect);
         }
 
         ctx.restore();
+    }
+
+    /**
+     * @brief 線分の分割和をカード内へ描画する。
+     * @param ctx 描画対象の2Dコンテキスト。
+     * @param rect カードのピクセル矩形。
+     */
+    private drawLengthSum(ctx : CanvasRenderingContext2D, rect : PseudoEquationCardRect) : void {
+        if(this.lengthTotal == undefined || this.lengthTerms.length == 0){
+            return;
+        }
+
+        const pStart = this.lengthTotal.pointA.position;
+        const pEnd = this.lengthTotal.pointB.position;
+        const vec = pEnd.sub(pStart);
+        const totalLen = vec.len();
+        if(totalLen <= 1e-8){
+            return;
+        }
+
+        const innerW = rect.width - CARD_PADDING * 2;
+        const innerH = rect.height - CARD_PADDING * 2;
+        const dir = vec.unit();
+        // カード内に収まる最大長さを計算する。
+        const maxLenX = Math.abs(dir.x) > 1e-6 ? (innerW * 0.84) / Math.abs(dir.x) : Infinity;
+        const maxLenY = Math.abs(dir.y) > 1e-6 ? (innerH * 0.68) / Math.abs(dir.y) : Infinity;
+        const drawLen = Math.min(maxLenX, maxLenY, Math.min(innerW, innerH) * 0.9);
+        const scale = drawLen / totalLen;
+
+        const midWorld = pStart.add(pEnd).mul(0.5);
+        const cx = rect.x + rect.width * 0.5;
+        const cy = rect.y + rect.height * 0.5;
+
+        const toCardPix = (p : Vec2) : Vec2 => {
+            return new Vec2(cx + (p.x - midWorld.x) * scale, cy - (p.y - midWorld.y) * scale);
+        };
+
+        // キャンバス座標系での単位方向ベクトルと法線ベクトル。
+        const ePix = new Vec2(dir.x, -dir.y);
+        const nPix = new Vec2(-ePix.y, ePix.x);
+
+        // 全体線分を少しずらした位置にブラケット風の線分＋ティックマークとして描画する。
+        const totalOffset = nPix.mul(14);
+        const startPix = toCardPix(pStart);
+        const endPix = toCardPix(pEnd);
+        const totalColor = this.lengthTotal.mode == ShapeMode.none ? this.lengthTotal.color : this.lengthTotal.modeColor();
+
+        ctx.strokeStyle = totalColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startPix.x, startPix.y);
+        ctx.lineTo(startPix.x + totalOffset.x, startPix.y + totalOffset.y);
+        ctx.lineTo(endPix.x + totalOffset.x, endPix.y + totalOffset.y);
+        ctx.lineTo(endPix.x, endPix.y);
+        ctx.stroke();
+
+        this.drawLengthTicksInCard(
+            ctx,
+            startPix.add(endPix).mul(0.5).add(totalOffset),
+            ePix,
+            nPix,
+            this.lengthTotal.lengthKind,
+            totalColor
+        );
+
+        // 主線分と各部分線分を描画する。
+        ctx.strokeStyle = fgColor;
+        ctx.lineWidth = Math.max(2, defaultLineWidth - 1);
+        ctx.beginPath();
+        ctx.moveTo(startPix.x, startPix.y);
+        ctx.lineTo(endPix.x, endPix.y);
+        ctx.stroke();
+
+        const pointsToDraw : Point[] = [this.lengthTotal.pointA, this.lengthTotal.pointB];
+        for(const sym of this.lengthTerms){
+            const aPix = toCardPix(sym.pointA.position);
+            const bPix = toCardPix(sym.pointB.position);
+            const symColor = sym.mode == ShapeMode.none ? sym.color : sym.modeColor();
+
+            ctx.strokeStyle = symColor;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(aPix.x, aPix.y);
+            ctx.lineTo(bPix.x, bPix.y);
+            ctx.stroke();
+
+            this.drawLengthTicksInCard(
+                ctx,
+                aPix.add(bPix).mul(0.5),
+                ePix,
+                nPix,
+                sym.lengthKind,
+                symColor
+            );
+
+            if(!pointsToDraw.includes(sym.pointA)){
+                pointsToDraw.push(sym.pointA);
+            }
+            if(!pointsToDraw.includes(sym.pointB)){
+                pointsToDraw.push(sym.pointB);
+            }
+        }
+
+        // 端点と分割点を小さな円で描画する。
+        ctx.fillStyle = fgColor;
+        for(const pt of pointsToDraw){
+            const pix = toCardPix(pt.position);
+            ctx.beginPath();
+            ctx.arc(pix.x, pix.y, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    /**
+     * @brief カード内の線分中点へ長さ記号のティックマークを描画する。
+     * @param ctx 描画対象の2Dコンテキスト。
+     * @param center ティックマークの中心ピクセル座標。
+     * @param ePix 線分の単位方向ベクトル（ピクセル座標系）。
+     * @param nPix 線分の法線単位ベクトル（ピクセル座標系）。
+     * @param lengthKind 長さ記号のマーク種別。
+     * @param color 描画色。
+     */
+    private drawLengthTicksInCard(
+        ctx : CanvasRenderingContext2D,
+        center : Vec2,
+        ePix : Vec2,
+        nPix : Vec2,
+        lengthKind : number,
+        color : string
+    ) : void {
+        const tickCount = Math.max(1, lengthKind);
+        const tickHalf = 5;
+        const shifts = (tickCount % 2 == 1)
+            ? [0, 1, -1, 2, -2, 3, -3]
+            : [0.5, -0.5, 1.5, -1.5, 2.5, -2.5];
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        for(const idx of range(Math.min(tickCount, shifts.length))){
+            const pos = center.add(ePix.mul(shifts[idx] * 4));
+            const p1 = pos.add(nPix.mul(-tickHalf));
+            const p2 = pos.add(nPix.mul(tickHalf));
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+        }
     }
 
     /**
@@ -607,6 +797,91 @@ export function makeTriangleAngleSumPseudoEquation(env: Env, points : Point[]) :
 }
 
 /**
+ * @brief 同一直線上に連結する部分線分列と全体線分から長さの和の疑似数式を生成する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param symbols_arg 選択された長さ記号の配列。
+ * @return 成立時は疑似数式、不成立時はundefined。
+ */
+export function makeLengthSumEqualPseudoEquation(env: Env, symbols_arg : LengthSymbol[]) : PseudoEquation | undefined {
+    if(symbols_arg.length < 3){
+        return undefined;
+    }
+
+    for(const total of symbols_arg){
+        const others = symbols_arg.filter(
+            /**
+             * @brief 全体線分以外の部分線分候補を残す。
+             * @param s 判定対象の長さ記号。
+             * @return 全体線分でなければtrue。
+             */
+            s => s != total);
+
+        const pStart = total.pointA;
+        const pEnd = total.pointB;
+        const totalVec = pEnd.position.sub(pStart.position);
+        const totalLen = totalVec.len();
+        if(totalLen <= 1e-8){
+            continue;
+        }
+        const dir = totalVec.unit();
+
+        // すべての部分線分が全体線分と同一の直線上（同方向・非重複）で連結できるか調べる。
+        const remaining = others.slice();
+        const orderedTerms : LengthSymbol[] = [];
+        let current = pStart;
+        let valid = true;
+
+        while(remaining.length > 0){
+            const nextIdx = remaining.findIndex(
+                /**
+                 * @brief 現在の端点から全体線分と同方向へ伸びる部分線分を探す。
+                 * @param s 候補の長さ記号。
+                 * @return 連結可能であればtrue。
+                 */
+                s => {
+                    let otherEnd : Point | undefined;
+                    if(s.pointA == current){
+                        otherEnd = s.pointB;
+                    }
+                    else if(s.pointB == current){
+                        otherEnd = s.pointA;
+                    }
+                    else{
+                        return false;
+                    }
+                    const segVec = otherEnd.position.sub(current.position);
+                    const segLen = segVec.len();
+                    if(segLen <= 1e-8){
+                        return false;
+                    }
+                    return segVec.unit().dot(dir) > 0.999;
+                });
+
+            if(nextIdx == -1){
+                valid = false;
+                break;
+            }
+
+            const chosen = remaining.splice(nextIdx, 1)[0];
+            orderedTerms.push(chosen);
+            current = chosen.pointA == current ? chosen.pointB : chosen.pointA;
+        }
+
+        if(valid && current == pEnd){
+            return new PseudoEquation(env, {
+                kind : PseudoEquationKind.length_sum_equal,
+                lengthTerms : orderedTerms,
+                lengthTotal : total,
+                shapes : symbols_arg,
+                auxiliaryShapes : symbols_arg,
+            });
+        }
+    }
+
+    return undefined;
+}
+
+/**
  * @brief 種別と選択図形から疑似数式を生成する。
  * @param env 状態と表示を所有する作図環境。
  * @param kind 疑似数式の種類。
@@ -639,6 +914,18 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
         }
         return makeAngleSumEqualPseudoEquation(env, shapes as Angle[]);
 
+    case PseudoEquationKind.length_sum_equal:
+        if(!shapes.every(
+            /**
+             * @brief すべて長さ記号かどうか調べる。
+             * @param x 判定対象の図形。
+             * @return 長さ記号であればtrue。
+             */
+            x => isLengthSymbol(x))){
+            return undefined;
+        }
+        return makeLengthSumEqualPseudoEquation(env, shapes as LengthSymbol[]);
+
     case PseudoEquationKind.exterior_angle:
         if(!shapes.every(
             /**
@@ -669,18 +956,23 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
 }
 
 /**
- * @brief 二つの角のリストから等角な組を1対1で消去し、残った角の組を返す。
- * @param env 状態と表示を所有する作図環境。
- * @param listA 一方の角リスト。
- * @param listB 他方の角リスト。
+ * @brief 二つのリストから同値な組を1対1で消去し、残った組を返す。
+ * @param listA 一方のリスト。
+ * @param listB 他方のリスト。
+ * @param isEqual 二要素が既知の関係で等しいか判定する関数。
  * @param stopAtSinglePair 残り1対1になった時点で消去を止める場合はtrue。
- * @return 消去後に残った二つの角リストの組。
+ * @return 消去後に残った二つのリストの組。
  */
-function cancelEqualAngles(env: Env, listA : Angle[], listB : Angle[], stopAtSinglePair : boolean) : [Angle[], Angle[]] {
+function cancelEqualItems<T>(
+    listA : T[],
+    listB : T[],
+    isEqual : (a : T, b : T) => boolean,
+    stopAtSinglePair : boolean
+) : [T[], T[]] {
     const remA = listA.slice();
     const remB = listB.slice();
 
-    // まず同一の角オブジェクト同士を優先して消去する。
+    // まず同一オブジェクト同士を優先して消去する。
     for(let i = remA.length - 1; i >= 0; i--){
         if(stopAtSinglePair && remA.length == 1 && remB.length == 1){
             break;
@@ -692,7 +984,7 @@ function cancelEqualAngles(env: Env, listA : Angle[], listB : Angle[], stopAtSin
         }
     }
 
-    // 次に既知の等角関係にある組を消去する。
+    // 次に既知の同値関係にある組を消去する。
     for(let i = remA.length - 1; i >= 0; i--){
         if(stopAtSinglePair && remA.length == 1 && remB.length == 1){
             break;
@@ -700,11 +992,11 @@ function cancelEqualAngles(env: Env, listA : Angle[], listB : Angle[], stopAtSin
         const a = remA[i];
         const matchIdx = remB.findIndex(
             /**
-             * @brief 既知の等角関係で一致するか調べる。
-             * @param b 比較対象の角。
+             * @brief 既知の同値関係で一致するか調べる。
+             * @param b 比較対象の要素。
              * @return 等しければtrue。
              */
-            b => isEqualAngle(env, a, b));
+            b => isEqual(a, b));
         if(matchIdx != -1){
             remA.splice(i, 1);
             remB.splice(matchIdx, 1);
@@ -725,13 +1017,17 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
     if(eq1 == eq2){
         return undefined;
     }
+    if(eq1.kind == PseudoEquationKind.length_sum_equal || eq2.kind == PseudoEquationKind.length_sum_equal){
+        return undefined;
+    }
 
+    const eqAngle = (a : Angle, b : Angle) : boolean => isEqualAngle(env, a, b);
     const rel1 = eq1.toAngleSumRelation();
     const rel2 = eq2.toAngleSumRelation();
 
     // 両方が平角（a + ... = pi）の場合：等しい角を消去して残り1対1なら等角。
     if(rel1.kind == "pi" && rel2.kind == "pi"){
-        const [rem1, rem2] = cancelEqualAngles(env, rel1.terms, rel2.terms, true);
+        const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqAngle, true);
         if(rem1.length == 1 && rem2.length == 1 && rem1[0] != rem2[0]){
             return [rem1[0], rem2[0]];
         }
@@ -741,17 +1037,54 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
     // 両方が分割和（a + ... = c）の場合：
     if(rel1.kind == "equal" && rel2.kind == "equal" && rel1.total != undefined && rel2.total != undefined){
         // 左辺がすべて等しければ右辺同士が等しい（和の等式）。
-        const [allRem1, allRem2] = cancelEqualAngles(env, rel1.terms, rel2.terms, false);
+        const [allRem1, allRem2] = cancelEqualItems(rel1.terms, rel2.terms, eqAngle, false);
         if(allRem1.length == 0 && allRem2.length == 0 && rel1.total != rel2.total){
             return [rel1.total, rel2.total];
         }
 
         // 右辺が等しく左辺の残りが1対1なら残り同士が等しい（差の消去）。
         if(isEqualAngle(env, rel1.total, rel2.total)){
-            const [rem1, rem2] = cancelEqualAngles(env, rel1.terms, rel2.terms, true);
+            const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqAngle, true);
             if(rem1.length == 1 && rem2.length == 1 && rem1[0] != rem2[0]){
                 return [rem1[0], rem2[0]];
             }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 二枚の長さの疑似数式カードを比較し、和の等式または差の消去から等長を導出する。
+ * @param env 状態と表示を所有する作図環境。
+ * @param eq1 一方の疑似数式。
+ * @param eq2 他方の疑似数式。
+ * @return 導出できた等長ペア。導出できない場合はundefined。
+ */
+export function deduceLengthEqualityFromPseudoEquations(env: Env, eq1 : PseudoEquation, eq2 : PseudoEquation) : [LengthSymbol, LengthSymbol] | undefined {
+    if(eq1 == eq2){
+        return undefined;
+    }
+
+    const rel1 = eq1.toLengthSumRelation();
+    const rel2 = eq2.toLengthSumRelation();
+    if(rel1 == undefined || rel2 == undefined){
+        return undefined;
+    }
+
+    const eqLen = (a : LengthSymbol, b : LengthSymbol) : boolean => isEqualLength(env, a, b);
+
+    // 左辺がすべて等長なら右辺同士が等長（和の等式）。
+    const [allRem1, allRem2] = cancelEqualItems(rel1.terms, rel2.terms, eqLen, false);
+    if(allRem1.length == 0 && allRem2.length == 0 && rel1.total != rel2.total){
+        return [rel1.total, rel2.total];
+    }
+
+    // 右辺が等長で左辺の残りが1対1なら残り同士が等長（差の消去）。
+    if(isEqualLength(env, rel1.total, rel2.total)){
+        const [rem1, rem2] = cancelEqualItems(rel1.terms, rel2.terms, eqLen, true);
+        if(rem1.length == 1 && rem2.length == 1 && rem1[0] != rem2[0]){
+            return [rem1[0], rem2[0]];
         }
     }
 
