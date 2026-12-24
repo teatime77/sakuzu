@@ -5,3 +5,7 @@ tmp
 public/drawings
 dataset/
 tools/__pycache__
+dataset_ai
+dataset_vlm
+dataset_ai.zip
+dataset_vlm.zip
