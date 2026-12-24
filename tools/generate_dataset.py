@@ -1,95 +1,567 @@
 """
 作図集・定理集のJSONをPlaywright経由で作図アプリ上で1ステップずつ自動実行し、
-各ステップのキャンバス画像（PNG）と教師データ（ツール番号・クリック座標等）を保存するスクリプト。
+木構造フォルダごとに定理JSON・各ステップのキャンバス画像（images/）・
+実行結果レポート（result.json / result.md）・エラー解析用ファイル（error.json / error.md）
+および全体サマリー（summary.json / summary.md）を保存するスクリプト。
 
 使い方:
     1. 作図アプリのdevサーバーを起動する:
          npm run dev
     2. 本スクリプトを実行する:
-         python tools/generate_dataset.py --input public/drawings --output dataset_out
+         python tools/generate_dataset.py --input public/drawings --output dataset
+    3. 特定の定理のみ実行する場合:
+         python tools/generate_dataset.py --theorem 平行線の錯角は等しい
+    4. ブラウザ画面を見ながら確認する場合（再生速度指定可）:
+         python tools/generate_dataset.py --headed --speed 1.0
+         python tools/generate_dataset.py --headed --speed 2.0 --theorem 平行線の錯角は等しい
 """
+
+from __future__ import annotations
 
 import argparse
 import base64
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
+import shutil
+import time
+import traceback
 from typing import Any
 
 from playwright.sync_api import sync_playwright
 
+BASE_STEP_DELAY_MS = 400.0
+BASE_THEOREM_DELAY_MS = 1000.0
 
-def save_data_url_png(data_url: str, output_path: Path) -> None:
-    """DataURL形式のPNG画像をファイルへ保存する。"""
+DEDUCTION_TOOLS = {
+    "AngleEqualityBuilder",
+    "LengthEqualityBuilder",
+    "AreaEqualityBuilder",
+    "TriangleCongruenceBuilder",
+    "TriangleSimilarityBuilder",
+    "ParallelDeductionBuilder",
+    "PerpendicularDeductionBuilder",
+    "TheoremApply",
+}
+
+
+@dataclass
+class RunDiagnostics:
+    """1つの定理実行中にブラウザから収集したログ・例外・通信エラーを保持する。"""
+
+    current_step: int = -1
+    console_logs: list[dict[str, Any]] = field(default_factory=list)
+    page_errors: list[dict[str, Any]] = field(default_factory=list)
+    failed_requests: list[dict[str, Any]] = field(default_factory=list)
+    http_errors: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    def reset(self) -> None:
+        """次の定理実行に向けて収集バッファを初期化する。"""
+        self.current_step = -1
+        self.console_logs.clear()
+        self.page_errors.clear()
+        self.failed_requests.clear()
+        self.http_errors.clear()
+        self.warnings.clear()
+
+    def has_browser_errors(self) -> bool:
+        """ブラウザ側の致命的エラー（pageerror・console.error・通信失敗）があるか返す。"""
+        has_console_error = any(item["type"] == "error" for item in self.console_logs)
+        return bool(
+            self.page_errors
+            or has_console_error
+            or self.failed_requests
+            or self.http_errors
+        )
+
+
+def iso_now() -> str:
+    """現在時刻をUTCのISO8601文字列で返す。"""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def decode_data_url_png(data_url: str) -> bytes:
+    """DataURL形式のPNG画像をバイト列へデコードする。"""
     prefix = "data:image/png;base64,"
     if not data_url.startswith(prefix):
         raise ValueError(f"Unexpected image data URL format: {data_url[:32]}")
-    raw = base64.b64decode(data_url[len(prefix):])
+    return base64.b64decode(data_url[len(prefix):])
+
+
+def save_png_with_hash(data_url: str, output_path: Path) -> str:
+    """DataURL形式のPNG画像をファイルへ保存し、SHA-256ハッシュを返す。"""
+    raw = decode_data_url_png(data_url)
     output_path.write_bytes(raw)
+    return hashlib.sha256(raw).hexdigest()
 
 
-def process_drawing(page: Any, json_path: Path, out_dir: Path) -> dict[str, Any]:
-    """1つの作図JSONをステップ実行し、画像群とsteps.jsonを保存する。"""
-    drawing_data = json.loads(json_path.read_text(encoding="utf-8"))
-    drawing_dir = out_dir / json_path.stem
-    drawing_dir.mkdir(parents=True, exist_ok=True)
+def format_coord(value: float | None) -> str:
+    """座標値をMarkdown表示用に整形する。"""
+    if value is None:
+        return "-"
+    return f"{value:.1f}"
 
-    load_info = page.evaluate(
-        "async (data) => await window.__sakuzuAutomation.loadDrawing(data)",
-        drawing_data,
+
+def build_result_markdown(meta: dict[str, Any]) -> str:
+    """単一定理の実行結果レポート（result.md）を生成する。"""
+    lines: list[str] = [
+        f"# {meta['theorem_name']}",
+        "",
+        f"- **パス**: `{meta['relative_path']}`",
+        f"- **ステータス**: `{meta['status']}`",
+        f"- **総操作数（JSON）**: {meta['total_operations']}",
+        f"- **実行ステップ数**: {len(meta['steps'])}",
+        f"- **実行時間**: {meta['duration_sec']:.3f} 秒",
+    ]
+    state = meta.get("final_state")
+    if isinstance(state, dict):
+        lines.append(
+            f"- **最終状態**: 図形 {state.get('shapeCount', 0)} 件 / "
+            f"関係 {state.get('relationCount', 0)} 件 / "
+            f"推論・証明要素 {state.get('statementCount', 0)} 件"
+        )
+    if meta.get("error_file"):
+        lines.append(f"- **エラー解析ファイル**: [{meta['error_file']}]({meta['error_file']})")
+    lines.append("")
+
+    warnings = meta.get("warnings", [])
+    if warnings:
+        lines.append("## 警告")
+        lines.append("")
+        for warn in warnings:
+            lines.append(f"- {warn}")
+        lines.append("")
+
+    if meta.get("error_message"):
+        lines.append("## エラー概要")
+        lines.append("")
+        lines.append("```text")
+        lines.append(str(meta["error_message"]))
+        lines.append("```")
+        lines.append("")
+
+    lines.append("## ステップ一覧")
+    lines.append("")
+    lines.append(
+        "| Step | 画像 | 操作 | ツール | 座標 (px) | 対象ID / 理由 / 定理 | 図形数 | 関係数 | 画像変化 |"
     )
-    canvas_info = page.evaluate("() => window.__sakuzuAutomation.getCanvasInfo()")
+    lines.append("|---:|---|---|---|---:|---|---:|---:|---|")
+    for step in meta["steps"]:
+        img_rel = step["image"]
+        coord = "-"
+        if step["pixel_x"] is not None and step["pixel_y"] is not None:
+            coord = f"({format_coord(step['pixel_x'])}, {format_coord(step['pixel_y'])})"
+        detail_parts: list[str] = []
+        if step.get("shape_id"):
+            detail_parts.append(f"id={step['shape_id']}")
+        if step.get("enum_value") is not None:
+            detail_parts.append(f"enum={step['enum_value']}")
+        if step.get("theorem_file"):
+            detail_parts.append(f"theorem={step['theorem_file']}")
+        detail = ", ".join(detail_parts) if detail_parts else "-"
+        changed = "yes" if step.get("image_changed") else "no"
+        lines.append(
+            f"| {step['step']} | [{Path(img_rel).name}]({img_rel}) | `{step['op']}` | "
+            f"`{step['tool_name']}` ({step['tool_index']}) | {coord} | {detail} | "
+            f"{step['shapes_before']}→{step['shapes_after']} | "
+            f"{step['relations_before']}→{step['relations_after']} | {changed} |"
+        )
 
-    steps: list[dict[str, Any]] = []
-    step_idx = 0
+    if meta.get("final_image"):
+        final_img = meta["final_image"]
+        lines.append("")
+        lines.append("## 最終状態")
+        lines.append("")
+        lines.append(f"![最終状態]({final_img})")
+        lines.append("")
 
-    while True:
-        # 操作実行「直前」のキャンバス画像を保存する（生徒AIへの入力画像）。
-        image_name = f"step_{step_idx:04d}.png"
-        data_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
-        save_data_url_png(data_url, drawing_dir / image_name)
+    return "\n".join(lines)
 
-        result = page.evaluate("async () => await window.__sakuzuAutomation.stepNext()")
-        if result["op"] == "done":
-            break
 
-        steps.append({
-            "step": step_idx,
-            "image": image_name,
-            "op": result["op"],
-            "tool_index": result["toolIndex"],
-            "tool_name": result["toolName"],
-            "pixel_x": result["pixelX"],
-            "pixel_y": result["pixelY"],
-            "norm_x": result["normX"],
-            "norm_y": result["normY"],
-            "shape_id": result["shapeId"],
-            "enum_value": result["enumValue"],
+def build_error_markdown(error_report: dict[str, Any]) -> str:
+    """エラー解析用レポート（error.md）を生成する。"""
+    lines: list[str] = [
+        f"# エラー解析レポート: {error_report['theorem_name']}",
+        "",
+        f"- **パス**: `{error_report['relative_path']}`",
+        f"- **発生時刻**: `{error_report['timestamp']}`",
+        f"- **失敗時のステップ番号**: {error_report['failed_step']}",
+    ]
+    if error_report.get("error_image"):
+        lines.append(f"- **エラー時スナップショット**: [{error_report['error_image']}]({error_report['error_image']})")
+    lines.append("")
+
+    if error_report.get("python_exception"):
+        lines.append("## Python / Playwright 例外")
+        lines.append("")
+        lines.append("```text")
+        lines.append(error_report["python_exception"])
+        lines.append("```")
+        lines.append("")
+
+    page_errors = error_report.get("page_errors", [])
+    if page_errors:
+        lines.append("## ブラウザ未処理例外（pageerror / スタックトレース）")
+        lines.append("")
+        for idx, err in enumerate(page_errors, start=1):
+            lines.append(f"### PageError {idx} (step={err['step']}, time={err['timestamp']})")
+            lines.append("```text")
+            lines.append(err["message"])
+            if err.get("stack"):
+                lines.append(err["stack"])
+            lines.append("```")
+            lines.append("")
+
+    failed_requests = error_report.get("failed_requests", [])
+    http_errors = error_report.get("http_errors", [])
+    if failed_requests or http_errors:
+        lines.append("## 通信エラー")
+        lines.append("")
+        for req in failed_requests:
+            lines.append(f"- [step={req['step']}] `{req['method']} {req['url']}` -> `{req['failure']}`")
+        for res in http_errors:
+            lines.append(f"- [step={res['step']}] HTTP {res['status']} `{res['url']}`")
+        lines.append("")
+
+    console_logs = error_report.get("console_logs", [])
+    lines.append(f"## ブラウザコンソールログ（{len(console_logs)} 件）")
+    lines.append("")
+    if console_logs:
+        lines.append("```text")
+        for log in console_logs:
+            loc = log.get("location", "")
+            loc_suffix = f" ({loc})" if loc else ""
+            lines.append(
+                f"[{log['timestamp']}] [step={log['step']}] [{log['type'].upper()}] {log['text']}{loc_suffix}"
+            )
+        lines.append("```")
+    else:
+        lines.append("（コンソールログなし）")
+    lines.append("")
+
+    if error_report.get("state_summary"):
+        lines.append("## エラー発生時のキャンバス状態")
+        lines.append("")
+        lines.append("```json")
+        lines.append(json.dumps(error_report["state_summary"], ensure_ascii=False, indent=2))
+        lines.append("```")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+def build_summary_markdown(summary: dict[str, Any]) -> str:
+    """全定理の実行サマリー（summary.md）を生成する。"""
+    counts = summary["counts"]
+    lines: list[str] = [
+        "# 定理自動実行サマリー",
+        "",
+        f"- **実行日時**: `{summary['generated_at']}`",
+        f"- **対象件数**: {counts['total']} 件（成功: {counts['ok']} / 警告: {counts['warning']} / エラー: {counts['error']}）",
+        f"- **総所要時間**: {summary['total_duration_sec']:.3f} 秒",
+        "",
+        "| 定理 | ステータス | ステップ数 | 警告 | エラー | レポート |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+    for item in summary["theorems"]:
+        report_link = f"[result.md]({item['result_md']})"
+        if item.get("error_md"):
+            report_link += f" / [error.md]({item['error_md']})"
+        lines.append(
+            f"| `{item['relative_path']}` | `{item['status']}` | {item['step_count']} | "
+            f"{item['warning_count']} | {item['error_count']} | {report_link} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def attach_listeners(page: Any, diag: RunDiagnostics) -> None:
+    """PlaywrightのPageへコンソールログ・例外・通信失敗リスナーを登録する。"""
+
+    def on_console(msg: Any) -> None:
+        loc = msg.location or {}
+        loc_str = ""
+        if loc.get("url"):
+            loc_str = f"{loc['url']}:{loc.get('lineNumber', '')}"
+        text = msg.text
+        entry = {
+            "timestamp": iso_now(),
+            "step": diag.current_step,
+            "type": msg.type,
+            "text": text,
+            "location": loc_str,
+        }
+        diag.console_logs.append(entry)
+        if msg.type == "warning":
+            diag.warnings.append(f"console.warn (step={diag.current_step}): {text}")
+        if "can not deduce" in text.lower() or "cannot deduce" in text.lower():
+            diag.warnings.append(f"推論失敗ログ (step={diag.current_step}): {text}")
+
+    def on_pageerror(exc: Any) -> None:
+        stack = getattr(exc, "stack", None) or ""
+        diag.page_errors.append({
+            "timestamp": iso_now(),
+            "step": diag.current_step,
+            "message": str(exc),
+            "stack": str(stack),
         })
-        step_idx += 1
 
-        if result["done"]:
-            # 最終状態（証明・作図完了後）の画像も保存する。
-            final_image = f"step_{step_idx:04d}.png"
-            final_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
-            save_data_url_png(final_url, drawing_dir / final_image)
-            break
+    def on_requestfailed(req: Any) -> None:
+        diag.failed_requests.append({
+            "timestamp": iso_now(),
+            "step": diag.current_step,
+            "method": req.method,
+            "url": req.url,
+            "failure": req.failure,
+        })
+
+    def on_response(res: Any) -> None:
+        if res.status >= 400:
+            diag.http_errors.append({
+                "timestamp": iso_now(),
+                "step": diag.current_step,
+                "status": res.status,
+                "url": res.url,
+            })
+
+    page.on("console", on_console)
+    page.on("pageerror", on_pageerror)
+    page.on("requestfailed", on_requestfailed)
+    page.on("response", on_response)
+
+
+def process_drawing(
+    page: Any,
+    json_path: Path,
+    input_root: Path,
+    out_dir: Path,
+    diag: RunDiagnostics,
+    step_delay_ms: float = 0.0,
+) -> dict[str, Any]:
+    """1つの定理JSONをステップ実行し、画像群・実行結果・エラー解析ファイルを保存する。"""
+    diag.reset()
+    start_time = time.perf_counter()
+
+    rel_path = json_path.relative_to(input_root)
+    rel_posix = rel_path.as_posix()
+    theorem_dir = out_dir / rel_path.parent / json_path.stem
+    images_dir = theorem_dir / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+
+    # 元の定理JSONを定理フォルダ直下へ配置する。
+    shutil.copy2(json_path, theorem_dir / "drawing.json")
+
+    drawing_data = json.loads(json_path.read_text(encoding="utf-8"))
+    steps: list[dict[str, Any]] = []
+    total_operations = 0
+    canvas_info: dict[str, Any] = {}
+    final_image_rel: str | None = None
+    final_state: dict[str, Any] | None = None
+    python_exception: str | None = None
+    error_image_rel: str | None = None
+
+    try:
+        load_info = page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.loadDrawing(data)",
+            drawing_data,
+        )
+        total_operations = int(load_info["totalSteps"])
+        canvas_info = page.evaluate("() => window.__sakuzuAutomation.getCanvasInfo()")
+
+        step_idx = 0
+        prev_hash: str | None = None
+
+        while True:
+            diag.current_step = step_idx
+            image_rel = f"images/step_{step_idx:04d}.png"
+            data_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+            img_hash = save_png_with_hash(data_url, theorem_dir / image_rel)
+            image_changed = prev_hash is None or img_hash != prev_hash
+            prev_hash = img_hash
+
+            result = page.evaluate("async () => await window.__sakuzuAutomation.stepNext()")
+            if result["op"] == "done":
+                final_image_rel = image_rel
+                break
+
+            # 推論系ツール完了時や定理適用時に図形も関係も増えなかった場合は警告を記録する。
+            if (
+                (result["op"] == "finish" and result["toolName"] in DEDUCTION_TOOLS)
+                or result["op"] == "theorem"
+            ):
+                if (
+                    result["shapesAfter"] == result["shapesBefore"]
+                    and result["relationsAfter"] == result["relationsBefore"]
+                ):
+                    diag.warnings.append(
+                        f"step {step_idx} ({result['op']} / {result['toolName']}): "
+                        "実行後に図形数・関係数のいずれも増加しませんでした。"
+                    )
+
+            steps.append({
+                "step": step_idx,
+                "image": image_rel,
+                "image_sha256": img_hash,
+                "image_changed": image_changed,
+                "op": result["op"],
+                "tool_index": result["toolIndex"],
+                "tool_name": result["toolName"],
+                "pixel_x": result["pixelX"],
+                "pixel_y": result["pixelY"],
+                "norm_x": result["normX"],
+                "norm_y": result["normY"],
+                "shape_id": result["shapeId"],
+                "enum_value": result["enumValue"],
+                "theorem_file": result.get("theoremFile"),
+                "theorem_bbox": result.get("theoremBbox"),
+                "shapes_before": result["shapesBefore"],
+                "shapes_after": result["shapesAfter"],
+                "relations_before": result["relationsBefore"],
+                "relations_after": result["relationsAfter"],
+            })
+            step_idx += 1
+
+            if result["done"]:
+                final_image_rel = f"images/step_{step_idx:04d}.png"
+                final_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+                save_png_with_hash(final_url, theorem_dir / final_image_rel)
+                break
+
+            if step_delay_ms > 0:
+                page.wait_for_timeout(step_delay_ms)
+
+        final_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+    except Exception:
+        python_exception = traceback.format_exc()
+        try:
+            err_img_name = f"images/error_step_{max(0, diag.current_step):04d}.png"
+            err_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+            save_png_with_hash(err_url, theorem_dir / err_img_name)
+            error_image_rel = err_img_name
+        except Exception:
+            error_image_rel = None
+        try:
+            final_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+        except Exception:
+            final_state = None
+
+    duration_sec = time.perf_counter() - start_time
+    has_error = python_exception is not None or diag.has_browser_errors()
+    if has_error:
+        status = "error"
+    elif diag.warnings:
+        status = "warning"
+    else:
+        status = "ok"
+
+    error_md_name: str | None = None
+    if has_error:
+        if error_image_rel is None:
+            try:
+                err_img_name = f"images/error_step_{max(0, diag.current_step):04d}.png"
+                err_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+                save_png_with_hash(err_url, theorem_dir / err_img_name)
+                error_image_rel = err_img_name
+            except Exception:
+                error_image_rel = None
+
+        error_report = {
+            "theorem_name": json_path.stem,
+            "relative_path": rel_posix,
+            "timestamp": iso_now(),
+            "failed_step": diag.current_step,
+            "error_image": error_image_rel,
+            "python_exception": python_exception,
+            "page_errors": diag.page_errors,
+            "failed_requests": diag.failed_requests,
+            "http_errors": diag.http_errors,
+            "console_logs": diag.console_logs,
+            "state_summary": final_state,
+        }
+        (theorem_dir / "error.json").write_text(
+            json.dumps(error_report, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        (theorem_dir / "error.md").write_text(
+            build_error_markdown(error_report),
+            encoding="utf-8",
+        )
+        error_md_name = "error.md"
+    else:
+        # 以前の実行で残ったエラーファイルがあれば削除する。
+        for stale in ("error.json", "error.md"):
+            stale_path = theorem_dir / stale
+            if stale_path.exists():
+                stale_path.unlink()
+
+    error_message: str | None = None
+    if python_exception:
+        error_message = python_exception.strip().splitlines()[-1]
+    elif diag.page_errors:
+        error_message = diag.page_errors[0]["message"]
+    elif diag.http_errors:
+        first_http = diag.http_errors[0]
+        error_message = f"HTTP {first_http['status']} {first_http['url']}"
+    elif diag.failed_requests:
+        first_req = diag.failed_requests[0]
+        error_message = f"Request failed: {first_req['url']} ({first_req['failure']})"
+    else:
+        console_errs = [c for c in diag.console_logs if c["type"] == "error"]
+        if console_errs:
+            error_message = console_errs[0]["text"]
 
     meta = {
+        "theorem_name": json_path.stem,
+        "relative_path": rel_posix,
         "source": str(json_path),
-        "total_operations": load_info["totalSteps"],
+        "status": status,
+        "duration_sec": duration_sec,
+        "total_operations": total_operations,
         "canvas": canvas_info,
+        "final_image": final_image_rel,
+        "final_state": final_state,
+        "warnings": list(diag.warnings),
+        "error_message": error_message,
+        "error_file": error_md_name,
+        "console_log_count": len(diag.console_logs),
+        "page_error_count": len(diag.page_errors),
         "steps": steps,
     }
-    (drawing_dir / "steps.json").write_text(
+    (theorem_dir / "result.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    return meta
+    (theorem_dir / "result.md").write_text(
+        build_result_markdown(meta),
+        encoding="utf-8",
+    )
+    return {
+        "meta": meta,
+        "theorem_dir": theorem_dir,
+    }
+
+
+def collect_json_files(input_path: Path, theorem_filter: str | None) -> tuple[Path, list[Path]]:
+    """入力パスから再帰的に定理JSONを収集し、フィルタがあれば絞り込む。"""
+    if input_path.is_file():
+        return input_path.parent, [input_path]
+
+    files = sorted(input_path.rglob("*.json"))
+    if theorem_filter:
+        keyword = theorem_filter.replace("\\", "/")
+        files = [
+            f for f in files
+            if keyword in f.relative_to(input_path).as_posix() or keyword in f.stem
+        ]
+    return input_path, files
 
 
 def main() -> None:
-    """CLI引数を解析し、指定ディレクトリまたは単一JSONからデータセットを生成する。"""
-    parser = argparse.ArgumentParser(description="Playwright dataset generator for sakuzu")
+    """CLI引数を解析し、指定ディレクトリまたは単一JSONからデータセットとレポートを生成する。"""
+    parser = argparse.ArgumentParser(description="Playwright dataset generator and theorem runner for sakuzu")
     parser.add_argument(
         "--url",
         default="http://127.0.0.1:5173/plane/",
@@ -102,47 +574,142 @@ def main() -> None:
     )
     parser.add_argument(
         "--output",
-        default="tmp/dataset",
-        help="画像と教師データの出力ディレクトリ（既定: tmp/dataset）",
+        default="dataset",
+        help="画像と実行結果の出力ディレクトリ（既定: dataset）",
+    )
+    parser.add_argument(
+        "--theorem",
+        default=None,
+        help="実行する定理を絞り込む部分一致キーワード（例: 平行線の錯角は等しい）",
     )
     parser.add_argument(
         "--headed",
+        "--show",
+        dest="headed",
         action="store_true",
         help="ブラウザウィンドウを表示して実行する",
     )
+    parser.add_argument(
+        "--speed",
+        type=float,
+        default=None,
+        help=(
+            "再生速度の倍率（例: 1.0=標準[0.4秒/step], 2.0=2倍速, 0.5=0.5倍速, 0=待機なし最速）。"
+            "省略時は --headed 指定時 1.0、ヘッドレス時 0"
+        ),
+    )
+    parser.add_argument(
+        "--theorem-delay",
+        type=float,
+        default=None,
+        help="定理と定理の間の待機秒数（省略時は --headed かつ speed>0 のとき 1.0/speed 秒、それ以外は 0）",
+    )
     args = parser.parse_args()
 
-    input_path = Path(args.input)
-    if input_path.is_file():
-        json_files = [input_path]
+    speed = args.speed if args.speed is not None else (1.0 if args.headed else 0.0)
+    if speed < 0:
+        raise SystemExit("--speed は 0 以上の数値で指定してください。")
+    step_delay_ms = (BASE_STEP_DELAY_MS / speed) if speed > 0 else 0.0
+    if args.theorem_delay is not None:
+        if args.theorem_delay < 0:
+            raise SystemExit("--theorem-delay は 0 以上の数値で指定してください。")
+        theorem_delay_ms = args.theorem_delay * 1000.0
     else:
-        json_files = sorted(input_path.glob("*.json"))
+        theorem_delay_ms = (BASE_THEOREM_DELAY_MS / speed) if (args.headed and speed > 0) else 0.0
 
+    input_path = Path(args.input)
+    input_root, json_files = collect_json_files(input_path, args.theorem)
     if not json_files:
-        raise SystemExit(f"JSONファイルが見つかりません: {input_path}")
+        raise SystemExit(f"対象のJSONファイルが見つかりません: {input_path}")
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    run_start = time.perf_counter()
+    summary_items: list[dict[str, Any]] = []
+    counts = {"total": len(json_files), "ok": 0, "warning": 0, "error": 0}
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not args.headed)
-        page = browser.new_page(viewport={"width": 1440, "height": 960})
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 960},
+            device_scale_factor=1,
+        )
+        page = context.new_page()
+        diag = RunDiagnostics()
+        attach_listeners(page, diag)
+
         page.goto(args.url, wait_until="networkidle")
         page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
 
-        # ツール番号とツール名の対応表を保存する。
         catalog = page.evaluate("() => window.__sakuzuAutomation.getToolCatalog()")
         (out_dir / "tool_catalog.json").write_text(
             json.dumps(catalog, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
 
-        for json_file in json_files:
-            print(f"Processing: {json_file.name}")
-            meta = process_drawing(page, json_file, out_dir)
-            print(f"  -> {len(meta['steps'])} steps saved to {out_dir / json_file.stem}")
+        for idx, json_file in enumerate(json_files):
+            rel_posix = json_file.relative_to(input_root).as_posix()
+            print(f"Processing: {rel_posix}")
+            outcome = process_drawing(
+                page,
+                json_file,
+                input_root,
+                out_dir,
+                diag,
+                step_delay_ms=step_delay_ms,
+            )
+            meta = outcome["meta"]
+            theorem_dir: Path = outcome["theorem_dir"]
+            status = meta["status"]
+            counts[status] += 1
+
+            rel_theorem_dir = theorem_dir.relative_to(out_dir).as_posix()
+            summary_items.append({
+                "theorem_name": meta["theorem_name"],
+                "relative_path": rel_posix,
+                "status": status,
+                "step_count": len(meta["steps"]),
+                "warning_count": len(meta["warnings"]),
+                "error_count": meta["page_error_count"] + (1 if meta["error_message"] else 0),
+                "duration_sec": meta["duration_sec"],
+                "result_md": f"{rel_theorem_dir}/result.md",
+                "error_md": f"{rel_theorem_dir}/error.md" if meta["error_file"] else None,
+            })
+            print(
+                f"  -> [{status}] {len(meta['steps'])} steps "
+                f"({meta['duration_sec']:.2f}s) -> {theorem_dir}"
+            )
+
+            # エラー発生時はページを再読み込みしてクリーンな状態で次の定理へ進む。
+            if status == "error":
+                page.goto(args.url, wait_until="networkidle")
+                page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+            elif theorem_delay_ms > 0 and idx + 1 < len(json_files):
+                page.wait_for_timeout(theorem_delay_ms)
 
         browser.close()
+
+    summary = {
+        "generated_at": iso_now(),
+        "input": str(input_path),
+        "output": str(out_dir),
+        "total_duration_sec": time.perf_counter() - run_start,
+        "counts": counts,
+        "theorems": summary_items,
+    }
+    (out_dir / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    (out_dir / "summary.md").write_text(
+        build_summary_markdown(summary),
+        encoding="utf-8",
+    )
+    print(
+        f"Done: total={counts['total']} ok={counts['ok']} "
+        f"warning={counts['warning']} error={counts['error']}"
+    )
 
 
 if __name__ == "__main__":

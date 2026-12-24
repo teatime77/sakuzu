@@ -2,7 +2,7 @@
  * @file tools/local-files-plugin.ts
  * @brief Vite開発サーバーにプロジェクト内のファイル操作APIを提供する。ブラウザー側の呼出しはapp/local-files.tsに置く。
  */
-import { lstat, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Plugin } from "vite";
 
@@ -46,7 +46,9 @@ export function localFilesPlugin(): Plugin {
                 }
                 const requested = checkInsideRoot(path.resolve(root, value));
                 if (writing) {
-                    checkInsideRoot(await realpath(path.dirname(requested)));
+                    const parentDir = path.dirname(requested);
+                    await mkdir(parentDir, { recursive: true });
+                    checkInsideRoot(await realpath(parentDir));
                     try {
                         await lstat(requested);
                     }
@@ -91,20 +93,31 @@ export function localFilesPlugin(): Plugin {
                     }
                     const filePath = await resolvePath(url.searchParams.get("path"), writing);
                     if (listing) {
-                        const entries = await readdir(filePath, {withFileTypes: true});
-                        const names = entries.filter(
-                            /**
-                             * @brief 抽出条件を満たす要素を判定する。
-                             * @param entry 保存済み定理の一覧項目。
-                             * @return 記載した条件を満たす場合はtrue、それ以外はfalse。
-                             */
-                            entry => entry.isFile()).map(
-                            /**
-                             * @brief 各要素を対応する値へ変換する。
-                             * @param entry 保存済み定理の一覧項目。
-                             * @return 生成または取得した文字列。
-                             */
-                            entry => entry.name).sort();
+                        /**
+                         * @brief 指定フォルダー配下の通常ファイルを再帰的に収集し、POSIX区切りの相対パス一覧を返す。
+                         * @param currentDir 走査中の絶対パス。
+                         * @param prefix 基底フォルダーからの相対パス接頭辞。
+                         * @return 収集した相対パス配列。
+                         */
+                        const collectFiles = async (currentDir: string, prefix: string): Promise<string[]> => {
+                            const entries = await readdir(currentDir, { withFileTypes: true });
+                            const collected: string[] = [];
+                            for (const entry of entries) {
+                                if (entry.name.startsWith(".")) {
+                                    continue;
+                                }
+                                const relPath = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+                                if (entry.isDirectory()) {
+                                    const subFiles = await collectFiles(path.join(currentDir, entry.name), relPath);
+                                    collected.push(...subFiles);
+                                }
+                                else if (entry.isFile()) {
+                                    collected.push(relPath);
+                                }
+                            }
+                            return collected;
+                        };
+                        const names = (await collectFiles(filePath, "")).sort();
                         res.setHeader("Content-Type", "application/json; charset=utf-8");
                         res.end(JSON.stringify(names));
                     }

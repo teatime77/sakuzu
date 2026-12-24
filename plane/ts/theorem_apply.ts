@@ -63,7 +63,7 @@ export class TheoremApplication extends Statement {
      * @return 読み上げ文。
      */
     reading() : Reading {
-        return this.textReading(this.theoremFile.replace(/\.json$/i, "").replace(/^公理_/, ""));
+        return this.textReading(this.theoremFile.replace(/^.*[/\\]/, "").replace(/\.json$/i, "").replace(/^公理_/, ""));
     }
 }
 

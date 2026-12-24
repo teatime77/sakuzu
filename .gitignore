@@ -3,4 +3,5 @@ dist/
 *.tsbuildinfo
 tmp
 public/drawings
+dataset/
 tools/__pycache__

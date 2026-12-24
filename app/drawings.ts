@@ -110,16 +110,19 @@ const DRAWINGS_FOLDER = "public/drawings";
  * @param env 状態と表示を所有する作図環境。
  */
 export async function saveDrawing(env: Env): Promise<void> {
-    const input = window.prompt("作図の名前を入力してください");
+    const input = window.prompt("作図の名前を入力してください（フォルダー階層は / 区切りで指定可能）");
     if (input === null) {
         return;
     }
-    const trimmed = input.trim().replace(/\.json$/i, "");
+    const trimmed = input.trim().replace(/\.json$/i, "").replace(/\\/g, "/");
     if (trimmed === "") {
         throw new Error("作図の名前を入力してください。");
     }
-    if (trimmed === "." || trimmed === ".." || /[\\/:*?"<>|\x00-\x1f]/.test(trimmed)) {
-        throw new Error("ファイル名に使えない文字が含まれています。");
+    const segments = trimmed.split("/");
+    for (const seg of segments) {
+        if (seg === "" || seg === "." || seg === ".." || /[:*?"<>|\x00-\x1f]/.test(seg)) {
+            throw new Error("ファイル名またはフォルダー名に使えない文字が含まれています。");
+        }
     }
     const payload: Record<string, unknown> = {
         operations: env.view.operations.map(
@@ -263,12 +266,15 @@ export class DrawingBrowser {
      * @param silent ポップアップ表示・待機・音声合成を省略する場合はtrue。
      * @param speech 読み上げに使う音声オブジェクト。
      */
-    private async replayTheoremApply(operation: TheoremApply, silent: boolean, speech?: AbstractSpeech): Promise<void> {
+    private async replayTheoremApply(operation: TheoremApply, silent: boolean, speech?: AbstractSpeech, destEnv: Env = this.env): Promise<void> {
         const text = await readTextFile(`public/drawings/${operation.theoremFile}`);
         const data = JSON.parse(text);
-        const theoremTitle = operation.theoremFile.replace(/\.json$/i, "").replace(/^公理_/, "");
+        const theoremTitle = operation.theoremFile.replace(/^.*[/\\]/, "").replace(/\.json$/i, "").replace(/^公理_/, "");
 
         const targetEnv = new Env();
+        targetEnv.applyTheoremOperation = async (subOp: TheoremApply): Promise<void> => {
+            await this.replayTheoremApply(subOp, true, undefined, targetEnv);
+        };
         let popup: PopupWindow | undefined;
         let hiddenHost: HTMLDivElement | undefined;
 
@@ -340,7 +346,7 @@ export class DrawingBrowser {
             const anglePairs: [Angle, Angle][] = [];
             for (const [idA, idB] of operation.anglePairs) {
                 const a = targetEnv.idMap.get(idA);
-                const b = this.env.idMap.get(idB);
+                const b = destEnv.idMap.get(idB);
                 if (a instanceof Angle && b instanceof Angle) {
                     anglePairs.push([a, b]);
                 }
@@ -349,7 +355,7 @@ export class DrawingBrowser {
             const lengthSymbolPairs: [LengthSymbol, LengthSymbol][] = [];
             for (const [idA, idB] of operation.lengthSymbolPairs) {
                 const a = targetEnv.idMap.get(idA);
-                const b = this.env.idMap.get(idB);
+                const b = destEnv.idMap.get(idB);
                 if (a instanceof LengthSymbol && b instanceof LengthSymbol) {
                     lengthSymbolPairs.push([a, b]);
                 }
@@ -366,8 +372,8 @@ export class DrawingBrowser {
                     b.setMode(ShapeMode.target);
                 }
                 targetEnv.view.renderNow();
-                this.env.view.renderNow();
-                const waitMs = this.env.getPlayMode() === PlayMode.fastForward ? 400 : 1200;
+                destEnv.view.renderNow();
+                const waitMs = destEnv.getPlayMode() === PlayMode.fastForward ? 400 : 1200;
                 await sleep(waitMs);
 
                 if (popup !== undefined) {
@@ -380,7 +386,7 @@ export class DrawingBrowser {
             applyTheorem({
                 theoremFile: operation.theoremFile,
                 envA: targetEnv,
-                envB: this.env,
+                envB: destEnv,
                 solution: {
                     pointMap: new Map<string, string>(Object.entries(operation.pointMap)),
                     lineMap: new Map<string, string>(Object.entries(operation.lineMap)),
@@ -389,7 +395,7 @@ export class DrawingBrowser {
                 lengthSymbolPairs,
                 theoremConclusionShapeIds,
             });
-            this.env.view.renderNow();
+            destEnv.view.renderNow();
 
             // 3. 拘束を表示した状態で定理名を音声合成し、完了まで待機する。
             if (!silent && speech !== undefined) {
@@ -476,22 +482,7 @@ export class DrawingBrowser {
                 return;
             }
             this.status.textContent = "表示する作図を選んでください。";
-            for (const fileName of files) {
-                const displayName = fileName.replace(/\.json$/i, "");
-                const button = document.createElement("button");
-                button.type = "button";
-                button.textContent = displayName;
-                button.style.textAlign = "left";
-                button.style.padding = "6px 10px";
-                button.addEventListener("click",
-                    /**
-                     * @brief ファイル名ボタン押下時に選択処理を実行する。
-                     */
-                    () => {
-                        onSelect(fileName);
-                    });
-                this.list.append(button);
-            }
+            this.renderFileTree(files, onSelect);
         }
         catch (error) {
             if (!this.env.disposed) {
@@ -502,6 +493,95 @@ export class DrawingBrowser {
             this.busy = false;
             this.closeButton.disabled = false;
         }
+    }
+
+    /**
+     * @brief 相対パス一覧からフォルダー階層のツリー構造を構築し、折りたたみ可能なUIとして一覧領域へ描画する。
+     * @param files POSIX区切りの相対パス一覧。
+     * @param onSelect ファイル名ボタン選択時の処理。
+     */
+    private renderFileTree(files: string[], onSelect: (fileName: string) => void): void {
+        interface TreeFolder {
+            /**
+             * @brief 子フォルダー名から子ノードへの写像。
+             */
+            folders: Map<string, TreeFolder>;
+            /**
+             * @brief このフォルダー直下に属するファイル情報一覧。
+             */
+            files: { name: string; fullPath: string }[];
+        }
+
+        const root: TreeFolder = { folders: new Map(), files: [] };
+        for (const fullPath of files) {
+            const parts = fullPath.split("/");
+            let node = root;
+            for (let i = 0; i < parts.length - 1; i++) {
+                const folderName = parts[i];
+                let child = node.folders.get(folderName);
+                if (child === undefined) {
+                    child = { folders: new Map(), files: [] };
+                    node.folders.set(folderName, child);
+                }
+                node = child;
+            }
+            node.files.push({
+                name: parts[parts.length - 1].replace(/\.json$/i, ""),
+                fullPath,
+            });
+        }
+
+        /**
+         * @brief ツリーノードをDOM要素へ再帰的に描画する。
+         * @param folder 描画対象のフォルダーノード。
+         * @param container 追加先の親DOM要素。
+         * @param depth 現在の階層深さ。
+         */
+        const appendNode = (folder: TreeFolder, container: HTMLElement, depth: number): void => {
+            const sortedFolderNames = Array.from(folder.folders.keys()).sort();
+            for (const folderName of sortedFolderNames) {
+                const subFolder = folder.folders.get(folderName)!;
+                const details = document.createElement("details");
+                details.open = true;
+                details.style.marginLeft = depth > 0 ? "14px" : "0";
+
+                const summary = document.createElement("summary");
+                summary.textContent = folderName;
+                summary.style.cursor = "pointer";
+                summary.style.fontWeight = "bold";
+                summary.style.padding = "4px 2px";
+                summary.style.userSelect = "none";
+
+                const body = document.createElement("div");
+                body.style.display = "flex";
+                body.style.flexDirection = "column";
+                body.style.gap = "6px";
+                body.style.marginTop = "4px";
+                body.style.marginLeft = "14px";
+
+                appendNode(subFolder, body, depth + 1);
+                details.append(summary, body);
+                container.append(details);
+            }
+
+            for (const file of folder.files) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = file.name;
+                button.style.textAlign = "left";
+                button.style.padding = "6px 10px";
+                button.addEventListener("click",
+                    /**
+                     * @brief ファイル名ボタン押下時に選択処理を実行する。
+                     */
+                    () => {
+                        onSelect(file.fullPath);
+                    });
+                container.append(button);
+            }
+        };
+
+        appendNode(root, this.list, 0);
     }
 
     /**
@@ -594,9 +674,12 @@ export class DrawingBrowser {
                 this.dialog.close();
             }
 
-            const displayName = fileName.replace(/\.json$/i, "");
+            const displayName = fileName.replace(/^.*[/\\]/, "").replace(/\.json$/i, "");
             previewEnv = new Env();
             const targetEnv = previewEnv;
+            targetEnv.applyTheoremOperation = async (subOp: TheoremApply): Promise<void> => {
+                await this.replayTheoremApply(subOp, true, undefined, targetEnv);
+            };
             const transform = new PreviewTransform();
             popup = new PopupWindow({
                 title: displayName,

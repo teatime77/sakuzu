@@ -9,7 +9,9 @@ import {
     EnumSelection,
     loadOperationsJSON,
     PlayBack,
+    Point,
     PropertySetting,
+    Statement,
     TheoremApply,
     ToolFinish,
     ToolSelection,
@@ -35,6 +37,70 @@ export interface ToolCatalogEntry {
 }
 
 /**
+ * @brief 定理適用時に参照された図形群のキャンバス上の外接矩形を表す。
+ */
+export interface TheoremBoundingBox {
+    /**
+     * @brief 外接矩形の左端ピクセルX座標。
+     */
+    readonly minX : number;
+    /**
+     * @brief 外接矩形の上端ピクセルY座標。
+     */
+    readonly minY : number;
+    /**
+     * @brief 外接矩形の右端ピクセルX座標。
+     */
+    readonly maxX : number;
+    /**
+     * @brief 外接矩形の下端ピクセルY座標。
+     */
+    readonly maxY : number;
+    /**
+     * @brief 正規化左端X座標（0〜1）。
+     */
+    readonly normMinX : number;
+    /**
+     * @brief 正規化上端Y座標（0〜1）。
+     */
+    readonly normMinY : number;
+    /**
+     * @brief 正規化右端X座標（0〜1）。
+     */
+    readonly normMaxX : number;
+    /**
+     * @brief 正規化下端Y座標（0〜1）。
+     */
+    readonly normMaxY : number;
+    /**
+     * @brief 対応付けられた本図側の点ID一覧。
+     */
+    readonly pointIds : string[];
+}
+
+/**
+ * @brief 自動実行時の現在のキャンバス状態サマリーを表す。
+ */
+export interface AutomationStateSummary {
+    /**
+     * @brief 現在の図形総数。
+     */
+    readonly shapeCount : number;
+    /**
+     * @brief 現在の関係ログ総数。
+     */
+    readonly relationCount : number;
+    /**
+     * @brief 証明・推論要素（Statement）の個数。
+     */
+    readonly statementCount : number;
+    /**
+     * @brief 末尾から最大20件の図形クラス名一覧。
+     */
+    readonly recentShapeTypes : string[];
+}
+
+/**
  * @brief 1ステップ実行結果の教師データを表す。
  */
 export interface AutomationStepResult {
@@ -47,7 +113,7 @@ export interface AutomationStepResult {
      */
     readonly stepIndex : number;
     /**
-     * @brief 操作種別（tool / click / finish / property / enum / done）。
+     * @brief 操作種別（tool / click / finish / property / enum / theorem / done）。
      */
     readonly op : string;
     /**
@@ -86,6 +152,26 @@ export interface AutomationStepResult {
      * @brief 定理適用時の定理ファイル名。該当なしはnull。
      */
     readonly theoremFile? : string | null;
+    /**
+     * @brief 定理適用時の対象図形の外接矩形。該当なしはnull。
+     */
+    readonly theoremBbox? : TheoremBoundingBox | null;
+    /**
+     * @brief ステップ実行前の図形数。
+     */
+    readonly shapesBefore : number;
+    /**
+     * @brief ステップ実行後の図形数。
+     */
+    readonly shapesAfter : number;
+    /**
+     * @brief ステップ実行前の関係ログ数。
+     */
+    readonly relationsBefore : number;
+    /**
+     * @brief ステップ実行後の関係ログ数。
+     */
+    readonly relationsAfter : number;
 }
 
 /**
@@ -148,6 +234,11 @@ export interface SakuzuAutomationAPI {
      * @return PNG画像のDataURL文字列。
      */
     captureCanvasPngBase64() : string;
+    /**
+     * @brief 現在の図形数・関係数・推論要素数などの状態サマリーを取得する。
+     * @return 現在の状態サマリー。
+     */
+    getStateSummary() : AutomationStateSummary;
     /**
      * @brief キャンバスとステップ実行状態を初期化する。
      */
@@ -230,6 +321,9 @@ export function installAutomationBridge(env : Env) : void {
 
         async stepNext() : Promise<AutomationStepResult> {
             const view = env.view!;
+            const shapesBefore = view.shapes.length;
+            const relationsBefore = view.relationLogs.length;
+
             if(playback == undefined || playback.done()){
                 env.playback.View__isPlayBack = false;
                 env.setPlayMode(PlayMode.stop);
@@ -248,6 +342,12 @@ export function installAutomationBridge(env : Env) : void {
                     normY : null,
                     shapeId : null,
                     enumValue : null,
+                    theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter : view.shapes.length,
+                    relationsBefore,
+                    relationsAfter : view.relationLogs.length,
                 };
             }
 
@@ -278,6 +378,12 @@ export function installAutomationBridge(env : Env) : void {
                     normY : null,
                     shapeId : null,
                     enumValue : consumedEnum,
+                    theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter : view.shapes.length,
+                    relationsBefore,
+                    relationsAfter : view.relationLogs.length,
                 };
                 if(playback.done()){
                     env.playback.View__isPlayBack = false;
@@ -291,6 +397,8 @@ export function installAutomationBridge(env : Env) : void {
             const currentToolName = env.tool.Builder__toolName ?? "";
             const currentToolIndex = findToolIndex(currentToolName);
             const idx = stepCounter++;
+            const shapesAfter = view.shapes.length;
+            const relationsAfter = view.relationLogs.length;
 
             let result : AutomationStepResult;
             if(op instanceof ClickShape){
@@ -309,6 +417,12 @@ export function installAutomationBridge(env : Env) : void {
                     normY : pix.y / h,
                     shapeId : op.shapeId ?? null,
                     enumValue : null,
+                    theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter,
+                    relationsBefore,
+                    relationsAfter,
                 };
             }
             else if(op instanceof ToolFinish){
@@ -324,6 +438,12 @@ export function installAutomationBridge(env : Env) : void {
                     normY : null,
                     shapeId : null,
                     enumValue : null,
+                    theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter,
+                    relationsBefore,
+                    relationsAfter,
                 };
             }
             else if(op instanceof PropertySetting){
@@ -339,6 +459,12 @@ export function installAutomationBridge(env : Env) : void {
                     normY : null,
                     shapeId : op.id,
                     enumValue : typeof op.value == "number" ? op.value : null,
+                    theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter,
+                    relationsBefore,
+                    relationsAfter,
                 };
             }
             else if(op instanceof EnumSelection){
@@ -355,9 +481,52 @@ export function installAutomationBridge(env : Env) : void {
                     shapeId : null,
                     enumValue : op.value,
                     theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter,
+                    relationsBefore,
+                    relationsAfter,
                 };
             }
             else if(op instanceof TheoremApply){
+                const pointIds = Object.values(op.pointMap);
+                const w = Math.max(1, view.canvas.clientWidth);
+                const h = Math.max(1, view.canvas.clientHeight);
+                let minX = Infinity;
+                let minY = Infinity;
+                let maxX = -Infinity;
+                let maxY = -Infinity;
+                for(const ptId of pointIds){
+                    const entity = env.idMap.get(ptId);
+                    if(entity instanceof Point){
+                        const pix = view.toPixPosition(entity.position);
+                        if(pix.x < minX){
+                            minX = pix.x;
+                        }
+                        if(pix.y < minY){
+                            minY = pix.y;
+                        }
+                        if(pix.x > maxX){
+                            maxX = pix.x;
+                        }
+                        if(pix.y > maxY){
+                            maxY = pix.y;
+                        }
+                    }
+                }
+                const theoremBbox : TheoremBoundingBox | null = Number.isFinite(minX)
+                    ? {
+                        minX,
+                        minY,
+                        maxX,
+                        maxY,
+                        normMinX : minX / w,
+                        normMinY : minY / h,
+                        normMaxX : maxX / w,
+                        normMaxY : maxY / h,
+                        pointIds,
+                    }
+                    : null;
                 result = {
                     done : playback.done(),
                     stepIndex : idx,
@@ -371,6 +540,11 @@ export function installAutomationBridge(env : Env) : void {
                     shapeId : null,
                     enumValue : null,
                     theoremFile : op.theoremFile,
+                    theoremBbox,
+                    shapesBefore,
+                    shapesAfter,
+                    relationsBefore,
+                    relationsAfter,
                 };
             }
             else{
@@ -386,6 +560,12 @@ export function installAutomationBridge(env : Env) : void {
                     normY : null,
                     shapeId : null,
                     enumValue : null,
+                    theoremFile : null,
+                    theoremBbox : null,
+                    shapesBefore,
+                    shapesAfter,
+                    relationsBefore,
+                    relationsAfter,
                 };
             }
 
@@ -404,6 +584,29 @@ export function installAutomationBridge(env : Env) : void {
             const view = env.view!;
             view.renderNow();
             return view.canvas.toDataURL("image/png");
+        },
+
+        getStateSummary() : AutomationStateSummary {
+            const view = env.view!;
+            let statementCount = 0;
+            for(const shape of view.shapes){
+                if(shape instanceof Statement){
+                    statementCount++;
+                }
+            }
+            const recent = view.shapes.slice(-20).map(
+                /**
+                 * @brief 図形のクラス名を取得する。
+                 * @param shape 対象図形。
+                 * @return クラス名文字列。
+                 */
+                shape => shape.constructor.name);
+            return {
+                shapeCount : view.shapes.length,
+                relationCount : view.relationLogs.length,
+                statementCount,
+                recentShapeTypes : recent,
+            };
         },
 
         reset() : void {
