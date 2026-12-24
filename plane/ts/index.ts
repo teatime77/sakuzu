@@ -10,7 +10,7 @@ export { Angle, LengthSymbol } from "./dimension_symbol";
 export { Env, Sys } from "./env";
 export { ShapeMode } from "./enums";
 export { MathEntity, Widget } from "./json";
-export { ClickShape, EnumSelection, getOperationsText, loadOperationsJSON, PropertySetting, ToolFinish, ToolSelection } from "./operation";
+export { ClickShape, EnumSelection, getOperationsText, loadOperationsJSON, PropertySetting, TheoremApply, ToolFinish, ToolSelection } from "./operation";
 export { Plane } from "./plane_ui";
 export { PlayBack, playBack } from "./playback";
 export { getPointsFromLine, hasContradiction, initRelations } from "./relations";

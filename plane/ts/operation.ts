@@ -45,6 +45,15 @@ export function isClickShape(obj : any) : obj is ClickShape {
 }
 
 /**
+ * @brief 対象が定理適用の記録かどうか調べる。
+ * @param obj 判定対象の値。
+ * @return TheoremApplyであればtrue、それ以外はfalse。
+ */
+export function isTheoremApply(obj : any) : obj is TheoremApply {
+    return obj instanceof TheoremApply;
+}
+
+/**
  * @brief 操作記録の共通形式を表す。
  * @details 保存する操作はtool・click・enum・property・finishの五種類。tool/finishのnameはtool.tsの登録クラス名、propertyのidは所属Envの要素IDと対応する。再生側はplayback.tsがこの列を順に消費する。
  */
@@ -348,6 +357,113 @@ export class PropertySetting extends Operation {
     }
 }
 
+/**
+ * @brief 定理ファイルの適用を記録する操作を表す。
+ */
+export class TheoremApply extends Operation {
+    /**
+     * @brief 適用した定理ファイル名（public/drawings内のファイル名）。
+     */
+    theoremFile : string;
+    /**
+     * @brief 定理側(GA)の点IDから作図側(GB)の点IDへの対応表。
+     */
+    pointMap : Record<string, string>;
+    /**
+     * @brief 定理側(GA)の直線IDから作図側(GB)の直線IDへの対応表。
+     */
+    lineMap : Record<string, string>;
+    /**
+     * @brief 定理側(GA)と作図側(GB)の角度IDペア一覧。
+     */
+    anglePairs : [string, string][];
+    /**
+     * @brief 定理側(GA)と作図側(GB)の長さ記号IDペア一覧。
+     */
+    lengthSymbolPairs : [string, string][];
+
+    /**
+     * @brief 定理適用の操作記録を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 定理ファイル名と対応表。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 適用した定理ファイル名。
+         */
+        theoremFile : string,
+        /**
+         * @brief 点IDの対応表。
+         */
+        pointMap : Record<string, string>,
+        /**
+         * @brief 直線IDの対応表。
+         */
+        lineMap : Record<string, string>,
+        /**
+         * @brief 角度IDの対応ペア一覧。
+         */
+        anglePairs? : [string, string][],
+        /**
+         * @brief 長さ記号IDの対応ペア一覧。
+         */
+        lengthSymbolPairs? : [string, string][] }){
+        super(env);
+        this.theoremFile = obj.theoremFile;
+        this.pointMap = { ...obj.pointMap };
+        this.lineMap = { ...obj.lineMap };
+        this.anglePairs = (obj.anglePairs ?? []).map(
+            /**
+             * @brief ペアを複製する。
+             * @param p IDペア。
+             * @return 複製したIDペア。
+             */
+            p => [p[0], p[1]] as [string, string]);
+        this.lengthSymbolPairs = (obj.lengthSymbolPairs ?? []).map(
+            /**
+             * @brief ペアを複製する。
+             * @param p IDペア。
+             * @return 複製したIDペア。
+             */
+            p => [p[0], p[1]] as [string, string]);
+    }
+
+    /**
+     * @brief 対象をログ表示用の文字列へ変換する。
+     * @return ログ文字列。
+     */
+    toString() : string {
+        return `theorem ${this.theoremFile}`;
+    }
+
+    /**
+     * @brief この操作をJSON用のオブジェクトへ変換する。
+     * @return 保存用オブジェクト。
+     */
+    toJson() : any {
+        return {
+            op : "theorem",
+            theoremFile : this.theoremFile,
+            pointMap : { ...this.pointMap },
+            lineMap : { ...this.lineMap },
+            anglePairs : this.anglePairs.map(
+                /**
+                 * @brief ペアを複製する。
+                 * @param p IDペア。
+                 * @return 複製したIDペア。
+                 */
+                p => [p[0], p[1]]),
+            lengthSymbolPairs : this.lengthSymbolPairs.map(
+                /**
+                 * @brief ペアを複製する。
+                 * @param p IDペア。
+                 * @return 複製したIDペア。
+                 */
+                p => [p[0], p[1]]),
+        };
+    }
+}
+
 console.log(`Loaded: operation`);
 
 /**
@@ -402,6 +518,17 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
 
             case "property": {
                 operation = new PropertySetting(env, opData.id, opData.name, opData.value);
+                break;
+            }
+
+            case "theorem": {
+                operation = new TheoremApply(env, {
+                    theoremFile : opData.theoremFile,
+                    pointMap : opData.pointMap ?? {},
+                    lineMap : opData.lineMap ?? {},
+                    anglePairs : opData.anglePairs ?? [],
+                    lengthSymbolPairs : opData.lengthSymbolPairs ?? [],
+                });
                 break;
             }
 

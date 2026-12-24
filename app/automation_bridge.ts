@@ -10,6 +10,7 @@ import {
     loadOperationsJSON,
     PlayBack,
     PropertySetting,
+    TheoremApply,
     ToolFinish,
     ToolSelection,
     type Env
@@ -81,6 +82,10 @@ export interface AutomationStepResult {
      * @brief 理由選択ダイアログの値。該当なしはnull。
      */
     readonly enumValue : number | null;
+    /**
+     * @brief 定理適用時の定理ファイル名。該当なしはnull。
+     */
+    readonly theoremFile? : string | null;
 }
 
 /**
@@ -349,6 +354,23 @@ export function installAutomationBridge(env : Env) : void {
                     normY : null,
                     shapeId : null,
                     enumValue : op.value,
+                    theoremFile : null,
+                };
+            }
+            else if(op instanceof TheoremApply){
+                result = {
+                    done : playback.done(),
+                    stepIndex : idx,
+                    op : "theorem",
+                    toolIndex : -1,
+                    toolName : "TheoremApply",
+                    pixelX : null,
+                    pixelY : null,
+                    normX : null,
+                    normY : null,
+                    shapeId : null,
+                    enumValue : null,
+                    theoremFile : op.theoremFile,
                 };
             }
             else{

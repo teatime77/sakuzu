@@ -2,9 +2,10 @@
  * @file app/drawings.ts
  * @brief 名前付き作図（操作履歴JSON）の保存、一覧からの読込・復元、および定理一覧からのポップアップ表示を管理する。
  */
-import { PlayMode, Vec2 } from "@i18n";
+import type { AbstractSpeech } from "@i18n";
+import { PlayMode, sleep, Vec2 } from "@i18n";
 import { $grid } from "@layout";
-import { AbstractLine, Angle, applyTheorem, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode } from "@plane";
+import { AbstractLine, Angle, applyTheorem, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, TheoremApply } from "@plane";
 import type { MatchAngle, MatchGraph, MatchLengthSymbol, TheoremMatchSolution } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
@@ -251,6 +252,162 @@ export class DrawingBrowser {
                 }
             });
         document.body.append(this.dialog);
+        this.env.applyTheoremOperation = async (operation: TheoremApply, silent: boolean, speech?: AbstractSpeech): Promise<void> => {
+            await this.replayTheoremApply(operation, silent, speech);
+        };
+    }
+
+    /**
+     * @brief 操作履歴に記録された定理適用を再生する。非サイレント時はポップアップ表示→閉じる→拘束表示→音声合成の順で実行する。
+     * @param operation 再生する定理適用操作。
+     * @param silent ポップアップ表示・待機・音声合成を省略する場合はtrue。
+     * @param speech 読み上げに使う音声オブジェクト。
+     */
+    private async replayTheoremApply(operation: TheoremApply, silent: boolean, speech?: AbstractSpeech): Promise<void> {
+        const text = await readTextFile(`public/drawings/${operation.theoremFile}`);
+        const data = JSON.parse(text);
+        const theoremTitle = operation.theoremFile.replace(/\.json$/i, "").replace(/^公理_/, "");
+
+        const targetEnv = new Env();
+        let popup: PopupWindow | undefined;
+        let hiddenHost: HTMLDivElement | undefined;
+
+        try {
+            const previewPlane = new Plane(targetEnv);
+            previewPlane.editMode = false;
+            previewPlane.canvas_block.div.style.width = "100%";
+            previewPlane.canvas_block.div.style.height = "100%";
+            previewPlane.canvas_block.div.style.position = "relative";
+
+            const previewRoot = $grid({
+                rows: "100%",
+                columns: "100%",
+                children: [previewPlane.canvas_block],
+            });
+            previewRoot.div.style.width = "100%";
+            previewRoot.div.style.height = "100%";
+
+            if (!silent) {
+                popup = new PopupWindow({
+                    title: `定理適用: ${theoremTitle}`,
+                    width: 640,
+                    height: 380,
+                });
+                const stage = document.createElement("div");
+                stage.style.width = "100%";
+                stage.style.height = "100%";
+                stage.style.position = "relative";
+                stage.append(previewRoot.div);
+                popup.content.append(stage);
+            }
+            else {
+                hiddenHost = document.createElement("div");
+                hiddenHost.style.position = "fixed";
+                hiddenHost.style.left = "-9999px";
+                hiddenHost.style.top = "-9999px";
+                hiddenHost.style.width = "960px";
+                hiddenHost.style.height = "480px";
+                hiddenHost.append(previewRoot.div);
+                document.body.append(hiddenHost);
+            }
+
+            await initPlane(targetEnv, previewPlane, previewRoot);
+            initRelations(targetEnv);
+
+            const operations = await loadOperationsJSON(targetEnv, data);
+            targetEnv.playback.View__isPlayBack = true;
+            targetEnv.setPlayMode(PlayMode.fastForward);
+            const pb = new PlayBack(targetEnv, targetEnv.view, operations);
+            targetEnv.playback.playBackOperations = pb;
+            while (!pb.done()) {
+                await pb.stepSilent();
+            }
+            targetEnv.playback.View__isPlayBack = false;
+            targetEnv.setPlayMode(PlayMode.stop);
+            targetEnv.view.resetMode();
+            targetEnv.view.renderNow();
+
+            const theoremConclusionShapeIds: string[] = Array.isArray(data.theoremConclusionShapeIds)
+                ? data.theoremConclusionShapeIds.filter(
+                    /**
+                     * @brief 文字列のIDのみを残す。
+                     * @param id 検査対象の値。
+                     * @return 文字列であればtrue。
+                     */
+                    (id: unknown): id is string => typeof id === "string")
+                : [];
+
+            const anglePairs: [Angle, Angle][] = [];
+            for (const [idA, idB] of operation.anglePairs) {
+                const a = targetEnv.idMap.get(idA);
+                const b = this.env.idMap.get(idB);
+                if (a instanceof Angle && b instanceof Angle) {
+                    anglePairs.push([a, b]);
+                }
+            }
+
+            const lengthSymbolPairs: [LengthSymbol, LengthSymbol][] = [];
+            for (const [idA, idB] of operation.lengthSymbolPairs) {
+                const a = targetEnv.idMap.get(idA);
+                const b = this.env.idMap.get(idB);
+                if (a instanceof LengthSymbol && b instanceof LengthSymbol) {
+                    lengthSymbolPairs.push([a, b]);
+                }
+            }
+
+            if (!silent) {
+                // 1. 適用画面で対応図形をハイライトして表示し、閉じてから本図へ適用する。
+                for (const [a, b] of anglePairs) {
+                    a.setMode(ShapeMode.target);
+                    b.setMode(ShapeMode.target);
+                }
+                for (const [a, b] of lengthSymbolPairs) {
+                    a.setMode(ShapeMode.target);
+                    b.setMode(ShapeMode.target);
+                }
+                targetEnv.view.renderNow();
+                this.env.view.renderNow();
+                const waitMs = this.env.getPlayMode() === PlayMode.fastForward ? 400 : 1200;
+                await sleep(waitMs);
+
+                if (popup !== undefined) {
+                    popup.close();
+                    popup = undefined;
+                }
+            }
+
+            // 2. ポップアップを閉じた後に拘束を適用・表示する。
+            applyTheorem({
+                theoremFile: operation.theoremFile,
+                envA: targetEnv,
+                envB: this.env,
+                solution: {
+                    pointMap: new Map<string, string>(Object.entries(operation.pointMap)),
+                    lineMap: new Map<string, string>(Object.entries(operation.lineMap)),
+                },
+                anglePairs,
+                lengthSymbolPairs,
+                theoremConclusionShapeIds,
+            });
+            this.env.view.renderNow();
+
+            // 3. 拘束を表示した状態で定理名を音声合成し、完了まで待機する。
+            if (!silent && speech !== undefined) {
+                await speech.speak(theoremTitle);
+                await speech.waitEnd();
+            }
+        }
+        finally {
+            if (popup !== undefined) {
+                popup.close();
+            }
+            if (hiddenHost !== undefined) {
+                hiddenHost.remove();
+            }
+            if (!targetEnv.disposed) {
+                targetEnv.dispose();
+            }
+        }
     }
 
     /**
@@ -291,6 +448,9 @@ export class DrawingBrowser {
             return;
         }
         this.busy = true;
+        if (this.dialog.open) {
+            this.dialog.close();
+        }
         this.closeButton.disabled = true;
         this.title.textContent = heading;
         this.list.replaceChildren();
@@ -357,13 +517,16 @@ export class DrawingBrowser {
             return;
         }
         this.busy = true;
+        if (this.dialog.open) {
+            this.dialog.close();
+        }
         this.closeButton.disabled = true;
         for (const btn of this.list.querySelectorAll("button")) {
             btn.disabled = true;
         }
         this.status.textContent = "読み込んでいます…";
         try {
-            const loaded = await runPlayback(this.env,
+            await runPlayback(this.env,
                 /**
                  * @brief 現在の作図をクリアしてから操作履歴を復元する。
                  * @param shouldStop 停止要求の有無を調べる処理。
@@ -389,9 +552,6 @@ export class DrawingBrowser {
                     this.env.playback.PlayBack__startIndex = NaN;
                     await playBack(this.env, PlayMode.fastForward);
                 });
-            if (loaded && this.dialog.open) {
-                this.dialog.close();
-            }
         }
         catch (error) {
             this.onError(error);
@@ -414,6 +574,9 @@ export class DrawingBrowser {
             return;
         }
         this.busy = true;
+        if (this.dialog.open) {
+            this.dialog.close();
+        }
         this.closeButton.disabled = true;
         for (const btn of this.list.querySelectorAll("button")) {
             btn.disabled = true;
@@ -1047,6 +1210,7 @@ export class DrawingBrowser {
                         applyButton.disabled = true;
                         try {
                             const applied = applyTheorem({
+                                theoremFile: fileName,
                                 envA: targetEnv,
                                 envB: this.env,
                                 solution: matchedSolution,
@@ -1059,6 +1223,28 @@ export class DrawingBrowser {
                                 updateMatchStatus("適用できる拘束（等角・等長・平行・垂直）が見つかりませんでした。");
                                 return;
                             }
+                            const theoremOp = new TheoremApply(this.env, {
+                                theoremFile: fileName,
+                                pointMap: Object.fromEntries(matchedSolution.pointMap),
+                                lineMap: Object.fromEntries(matchedSolution.lineMap),
+                                anglePairs: anglePairs.map(
+                                    /**
+                                     * @brief 角度ペアをIDペアへ変換する。
+                                     * @param pair 角度ペア。
+                                     * @return IDペア。
+                                     */
+                                    pair => [pair[0].id, pair[1].id] as [string, string]),
+                                lengthSymbolPairs: lengthSymbolPairs.map(
+                                    /**
+                                     * @brief 長さ記号ペアをIDペアへ変換する。
+                                     * @param pair 長さ記号ペア。
+                                     * @return IDペア。
+                                     */
+                                    pair => [pair[0].id, pair[1].id] as [string, string]),
+                            });
+                            theoremOp.shapesLength = this.env.view.shapes.length;
+                            theoremOp.relationLogsLength = this.env.view.relationLogs.length;
+                            this.env.view.addOperation(theoremOp);
                             this.env.showPrompt(`定理を適用しました（拘束 ${applied.appliedCount}件）。`);
                             targetPopup.close();
                         }

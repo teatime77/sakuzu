@@ -12,6 +12,7 @@ import { PlayBack__setStartIndex } from "./playback_context";
 import { propertyServices } from "./property_context";
 import { isPolygon } from "./shape";
 import { isStatement } from "./statement";
+import { TheoremApplication } from "./theorem_apply";
 import { toolActions, availableTools } from "./tool_context";
 /**
  * @brief 図形・記述に対応する履歴ボタンを生成する。
@@ -38,7 +39,10 @@ export function makeShapeButton(env: Env, shape : MathEntity, in_shape_history :
     }
 
     if(shape_img_name == undefined){
-        if( isPolygon(shape)){
+        if(shape instanceof TheoremApplication){
+            shape_img_name = "statement";
+        }
+        else if( isPolygon(shape)){
             shape_img_name = "polygon";
         }
         else{

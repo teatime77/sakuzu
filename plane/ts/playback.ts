@@ -10,7 +10,7 @@ import { ShapeMode } from "./enums";
 import { isMotion } from "./geometry";
 import type { MathEntity } from "./json";
 import type { Operation } from "./operation";
-import { ClickShape, EnumSelection, PropertySetting, ToolFinish, ToolSelection } from "./operation";
+import { ClickShape, EnumSelection, PropertySetting, TheoremApply, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setProperty } from "./property_context";
@@ -202,6 +202,14 @@ export class PlayBack {
             // 通常は直前のToolSelection内のshowMenuで消費される。
             return operation;
         }
+        else if(operation instanceof TheoremApply){
+            if(this.env.applyTheoremOperation == undefined){
+                throw new MyError("applyTheoremOperation is not connected.");
+            }
+            await this.env.applyTheoremOperation(operation, true);
+            operation.shapesLength = view.shapes.length;
+            operation.relationLogsLength = view.relationLogs.length;
+        }
         else{
             throw new MyError();
         }
@@ -302,6 +310,15 @@ export class PlayBack {
                 else{
                     setProperty(shape, operation.name, operation.value);
                 }
+            }
+            else if(operation instanceof TheoremApply){
+                if(this.env.applyTheoremOperation == undefined){
+                    throw new MyError("applyTheoremOperation is not connected.");
+                }
+                await this.env.applyTheoremOperation(operation, silent, speech);
+                operation.shapesLength = view.shapes.length;
+                operation.relationLogsLength = view.relationLogs.length;
+                start_shape_idx = view.shapes.length;
             }
             else{
                 throw new MyError();

@@ -2,10 +2,12 @@
  * @file plane/ts/env.ts
  * @brief 一つの作図に属するモデル・関係・画面・編集・再生の状態と寿命を管理する。
  */
+import type { AbstractSpeech } from "@i18n";
 import { cancelSpeech, PlayMode, setPlayMode as setSpeechPlayMode, Speech, Vec2 } from "@i18n";
 import type { Dialog, Grid } from "@layout";
 import { CaseTree } from "./case_tree";
 import type { MathEntity, Widget } from "./json";
+import type { TheoremApply } from "./operation";
 import type { PlayBack } from "./playback";
 import type { Plane } from "./plane_ui";
 import type { ShapesProperty } from "./property";
@@ -66,6 +68,10 @@ export class Env {
      * @brief 指定IDの場合分けノードへ画面状態を切り替える処理。
      */
     switchCaseNode?: (nodeId: string) => Promise<void>;
+    /**
+     * @brief 再生時に定理適用操作を実行する処理（app/drawings.tsが接続する）。
+     */
+    applyTheoremOperation?: (operation: TheoremApply, silent: boolean, speech?: AbstractSpeech) => Promise<void>;
     /**
      * @brief この画面で使った理由の集合。
      */

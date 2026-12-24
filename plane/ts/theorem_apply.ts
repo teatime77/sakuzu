@@ -2,19 +2,79 @@
  * @file plane/ts/theorem_apply.ts
  * @brief 確定した1:1対応（仮定＋主張）に基づき、定理の拘束（等角・等長・平行・垂直）を作図側(GB)へ付与して位置を自動調整する。
  */
+import type { Reading } from "@i18n";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
 import type { Env } from "./env";
+import type { MathEntity } from "./json";
 import { addEqualAngles, addEqualAreas, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
-import { AbstractLine, LineByPoints, Polygon } from "./shape";
+import { AbstractLine, LineByPoints, Polygon, Shape } from "./shape";
+import { Statement } from "./statement";
 import type { TheoremMatchSolution } from "./theorem_matching";
+
+/**
+ * @brief 操作履歴へ記録する定理適用の記述を表す。
+ */
+export class TheoremApplication extends Statement {
+    /**
+     * @brief 適用した定理ファイル名。
+     */
+    theoremFile : string;
+
+    /**
+     * @brief 定理適用の記述を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 定理ファイル名と適用対象図形。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 適用した定理ファイル名。
+         */
+        theoremFile : string,
+        /**
+         * @brief 定理の主張が適用された図形一覧。
+         */
+        shapes : MathEntity[],
+        /**
+         * @brief 生成された拘束要素一覧。
+         */
+        auxiliaryShapes? : MathEntity[] }){
+        super(env, {
+            shapes : obj.shapes,
+            auxiliaryShapes : obj.auxiliaryShapes,
+        });
+        this.theoremFile = obj.theoremFile;
+    }
+
+    /**
+     * @brief 属性画面へ公開するプロパティ名を列挙する。
+     * @return プロパティ名の配列。
+     */
+    getProperties(){
+        return super.getProperties().concat([
+            "theoremFile"
+        ]);
+    }
+
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 読み上げ文。
+     */
+    reading() : Reading {
+        return this.textReading(this.theoremFile.replace(/\.json$/i, "").replace(/^公理_/, ""));
+    }
+}
 
 /**
  * @brief B方針の定理適用処理への入力を表す。
  */
 export interface ApplyTheoremInput {
+    /**
+     * @brief 適用する定理ファイル名。
+     */
+    readonly theoremFile?: string;
     /**
      * @brief 定理側(GA)の作図環境。
      */
@@ -182,7 +242,7 @@ function unorderedPairKey(id1: string, id2: string): string {
  * @return 付与された拘束の件数。
  */
 export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
-    const { envA, envB, solution, anglePairs, lengthSymbolPairs, theoremConclusionShapeIds } = input;
+    const { theoremFile, envA, envB, solution, anglePairs, lengthSymbolPairs, theoremConclusionShapeIds } = input;
     const conclusionSet = new Set(theoremConclusionShapeIds);
     const filterByConclusion = conclusionSet.size > 0;
 
@@ -217,6 +277,8 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
     const appliedAreaPairs = new Set<string>();
     const appliedParallelPairs = new Set<string>();
     const appliedPerpPairs = new Set<string>();
+    const createdConstraints : Shape[] = [];
+    const affectedShapes : MathEntity[] = [];
     let appliedCount = 0;
 
     // 1. 等角関係（envA.relations.supplementaryAnglesの各側集合）から主張の等角をGBへ拘束する。
@@ -244,9 +306,10 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                     const constraint = new AngleEqualityConstraint(envB, { shapes: [b1, b2] });
                     b1.color = provedColor;
                     b2.color = provedColor;
-                    envB.view.addShape(constraint);
                     constraint.setRelations();
                     addEqualAngles(envB, b1, b2);
+                    createdConstraints.push(constraint);
+                    affectedShapes.push(b1, b2);
                     appliedCount++;
                 }
             }
@@ -277,9 +340,10 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 const constraint = new LengthEqualityConstraint(envB, { lengthSymbolA: t1, lengthSymbolB: t2 });
                 t1.color = provedColor;
                 t2.color = provedColor;
-                envB.view.addShape(constraint);
                 constraint.setRelations();
                 addEqualLengths(envB, t1, t2);
+                createdConstraints.push(constraint);
+                affectedShapes.push(t1, t2);
                 appliedCount++;
             }
         }
@@ -316,14 +380,15 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                     const [first, second] = wB1.order < wB2.order ? [wB1, wB2] : [wB2, wB1];
                     if (second instanceof LineByPoints) {
                         const constraint = new ParallelConstraint(envB, { lineA: first, lineB: second });
-                        envB.view.addShape(constraint);
                         constraint.setRelations();
+                        createdConstraints.push(constraint);
                     }
                     else {
                         addParallelLines(envB, first, second);
                     }
                     first.color = provedColor;
                     second.color = provedColor;
+                    affectedShapes.push(first, second);
                     appliedCount++;
                 }
             }
@@ -354,14 +419,15 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 const [first, second] = wB1.order < wB2.order ? [wB1, wB2] : [wB2, wB1];
                 if (second instanceof LineByPoints) {
                     const constraint = new PerpendicularConstraint(envB, { lineA: first, lineB: second });
-                    envB.view.addShape(constraint);
                     constraint.setRelations();
+                    createdConstraints.push(constraint);
                 }
                 else {
                     addPerpendicularPairs(envB, first, second);
                 }
                 first.color = provedColor;
                 second.color = provedColor;
+                affectedShapes.push(first, second);
                 appliedCount++;
             }
         }
@@ -392,8 +458,23 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 Polygon__setEqualAreaMarks(envB, [pB1, pB2]);
                 pB1.color = provedColor;
                 pB2.color = provedColor;
+                affectedShapes.push(pB1, pB2);
                 appliedCount++;
             }
+        }
+    }
+
+    // 履歴の並びを「定理適用 → 定理の主張による拘束」にする。
+    if (appliedCount > 0) {
+        const uniqueAffected = Array.from(new Set(affectedShapes));
+        const theoremApp = new TheoremApplication(envB, {
+            theoremFile: theoremFile ?? "",
+            shapes: uniqueAffected,
+            auxiliaryShapes: createdConstraints,
+        });
+        envB.view.addShape(theoremApp);
+        for (const constraint of createdConstraints) {
+            envB.view.addShape(constraint);
         }
     }
 
