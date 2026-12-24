@@ -10,7 +10,7 @@ import { isAngle } from "./dimension_symbol";
 import { loadOperationsJSON, ToolFinish } from "./operation";
 import type { Plane } from "./plane_ui";
 import { makeCanvas } from "./plane_ui";
-import { playBack } from "./playback";
+import { PlayBack, playBack } from "./playback";
 import { initPlay } from "./playback_context";
 import { showProperty, showPropertyDlg } from "./property";
 import { setPropertyServices } from "./property_context";
@@ -108,16 +108,31 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
         }
 
         env.caseTree.isSwitching = true;
+        const wasPlayBack = env.playback.View__isPlayBack;
+        const prevPlayBack = env.playback.playBackOperations;
         try {
             env.caseTree.current = target;
             const operations = await loadOperationsJSON(env, { version : 3, operations : target.operationsJson });
-            for(const op of operations){
-                view.addOperation(op);
+            if(wasPlayBack){
+                view.restoreView();
+                view.clearCanvas();
+                const childPb = new PlayBack(env, view, operations);
+                env.playback.playBackOperations = childPb;
+                while(!childPb.done()){
+                    await childPb.stepSilent();
+                }
             }
-            await playBack(env, PlayMode.fastForward, true);
+            else{
+                for(const op of operations){
+                    view.addOperation(op);
+                }
+                await playBack(env, PlayMode.fastForward, true);
+            }
             view.renderNow();
         }
         finally {
+            env.playback.View__isPlayBack = wasPlayBack;
+            env.playback.playBackOperations = prevPlayBack;
             env.caseTree.isSwitching = false;
         }
     };
