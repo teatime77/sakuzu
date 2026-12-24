@@ -11,10 +11,12 @@ import {
     PlayBack,
     Point,
     PropertySetting,
+    renderAiCanvasPngBase64,
     Statement,
     TheoremApply,
     ToolFinish,
     ToolSelection,
+    type AiRenderOptions,
     type Env
 } from "@plane";
 
@@ -234,6 +236,12 @@ export interface SakuzuAutomationAPI {
      * @return PNG画像のDataURL文字列。
      */
     captureCanvasPngBase64() : string;
+    /**
+     * @brief 生徒AI向けに中央拡大・色分け・Set-of-Markラベル付き正方形PNGのDataURLを取得する。
+     * @param options サイズ・余白・ラベル表示などの描画設定。
+     * @return PNG画像のDataURL文字列。
+     */
+    captureAiCanvasPngBase64(options? : AiRenderOptions) : string;
     /**
      * @brief 現在の図形数・関係数・推論要素数などの状態サマリーを取得する。
      * @return 現在の状態サマリー。
@@ -584,6 +592,10 @@ export function installAutomationBridge(env : Env) : void {
             const view = env.view!;
             view.renderNow();
             return view.canvas.toDataURL("image/png");
+        },
+
+        captureAiCanvasPngBase64(options? : AiRenderOptions) : string {
+            return renderAiCanvasPngBase64(env, options);
         },
 
         getStateSummary() : AutomationStateSummary {

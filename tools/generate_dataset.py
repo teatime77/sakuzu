@@ -333,6 +333,16 @@ def attach_listeners(page: Any, diag: RunDiagnostics) -> None:
     page.on("response", on_response)
 
 
+def capture_canvas_png(page: Any, ai_view: bool, ai_size: int, show_labels: bool) -> str:
+    """通常キャンバスまたはAI向け正方形キャンバスのPNG DataURLを取得する。"""
+    if ai_view:
+        return page.evaluate(
+            "(opts) => window.__sakuzuAutomation.captureAiCanvasPngBase64(opts)",
+            {"size": ai_size, "showLabels": show_labels},
+        )
+    return page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+
+
 def process_drawing(
     page: Any,
     json_path: Path,
@@ -340,6 +350,9 @@ def process_drawing(
     out_dir: Path,
     diag: RunDiagnostics,
     step_delay_ms: float = 0.0,
+    ai_view: bool = False,
+    ai_size: int = 672,
+    ai_labels: bool = True,
 ) -> dict[str, Any]:
     """1つの定理JSONをステップ実行し、画像群・実行結果・エラー解析ファイルを保存する。"""
     diag.reset()
@@ -377,7 +390,7 @@ def process_drawing(
         while True:
             diag.current_step = step_idx
             image_rel = f"images/step_{step_idx:04d}.png"
-            data_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+            data_url = capture_canvas_png(page, ai_view, ai_size, ai_labels)
             img_hash = save_png_with_hash(data_url, theorem_dir / image_rel)
             image_changed = prev_hash is None or img_hash != prev_hash
             prev_hash = img_hash
@@ -426,7 +439,7 @@ def process_drawing(
 
             if result["done"]:
                 final_image_rel = f"images/step_{step_idx:04d}.png"
-                final_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+                final_url = capture_canvas_png(page, ai_view, ai_size, ai_labels)
                 save_png_with_hash(final_url, theorem_dir / final_image_rel)
                 break
 
@@ -604,6 +617,22 @@ def main() -> None:
         default=None,
         help="定理と定理の間の待機秒数（省略時は --headed かつ speed>0 のとき 1.0/speed 秒、それ以外は 0）",
     )
+    parser.add_argument(
+        "--ai-view",
+        action="store_true",
+        help="生徒AI向けに中央拡大・白背景・等角等長色分け・Set-of-Markラベル付き正方形PNGで出力する",
+    )
+    parser.add_argument(
+        "--ai-size",
+        type=int,
+        default=672,
+        help="--ai-view 時の出力正方形PNGの1辺ピクセル数（既定: 672）",
+    )
+    parser.add_argument(
+        "--no-ai-labels",
+        action="store_true",
+        help="--ai-view 時にSet-of-MarkのshapeIdラベル描画を無効にする",
+    )
     args = parser.parse_args()
 
     speed = args.speed if args.speed is not None else (1.0 if args.headed else 0.0)
@@ -658,6 +687,9 @@ def main() -> None:
                 out_dir,
                 diag,
                 step_delay_ms=step_delay_ms,
+                ai_view=args.ai_view,
+                ai_size=args.ai_size,
+                ai_labels=not args.no_ai_labels,
             )
             meta = outcome["meta"]
             theorem_dir: Path = outcome["theorem_dir"]
