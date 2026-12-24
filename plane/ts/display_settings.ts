@@ -91,7 +91,7 @@ export let Angle__radius1Pix = 20;
 /**
  * @brief 複数弧として描ける角印の種類数。
  */
-export let Angle__numMarks = 5;
+export let Angle__numMarks = 7;
 
 /**
  * @brief 外側の角印へ適用する半径倍率。
