@@ -2428,7 +2428,11 @@ export class PseudoEquationBuilder extends Builder {
      * @param shape 操作する作図要素。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape == undefined || this.shapes.includes(shape)){
+        if(shape == undefined){
+            return;
+        }
+        const allowDuplicateLength = this.kind == PseudoEquationKind.length_ratio && shape instanceof LengthSymbol;
+        if(!allowDuplicateLength && this.shapes.includes(shape)){
             return;
         }
 

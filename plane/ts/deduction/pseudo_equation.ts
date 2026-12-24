@@ -1465,6 +1465,9 @@ function isParallelRatioPair(env: Env, a1 : LengthSymbol, b1 : LengthSymbol, a2 
         const pts2 = unique([a2.pointA, a2.pointB, b2.pointA, b2.pointB]);
         for(const p1 of pts1){
             for(const p2 of pts2){
+                if(p1 == p2){
+                    continue;
+                }
                 const bridgeA = getCommonLineOfPoints(env, p1, p2);
                 if(bridgeA == undefined){
                     continue;
@@ -1478,7 +1481,7 @@ function isParallelRatioPair(env: Env, a1 : LengthSymbol, b1 : LengthSymbol, a2 
                         continue;
                     }
                     for(const q2 of pts2){
-                        if(q2 == p2){
+                        if(q2 == p2 || q1 == q2){
                             continue;
                         }
                         const bridgeB = getCommonLineOfPoints(env, q1, q2);
@@ -1517,8 +1520,10 @@ export function makeLengthRatioPseudoEquation(env: Env, symbols_arg : LengthSymb
                 if(!trisB1.includes(tri1)){
                     continue;
                 }
-                const idxA1 = tri1.lines.indexOf(a1.line!);
-                const idxB1 = tri1.lines.indexOf(b1.line!);
+                const lineA1 = a1.line ?? getCommonLineOfPoints(env, a1.pointA, a1.pointB);
+                const lineB1 = b1.line ?? getCommonLineOfPoints(env, b1.pointA, b1.pointB);
+                const idxA1 = lineA1 != undefined ? tri1.lines.indexOf(lineA1) : -1;
+                const idxB1 = lineB1 != undefined ? tri1.lines.indexOf(lineB1) : -1;
                 if(idxA1 == -1 || idxB1 == -1 || idxA1 == idxB1){
                     continue;
                 }
@@ -1527,8 +1532,10 @@ export function makeLengthRatioPseudoEquation(env: Env, symbols_arg : LengthSymb
                     if(tri2 == tri1 || !trisB2.includes(tri2)){
                         continue;
                     }
-                    const idxA2 = tri2.lines.indexOf(a2.line!);
-                    const idxB2 = tri2.lines.indexOf(b2.line!);
+                    const lineA2 = a2.line ?? getCommonLineOfPoints(env, a2.pointA, a2.pointB);
+                    const lineB2 = b2.line ?? getCommonLineOfPoints(env, b2.pointA, b2.pointB);
+                    const idxA2 = lineA2 != undefined ? tri2.lines.indexOf(lineA2) : -1;
+                    const idxB2 = lineB2 != undefined ? tri2.lines.indexOf(lineB2) : -1;
                     if(idxA2 == idxA1 && idxB2 == idxB1){
                         return new PseudoEquation(env, {
                             kind : PseudoEquationKind.length_ratio,
