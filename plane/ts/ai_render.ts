@@ -22,7 +22,7 @@ export interface AiRenderOptions {
      */
     readonly marginRatio?: number;
     /**
-     * @brief Set-of-Mark用のshapeIdラベルを描画するかどうか。既定はtrue。
+     * @brief Set-of-Mark用のshapeIdラベルを描画するかどうか。既定はfalse（非言語・純粋図形）。
      */
     readonly showLabels?: boolean;
     /**
@@ -38,7 +38,7 @@ export interface AiRenderOptions {
 /**
  * @brief 正方形ビューポートの座標変換パラメータを表す。
  */
-interface SquareViewport {
+export interface SquareViewport {
     /**
      * @brief 出力画像の1辺のピクセル数。
      */
@@ -55,6 +55,20 @@ interface SquareViewport {
      * @brief 表示範囲の1辺の長さ（作図座標）。
      */
     readonly span: number;
+}
+
+/**
+ * @brief AI向け描画の画像データと座標変換ビューポートの組を表す。
+ */
+export interface AiRenderResult {
+    /**
+     * @brief PNG画像のDataURL文字列。
+     */
+    readonly dataUrl: string;
+    /**
+     * @brief 画像ピクセル座標と作図座標を相互変換する正方形ビューポート。
+     */
+    readonly viewport: SquareViewport;
 }
 
 /**
@@ -421,32 +435,39 @@ function ccwAngleSpan(start: number, end: number): number {
 }
 
 /**
- * @brief 現在の作図状態をAI（VLM）にとって視認性の高い正方形PNG（DataURL）として描画する。
+ * @brief 現在の作図状態をAI向けに視認性の高い正方形PNGとして描画し、座標変換用のビューポート情報も併せて返す。
  * @param env 対象の作図環境。
  * @param options サイズ・余白・ラベル表示などの描画設定。
- * @return PNG画像のDataURL文字列。
- * @details 既存のCanvasやView状態には一切副作用を与えず、オフスクリーンCanvas上へ高コントラスト・中央拡大・鋭角拡大・Set-of-Markラベル付きで描画する。
+ * @return PNG画像のDataURLと正方形ビューポートの組。
+ * @details 既存のCanvasやView状態には一切副作用を与えず、オフスクリーンCanvas上へ高コントラスト・中央拡大・鋭角拡大で描画する。既定ではテキストやIDバッジを含めない。
  */
-export function renderAiCanvasPngBase64(env: Env, options?: AiRenderOptions): string {
+export function renderAiCanvasWithViewport(env: Env, options?: AiRenderOptions): AiRenderResult {
     const size = options?.size ?? 672;
     const marginRatio = options?.marginRatio ?? 0.15;
-    const showLabels = options?.showLabels ?? true;
+    const showLabels = options?.showLabels ?? false;
     const backgroundColor = options?.backgroundColor ?? "#ffffff";
     const highlightSet = new Set<string>(options?.highlightShapeIds ?? []);
+
+    const defaultViewport: SquareViewport = {
+        size,
+        minX: -5,
+        minY: -5,
+        span: 10,
+    };
 
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
     if (ctx == null) {
-        return "";
+        return { dataUrl: "", viewport: defaultViewport };
     }
 
     ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, size, size);
 
     if (env.view == undefined) {
-        return canvas.toDataURL("image/png");
+        return { dataUrl: canvas.toDataURL("image/png"), viewport: defaultViewport };
     }
 
     const shapes = env.view.allRealShapes().filter(
@@ -797,5 +818,18 @@ export function renderAiCanvasPngBase64(env: Env, options?: AiRenderOptions): st
         }
     }
 
-    return canvas.toDataURL("image/png");
+    return {
+        dataUrl: canvas.toDataURL("image/png"),
+        viewport: vp,
+    };
+}
+
+/**
+ * @brief 現在の作図状態をAI向けに視認性の高い正方形PNG（DataURL）として描画する。
+ * @param env 対象の作図環境。
+ * @param options サイズ・余白・ラベル表示などの描画設定。
+ * @return PNG画像のDataURL文字列。
+ */
+export function renderAiCanvasPngBase64(env: Env, options?: AiRenderOptions): string {
+    return renderAiCanvasWithViewport(env, options).dataUrl;
 }

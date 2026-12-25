@@ -4,8 +4,8 @@
  */
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
-export { renderAiCanvasPngBase64 } from "./ai_render";
-export type { AiRenderOptions } from "./ai_render";
+export { renderAiCanvasPngBase64, renderAiCanvasWithViewport } from "./ai_render";
+export type { AiRenderOptions, AiRenderResult, SquareViewport } from "./ai_render";
 export { CaseNode, CaseTree } from "./case_tree";
 export { PseudoEquation } from "./deduction/pseudo_equation";
 export { Angle, LengthSymbol } from "./dimension_symbol";

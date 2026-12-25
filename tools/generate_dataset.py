@@ -333,14 +333,20 @@ def attach_listeners(page: Any, diag: RunDiagnostics) -> None:
     page.on("response", on_response)
 
 
-def capture_canvas_png(page: Any, ai_view: bool, ai_size: int, show_labels: bool) -> str:
-    """通常キャンバスまたはAI向け正方形キャンバスのPNG DataURLを取得する。"""
+def capture_canvas_with_viewport(
+    page: Any,
+    ai_view: bool,
+    ai_size: int,
+    show_labels: bool,
+) -> tuple[str, dict[str, Any] | None]:
+    """通常キャンバスまたはAI向け正方形キャンバスのPNG DataURLとビューポート情報を取得する。"""
     if ai_view:
-        return page.evaluate(
-            "(opts) => window.__sakuzuAutomation.captureAiCanvasPngBase64(opts)",
+        res = page.evaluate(
+            "(opts) => window.__sakuzuAutomation.captureAiCanvasWithViewport(opts)",
             {"size": ai_size, "showLabels": show_labels},
         )
-    return page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+        return str(res["dataUrl"]), res.get("viewport")
+    return page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()"), None
 
 
 def process_drawing(
@@ -352,7 +358,7 @@ def process_drawing(
     step_delay_ms: float = 0.0,
     ai_view: bool = False,
     ai_size: int = 672,
-    ai_labels: bool = True,
+    ai_labels: bool = False,
 ) -> dict[str, Any]:
     """1つの定理JSONをステップ実行し、画像群・実行結果・エラー解析ファイルを保存する。"""
     diag.reset()
@@ -390,7 +396,7 @@ def process_drawing(
         while True:
             diag.current_step = step_idx
             image_rel = f"images/step_{step_idx:04d}.png"
-            data_url = capture_canvas_png(page, ai_view, ai_size, ai_labels)
+            data_url, ai_viewport = capture_canvas_with_viewport(page, ai_view, ai_size, ai_labels)
             img_hash = save_png_with_hash(data_url, theorem_dir / image_rel)
             image_changed = prev_hash is None or img_hash != prev_hash
             prev_hash = img_hash
@@ -414,6 +420,21 @@ def process_drawing(
                         "実行後に図形数・関係数のいずれも増加しませんでした。"
                     )
 
+            ai_norm_x: float | None = None
+            ai_norm_y: float | None = None
+            raw_ops = drawing_data.get("operations", [])
+            if (
+                ai_viewport is not None
+                and result["op"] == "click"
+                and step_idx < len(raw_ops)
+                and "x" in raw_ops[step_idx]
+                and "y" in raw_ops[step_idx]
+            ):
+                span = float(ai_viewport["span"])
+                if span > 0:
+                    ai_norm_x = (float(raw_ops[step_idx]["x"]) - float(ai_viewport["minX"])) / span
+                    ai_norm_y = 1.0 - (float(raw_ops[step_idx]["y"]) - float(ai_viewport["minY"])) / span
+
             steps.append({
                 "step": step_idx,
                 "image": image_rel,
@@ -426,6 +447,9 @@ def process_drawing(
                 "pixel_y": result["pixelY"],
                 "norm_x": result["normX"],
                 "norm_y": result["normY"],
+                "ai_viewport": ai_viewport,
+                "ai_norm_x": ai_norm_x,
+                "ai_norm_y": ai_norm_y,
                 "shape_id": result["shapeId"],
                 "enum_value": result["enumValue"],
                 "theorem_file": result.get("theoremFile"),
@@ -439,7 +463,7 @@ def process_drawing(
 
             if result["done"]:
                 final_image_rel = f"images/step_{step_idx:04d}.png"
-                final_url = capture_canvas_png(page, ai_view, ai_size, ai_labels)
+                final_url, _ = capture_canvas_with_viewport(page, ai_view, ai_size, ai_labels)
                 save_png_with_hash(final_url, theorem_dir / final_image_rel)
                 break
 
@@ -620,7 +644,7 @@ def main() -> None:
     parser.add_argument(
         "--ai-view",
         action="store_true",
-        help="生徒AI向けに中央拡大・白背景・等角等長色分け・Set-of-Markラベル付き正方形PNGで出力する",
+        help="生徒AI向けに中央拡大・白背景・等角等長色分けの正方形PNG（既定でラベル・テキストなし）で出力する",
     )
     parser.add_argument(
         "--ai-size",
@@ -629,9 +653,9 @@ def main() -> None:
         help="--ai-view 時の出力正方形PNGの1辺ピクセル数（既定: 672）",
     )
     parser.add_argument(
-        "--no-ai-labels",
+        "--ai-labels",
         action="store_true",
-        help="--ai-view 時にSet-of-MarkのshapeIdラベル描画を無効にする",
+        help="--ai-view 時にデバッグ用のshapeIdラベルを重ねて描画する（既定: 非表示）",
     )
     args = parser.parse_args()
 
@@ -689,7 +713,7 @@ def main() -> None:
                 step_delay_ms=step_delay_ms,
                 ai_view=args.ai_view,
                 ai_size=args.ai_size,
-                ai_labels=not args.no_ai_labels,
+                ai_labels=args.ai_labels,
             )
             meta = outcome["meta"]
             theorem_dir: Path = outcome["theorem_dir"]

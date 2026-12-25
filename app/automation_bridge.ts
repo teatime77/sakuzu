@@ -2,7 +2,7 @@
  * @file app/automation_bridge.ts
  * @brief Playwright等から作図アプリを1ステップずつ自動実行し、学習データ（画像・操作ラベル）を取得するためのブリッジを提供する。
  */
-import { PlayMode } from "@i18n";
+import { PlayMode, Vec2 } from "@i18n";
 import {
     availableTools,
     ClickShape,
@@ -12,11 +12,13 @@ import {
     Point,
     PropertySetting,
     renderAiCanvasPngBase64,
+    renderAiCanvasWithViewport,
     Statement,
     TheoremApply,
     ToolFinish,
     ToolSelection,
     type AiRenderOptions,
+    type AiRenderResult,
     type Env
 } from "@plane";
 
@@ -207,6 +209,40 @@ export interface AutomationCanvasInfo {
 }
 
 /**
+ * @brief 単一操作JSONをライブ実行した結果を表す。
+ */
+export interface ExecuteOperationResult {
+    /**
+     * @brief 操作がエラーなく実行できた場合はtrue。
+     */
+    readonly ok : boolean;
+    /**
+     * @brief エラー発生時のメッセージ。正常時はnull。
+     */
+    readonly error : string | null;
+    /**
+     * @brief 実行後に選択されているツール名。
+     */
+    readonly currentTool : string;
+    /**
+     * @brief 操作実行前の図形総数。
+     */
+    readonly shapesBefore : number;
+    /**
+     * @brief 操作実行後の図形総数。
+     */
+    readonly shapesAfter : number;
+    /**
+     * @brief 操作実行前の関係ログ総数。
+     */
+    readonly relationsBefore : number;
+    /**
+     * @brief 操作実行後の関係ログ総数。
+     */
+    readonly relationsAfter : number;
+}
+
+/**
  * @brief windowへ公開する自動実行APIの型を表す。
  */
 export interface SakuzuAutomationAPI {
@@ -232,16 +268,28 @@ export interface SakuzuAutomationAPI {
      */
     stepNext() : Promise<AutomationStepResult>;
     /**
+     * @brief 生徒AIなどが出力した単一の操作JSONを現在の作図状態へ直接実行する。
+     * @param opJson version 3 形式の1操作オブジェクト。
+     * @return 実行結果と図形・関係数の変化。
+     */
+    executeOperation(opJson : unknown) : Promise<ExecuteOperationResult>;
+    /**
      * @brief 現在のキャンバス画像をPNGのDataURL（base64）として取得する。
      * @return PNG画像のDataURL文字列。
      */
     captureCanvasPngBase64() : string;
     /**
-     * @brief 生徒AI向けに中央拡大・色分け・Set-of-Markラベル付き正方形PNGのDataURLを取得する。
+     * @brief 生徒AI向けに中央拡大・色分けした正方形PNGのDataURLを取得する。
      * @param options サイズ・余白・ラベル表示などの描画設定。
      * @return PNG画像のDataURL文字列。
      */
     captureAiCanvasPngBase64(options? : AiRenderOptions) : string;
+    /**
+     * @brief 生徒AI向けの正方形PNGと座標変換ビューポート情報を同時に取得する。
+     * @param options サイズ・余白・ラベル表示などの描画設定。
+     * @return PNG画像のDataURLとビューポート情報の組。
+     */
+    captureAiCanvasWithViewport(options? : AiRenderOptions) : AiRenderResult;
     /**
      * @brief 現在の図形数・関係数・推論要素数などの状態サマリーを取得する。
      * @return 現在の状態サマリー。
@@ -266,6 +314,69 @@ declare global {
 export function installAutomationBridge(env : Env) : void {
     let playback : PlayBack | undefined;
     let stepCounter = 0;
+    let pendingMenuToolOp : ToolSelection | undefined;
+
+    const menuTools = new Set<string>([
+        "AngleEqualityBuilder",
+        "AreaEqualityBuilder",
+        "LengthEqualityBuilder",
+        "PseudoEquationBuilder",
+    ]);
+
+    /**
+     * @brief 単一のversion 3操作JSONをOperationインスタンスへ変換する。
+     * @param opData 操作JSONオブジェクト。
+     * @return 生成したOperation。未知のopならnull。
+     */
+    const parseSingleOperation = (opData : any) => {
+        if(opData == null || typeof opData !== "object" || typeof opData.op !== "string"){
+            return null;
+        }
+        switch(opData.op){
+            case "click": {
+                if(typeof opData.x !== "number" || typeof opData.y !== "number"){
+                    return null;
+                }
+                return new ClickShape(env, new Vec2(opData.x, opData.y), opData.shapeId);
+            }
+            case "tool": {
+                if(typeof opData.name !== "string"){
+                    return null;
+                }
+                return new ToolSelection(env, opData.name);
+            }
+            case "finish": {
+                if(typeof opData.name !== "string"){
+                    return null;
+                }
+                return new ToolFinish(env, opData.name);
+            }
+            case "enum": {
+                if(typeof opData.value !== "number"){
+                    return null;
+                }
+                return new EnumSelection(env, opData.value);
+            }
+            case "property": {
+                return new PropertySetting(env, opData.id, opData.name, opData.value);
+            }
+            case "theorem": {
+                if(typeof opData.theoremFile !== "string"){
+                    return null;
+                }
+                return new TheoremApply(env, {
+                    theoremFile : opData.theoremFile,
+                    pointMap : opData.pointMap ?? {},
+                    lineMap : opData.lineMap ?? {},
+                    anglePairs : opData.anglePairs ?? [],
+                    lengthSymbolPairs : opData.lengthSymbolPairs ?? [],
+                });
+            }
+            default: {
+                return null;
+            }
+        }
+    };
 
     const getCatalog = () : ToolCatalogEntry[] => {
         return availableTools().map(
@@ -322,6 +433,7 @@ export function installAutomationBridge(env : Env) : void {
             playback = new PlayBack(env, view, operations);
             env.playback.playBackOperations = playback;
             stepCounter = 0;
+            pendingMenuToolOp = undefined;
 
             view.renderNow();
             return { totalSteps : playback.getTotalCount() };
@@ -598,6 +710,95 @@ export function installAutomationBridge(env : Env) : void {
             return renderAiCanvasPngBase64(env, options);
         },
 
+        captureAiCanvasWithViewport(options? : AiRenderOptions) : AiRenderResult {
+            return renderAiCanvasWithViewport(env, options);
+        },
+
+        async executeOperation(opJson : unknown) : Promise<ExecuteOperationResult> {
+            const view = env.view!;
+            const shapesBefore = view.shapes.length;
+            const relationsBefore = view.relationLogs.length;
+
+            try {
+                const operation = parseSingleOperation(opJson);
+                if(operation == null){
+                    return {
+                        ok : false,
+                        error : "Operation could not be parsed.",
+                        currentTool : env.tool.Builder__toolName ?? "",
+                        shapesBefore,
+                        shapesAfter : view.shapes.length,
+                        relationsBefore,
+                        relationsAfter : view.relationLogs.length,
+                    };
+                }
+
+                // 起動直後にメニュー選択（EnumSelection）を待機するツールは、次のenum操作と組にして実行する。
+                if(operation instanceof ToolSelection && menuTools.has(operation.toolName)){
+                    pendingMenuToolOp = operation;
+                    return {
+                        ok : true,
+                        error : null,
+                        currentTool : operation.toolName,
+                        shapesBefore,
+                        shapesAfter : view.shapes.length,
+                        relationsBefore,
+                        relationsAfter : view.relationLogs.length,
+                    };
+                }
+
+                const batch = [];
+                if(operation instanceof EnumSelection && pendingMenuToolOp != undefined){
+                    batch.push(pendingMenuToolOp, operation);
+                    pendingMenuToolOp = undefined;
+                }
+                else{
+                    pendingMenuToolOp = undefined;
+                    batch.push(operation);
+                }
+
+                env.playback.View__isPlayBack = true;
+                env.setPlayMode(PlayMode.fastForward);
+                const singlePlayback = new PlayBack(env, view, batch);
+                env.playback.playBackOperations = singlePlayback;
+
+                while(!singlePlayback.done()){
+                    await singlePlayback.stepSilent();
+                }
+
+                env.playback.View__isPlayBack = false;
+                env.setPlayMode(PlayMode.stop);
+                env.playback.playBackOperations = undefined;
+                view.renderNow();
+
+                return {
+                    ok : true,
+                    error : null,
+                    currentTool : env.tool.Builder__toolName ?? "",
+                    shapesBefore,
+                    shapesAfter : view.shapes.length,
+                    relationsBefore,
+                    relationsAfter : view.relationLogs.length,
+                };
+            }
+            catch(err){
+                pendingMenuToolOp = undefined;
+                env.playback.View__isPlayBack = false;
+                env.setPlayMode(PlayMode.stop);
+                env.playback.playBackOperations = undefined;
+                view.renderNow();
+                return {
+                    ok : false,
+                    error : err instanceof Error ? err.message : String(err),
+                    currentTool : env.tool.Builder__toolName ?? "",
+                    shapesBefore,
+                    shapesAfter : view.shapes.length,
+                    relationsBefore,
+                    relationsAfter : view.relationLogs.length,
+                };
+            }
+        },
+
         getStateSummary() : AutomationStateSummary {
             const view = env.view!;
             let statementCount = 0;
@@ -625,6 +826,7 @@ export function installAutomationBridge(env : Env) : void {
             const view = env.view!;
             playback = undefined;
             stepCounter = 0;
+            pendingMenuToolOp = undefined;
             env.playback.View__isPlayBack = false;
             env.setPlayMode(PlayMode.stop);
             env.playback.playBackOperations = undefined;
