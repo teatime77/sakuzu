@@ -1,0 +1,1693 @@
+/**
+ * @file app/ai_session.ts
+ * @brief 512x512統合画面のクリックルーティング・定理候補キュー・却下リスト・自動結合グラフマッチング・仮定検証付き自動適用・ターゲットマップ生成を管理する。
+ */
+import { PlayMode, Vec2 } from "@i18n";
+import { $grid } from "@layout";
+import {
+    AI_CANCEL_BUTTON_RECT,
+    AI_FRAME_SIZE,
+    AI_TOOLBAR_HEIGHT,
+    AbstractLine,
+    Angle,
+    applyTheorem,
+    aiPixelToDrawing,
+    buildClickTargetsForShape,
+    computeAiTargetHeatmap,
+    drawingToAiPixel,
+    Env,
+    evaluateTheoremGoals,
+    extractTheoremGoals,
+    getPointsFromLine,
+    initPlane,
+    initRelations,
+    LengthSymbol,
+    loadOperationsJSON,
+    matchTheoremShapes,
+    MathEntity,
+    Plane,
+    PlayBack,
+    Point,
+    renderAiWorkspace,
+    Shape,
+    snapshotTheoremHypotheses,
+    TheoremApply,
+    verifyTheoremHypotheses,
+    type AiClickTarget,
+    type AiDetectedObb,
+    type AiHintOptions,
+    type AiRect,
+    type AiRectViewport,
+    type AiTargetMapOptions,
+    type AiTargetMapResult,
+    type AiTheoremMatchingRenderState,
+    type AiTheoremMatchingStatus,
+    type AiWorkspaceMode,
+    type AiWorkspaceRenderResult,
+    type MatchAngle,
+    type MatchGraph,
+    type MatchLengthSymbol,
+    type TheoremGoalEvaluation,
+    type TheoremGoalSet,
+    type TheoremHypothesisSnapshot,
+    type TheoremMatchSolution,
+} from "@plane";
+import { readTextFile } from "./local-files";
+
+/**
+ * @brief 定理適用モードAI（物体検出）が出力する単一候補を表す。
+ */
+export interface AiTheoremCandidate {
+    /**
+     * @brief 定理JSONファイルパス（public/drawingsからの相対パス）。
+     */
+    readonly theoremFile: string;
+    /**
+     * @brief 定理JSONオブジェクト。省略時はpublic/drawingsから読み込む。
+     */
+    readonly theoremJson?: unknown;
+    /**
+     * @brief 検出された本図上の回転矩形（作図座標系）。
+     */
+    readonly obb?: AiDetectedObb;
+    /**
+     * @brief 検出された回転角（度）。
+     */
+    readonly angleDeg?: number;
+    /**
+     * @brief 検出された左右反転フラグ。
+     */
+    readonly flipH?: boolean;
+    /**
+     * @brief 検出された上下反転フラグ。
+     */
+    readonly flipV?: boolean;
+    /**
+     * @brief 検出信頼度スコア。
+     */
+    readonly score: number;
+}
+
+/**
+ * @brief 却下または適用済み候補の識別キーを表す。
+ */
+interface CandidateSignature {
+    /**
+     * @brief 定理ファイル名。
+     */
+    readonly theoremFile: string;
+    /**
+     * @brief 検出矩形の中心X（作図座標）。未指定時はNaN。
+     */
+    readonly cx: number;
+    /**
+     * @brief 検出矩形の中心Y（作図座標）。未指定時はNaN。
+     */
+    readonly cy: number;
+    /**
+     * @brief 回転角（度）。
+     */
+    readonly angleDeg: number;
+    /**
+     * @brief 左右反転フラグ。
+     */
+    readonly flipH: boolean;
+    /**
+     * @brief 上下反転フラグ。
+     */
+    readonly flipV: boolean;
+}
+
+/**
+ * @brief 進行中の定理対応付けセッション内部状態を表す。
+ */
+interface ActiveTheoremMatching {
+    /**
+     * @brief 対象候補。
+     */
+    readonly candidate: AiTheoremCandidate;
+    /**
+     * @brief 定理側(GA)のオフスクリーン環境。
+     */
+    readonly theoremEnv: Env;
+    /**
+     * @brief オフスクリーン環境の破棄関数。
+     */
+    readonly disposeTheoremEnv: () => void;
+    /**
+     * @brief 仮定時点のスナップショット。
+     */
+    readonly hypothesisSnapshot: TheoremHypothesisSnapshot | undefined;
+    /**
+     * @brief 定理側の主張図形ID一覧。
+     */
+    readonly conclusionShapeIds: string[];
+    /**
+     * @brief 回転角（度）。
+     */
+    readonly angleDeg: number;
+    /**
+     * @brief 左右反転フラグ。
+     */
+    readonly flipH: boolean;
+    /**
+     * @brief 上下反転フラグ。
+     */
+    readonly flipV: boolean;
+    /**
+     * @brief 対応付けた角度ペア。
+     */
+    readonly anglePairs: [Angle, Angle][];
+    /**
+     * @brief 対応付けた寸法記号ペア。
+     */
+    readonly lengthSymbolPairs: [LengthSymbol, LengthSymbol][];
+    /**
+     * @brief 対応付けた点ペア。
+     */
+    readonly pointPairs: [Point, Point][];
+    /**
+     * @brief 対応付けた直線ペア。
+     */
+    readonly linePairs: [AbstractLine, AbstractLine][];
+    /**
+     * @brief 本図側の対応クリックを待機している定理側図形。
+     */
+    pendingTheoremShape: Angle | LengthSymbol | Point | AbstractLine | undefined;
+    /**
+     * @brief マッチング・仮定検証ステータス。
+     */
+    status: AiTheoremMatchingStatus;
+}
+
+/**
+ * @brief 統合画面クリックの実行結果を表す。
+ */
+export interface AiClickExecutionResult {
+    /**
+     * @brief クリックが有効な操作として処理された場合はtrue。
+     */
+    readonly ok: boolean;
+    /**
+     * @brief 実行されたアクション種別。
+     */
+    readonly actionKind:
+        | "tool_select"
+        | "enter_enum_select"
+        | "enum_select"
+        | "canvas_click"
+        | "enter_theorem_detect"
+        | "theorem_detect_disabled"
+        | "theorem_select_source"
+        | "theorem_pair_added"
+        | "theorem_applied"
+        | "theorem_hypothesis_failed"
+        | "theorem_match_none"
+        | "theorem_cancelled"
+        | "miss";
+    /**
+     * @brief クリック実行後のワークスペースモード。
+     */
+    readonly mode: AiWorkspaceMode;
+    /**
+     * @brief 定理が自動適用された場合はtrue。
+     */
+    readonly theoremApplied: boolean;
+    /**
+     * @brief 定理適用モードAIの起動が必要な場合はtrue。
+     */
+    readonly requestTheoremDetect: boolean;
+    /**
+     * @brief 現在の目標達成評価（セッション初期化済み時）。
+     */
+    readonly goalEvaluation: TheoremGoalEvaluation | null;
+    /**
+     * @brief エラーまたは補足メッセージ。
+     */
+    readonly message: string | null;
+}
+
+/**
+ * @brief 候補投入APIの実行結果を表す。
+ */
+export interface AiSubmitCandidatesResult {
+    /**
+     * @brief 候補が選ばれて定理対応付け状態へ遷移した場合はtrue。
+     */
+    readonly accepted: boolean;
+    /**
+     * @brief 選ばれた定理ファイル名。未選択時はnull。
+     */
+    readonly selectedTheoremFile: string | null;
+    /**
+     * @brief 現在のモード。
+     */
+    readonly mode: AiWorkspaceMode;
+    /**
+     * @brief 有効候補が0件で定理適用アイコンが無効表示になった場合はtrue。
+     */
+    readonly theoremDetectDisabled: boolean;
+}
+
+/**
+ * @brief 統合ワークスペースキャプチャの結果を表す。
+ */
+export interface AiWorkspaceCaptureResult {
+    /**
+     * @brief 現在画面（curr、512x512）のPNG DataURL。
+     */
+    readonly currDataUrl: string;
+    /**
+     * @brief 目標画面（goal、512x512）のPNG DataURL。
+     */
+    readonly goalDataUrl: string;
+    /**
+     * @brief 現在のワークスペースモード。
+     */
+    readonly mode: AiWorkspaceMode;
+    /**
+     * @brief 定理適用アイコンが無効表示中ならtrue。
+     */
+    readonly theoremDetectDisabled: boolean;
+    /**
+     * @brief 定理対応付けステータス。非対応付け時はnull。
+     */
+    readonly matchingStatus: AiTheoremMatchingStatus | null;
+    /**
+     * @brief 現在の目標達成評価。
+     */
+    readonly goalEvaluation: TheoremGoalEvaluation | null;
+    /**
+     * @brief レイアウトと進行状況。
+     */
+    readonly render: AiWorkspaceRenderResult;
+    /**
+     * @brief 要求された場合に生成された距離場ターゲットマップ。
+     */
+    readonly targetMap: AiTargetMapResult | null;
+}
+
+/**
+ * @brief 単一操作実行関数の型を表す。
+ */
+export type ExecuteSingleOperationFn = (opJson: unknown) => Promise<{ readonly ok: boolean; readonly error: string | null }>;
+
+/**
+ * @brief メニュー選択が必要なツール名一覧。
+ */
+const MENU_REQUIRED_TOOLS = new Set<string>([
+    "LengthEqualityBuilder",
+    "AngleEqualityBuilder",
+    "AreaEqualityBuilder",
+    "PseudoEquationBuilder",
+]);
+
+/**
+ * @brief 点(px, py)が矩形内に含まれるか判定する。
+ * @param rect 矩形。
+ * @param px X座標。
+ * @param py Y座標。
+ * @return 矩形内ならtrue。
+ */
+function pointInRect(rect: AiRect, px: number, py: number): boolean {
+    return px >= rect.x && px <= rect.x + rect.width && py >= rect.y && py <= rect.y + rect.height;
+}
+
+/**
+ * @brief 数学座標系（Y上向き）のベクトルへ左右反転・上下反転・回転を適用する。
+ * @param v 変換対象ベクトル。
+ * @param angleDeg 画面系回転角（度）。
+ * @param flipH 左右反転フラグ。
+ * @param flipV 上下反転フラグ。
+ * @return 変換後の数学座標系ベクトル。
+ */
+function transformMathVector(v: Vec2, angleDeg: number, flipH: boolean, flipV: boolean): Vec2 {
+    const px = flipH ? -v.x : v.x;
+    const py = flipV ? v.y : -v.y;
+    const rad = (angleDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const sx = cos * px - sin * py;
+    const sy = sin * px + cos * py;
+    return new Vec2(sx, -sy);
+}
+
+/**
+ * @brief 2つの候補署名が同一候補（同じ定理・近傍矩形・同一反転）とみなせるか判定する。
+ * @param a 一方の署名。
+ * @param b 他方の署名。
+ * @return 同一候補とみなすならtrue。
+ */
+function signaturesMatch(a: CandidateSignature, b: CandidateSignature): boolean {
+    if (a.theoremFile !== b.theoremFile || a.flipH !== b.flipH || a.flipV !== b.flipV) {
+        return false;
+    }
+    const angleDiff = Math.abs((((a.angleDeg - b.angleDeg) % 360) + 540) % 360 - 180);
+    if (angleDiff > 20) {
+        return false;
+    }
+    if (Number.isFinite(a.cx) && Number.isFinite(a.cy) && Number.isFinite(b.cx) && Number.isFinite(b.cy)) {
+        return Math.hypot(a.cx - b.cx, a.cy - b.cy) < 0.75;
+    }
+    return true;
+}
+
+/**
+ * @brief 候補から識別署名を作成する。
+ * @param c 定理候補。
+ * @return 候補署名。
+ */
+function makeCandidateSignature(c: AiTheoremCandidate): CandidateSignature {
+    return {
+        theoremFile: c.theoremFile,
+        cx: c.obb?.cx ?? NaN,
+        cy: c.obb?.cy ?? NaN,
+        angleDeg: c.angleDeg ?? 0,
+        flipH: c.flipH ?? false,
+        flipV: c.flipV ?? false,
+    };
+}
+
+/**
+ * @brief 線分または直線と点(px, py)との最短ピクセル距離を返す。
+ * @param px 点X。
+ * @param py 点Y。
+ * @param x1 始点X。
+ * @param y1 始点Y。
+ * @param x2 終点X。
+ * @param y2 終点Y。
+ * @param infinite 無限直線として測る場合はtrue。
+ * @return 最短距離（px）。
+ */
+function pixelLineDistance(
+    px: number,
+    py: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    infinite: boolean
+): number {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const len2 = vx * vx + vy * vy;
+    if (len2 <= 1e-12) {
+        return Math.hypot(px - x1, py - y1);
+    }
+    let t = ((px - x1) * vx + (py - y1) * vy) / len2;
+    if (!infinite) {
+        if (t < 0) {
+            t = 0;
+        }
+        else if (t > 1) {
+            t = 1;
+        }
+    }
+    return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+}
+
+/**
+ * @brief 指定ビューポート上のピクセル座標から、定理対応付け対象（角・寸法記号・点・直線）の最近傍図形を検索する。
+ * @param env 検索対象の作図環境。
+ * @param vp 表示ビューポート。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @param requiredKind 期待する図形種別。未指定時は全4種から優先順検索する。
+ * @return 見つかった図形。該当なしならundefined。
+ */
+function findHitMatchableShape(
+    env: Env,
+    vp: AiRectViewport,
+    px: number,
+    py: number,
+    requiredKind?: "angle" | "length" | "point" | "line"
+): Angle | LengthSymbol | Point | AbstractLine | undefined {
+    if (env.view === undefined) {
+        return undefined;
+    }
+    const visibleShapes = env.view.allRealShapes().filter(
+        /**
+         * @brief 表示中図形のみ残す。
+         * @param s 図形。
+         * @return 表示中ならtrue。
+         */
+        s => s.visible);
+
+    let bestPoint: { shape: Point; dist: number } | undefined;
+    let bestAngle: { shape: Angle; dist: number } | undefined;
+
+    // 1. 点の検索（描画半径4.2pxに対し近傍10px）
+    if (requiredKind === undefined || requiredKind === "point") {
+        let bestDist = 10;
+        for (const s of visibleShapes) {
+            if (!(s instanceof Point)) {
+                continue;
+            }
+            const pPx = drawingToAiPixel(vp, s.position);
+            const d = Math.hypot(px - pPx.x, py - pPx.y);
+            if (d < bestDist) {
+                bestDist = d;
+                bestPoint = { shape: s, dist: d };
+            }
+        }
+    }
+
+    // 2. 角記号の検索
+    if (requiredKind === undefined || requiredKind === "angle") {
+        const baseR = Math.min(vp.width, vp.height) * 0.07;
+        let bestDist = 18;
+        for (const s of visibleShapes) {
+            if (!(s instanceof Angle)) {
+                continue;
+            }
+            const [start, end] = s.startEndAngle();
+            const twoPi = 2 * Math.PI;
+            const span = (((end - start) % twoPi) + twoPi) % twoPi;
+            const mid = start + span * 0.5;
+            const acuteScale = span < Math.PI / 3 ? Math.min(1.8, (Math.PI / 3) / Math.max(span, 0.25)) : 1.0;
+            const radiusPx = Math.min(Math.min(vp.width, vp.height) * 0.16, baseR * acuteScale);
+            const rDraw = (radiusPx * 0.85) / vp.scale;
+            const samplePos = s.intersection.position.add(new Vec2(Math.cos(mid) * rDraw, Math.sin(mid) * rDraw));
+            const samplePx = drawingToAiPixel(vp, samplePos);
+            const d = Math.hypot(px - samplePx.x, py - samplePx.y);
+            if (d < bestDist) {
+                bestDist = d;
+                bestAngle = { shape: s, dist: d };
+            }
+        }
+    }
+
+    if (bestPoint !== undefined && bestAngle !== undefined) {
+        return bestPoint.dist <= bestAngle.dist ? bestPoint.shape : bestAngle.shape;
+    }
+    if (bestPoint !== undefined) {
+        return bestPoint.shape;
+    }
+    if (bestAngle !== undefined) {
+        return bestAngle.shape;
+    }
+
+    // 3. 寸法記号の検索
+    if (requiredKind === undefined || requiredKind === "length") {
+        let bestSym: LengthSymbol | undefined;
+        let bestDist = 18;
+        for (const s of visibleShapes) {
+            if (!(s instanceof LengthSymbol)) {
+                continue;
+            }
+            const pA = drawingToAiPixel(vp, s.pointA.position);
+            const pB = drawingToAiPixel(vp, s.pointB.position);
+            const midX = (pA.x + pB.x) * 0.5;
+            const midY = (pA.y + pB.y) * 0.5;
+            const dMid = Math.hypot(px - midX, py - midY);
+            const dSeg = pixelLineDistance(px, py, pA.x, pA.y, pB.x, pB.y, false);
+            const d = Math.min(dMid, dSeg);
+            if (d < bestDist) {
+                bestDist = d;
+                bestSym = s;
+            }
+        }
+        if (bestSym !== undefined) {
+            return bestSym;
+        }
+    }
+
+    // 4. 直線・線分の検索
+    if (requiredKind === undefined || requiredKind === "line") {
+        let bestLine: AbstractLine | undefined;
+        let bestDist = 14;
+        for (const s of visibleShapes) {
+            if (!(s instanceof AbstractLine)) {
+                continue;
+            }
+            const pA = drawingToAiPixel(vp, s.pointA.position);
+            const pB = drawingToAiPixel(vp, s.pointA.position.add(s.e));
+            const isSegment = s.constructor.name === "LineByPoints" && (s as { lineKind?: number }).lineKind === 0;
+            let d: number;
+            if (isSegment) {
+                const segB = drawingToAiPixel(vp, (s as unknown as { pointB: Point }).pointB.position);
+                d = pixelLineDistance(px, py, pA.x, pA.y, segB.x, segB.y, false);
+            }
+            else {
+                d = pixelLineDistance(px, py, pA.x, pA.y, pB.x, pB.y, true);
+            }
+            if (d < bestDist) {
+                bestDist = d;
+                bestLine = s;
+            }
+        }
+        if (bestLine !== undefined) {
+            return bestLine;
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * @brief 既存の1:1重複を除いて対応ペアを登録する。
+ * @param list 登録先ペア配列。
+ * @param a 定理側要素。
+ * @param b 本図側要素。
+ */
+function upsertPair<T>(list: [T, T][], a: T, b: T): void {
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i][0] === a || list[i][1] === b) {
+            list.splice(i, 1);
+        }
+    }
+    list.push([a, b]);
+}
+
+/**
+ * @brief オフスクリーン一時環境を生成し、指定JSONを再生して仮定スナップショットと可視フィルタを構成する。
+ * @param parentEnv 定理適用コールバックを継承する親環境。
+ * @param jsonData 再生対象の作図JSON。
+ * @param limitSteps 再生ステップ数上限（未指定時は最後まで）。
+ * @param applyTheoremVisibility trueのとき、theoremStartIndex時点の図形＋主張IDのみ表示する。
+ * @return 生成したオフスクリーン環境・仮定スナップショット・破棄関数。
+ */
+async function buildOffscreenEnv(
+    parentEnv: Env,
+    jsonData: unknown,
+    limitSteps?: number,
+    applyTheoremVisibility = false
+): Promise<{
+    readonly tempEnv: Env;
+    readonly hypothesisSnapshot: TheoremHypothesisSnapshot | undefined;
+    readonly conclusionIds: string[];
+    readonly dispose: () => void;
+}> {
+    const data = jsonData as Record<string, unknown>;
+    const hasStart = typeof data.theoremStartIndex === "number";
+    const startIndex = hasStart ? (data.theoremStartIndex as number) : 0;
+    const conclusionIds: string[] = Array.isArray(data.theoremConclusionShapeIds)
+        ? data.theoremConclusionShapeIds.filter(
+            /**
+             * @brief 文字列IDのみ残す。
+             * @param id 検査対象。
+             * @return 文字列ならtrue。
+             */
+            (id: unknown): id is string => typeof id === "string")
+        : [];
+
+    const tempEnv = new Env();
+    tempEnv.applyTheoremOperation = parentEnv.applyTheoremOperation;
+    const host = document.createElement("div");
+    host.style.position = "fixed";
+    host.style.left = "-9999px";
+    host.style.top = "-9999px";
+    host.style.width = "960px";
+    host.style.height = "480px";
+
+    const tempPlane = new Plane(tempEnv);
+    tempPlane.editMode = false;
+    tempPlane.canvas_block.div.style.width = "100%";
+    tempPlane.canvas_block.div.style.height = "100%";
+    tempPlane.canvas_block.div.style.position = "relative";
+
+    const tempRoot = $grid({
+        rows: "100%",
+        columns: "100%",
+        children: [tempPlane.canvas_block],
+    });
+    tempRoot.div.style.width = "100%";
+    tempRoot.div.style.height = "100%";
+    host.append(tempRoot.div);
+    document.body.append(host);
+
+    await initPlane(tempEnv, tempPlane, tempRoot);
+    initRelations(tempEnv);
+
+    const ops = await loadOperationsJSON(tempEnv, data);
+    tempEnv.playback.View__isPlayBack = true;
+    tempEnv.setPlayMode(PlayMode.fastForward);
+    const pb = new PlayBack(tempEnv, tempEnv.view, ops);
+    tempEnv.playback.playBackOperations = pb;
+
+    let hypothesisSnapshot: TheoremHypothesisSnapshot | undefined;
+    let idx = 0;
+    while (!pb.done()) {
+        if (limitSteps !== undefined && idx >= limitSteps) {
+            break;
+        }
+        if (hasStart && idx === startIndex) {
+            hypothesisSnapshot = snapshotTheoremHypotheses(tempEnv);
+        }
+        await pb.stepSilent();
+        idx++;
+    }
+    if (hasStart && hypothesisSnapshot === undefined && limitSteps === undefined) {
+        hypothesisSnapshot = snapshotTheoremHypotheses(tempEnv);
+    }
+
+    tempEnv.playback.View__isPlayBack = false;
+    tempEnv.setPlayMode(PlayMode.stop);
+
+    if (applyTheoremVisibility && hasStart) {
+        const conclusionSet = new Set<string>(conclusionIds);
+        const visibleEntities = new Set<MathEntity>();
+        for (const shape of tempEnv.view.shapes) {
+            const createdAt = pb.shapeToIndex.get(shape);
+            if (createdAt !== undefined && createdAt <= startIndex) {
+                visibleEntities.add(shape);
+                const subShapes: MathEntity[] = [];
+                shape.getAllShapes(subShapes);
+                for (const sub of subShapes) {
+                    visibleEntities.add(sub);
+                }
+            }
+        }
+        for (const id of conclusionSet) {
+            const widget = tempEnv.idMap.get(id);
+            if (widget instanceof MathEntity) {
+                visibleEntities.add(widget);
+            }
+        }
+        for (const entity of tempEnv.view.allShapes()) {
+            if (visibleEntities.has(entity)) {
+                entity.visible = true;
+                entity.show();
+            }
+            else {
+                entity.visible = false;
+                entity.hide();
+            }
+        }
+    }
+
+    tempEnv.view.resetMode();
+    tempEnv.view.renderNow();
+
+    return {
+        tempEnv,
+        hypothesisSnapshot,
+        conclusionIds,
+        dispose: () => {
+            tempEnv.dispose();
+            host.remove();
+        },
+    };
+}
+
+/**
+ * @brief AI証明セッション全体の状態・クリックルーティング・定理候補キュー・自動定理適用を管理するクラス。
+ */
+export class AiProofSession {
+    /**
+     * @brief 現在のワークスペースモード。
+     */
+    private mode: AiWorkspaceMode = "normal";
+    /**
+     * @brief 理由選択待ちのツール名。
+     */
+    private pendingMenuToolName: string | undefined;
+    /**
+     * @brief 目標画面描画用のオフスクリーン環境。
+     */
+    private goalEnv: Env | undefined;
+    /**
+     * @brief 目標環境の破棄関数。
+     */
+    private disposeGoalEnv: (() => void) | undefined;
+    /**
+     * @brief 目標環境の主張図形ID一覧。
+     */
+    private goalConclusionShapeIds: string[] = [];
+    /**
+     * @brief 抽出済みの証明目標集合。
+     */
+    private goalSet: TheoremGoalSet | null = null;
+    /**
+     * @brief 進行中の定理対応付け状態。
+     */
+    private theoremMatching: ActiveTheoremMatching | undefined;
+    /**
+     * @brief 現盤面状態でキャンセル（却下）された定理候補一覧。
+     */
+    private rejectedCandidates: CandidateSignature[] = [];
+    /**
+     * @brief 適用済みの定理候補一覧。
+     */
+    private appliedCandidates: CandidateSignature[] = [];
+    /**
+     * @brief 有効候補が0件で定理適用アイコンが無効表示中かどうか。
+     */
+    private theoremDetectDisabled = false;
+    /**
+     * @brief 却下リストの有効基準となる盤面状態キー。
+     */
+    private lastBoardKey = "";
+
+    /**
+     * @brief AI証明セッションを初期化する。
+     * @param env メインの作図環境。
+     * @param executeSingleOp 単一操作JSONを実行するコールバック。
+     */
+    constructor(
+        /**
+         * @brief メインの作図環境。
+         */
+        private readonly env: Env,
+        /**
+         * @brief 単一操作JSONを実行するコールバック。
+         */
+        private readonly executeSingleOp: ExecuteSingleOperationFn
+    ) {
+        this.lastBoardKey = this.computeBoardKey();
+    }
+
+    /**
+     * @brief 現在の盤面状態キー（図形数と関係ログ数）を返す。
+     * @return 状態キー文字列。
+     */
+    private computeBoardKey(): string {
+        const view = this.env.view;
+        if (view === undefined) {
+            return "0:0";
+        }
+        return `${view.shapes.length}:${view.relationLogs.length}`;
+    }
+
+    /**
+     * @brief 盤面に新しい図形や関係が増えた場合、却下リストと定理適用無効表示をリセットする。
+     */
+    private syncBoardChange(): void {
+        const currentKey = this.computeBoardKey();
+        if (currentKey !== this.lastBoardKey) {
+            this.lastBoardKey = currentKey;
+            this.rejectedCandidates = [];
+            this.theoremDetectDisabled = false;
+        }
+    }
+
+    /**
+     * @brief 進行中の定理対応付け環境を破棄して解除する。
+     */
+    private clearTheoremMatching(): void {
+        if (this.theoremMatching !== undefined) {
+            this.theoremMatching.disposeTheoremEnv();
+            this.theoremMatching = undefined;
+        }
+    }
+
+    /**
+     * @brief セッションの全資源を解放し初期状態へ戻す。
+     */
+    reset(): void {
+        this.clearTheoremMatching();
+        if (this.disposeGoalEnv !== undefined) {
+            this.disposeGoalEnv();
+            this.disposeGoalEnv = undefined;
+            this.goalEnv = undefined;
+        }
+        this.goalConclusionShapeIds = [];
+        this.goalSet = null;
+        this.mode = "normal";
+        this.pendingMenuToolName = undefined;
+        this.rejectedCandidates = [];
+        this.appliedCandidates = [];
+        this.theoremDetectDisabled = false;
+        this.lastBoardKey = this.computeBoardKey();
+    }
+
+    /**
+     * @brief 定理JSONを読み込み、仮定作図（theoremStartIndexまで）＋目標画面（goalEnv）＋証明目標（goalSet）を初期化する。
+     * @param drawingJson 問題となる定理JSONオブジェクト。
+     * @return 初期化された目標集合と開始時点の評価。
+     */
+    async initProofSession(drawingJson: unknown): Promise<{
+        readonly goalSet: TheoremGoalSet;
+        readonly goalEvaluation: TheoremGoalEvaluation;
+        readonly theoremStartIndex: number;
+    }> {
+        this.reset();
+        const data = drawingJson as Record<string, unknown>;
+        const startIndex = typeof data.theoremStartIndex === "number" ? data.theoremStartIndex : 0;
+
+        // 1. 仮定状態と完了状態のオフスクリーン環境を構築して goalSet と goalEnv を作る。
+        const startHandle = await buildOffscreenEnv(this.env, data, startIndex, false);
+        const goalHandle = await buildOffscreenEnv(this.env, data, undefined, true);
+        try {
+            this.goalSet = extractTheoremGoals(startHandle.tempEnv, goalHandle.tempEnv, goalHandle.conclusionIds);
+        }
+        finally {
+            startHandle.dispose();
+        }
+        this.goalEnv = goalHandle.tempEnv;
+        this.disposeGoalEnv = goalHandle.dispose;
+        this.goalConclusionShapeIds = goalHandle.conclusionIds;
+
+        // 2. メイン環境を theoremStartIndex まで仮定作図する。
+        const view = this.env.view!;
+        view.clearCanvas();
+        const ops = await loadOperationsJSON(this.env, data);
+        this.env.playback.View__isPlayBack = true;
+        this.env.setPlayMode(PlayMode.fastForward);
+        const pb = new PlayBack(this.env, view, ops);
+        this.env.playback.playBackOperations = pb;
+        let idx = 0;
+        while (!pb.done() && idx < startIndex) {
+            await pb.stepSilent();
+            idx++;
+        }
+        this.env.playback.View__isPlayBack = false;
+        this.env.setPlayMode(PlayMode.stop);
+        this.env.playback.playBackOperations = undefined;
+        view.resetMode();
+        view.renderNow();
+
+        this.lastBoardKey = this.computeBoardKey();
+        const evalRes = evaluateTheoremGoals(this.env, this.goalSet);
+        return {
+            goalSet: this.goalSet,
+            goalEvaluation: evalRes,
+            theoremStartIndex: startIndex,
+        };
+    }
+
+    /**
+     * @brief 定理対応付け描画用の状態オブジェクトを構築する。
+     * @return 描画用状態。非対応付け時はundefined。
+     */
+    private buildMatchingRenderState(): AiTheoremMatchingRenderState | undefined {
+        const tm = this.theoremMatching;
+        if (tm === undefined) {
+            return undefined;
+        }
+        const pairedA: string[] = [];
+        const pairedB: string[] = [];
+        for (const [a, b] of tm.anglePairs) {
+            pairedA.push(a.id);
+            pairedB.push(b.id);
+        }
+        for (const [a, b] of tm.lengthSymbolPairs) {
+            pairedA.push(a.id);
+            pairedB.push(b.id);
+        }
+        for (const [a, b] of tm.pointPairs) {
+            pairedA.push(a.id);
+            pairedB.push(b.id);
+        }
+        for (const [a, b] of tm.linePairs) {
+            pairedA.push(a.id);
+            pairedB.push(b.id);
+        }
+        return {
+            theoremEnv: tm.theoremEnv,
+            theoremConclusionShapeIds: tm.conclusionShapeIds,
+            angleDeg: tm.angleDeg,
+            flipH: tm.flipH,
+            flipV: tm.flipV,
+            pendingTheoremShapeId: tm.pendingTheoremShape?.id,
+            pairedTheoremShapeIds: pairedA,
+            pairedDrawingShapeIds: pairedB,
+            detectedObb: tm.candidate.obb,
+            status: tm.status,
+        };
+    }
+
+    /**
+     * @brief 現在の512x512統合画面（curr/goal）とレイアウト、必要に応じターゲットマップを取得する。
+     * @param options ヒントおよびターゲットマップ生成オプション。
+     * @return 統合ワークスペースのキャプチャ結果。
+     */
+    captureWorkspace(options?: {
+        readonly hintTargets?: AiClickTarget[];
+        readonly hintOptions?: AiHintOptions;
+        readonly targetMapOptions?: AiTargetMapOptions;
+    }): AiWorkspaceCaptureResult {
+        this.syncBoardChange();
+        const render = renderAiWorkspace(this.env, {
+            mode: this.mode,
+            goalEnv: this.goalEnv,
+            goalConclusionShapeIds: this.goalConclusionShapeIds,
+            pendingMenuToolName: this.pendingMenuToolName,
+            theoremDetectDisabled: this.theoremDetectDisabled,
+            theoremMatching: this.buildMatchingRenderState(),
+            hintTargets: options?.hintTargets,
+            hintOptions: options?.hintOptions,
+        });
+        const targetMap = options?.hintTargets !== undefined
+            ? computeAiTargetHeatmap(options.hintTargets, options.targetMapOptions)
+            : null;
+        const goalEvaluation = this.goalSet !== null ? evaluateTheoremGoals(this.env, this.goalSet) : null;
+
+        return {
+            currDataUrl: render.currDataUrl,
+            goalDataUrl: render.goalDataUrl,
+            mode: this.mode,
+            theoremDetectDisabled: this.theoremDetectDisabled,
+            matchingStatus: this.theoremMatching?.status ?? null,
+            goalEvaluation,
+            render,
+            targetMap,
+        };
+    }
+
+    /**
+     * @brief 物体検出AIが出力した定理候補リストを受け取り、却下済み・適用済みを除外した最上位候補で定理対応付けモードへ入る。
+     * @param candidates スコア付きの定理候補一覧。
+     * @return 候補採択結果。
+     */
+    async submitTheoremCandidates(candidates: AiTheoremCandidate[]): Promise<AiSubmitCandidatesResult> {
+        this.syncBoardChange();
+        this.clearTheoremMatching();
+
+        const sorted = candidates.slice().sort(
+            /**
+             * @brief スコア降順に並べる。
+             * @param a 一方の候補。
+             * @param b 他方の候補。
+             * @return スコア差。
+             */
+            (a, b) => b.score - a.score);
+
+        let chosen: AiTheoremCandidate | undefined;
+        for (const cand of sorted) {
+            const sig = makeCandidateSignature(cand);
+            const isRejected = this.rejectedCandidates.some(
+                /**
+                 * @brief 却下リストと一致するか調べる。
+                 * @param r 却下済み署名。
+                 * @return 一致すればtrue。
+                 */
+                r => signaturesMatch(r, sig));
+            if (isRejected) {
+                continue;
+            }
+            const isApplied = this.appliedCandidates.some(
+                /**
+                 * @brief 適用済みリストと一致するか調べる。
+                 * @param a 適用済み署名。
+                 * @return 一致すればtrue。
+                 */
+                a => signaturesMatch(a, sig));
+            if (isApplied) {
+                continue;
+            }
+            chosen = cand;
+            break;
+        }
+
+        if (chosen === undefined) {
+            this.mode = "normal";
+            this.theoremDetectDisabled = true;
+            return {
+                accepted: false,
+                selectedTheoremFile: null,
+                mode: this.mode,
+                theoremDetectDisabled: true,
+            };
+        }
+
+        const theoremJson = chosen.theoremJson !== undefined
+            ? chosen.theoremJson
+            : JSON.parse(await readTextFile(`public/drawings/${chosen.theoremFile}`));
+
+        const handle = await buildOffscreenEnv(this.env, theoremJson, undefined, true);
+        this.theoremMatching = {
+            candidate: chosen,
+            theoremEnv: handle.tempEnv,
+            disposeTheoremEnv: handle.dispose,
+            hypothesisSnapshot: handle.hypothesisSnapshot,
+            conclusionShapeIds: handle.conclusionIds,
+            angleDeg: chosen.angleDeg ?? 0,
+            flipH: chosen.flipH ?? false,
+            flipV: chosen.flipV ?? false,
+            anglePairs: [],
+            lengthSymbolPairs: [],
+            pointPairs: [],
+            linePairs: [],
+            pendingTheoremShape: undefined,
+            status: "pending",
+        };
+        this.mode = "theorem_matching";
+        this.pendingMenuToolName = undefined;
+
+        return {
+            accepted: true,
+            selectedTheoremFile: chosen.theoremFile,
+            mode: this.mode,
+            theoremDetectDisabled: false,
+        };
+    }
+
+    /**
+     * @brief 現在の定理対応付けペアで結合グラフ探索と仮定成立チェックを実行し、一意確定＋仮定成立なら自動適用する。
+     * @return 自動適用・矛盾・仮定不成立・継続の判定結果。
+     */
+    private tryAutoMatchAndApply(): {
+        readonly outcome: "applied" | "hypothesis_failed" | "none" | "multiple";
+        readonly message: string | null;
+    } {
+        const tm = this.theoremMatching!;
+        const targetEnv = tm.theoremEnv;
+
+        const gaPointSet = new Set<Point>();
+        const gaLineSet = new Set<AbstractLine>();
+        const visiblePoints: Point[] = [];
+        const visibleLines: AbstractLine[] = [];
+        for (const entity of targetEnv.view.allRealShapes()) {
+            if (!entity.visible) {
+                continue;
+            }
+            if (entity instanceof Point) {
+                visiblePoints.push(entity);
+            }
+            else if (entity instanceof AbstractLine) {
+                visibleLines.push(entity);
+                gaLineSet.add(entity);
+            }
+            else if (entity instanceof Angle) {
+                gaPointSet.add(entity.intersection);
+                gaLineSet.add(entity.lineA);
+                gaLineSet.add(entity.lineB);
+            }
+            else if (entity instanceof LengthSymbol) {
+                gaPointSet.add(entity.pointA);
+                gaPointSet.add(entity.pointB);
+            }
+        }
+        // 2本以上の表示直線が交わる交点（次数 >= 2）は構造点としてGAに含める。
+        // 1本の直線を描くためだけに置かれた次数1の補助端点はGAから除外し、ParallelLine等への適用を可能にする。
+        const lineDegree = new Map<string, number>();
+        for (const line of visibleLines) {
+            for (const pt of getPointsFromLine(targetEnv, line)) {
+                lineDegree.set(pt.id, (lineDegree.get(pt.id) ?? 0) + 1);
+            }
+        }
+        for (const pt of visiblePoints) {
+            if ((lineDegree.get(pt.id) ?? 0) >= 2) {
+                gaPointSet.add(pt);
+            }
+        }
+        for (const [angleA] of tm.anglePairs) {
+            gaPointSet.add(angleA.intersection);
+            gaLineSet.add(angleA.lineA);
+            gaLineSet.add(angleA.lineB);
+        }
+        for (const [symA] of tm.lengthSymbolPairs) {
+            gaPointSet.add(symA.pointA);
+            gaPointSet.add(symA.pointB);
+        }
+        for (const [pointA] of tm.pointPairs) {
+            gaPointSet.add(pointA);
+        }
+        for (const [lineA] of tm.linePairs) {
+            gaLineSet.add(lineA);
+        }
+
+        const pointsB: Point[] = [];
+        const linesB: AbstractLine[] = [];
+        for (const shape of this.env.view.allRealShapes()) {
+            if (!shape.visible) {
+                continue;
+            }
+            if (shape instanceof Point) {
+                pointsB.push(shape);
+            }
+            else if (shape instanceof AbstractLine) {
+                linesB.push(shape);
+            }
+        }
+
+        /**
+         * @brief 指定点・直線からマッチング用グラフを構築する。
+         * @param graphEnv 対象環境。
+         * @param pts 点一覧。
+         * @param lns 直線一覧。
+         * @param mapVec 座標・方向変換関数。
+         * @return マッチング用グラフ。
+         */
+        const buildGraph = (
+            graphEnv: Env,
+            pts: Point[],
+            lns: AbstractLine[],
+            mapVec: (v: Vec2) => Vec2
+        ): MatchGraph => {
+            const ptSet = new Set<string>(pts.map(p => p.id));
+            return {
+                points: pts.map(p => ({ id: p.id, position: mapVec(p.position) })),
+                lines: lns.map(l => ({
+                    id: l.id,
+                    e: mapVec(l.e),
+                    pointIds: Array.from(getPointsFromLine(graphEnv, l))
+                        .filter(p => ptSet.has(p.id))
+                        .map(p => p.id),
+                })),
+            };
+        };
+
+        const mapVecA = (v: Vec2): Vec2 => transformMathVector(v, tm.angleDeg, tm.flipH, tm.flipV);
+        const mapVecB = (v: Vec2): Vec2 => v;
+
+        const toMatchAngle = (angle: Angle, mapVec: (v: Vec2) => Vec2): MatchAngle => ({
+            intersectionId: angle.intersection.id,
+            lineAId: angle.lineA.id,
+            directionA: angle.directionA,
+            eA: mapVec(angle.eA),
+            lineBId: angle.lineB.id,
+            directionB: angle.directionB,
+            eB: mapVec(angle.eB),
+        });
+
+        const toMatchLength = (sym: LengthSymbol): MatchLengthSymbol => ({
+            pointAId: sym.pointA.id,
+            pointBId: sym.pointB.id,
+        });
+
+        const result = matchTheoremShapes({
+            graphA: buildGraph(targetEnv, Array.from(gaPointSet), Array.from(gaLineSet), mapVecA),
+            graphB: buildGraph(this.env, pointsB, linesB, mapVecB),
+            anglePairs: tm.anglePairs.map(([a, b]): [MatchAngle, MatchAngle] => [
+                toMatchAngle(a, mapVecA),
+                toMatchAngle(b, mapVecB),
+            ]),
+            lengthSymbolPairs: tm.lengthSymbolPairs.map(([a, b]): [MatchLengthSymbol, MatchLengthSymbol] => [
+                toMatchLength(a),
+                toMatchLength(b),
+            ]),
+            pointPairs: tm.pointPairs.map(([a, b]): [string, string] => [a.id, b.id]),
+            linePairs: tm.linePairs.map(([a, b]): [string, string] => [a.id, b.id]),
+        });
+
+        if (result.status === "none") {
+            tm.status = "none";
+            return { outcome: "none", message: "結合グラフの対応に矛盾があります。" };
+        }
+        if (result.status === "multiple") {
+            tm.status = "multiple";
+            return { outcome: "multiple", message: null };
+        }
+
+        // status === "unique": 仮定成立チェックを実行する。
+        const solution: TheoremMatchSolution = result.solutions[0];
+        const verification = verifyTheoremHypotheses({
+            envA: targetEnv,
+            envB: this.env,
+            solution,
+            anglePairs: tm.anglePairs,
+            lengthSymbolPairs: tm.lengthSymbolPairs,
+            theoremConclusionShapeIds: tm.conclusionShapeIds,
+            hypothesisSnapshot: tm.hypothesisSnapshot,
+        });
+        if (!verification.satisfied) {
+            tm.status = "hypothesis_failed";
+            return {
+                outcome: "hypothesis_failed",
+                message: verification.failedReasons[0] ?? "定理の仮定条件が満たされていません。",
+            };
+        }
+
+        // 仮定成立確認通過 → 自動適用して通常モードへ復帰する。
+        const applied = applyTheorem({
+            theoremFile: tm.candidate.theoremFile,
+            envA: targetEnv,
+            envB: this.env,
+            solution,
+            anglePairs: tm.anglePairs,
+            lengthSymbolPairs: tm.lengthSymbolPairs,
+            theoremConclusionShapeIds: tm.conclusionShapeIds,
+        });
+        if (applied.appliedCount === 0) {
+            tm.status = "multiple";
+            return {
+                outcome: "multiple",
+                message: "主張図形の対応が一意に特定できなかったため追加の対応付けが必要です。",
+            };
+        }
+        const theoremOp = new TheoremApply(this.env, {
+            theoremFile: tm.candidate.theoremFile,
+            pointMap: Object.fromEntries(solution.pointMap),
+            lineMap: Object.fromEntries(solution.lineMap),
+            anglePairs: tm.anglePairs.map(pair => [pair[0].id, pair[1].id] as [string, string]),
+            lengthSymbolPairs: tm.lengthSymbolPairs.map(pair => [pair[0].id, pair[1].id] as [string, string]),
+        });
+        theoremOp.shapesLength = this.env.view.shapes.length;
+        theoremOp.relationLogsLength = this.env.view.relationLogs.length;
+        this.env.view.addOperation(theoremOp);
+
+        this.appliedCandidates.push(makeCandidateSignature(tm.candidate));
+        this.clearTheoremMatching();
+        this.mode = "normal";
+        this.syncBoardChange();
+
+        return {
+            outcome: "applied",
+            message: `定理を自動適用しました（拘束 ${applied.appliedCount}件）。`,
+        };
+    }
+
+    /**
+     * @brief 512x512統合画面上の正規化クリック座標(u, v)を受け取り、領域に応じて適切な操作へルーティング実行する。
+     * @param u 正規化X座標（0〜1）。
+     * @param v 正規化Y座標（0〜1）。
+     * @return クリック実行結果。
+     */
+    async executeAiClick(u: number, v: number): Promise<AiClickExecutionResult> {
+        this.syncBoardChange();
+        const px = Math.max(0, Math.min(AI_FRAME_SIZE, u * AI_FRAME_SIZE));
+        const py = Math.max(0, Math.min(AI_FRAME_SIZE, v * AI_FRAME_SIZE));
+
+        const captured = this.captureWorkspace();
+        const layout = captured.render.layout;
+
+        const evalGoals = (): TheoremGoalEvaluation | null => {
+            return this.goalSet !== null ? evaluateTheoremGoals(this.env, this.goalSet) : null;
+        };
+
+        // 1. 上部ツールアイコン領域（y < 64）
+        if (py < AI_TOOLBAR_HEIGHT) {
+            for (const btn of layout.toolButtons) {
+                if (!pointInRect(btn.rect, px, py)) {
+                    continue;
+                }
+                if (btn.name === "TheoremApply") {
+                    if (this.theoremDetectDisabled) {
+                        return {
+                            ok: false,
+                            actionKind: "theorem_detect_disabled",
+                            mode: this.mode,
+                            theoremApplied: false,
+                            requestTheoremDetect: false,
+                            goalEvaluation: evalGoals(),
+                            message: "現在の盤面では適用可能な未試行定理候補がありません。",
+                        };
+                    }
+                    return {
+                        ok: true,
+                        actionKind: "enter_theorem_detect",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: true,
+                        goalEvaluation: evalGoals(),
+                        message: null,
+                    };
+                }
+
+                // 定理対応付け中に別ツールを選んだ場合は対応付けを中断する。
+                if (this.mode === "theorem_matching") {
+                    this.clearTheoremMatching();
+                }
+
+                if (MENU_REQUIRED_TOOLS.has(btn.name)) {
+                    const execRes = await this.executeSingleOp({ op: "tool", name: btn.name });
+                    if (!execRes.ok) {
+                        return {
+                            ok: false,
+                            actionKind: "miss",
+                            mode: this.mode,
+                            theoremApplied: false,
+                            requestTheoremDetect: false,
+                            goalEvaluation: evalGoals(),
+                            message: execRes.error,
+                        };
+                    }
+                    this.mode = "enum_select";
+                    this.pendingMenuToolName = btn.name;
+                    return {
+                        ok: true,
+                        actionKind: "enter_enum_select",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: null,
+                    };
+                }
+
+                this.mode = "normal";
+                this.pendingMenuToolName = undefined;
+                const execRes = await this.executeSingleOp({ op: "tool", name: btn.name });
+                this.syncBoardChange();
+                return {
+                    ok: execRes.ok,
+                    actionKind: execRes.ok ? "tool_select" : "miss",
+                    mode: this.mode,
+                    theoremApplied: false,
+                    requestTheoremDetect: false,
+                    goalEvaluation: evalGoals(),
+                    message: execRes.error,
+                };
+            }
+            return {
+                ok: false,
+                actionKind: "miss",
+                mode: this.mode,
+                theoremApplied: false,
+                requestTheoremDetect: false,
+                goalEvaluation: evalGoals(),
+                message: "ツールボタン外をクリックしました。",
+            };
+        }
+
+        // 2. 理由選択モード（enum_select）
+        if (this.mode === "enum_select") {
+            for (const item of layout.enumItems) {
+                if (pointInRect(item.rect, px, py)) {
+                    const execRes = await this.executeSingleOp({ op: "enum", value: item.value });
+                    this.mode = "normal";
+                    this.pendingMenuToolName = undefined;
+                    this.syncBoardChange();
+                    return {
+                        ok: execRes.ok,
+                        actionKind: execRes.ok ? "enum_select" : "miss",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: execRes.error,
+                    };
+                }
+            }
+            return {
+                ok: false,
+                actionKind: "miss",
+                mode: this.mode,
+                theoremApplied: false,
+                requestTheoremDetect: false,
+                goalEvaluation: evalGoals(),
+                message: "理由アイコン外をクリックしました。",
+            };
+        }
+
+        // 3. 定理対応付けモード（theorem_matching）
+        if (this.mode === "theorem_matching" && this.theoremMatching !== undefined) {
+            // 3a. キャンセルボタン
+            if (pointInRect(AI_CANCEL_BUTTON_RECT, px, py)) {
+                this.rejectedCandidates.push(makeCandidateSignature(this.theoremMatching.candidate));
+                this.clearTheoremMatching();
+                this.mode = "normal";
+                return {
+                    ok: true,
+                    actionKind: "theorem_cancelled",
+                    mode: this.mode,
+                    theoremApplied: false,
+                    requestTheoremDetect: false,
+                    goalEvaluation: evalGoals(),
+                    message: "定理適用をキャンセルし却下リストへ登録しました。",
+                };
+            }
+
+            const tm = this.theoremMatching;
+
+            // 3b. 左領域（定理プレビュー側）のクリック
+            if (layout.theoremViewport !== null && px < 256 && py >= layout.theoremViewport.y && py <= layout.theoremViewport.y + layout.theoremViewport.height) {
+                const hit = findHitMatchableShape(tm.theoremEnv, layout.theoremViewport, px, py);
+                if (hit !== undefined) {
+                    tm.pendingTheoremShape = hit;
+                    return {
+                        ok: true,
+                        actionKind: "theorem_select_source",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: null,
+                    };
+                }
+                return {
+                    ok: false,
+                    actionKind: "miss",
+                    mode: this.mode,
+                    theoremApplied: false,
+                    requestTheoremDetect: false,
+                    goalEvaluation: evalGoals(),
+                    message: "定理側に該当図形が見つかりませんでした。",
+                };
+            }
+
+            // 3c. 右領域（本図側）のクリック
+            if (px >= 256 && py >= layout.mainViewport.y && py <= layout.mainViewport.y + layout.mainViewport.height) {
+                if (tm.pendingTheoremShape === undefined) {
+                    return {
+                        ok: false,
+                        actionKind: "miss",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: "先に定理側（左）の図形を選択してください。",
+                    };
+                }
+                const requiredKind: "angle" | "length" | "point" | "line" =
+                    tm.pendingTheoremShape instanceof Angle
+                        ? "angle"
+                        : (tm.pendingTheoremShape instanceof LengthSymbol
+                            ? "length"
+                            : (tm.pendingTheoremShape instanceof Point ? "point" : "line"));
+                const hitB = findHitMatchableShape(this.env, layout.mainViewport, px, py, requiredKind);
+                if (hitB === undefined) {
+                    return {
+                        ok: false,
+                        actionKind: "miss",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: "本図側に同種の図形が見つかりませんでした。",
+                    };
+                }
+
+                if (tm.pendingTheoremShape instanceof Angle && hitB instanceof Angle) {
+                    upsertPair(tm.anglePairs, tm.pendingTheoremShape, hitB);
+                }
+                else if (tm.pendingTheoremShape instanceof LengthSymbol && hitB instanceof LengthSymbol) {
+                    upsertPair(tm.lengthSymbolPairs, tm.pendingTheoremShape, hitB);
+                }
+                else if (tm.pendingTheoremShape instanceof Point && hitB instanceof Point) {
+                    upsertPair(tm.pointPairs, tm.pendingTheoremShape, hitB);
+                }
+                else if (tm.pendingTheoremShape instanceof AbstractLine && hitB instanceof AbstractLine) {
+                    upsertPair(tm.linePairs, tm.pendingTheoremShape, hitB);
+                }
+                tm.pendingTheoremShape = undefined;
+
+                const matchOutcome = this.tryAutoMatchAndApply();
+                if (matchOutcome.outcome === "applied") {
+                    return {
+                        ok: true,
+                        actionKind: "theorem_applied",
+                        mode: this.mode,
+                        theoremApplied: true,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: matchOutcome.message,
+                    };
+                }
+                if (matchOutcome.outcome === "hypothesis_failed") {
+                    return {
+                        ok: true,
+                        actionKind: "theorem_hypothesis_failed",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: matchOutcome.message,
+                    };
+                }
+                if (matchOutcome.outcome === "none") {
+                    return {
+                        ok: true,
+                        actionKind: "theorem_match_none",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: matchOutcome.message,
+                    };
+                }
+                return {
+                    ok: true,
+                    actionKind: "theorem_pair_added",
+                    mode: this.mode,
+                    theoremApplied: false,
+                    requestTheoremDetect: false,
+                    goalEvaluation: evalGoals(),
+                    message: null,
+                };
+            }
+
+            return {
+                ok: false,
+                actionKind: "miss",
+                mode: this.mode,
+                theoremApplied: false,
+                requestTheoremDetect: false,
+                goalEvaluation: evalGoals(),
+                message: "定理対応付け中の有効領域外をクリックしました。",
+            };
+        }
+
+        // 4. 通常モード（normal）のメインキャンバス領域
+        if (py >= layout.mainViewport.y && py <= layout.mainViewport.y + layout.mainViewport.height) {
+            // 4a. 疑似数式カードヒットチェック
+            for (const card of layout.pseudoEqCards) {
+                if (pointInRect(card.rect, px, py)) {
+                    const execRes = await this.executeSingleOp({ op: "click", x: 0, y: 0, shapeId: card.shapeId });
+                    this.syncBoardChange();
+                    return {
+                        ok: execRes.ok,
+                        actionKind: execRes.ok ? "canvas_click" : "miss",
+                        mode: this.mode,
+                        theoremApplied: false,
+                        requestTheoremDetect: false,
+                        goalEvaluation: evalGoals(),
+                        message: execRes.error,
+                    };
+                }
+            }
+
+            // 4b. キャンバス作図座標へのクリック
+            // AI画面上で鋭角拡大表示している角記号や寸法記号が見た目通りにヒットするよう、対象ツール時はAIビューポート基準でshapeIdを解決する。
+            const drawPos = aiPixelToDrawing(layout.mainViewport, px, py);
+            const activeTool = this.env.tool.Builder__toolName ?? "";
+            let resolvedShapeId: string | undefined;
+            if (activeTool === "AngleEqualityBuilder") {
+                resolvedShapeId = findHitMatchableShape(this.env, layout.mainViewport, px, py, "angle")?.id;
+            }
+            else if (activeTool === "LengthEqualityBuilder") {
+                resolvedShapeId = findHitMatchableShape(this.env, layout.mainViewport, px, py, "length")?.id;
+            }
+            else if (activeTool === "EqualityConstraintBuilder" || activeTool === "PseudoEquationBuilder") {
+                const hitAngle = findHitMatchableShape(this.env, layout.mainViewport, px, py, "angle");
+                const hitLen = findHitMatchableShape(this.env, layout.mainViewport, px, py, "length");
+                resolvedShapeId = hitAngle?.id ?? hitLen?.id;
+            }
+
+            const clickOp: Record<string, unknown> = {
+                op: "click",
+                x: Number(drawPos.x.toFixed(4)),
+                y: Number(drawPos.y.toFixed(4)),
+            };
+            if (resolvedShapeId !== undefined) {
+                clickOp.shapeId = resolvedShapeId;
+            }
+            const execRes = await this.executeSingleOp(clickOp);
+            this.syncBoardChange();
+            return {
+                ok: execRes.ok,
+                actionKind: execRes.ok ? "canvas_click" : "miss",
+                mode: this.mode,
+                theoremApplied: false,
+                requestTheoremDetect: false,
+                goalEvaluation: evalGoals(),
+                message: execRes.error,
+            };
+        }
+
+        return {
+            ok: false,
+            actionKind: "miss",
+            mode: this.mode,
+            theoremApplied: false,
+            requestTheoremDetect: false,
+            goalEvaluation: evalGoals(),
+            message: "ステータスバーの無効領域をクリックしました。",
+        };
+    }
+
+    /**
+     * @brief 教師データ生成用に、次の正解操作JSONからクリックターゲット・距離場ターゲットマップ・ヒント付きcurr/goal画像を計算する。
+     * @param opJson 次の正解操作（tool / enum / click / theorem / cancel）。
+     * @param options ヒント設定およびターゲットマップ設定。
+     * @return ターゲット配列・ターゲットマップ・curr/goal画像。
+     */
+    computeTargetForOperation(
+        opJson: unknown,
+        options?: {
+            readonly hintOptions?: AiHintOptions;
+            readonly targetMapOptions?: AiTargetMapOptions;
+        }
+    ): {
+        readonly targets: AiClickTarget[];
+        readonly targetMap: AiTargetMapResult;
+        readonly currDataUrl: string;
+        readonly goalDataUrl: string;
+        readonly mode: AiWorkspaceMode;
+    } {
+        const baseCapture = this.captureWorkspace();
+        const layout = baseCapture.render.layout;
+        const op = opJson as Record<string, unknown>;
+        const targets: AiClickTarget[] = [];
+
+        if (op !== null && typeof op === "object") {
+            const kind = op.op;
+            if (kind === "tool" && typeof op.name === "string") {
+                const btn = layout.toolButtons.find(b => b.name === op.name);
+                if (btn !== undefined) {
+                    targets.push({
+                        kind: "button",
+                        x: btn.rect.x,
+                        y: btn.rect.y,
+                        width: btn.rect.width,
+                        height: btn.rect.height,
+                    });
+                }
+            }
+            else if (kind === "theorem") {
+                const btn = layout.toolButtons.find(b => b.name === "TheoremApply");
+                if (btn !== undefined) {
+                    targets.push({
+                        kind: "button",
+                        x: btn.rect.x,
+                        y: btn.rect.y,
+                        width: btn.rect.width,
+                        height: btn.rect.height,
+                    });
+                }
+            }
+            else if (kind === "cancel" && layout.cancelButton !== null) {
+                targets.push({
+                    kind: "button",
+                    x: layout.cancelButton.x,
+                    y: layout.cancelButton.y,
+                    width: layout.cancelButton.width,
+                    height: layout.cancelButton.height,
+                });
+            }
+            else if (kind === "enum" && typeof op.value === "number") {
+                const item = layout.enumItems.find(it => it.value === op.value);
+                if (item !== undefined) {
+                    targets.push({
+                        kind: "button",
+                        x: item.rect.x,
+                        y: item.rect.y,
+                        width: item.rect.width,
+                        height: item.rect.height,
+                    });
+                }
+            }
+            else if (kind === "click" && typeof op.x === "number" && typeof op.y === "number") {
+                const clickPos = new Vec2(op.x, op.y);
+                const shapeId = typeof op.shapeId === "string" ? op.shapeId : undefined;
+                const entity = shapeId !== undefined ? this.env.idMap.get(shapeId) : undefined;
+                const shape = entity instanceof Shape ? entity : undefined;
+                const toolName = this.env.tool.Builder__toolName ?? "";
+                const shapeTargets = buildClickTargetsForShape(
+                    this.env,
+                    layout.mainViewport,
+                    shape,
+                    clickPos,
+                    toolName,
+                    layout.pseudoEqCards
+                );
+                targets.push(...shapeTargets);
+            }
+        }
+
+        const withHints = this.captureWorkspace({
+            hintTargets: targets,
+            hintOptions: options?.hintOptions,
+            targetMapOptions: options?.targetMapOptions,
+        });
+        return {
+            targets,
+            targetMap: withHints.targetMap ?? computeAiTargetHeatmap(targets, options?.targetMapOptions),
+            currDataUrl: withHints.currDataUrl,
+            goalDataUrl: withHints.goalDataUrl,
+            mode: withHints.mode,
+        };
+    }
+}

@@ -28,14 +28,26 @@ import {
     ToolFinish,
     ToolSelection,
     verifyTheoremHypotheses,
+    type AiClickTarget,
+    type AiHintOptions,
     type AiRenderOptions,
     type AiRenderResult,
+    type AiTargetMapOptions,
+    type AiTargetMapResult,
+    type AiWorkspaceMode,
     type TheoremGoalEvaluation,
     type TheoremGoalSet,
     type TheoremHypothesisSnapshot,
     type TheoremMatchSolution,
     type VerifyTheoremHypothesesResult
 } from "@plane";
+import {
+    AiProofSession,
+    type AiClickExecutionResult,
+    type AiSubmitCandidatesResult,
+    type AiTheoremCandidate,
+    type AiWorkspaceCaptureResult,
+} from "./ai_session";
 
 /**
  * @brief ツール一覧の1エントリを表す。
@@ -429,6 +441,58 @@ export interface SakuzuAutomationAPI {
      */
     verifyTheoremApply(params : VerifyTheoremApplyParams) : Promise<VerifyTheoremHypothesesResult>;
     /**
+     * @brief AI証明セッションを初期化し、仮定作図・目標画面(goal)・証明目標(goalSet)を準備する。
+     * @param drawingJson 問題となる定理JSONオブジェクト。
+     * @return 目標集合・開始時点評価・仮定境界インデックス。
+     */
+    initAiProofSession(drawingJson : unknown) : Promise<{
+        readonly goalSet : TheoremGoalSet;
+        readonly goalEvaluation : TheoremGoalEvaluation;
+        readonly theoremStartIndex : number;
+    }>;
+    /**
+     * @brief 512x512のAI専用統合画面(curr/goal)・レイアウト・進行状況・任意でターゲットマップを取得する。
+     * @param options ヒントおよびターゲットマップ生成オプション。
+     * @return 統合ワークスペースのキャプチャ結果。
+     */
+    captureAiWorkspace(options? : {
+        readonly hintTargets? : AiClickTarget[];
+        readonly hintOptions? : AiHintOptions;
+        readonly targetMapOptions? : AiTargetMapOptions;
+    }) : AiWorkspaceCaptureResult;
+    /**
+     * @brief 512x512統合画面上の正規化クリック座標(u, v)を領域判定して実行する。
+     * @param u 正規化X座標（0〜1）。
+     * @param v 正規化Y座標（0〜1）。
+     * @return クリック実行結果と最新の目標達成評価。
+     */
+    executeAiClick(u : number, v : number) : Promise<AiClickExecutionResult>;
+    /**
+     * @brief 定理適用モードAIの候補リストを投入し、却下・適用済みを除いた最上位候補で定理対応付けモードへ入る。
+     * @param candidates 定理候補配列。
+     * @return 候補採択結果。
+     */
+    submitTheoremCandidates(candidates : AiTheoremCandidate[]) : Promise<AiSubmitCandidatesResult>;
+    /**
+     * @brief 教師データ生成用に、次の正解操作JSONからターゲット・128x128距離場マップ・ヒント付きcurr/goal画像を計算する。
+     * @param opJson 次の正解操作JSON。
+     * @param options ヒントおよびターゲットマップ設定。
+     * @return ターゲット・ターゲットマップ・画像DataURL。
+     */
+    computeAiTargetMapForOp(
+        opJson : unknown,
+        options? : {
+            readonly hintOptions? : AiHintOptions;
+            readonly targetMapOptions? : AiTargetMapOptions;
+        }
+    ) : {
+        readonly targets : AiClickTarget[];
+        readonly targetMap : AiTargetMapResult;
+        readonly currDataUrl : string;
+        readonly goalDataUrl : string;
+        readonly mode : AiWorkspaceMode;
+    };
+    /**
      * @brief キャンバスとステップ実行状態を初期化する。
      */
     reset() : void;
@@ -448,6 +512,7 @@ export function installAutomationBridge(env : Env) : void {
     let playback : PlayBack | undefined;
     let stepCounter = 0;
     let pendingMenuToolOp : ToolSelection | undefined;
+    let aiSession : AiProofSession | undefined;
 
     const menuTools = new Set<string>([
         "AngleEqualityBuilder",
@@ -1221,11 +1286,42 @@ export function installAutomationBridge(env : Env) : void {
             }
         },
 
+        async initAiProofSession(drawingJson : unknown) {
+            return await aiSession!.initProofSession(drawingJson);
+        },
+
+        captureAiWorkspace(options? : {
+            readonly hintTargets? : AiClickTarget[];
+            readonly hintOptions? : AiHintOptions;
+            readonly targetMapOptions? : AiTargetMapOptions;
+        }) : AiWorkspaceCaptureResult {
+            return aiSession!.captureWorkspace(options);
+        },
+
+        async executeAiClick(u : number, v : number) : Promise<AiClickExecutionResult> {
+            return await aiSession!.executeAiClick(u, v);
+        },
+
+        async submitTheoremCandidates(candidates : AiTheoremCandidate[]) : Promise<AiSubmitCandidatesResult> {
+            return await aiSession!.submitTheoremCandidates(candidates);
+        },
+
+        computeAiTargetMapForOp(
+            opJson : unknown,
+            options? : {
+                readonly hintOptions? : AiHintOptions;
+                readonly targetMapOptions? : AiTargetMapOptions;
+            }
+        ) {
+            return aiSession!.computeTargetForOperation(opJson, options);
+        },
+
         reset() : void {
             const view = env.view!;
             playback = undefined;
             stepCounter = 0;
             pendingMenuToolOp = undefined;
+            aiSession?.reset();
             env.playback.View__isPlayBack = false;
             env.setPlayMode(PlayMode.stop);
             env.playback.playBackOperations = undefined;
@@ -1233,6 +1329,11 @@ export function installAutomationBridge(env : Env) : void {
             view.renderNow();
         },
     };
+
+    aiSession = new AiProofSession(env, async (opJson : unknown) => {
+        const res = await api.executeOperation(opJson);
+        return { ok : res.ok, error : res.error };
+    });
 
     window.__sakuzuAutomation = api;
 }

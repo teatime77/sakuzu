@@ -325,6 +325,47 @@ function findMappedAngle(
     if (narrowed.length === 1) {
         return narrowed[0];
     }
+
+    // 同じ頂点・同じ2直線を持つ既知の対応角（userAngleMap）から、対頂角・補角の相対向きを用いて絞り込む。
+    const usedAnglesB = new Set<Angle>(userAngleMap.values());
+    const unusedCandidates = (narrowed.length > 0 ? narrowed : candidates).filter(
+        /**
+         * @brief 他の定理角に未割り当ての候補のみ残す。
+         * @param b GB側の角度候補。
+         * @return 未割り当てならtrue。
+         */
+        b => !usedAnglesB.has(b));
+
+    for (const [refA, refB] of userAngleMap.entries()) {
+        if (refA.intersection.id !== angleA.intersection.id) {
+            continue;
+        }
+        const refSameLines = (refA.lineA.id === angleA.lineA.id && refA.lineB.id === angleA.lineB.id)
+            || (refA.lineA.id === angleA.lineB.id && refA.lineB.id === angleA.lineA.id);
+        if (!refSameLines) {
+            continue;
+        }
+        // 対頂角関係（両辺の向きがともに逆）なら、GB側でも両辺の半直線ベクトル内積がともに負の候補を選ぶ。
+        const isOppositeInA = (refA.eA.dot(angleA.eA) < -0.9 && refA.eB.dot(angleA.eB) < -0.9)
+            || (refA.eA.dot(angleA.eB) < -0.9 && refA.eB.dot(angleA.eA) < -0.9);
+        if (isOppositeInA) {
+            const oppCandidates = unusedCandidates.filter(
+                /**
+                 * @brief refBの対頂角に該当する候補かを判定する。
+                 * @param b GB側の角度候補。
+                 * @return 対頂角ならtrue。
+                 */
+                b => (refB.eA.dot(b.eA) < -0.9 && refB.eB.dot(b.eB) < -0.9)
+                    || (refB.eA.dot(b.eB) < -0.9 && refB.eB.dot(b.eA) < -0.9));
+            if (oppCandidates.length === 1) {
+                return oppCandidates[0];
+            }
+        }
+    }
+
+    if (unusedCandidates.length === 1) {
+        return unusedCandidates[0];
+    }
     return undefined;
 }
 
