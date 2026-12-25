@@ -3,23 +3,38 @@
  * @brief Playwright等から作図アプリを1ステップずつ自動実行し、学習データ（画像・操作ラベル）を取得するためのブリッジを提供する。
  */
 import { PlayMode, Vec2 } from "@i18n";
+import { $grid } from "@layout";
 import {
+    Angle,
     availableTools,
     ClickShape,
+    Env,
     EnumSelection,
+    evaluateTheoremGoals,
+    extractTheoremGoals,
+    initPlane,
+    initRelations,
+    LengthSymbol,
     loadOperationsJSON,
+    Plane,
     PlayBack,
     Point,
     PropertySetting,
     renderAiCanvasPngBase64,
     renderAiCanvasWithViewport,
+    snapshotTheoremHypotheses,
     Statement,
     TheoremApply,
     ToolFinish,
     ToolSelection,
+    verifyTheoremHypotheses,
     type AiRenderOptions,
     type AiRenderResult,
-    type Env
+    type TheoremGoalEvaluation,
+    type TheoremGoalSet,
+    type TheoremHypothesisSnapshot,
+    type TheoremMatchSolution,
+    type VerifyTheoremHypothesesResult
 } from "@plane";
 
 /**
@@ -243,6 +258,101 @@ export interface ExecuteOperationResult {
 }
 
 /**
+ * @brief 定理適用時の仮定検証APIへの入力を表す。
+ */
+export interface VerifyTheoremApplyParams {
+    /**
+     * @brief 定理側の操作履歴JSONオブジェクト。
+     */
+    readonly theoremJson : unknown;
+    /**
+     * @brief 点IDの1:1対応表（GA点ID -> GB点ID）。
+     */
+    readonly pointMap : Record<string, string>;
+    /**
+     * @brief 直線IDの1:1対応表（GA直線ID -> GB直線ID）。
+     */
+    readonly lineMap : Record<string, string>;
+    /**
+     * @brief 角度IDペア一覧（[GA角ID, GB角ID]）。
+     */
+    readonly anglePairs? : [string, string][];
+    /**
+     * @brief 寸法記号IDペア一覧（[GA寸法ID, GB寸法ID]）。
+     */
+    readonly lengthSymbolPairs? : [string, string][];
+}
+
+/**
+ * @brief デバッグ・データ整備用の関係サマリーを表す。
+ */
+export interface AutomationRelationsSummary {
+    /**
+     * @brief 等角同値類（角ID配列の配列）。
+     */
+    readonly equalAngles : string[][];
+    /**
+     * @brief 直角ID一覧。
+     */
+    readonly rightAngles : string[];
+    /**
+     * @brief 等長同値類（寸法記号ID配列の配列）。
+     */
+    readonly equalLengths : string[][];
+    /**
+     * @brief 平行・垂直グループ（[side0直線ID一覧, side1直線ID一覧]）。
+     */
+    readonly parallelPerpGroups : [string[], string[]][];
+    /**
+     * @brief 等積同値類（多角形ID配列の配列）。
+     */
+    readonly equalAreas : string[][];
+    /**
+     * @brief 比例式一覧。
+     */
+    readonly lengthRatios : {
+        readonly leftNum : string[];
+        readonly leftDen : string[];
+        readonly rightNum : string[];
+        readonly rightDen : string[];
+    }[];
+    /**
+     * @brief 角の和一覧。
+     */
+    readonly angleSums : {
+        readonly kind : string;
+        readonly terms : string[];
+        readonly total : string | null;
+    }[];
+    /**
+     * @brief 長さの和一覧。
+     */
+    readonly lengthSums : {
+        readonly terms : string[];
+        readonly total : string;
+    }[];
+    /**
+     * @brief 面積の和一覧。
+     */
+    readonly areaSums : {
+        readonly terms : string[];
+        readonly total : string;
+    }[];
+    /**
+     * @brief 合同三角形グループ（各三角形の3頂点ID配列）。
+     */
+    readonly congruentTriangles : string[][][];
+    /**
+     * @brief 相似三角形グループ（各三角形の3頂点ID配列）。
+     */
+    readonly similarTriangles : string[][][];
+    /**
+     * @brief 場合分け木が存在するか。
+     */
+    readonly hasCaseTree : boolean;
+}
+
+/**
  * @brief windowへ公開する自動実行APIの型を表す。
  */
 export interface SakuzuAutomationAPI {
@@ -295,6 +405,29 @@ export interface SakuzuAutomationAPI {
      * @return 現在の状態サマリー。
      */
     getStateSummary() : AutomationStateSummary;
+    /**
+     * @brief 現在の環境に登録された幾何関係の詳細サマリーを取得する。
+     * @return 幾何関係サマリー。
+     */
+    inspectRelationsSummary() : AutomationRelationsSummary;
+    /**
+     * @brief 定理JSONから仮定状態と完了状態の差分を用いて証明目標集合を抽出する。
+     * @param jsonData 定理の操作履歴JSONオブジェクト。
+     * @return 抽出された証明目標集合。
+     */
+    extractTheoremGoalsFromJson(jsonData : unknown) : Promise<TheoremGoalSet>;
+    /**
+     * @brief 現在の作図環境に対して証明目標集合の達成状況を評価する。
+     * @param goalSet 評価対象の証明目標集合。
+     * @return 達成状況と完了判定。
+     */
+    evaluateTheoremGoals(goalSet : TheoremGoalSet) : TheoremGoalEvaluation;
+    /**
+     * @brief 現在の作図環境に対して指定定理・対応解の仮定条件がすべて成立しているか検証する。
+     * @param params 定理JSONと1:1対応情報。
+     * @return 仮定成立チェックの結果。
+     */
+    verifyTheoremApply(params : VerifyTheoremApplyParams) : Promise<VerifyTheoremHypothesesResult>;
     /**
      * @brief キャンバスとステップ実行状態を初期化する。
      */
@@ -820,6 +953,272 @@ export function installAutomationBridge(env : Env) : void {
                 statementCount,
                 recentShapeTypes : recent,
             };
+        },
+
+        inspectRelationsSummary() : AutomationRelationsSummary {
+            const equalAngles : string[][] = [];
+            for(const [side0, side1] of env.relations.supplementaryAngles){
+                for(const eqSet of [side0, side1]){
+                    const ids = Array.from(eqSet).map(a => a.id);
+                    if(ids.length >= 2){
+                        equalAngles.push(ids);
+                    }
+                }
+            }
+            const rightAngles = Array.from(env.relations.rightAngles).map(a => a.id);
+            const equalLengths : string[][] = [];
+            for(const eqSet of env.relations.equalLengths){
+                const ids = Array.from(eqSet).map(s => s.id);
+                if(ids.length >= 2){
+                    equalLengths.push(ids);
+                }
+            }
+            const parallelPerpGroups : [string[], string[]][] = [];
+            for(const [side0, side1] of env.relations.perpendicularPairs){
+                parallelPerpGroups.push([
+                    Array.from(side0).map(l => l.id),
+                    Array.from(side1).map(l => l.id),
+                ]);
+            }
+            const equalAreas : string[][] = [];
+            for(const areaSet of env.relations.equalAreas){
+                const ids = Array.from(areaSet).map(p => p.id);
+                if(ids.length >= 2){
+                    equalAreas.push(ids);
+                }
+            }
+            const lengthRatios = Array.from(env.relations.proportionalLengths).map(r => ({
+                leftNum : r.leftNum.map(s => s.id),
+                leftDen : r.leftDen.map(s => s.id),
+                rightNum : r.rightNum.map(s => s.id),
+                rightDen : r.rightDen.map(s => s.id),
+            }));
+            const angleSums = Array.from(env.relations.angleSums).map(r => ({
+                kind : r.kind,
+                terms : r.terms.map(a => a.id),
+                total : r.total != undefined ? r.total.id : null,
+            }));
+            const lengthSums = Array.from(env.relations.lengthSums).map(r => ({
+                terms : r.terms.map(s => s.id),
+                total : r.total.id,
+            }));
+            const areaSums = Array.from(env.relations.areaSums).map(r => ({
+                terms : r.terms.map(p => p.id),
+                total : r.total.id,
+            }));
+            const congruentTriangles = Array.from(env.relations.congruentTriangles).map(group =>
+                Array.from(group).map(tri => tri.points.map(p => p.id)));
+            const similarTriangles = Array.from(env.relations.similarTriangles).map(group =>
+                Array.from(group).map(tri => tri.points.map(p => p.id)));
+
+            return {
+                equalAngles,
+                rightAngles,
+                equalLengths,
+                parallelPerpGroups,
+                equalAreas,
+                lengthRatios,
+                angleSums,
+                lengthSums,
+                areaSums,
+                congruentTriangles,
+                similarTriangles,
+                hasCaseTree : env.caseTree.root != undefined,
+            };
+        },
+
+        async extractTheoremGoalsFromJson(jsonData : unknown) : Promise<TheoremGoalSet> {
+            const data = jsonData as Record<string, unknown>;
+            const theoremStartIndex = typeof data.theoremStartIndex === "number"
+                ? data.theoremStartIndex
+                : 0;
+            const conclusionIds : string[] = Array.isArray(data.theoremConclusionShapeIds)
+                ? data.theoremConclusionShapeIds.filter(
+                    /**
+                     * @brief 文字列のIDのみを残す。
+                     * @param id 検査対象。
+                     * @return 文字列ならtrue。
+                     */
+                    (id : unknown) : id is string => typeof id === "string")
+                : [];
+
+            /**
+             * @brief オフスクリーン一時環境を生成して指定ステップ数まで再生する。
+             * @param limitSteps 再生する最大ステップ数。未指定時は最後まで再生する。
+             * @return 一時環境と破棄関数。
+             */
+            const buildReplayEnv = async (limitSteps? : number) : Promise<{ tempEnv : Env; dispose : () => void }> => {
+                const tempEnv = new Env();
+                tempEnv.applyTheoremOperation = env.applyTheoremOperation;
+                const host = document.createElement("div");
+                host.style.position = "fixed";
+                host.style.left = "-9999px";
+                host.style.top = "-9999px";
+                host.style.width = "960px";
+                host.style.height = "480px";
+
+                const tempPlane = new Plane(tempEnv);
+                tempPlane.editMode = false;
+                tempPlane.canvas_block.div.style.width = "100%";
+                tempPlane.canvas_block.div.style.height = "100%";
+                tempPlane.canvas_block.div.style.position = "relative";
+
+                const tempRoot = $grid({
+                    rows : "100%",
+                    columns : "100%",
+                    children : [tempPlane.canvas_block],
+                });
+                tempRoot.div.style.width = "100%";
+                tempRoot.div.style.height = "100%";
+                host.append(tempRoot.div);
+                document.body.append(host);
+
+                await initPlane(tempEnv, tempPlane, tempRoot);
+                initRelations(tempEnv);
+
+                const ops = await loadOperationsJSON(tempEnv, data);
+                tempEnv.playback.View__isPlayBack = true;
+                tempEnv.setPlayMode(PlayMode.fastForward);
+                const pb = new PlayBack(tempEnv, tempEnv.view, ops);
+                tempEnv.playback.playBackOperations = pb;
+                let idx = 0;
+                while(!pb.done()){
+                    if(limitSteps !== undefined && idx >= limitSteps){
+                        break;
+                    }
+                    await pb.stepSilent();
+                    idx++;
+                }
+                tempEnv.playback.View__isPlayBack = false;
+                tempEnv.setPlayMode(PlayMode.stop);
+                tempEnv.view.resetMode();
+                tempEnv.view.renderNow();
+
+                return {
+                    tempEnv,
+                    dispose : () => {
+                        tempEnv.dispose();
+                        host.remove();
+                    },
+                };
+            };
+
+            const startHandle = await buildReplayEnv(theoremStartIndex);
+            const endHandle = await buildReplayEnv();
+            try {
+                return extractTheoremGoals(startHandle.tempEnv, endHandle.tempEnv, conclusionIds);
+            }
+            finally {
+                startHandle.dispose();
+                endHandle.dispose();
+            }
+        },
+
+        evaluateTheoremGoals(goalSet : TheoremGoalSet) : TheoremGoalEvaluation {
+            return evaluateTheoremGoals(env, goalSet);
+        },
+
+        async verifyTheoremApply(params : VerifyTheoremApplyParams) : Promise<VerifyTheoremHypothesesResult> {
+            const data = params.theoremJson as Record<string, unknown>;
+            const hasStart = typeof data.theoremStartIndex === "number";
+            const startIndex = hasStart ? (data.theoremStartIndex as number) : 0;
+            const conclusionIds : string[] = Array.isArray(data.theoremConclusionShapeIds)
+                ? data.theoremConclusionShapeIds.filter(
+                    /**
+                     * @brief 文字列のIDのみを残す。
+                     * @param id 検査対象。
+                     * @return 文字列ならtrue。
+                     */
+                    (id : unknown) : id is string => typeof id === "string")
+                : [];
+
+            const tempEnv = new Env();
+            tempEnv.applyTheoremOperation = env.applyTheoremOperation;
+            const host = document.createElement("div");
+            host.style.position = "fixed";
+            host.style.left = "-9999px";
+            host.style.top = "-9999px";
+            host.style.width = "960px";
+            host.style.height = "480px";
+
+            try {
+                const tempPlane = new Plane(tempEnv);
+                tempPlane.editMode = false;
+                tempPlane.canvas_block.div.style.width = "100%";
+                tempPlane.canvas_block.div.style.height = "100%";
+                tempPlane.canvas_block.div.style.position = "relative";
+
+                const tempRoot = $grid({
+                    rows : "100%",
+                    columns : "100%",
+                    children : [tempPlane.canvas_block],
+                });
+                tempRoot.div.style.width = "100%";
+                tempRoot.div.style.height = "100%";
+                host.append(tempRoot.div);
+                document.body.append(host);
+
+                await initPlane(tempEnv, tempPlane, tempRoot);
+                initRelations(tempEnv);
+
+                const ops = await loadOperationsJSON(tempEnv, data);
+                tempEnv.playback.View__isPlayBack = true;
+                tempEnv.setPlayMode(PlayMode.fastForward);
+                const pb = new PlayBack(tempEnv, tempEnv.view, ops);
+                tempEnv.playback.playBackOperations = pb;
+
+                let hypothesisSnapshot : TheoremHypothesisSnapshot | undefined;
+                let stepIdx = 0;
+                while(!pb.done()){
+                    if(hasStart && stepIdx === startIndex){
+                        hypothesisSnapshot = snapshotTheoremHypotheses(tempEnv);
+                    }
+                    await pb.stepSilent();
+                    stepIdx++;
+                }
+                if(hasStart && hypothesisSnapshot === undefined){
+                    hypothesisSnapshot = snapshotTheoremHypotheses(tempEnv);
+                }
+                tempEnv.playback.View__isPlayBack = false;
+                tempEnv.setPlayMode(PlayMode.stop);
+                tempEnv.view.resetMode();
+                tempEnv.view.renderNow();
+
+                const solution : TheoremMatchSolution = {
+                    pointMap : new Map<string, string>(Object.entries(params.pointMap)),
+                    lineMap : new Map<string, string>(Object.entries(params.lineMap)),
+                };
+                const anglePairs : [Angle, Angle][] = [];
+                for(const [idA, idB] of params.anglePairs ?? []){
+                    const a = tempEnv.idMap.get(idA);
+                    const b = env.idMap.get(idB);
+                    if(a instanceof Angle && b instanceof Angle){
+                        anglePairs.push([a, b]);
+                    }
+                }
+                const lengthSymbolPairs : [LengthSymbol, LengthSymbol][] = [];
+                for(const [idA, idB] of params.lengthSymbolPairs ?? []){
+                    const a = tempEnv.idMap.get(idA);
+                    const b = env.idMap.get(idB);
+                    if(a instanceof LengthSymbol && b instanceof LengthSymbol){
+                        lengthSymbolPairs.push([a, b]);
+                    }
+                }
+
+                return verifyTheoremHypotheses({
+                    envA : tempEnv,
+                    envB : env,
+                    solution,
+                    anglePairs,
+                    lengthSymbolPairs,
+                    theoremConclusionShapeIds : conclusionIds,
+                    hypothesisSnapshot,
+                });
+            }
+            finally {
+                tempEnv.dispose();
+                host.remove();
+            }
         },
 
         reset() : void {

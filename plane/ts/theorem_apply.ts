@@ -9,8 +9,8 @@ import { Angle, LengthSymbol } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
 import type { Env } from "./env";
 import type { MathEntity } from "./json";
-import { addEqualAngles, addEqualAreas, addEqualLengths, addParallelLines, addPerpendicularPairs } from "./relations";
-import { AbstractLine, LineByPoints, Polygon, Shape } from "./shape";
+import { addEqualAngles, addEqualAreas, addEqualLengths, addParallelLines, addPerpendicularPairs, areEqualCircleArcs, getParallelLines, getPointsFromLine, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "./relations";
+import { AbstractLine, CircleArc, LineByPoints, Point, Polygon, Shape } from "./shape";
 import { Statement } from "./statement";
 import type { TheoremMatchSolution } from "./theorem_matching";
 
@@ -112,8 +112,96 @@ export interface ApplyTheoremResult {
 }
 
 /**
+ * @brief 定理の仮定時点で成立している幾何関係のスナップショットを表す。
+ */
+export interface TheoremHypothesisSnapshot {
+    /**
+     * @brief 仮定として成立している等角のAngle IDペア一覧。
+     */
+    readonly equalAnglePairs: [string, string][];
+    /**
+     * @brief 仮定として成立している直角のAngle ID一覧。
+     */
+    readonly rightAngleIds: string[];
+    /**
+     * @brief 仮定として成立している等長のLengthSymbol IDペア一覧。
+     */
+    readonly equalLengthPairs: [string, string][];
+    /**
+     * @brief 仮定として成立している平行なAbstractLine IDペア一覧。
+     */
+    readonly parallelLinePairs: [string, string][];
+    /**
+     * @brief 仮定として成立している垂直なAbstractLine IDペア一覧。
+     */
+    readonly perpendicularLinePairs: [string, string][];
+    /**
+     * @brief 仮定として成立している等積のPolygon IDペア一覧。
+     */
+    readonly equalAreaPairs: [string, string][];
+    /**
+     * @brief 仮定として成立している等半径なCircleArc IDペア一覧。
+     */
+    readonly equalCircleArcPairs: [string, string][];
+}
+
+/**
+ * @brief 定理適用前の仮定成立チェックへの入力を表す。
+ */
+export interface VerifyTheoremHypothesesInput {
+    /**
+     * @brief 定理側(GA)の作図環境。
+     */
+    readonly envA: Env;
+    /**
+     * @brief 適用先となる作図側(GB)の作図環境。
+     */
+    readonly envB: Env;
+    /**
+     * @brief 確定した点・直線の1:1対応解。
+     */
+    readonly solution: TheoremMatchSolution;
+    /**
+     * @brief 対応付けられた角度のペア。
+     */
+    readonly anglePairs: [Angle, Angle][];
+    /**
+     * @brief 対応付けられた寸法記号のペア。
+     */
+    readonly lengthSymbolPairs: [LengthSymbol, LengthSymbol][];
+    /**
+     * @brief 主張図形のGA側ID一覧。
+     */
+    readonly theoremConclusionShapeIds: string[];
+    /**
+     * @brief theoremStartIndex時点で取得した仮定関係スナップショット。省略時はenvAから推定する。
+     */
+    readonly hypothesisSnapshot?: TheoremHypothesisSnapshot;
+}
+
+/**
+ * @brief 定理適用前の仮定成立チェック結果を表す。
+ */
+export interface VerifyTheoremHypothesesResult {
+    /**
+     * @brief すべての仮定条件がGB側で成立していればtrue。
+     */
+    readonly satisfied: boolean;
+    /**
+     * @brief 検査した仮定関係の総数。
+     */
+    readonly checkedCount: number;
+    /**
+     * @brief 不成立だった仮定の理由一覧。
+     */
+    readonly failedReasons: string[];
+}
+
+/**
  * @brief GAの角度に対応するGB側の角度を、ユーザー対応表または頂点・2直線の対応から検索する。
  * @param angleA GA側の角度。
+ * @param envA GA側の作図環境。
+ * @param envB GB側の作図環境。
  * @param solution 点・直線の1:1対応解。
  * @param userAngleMap ユーザー指定の角度対応表。
  * @param anglesB GB側のすべての角度。
@@ -121,6 +209,8 @@ export interface ApplyTheoremResult {
  */
 function findMappedAngle(
     angleA: Angle,
+    envA: Env,
+    envB: Env,
     solution: TheoremMatchSolution,
     userAngleMap: Map<Angle, Angle>,
     anglesB: Angle[]
@@ -153,6 +243,87 @@ function findMappedAngle(
 
     if (candidates.length === 1) {
         return candidates[0];
+    }
+    if (candidates.length <= 1) {
+        return undefined;
+    }
+
+    /**
+     * @brief 直線上の対応済み点を用いて、指定半直線と同じ側にある対応点ID集合を返す。
+     * @param lineA GA側の直線。
+     * @param dirA GA側の半直線向き（1または-1）。
+     * @return GB側で同じ半直線側にある点ID配列。
+     */
+    const getMappedRayPointIds = (lineA: AbstractLine, dirA: number): string[] => {
+        const result: string[] = [];
+        const ptsA = getPointsFromLine(envA, lineA);
+        for (const pA of ptsA) {
+            if (pA.id === angleA.intersection.id) {
+                continue;
+            }
+            const delta = pA.position.sub(angleA.intersection.position);
+            const proj = delta.dot(lineA.e) * dirA;
+            if (proj > 1e-6) {
+                const pBId = solution.pointMap.get(pA.id);
+                if (pBId !== undefined) {
+                    result.push(pBId);
+                }
+            }
+        }
+        return result;
+    };
+
+    const rayAPointIds = getMappedRayPointIds(angleA.lineA, angleA.directionA);
+    const rayBPointIds = getMappedRayPointIds(angleA.lineB, angleA.directionB);
+
+    /**
+     * @brief GB側の半直線が指定の点ID群と矛盾しないか判定する。
+     * @param vertexB GB側の頂点。
+     * @param lineB GB側の直線。
+     * @param dirB GB側の半直線向き。
+     * @param expectedPointIds 期待される半直線上の点ID一覧。
+     * @return 矛盾がなければtrue。
+     */
+    const rayMatches = (
+        vertexB: Point,
+        lineB: AbstractLine,
+        dirB: number,
+        expectedPointIds: string[]
+    ): boolean => {
+        for (const pid of expectedPointIds) {
+            const ent = envB.idMap.get(pid);
+            if (!(ent instanceof Point)) {
+                continue;
+            }
+            const delta = ent.position.sub(vertexB.position);
+            const proj = delta.dot(lineB.e) * dirB;
+            if (proj <= 1e-6) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    const narrowed = candidates.filter(
+        /**
+         * @brief 半直線上の対応点の位置関係から候補を絞り込む。
+         * @param b GB側の角度候補。
+         * @return 半直線の向きが整合すればtrue。
+         */
+        b => {
+            if (b.lineA.id === lineAIdB && b.lineB.id === lineBIdB) {
+                return rayMatches(b.intersection, b.lineA, b.directionA, rayAPointIds)
+                    && rayMatches(b.intersection, b.lineB, b.directionB, rayBPointIds);
+            }
+            if (b.lineA.id === lineBIdB && b.lineB.id === lineAIdB) {
+                return rayMatches(b.intersection, b.lineB, b.directionB, rayAPointIds)
+                    && rayMatches(b.intersection, b.lineA, b.directionA, rayBPointIds);
+            }
+            return false;
+        });
+
+    if (narrowed.length === 1) {
+        return narrowed[0];
     }
     return undefined;
 }
@@ -237,6 +408,422 @@ function unorderedPairKey(id1: string, id2: string): string {
 }
 
 /**
+ * @brief 角度が指定環境内で直角として成立しているか判定する。
+ * @param env 判定対象の作図環境。
+ * @param angle 判定対象の角度。
+ * @return 直角であればtrue。
+ */
+function isRightAngleInEnv(env: Env, angle: Angle): boolean {
+    if (angle.isRightAngle() || env.relations.rightAngles.has(angle)) {
+        return true;
+    }
+    return isPerpendicular(env, angle.lineA, angle.lineB);
+}
+
+/**
+ * @brief GA側の円・円弧に対応するGB側の円・円弧を中心点と円周上点の対応から検索する。
+ * @param circleA GA側の円・円弧。
+ * @param solution 点・直線の1:1対応解。
+ * @param circlesB GB側のすべての円・円弧。
+ * @return 対応するGB側の円・円弧。見つからなければundefined。
+ */
+function findMappedCircleArc(
+    circleA: CircleArc,
+    solution: TheoremMatchSolution,
+    circlesB: CircleArc[]
+): CircleArc | undefined {
+    const centerBId = solution.pointMap.get(circleA.center.id);
+    if (centerBId === undefined) {
+        return undefined;
+    }
+    const candidates = circlesB.filter(
+        /**
+         * @brief 中心点IDが一致するか判定する。
+         * @param c GB側の円・円弧候補。
+         * @return 一致すればtrue。
+         */
+        c => c.center.id === centerBId);
+    if (candidates.length === 1) {
+        return candidates[0];
+    }
+    return undefined;
+}
+
+/**
+ * @brief 指定時点の作図環境から仮定として成立している幾何関係のスナップショットを作成する。
+ * @param envA 定理側の作図環境。
+ * @param excludeShapeIds 除外する主張図形IDの一覧。
+ * @param visibleOnly trueの場合は表示中の図形同士の関係のみを抽出する。
+ * @return 抽出された仮定関係スナップショット。
+ */
+export function snapshotTheoremHypotheses(
+    envA: Env,
+    excludeShapeIds?: Iterable<string>,
+    visibleOnly = false
+): TheoremHypothesisSnapshot {
+    const excluded = new Set<string>(excludeShapeIds ?? []);
+
+    /**
+     * @brief 図形が仮定関係の対象に含められるか判定する。
+     * @param s 判定対象の図形。
+     * @return 対象に含めるならtrue。
+     */
+    const isEligible = (s: Shape): boolean => {
+        if (visibleOnly && !s.visible) {
+            return false;
+        }
+        return !excluded.has(s.id);
+    };
+
+    const equalAnglePairs: [string, string][] = [];
+    const seenEqualAngles = new Set<string>();
+    for (const [side0, side1] of envA.relations.supplementaryAngles) {
+        for (const eqSet of [side0, side1]) {
+            const group = Array.from(eqSet);
+            for (let i = 0; i < group.length; i++) {
+                for (let j = i + 1; j < group.length; j++) {
+                    const a1 = group[i];
+                    const a2 = group[j];
+                    if (!isEligible(a1) || !isEligible(a2)) {
+                        continue;
+                    }
+                    const key = unorderedPairKey(a1.id, a2.id);
+                    if (seenEqualAngles.has(key)) {
+                        continue;
+                    }
+                    seenEqualAngles.add(key);
+                    equalAnglePairs.push([a1.id, a2.id]);
+                }
+            }
+        }
+    }
+
+    const rightAngleIds: string[] = [];
+    const seenRightAngles = new Set<string>();
+    for (const shape of envA.view.allRealShapes()) {
+        if (!(shape instanceof Angle)) {
+            continue;
+        }
+        if (!isEligible(shape)) {
+            continue;
+        }
+        if (shape.isRightAngle() || envA.relations.rightAngles.has(shape)) {
+            if (!seenRightAngles.has(shape.id)) {
+                seenRightAngles.add(shape.id);
+                rightAngleIds.push(shape.id);
+            }
+        }
+    }
+
+    const equalLengthPairs: [string, string][] = [];
+    const seenEqualLengths = new Set<string>();
+    for (const eqSet of envA.relations.equalLengths) {
+        const group = Array.from(eqSet);
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                const s1 = group[i];
+                const s2 = group[j];
+                if (!isEligible(s1) || !isEligible(s2)) {
+                    continue;
+                }
+                const key = unorderedPairKey(s1.id, s2.id);
+                if (seenEqualLengths.has(key)) {
+                    continue;
+                }
+                seenEqualLengths.add(key);
+                equalLengthPairs.push([s1.id, s2.id]);
+            }
+        }
+    }
+
+    const parallelLinePairs: [string, string][] = [];
+    const seenParallel = new Set<string>();
+    const perpendicularLinePairs: [string, string][] = [];
+    const seenPerp = new Set<string>();
+    for (const [side0, side1] of envA.relations.perpendicularPairs) {
+        for (const parSet of [side0, side1]) {
+            const group = Array.from(parSet);
+            for (let i = 0; i < group.length; i++) {
+                for (let j = i + 1; j < group.length; j++) {
+                    const l1 = group[i];
+                    const l2 = group[j];
+                    if (!isEligible(l1) || !isEligible(l2)) {
+                        continue;
+                    }
+                    const key = unorderedPairKey(l1.id, l2.id);
+                    if (seenParallel.has(key)) {
+                        continue;
+                    }
+                    seenParallel.add(key);
+                    parallelLinePairs.push([l1.id, l2.id]);
+                }
+            }
+        }
+        for (const l1 of side0) {
+            for (const l2 of side1) {
+                if (!isEligible(l1) || !isEligible(l2)) {
+                    continue;
+                }
+                const key = unorderedPairKey(l1.id, l2.id);
+                if (seenPerp.has(key)) {
+                    continue;
+                }
+                seenPerp.add(key);
+                perpendicularLinePairs.push([l1.id, l2.id]);
+            }
+        }
+    }
+
+    const equalAreaPairs: [string, string][] = [];
+    const seenEqualAreas = new Set<string>();
+    for (const areaSet of envA.relations.equalAreas) {
+        const group = Array.from(areaSet);
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                const p1 = group[i];
+                const p2 = group[j];
+                if (!isEligible(p1) || !isEligible(p2)) {
+                    continue;
+                }
+                const key = unorderedPairKey(p1.id, p2.id);
+                if (seenEqualAreas.has(key)) {
+                    continue;
+                }
+                seenEqualAreas.add(key);
+                equalAreaPairs.push([p1.id, p2.id]);
+            }
+        }
+    }
+
+    const equalCircleArcPairs: [string, string][] = [];
+    const seenCircleArcs = new Set<string>();
+    for (const circleSet of envA.relations.equalCircleArcs) {
+        const group = Array.from(circleSet);
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                const c1 = group[i];
+                const c2 = group[j];
+                if (!isEligible(c1) || !isEligible(c2)) {
+                    continue;
+                }
+                const key = unorderedPairKey(c1.id, c2.id);
+                if (seenCircleArcs.has(key)) {
+                    continue;
+                }
+                seenCircleArcs.add(key);
+                equalCircleArcPairs.push([c1.id, c2.id]);
+            }
+        }
+    }
+
+    return {
+        equalAnglePairs,
+        rightAngleIds,
+        equalLengthPairs,
+        parallelLinePairs,
+        perpendicularLinePairs,
+        equalAreaPairs,
+        equalCircleArcPairs,
+    };
+}
+
+/**
+ * @brief 確定した1:1対応に対して、定理の仮定条件（等角・直角・等長・平行・垂直・等積・等半径）がGB側で成立しているか検証する。
+ * @param input 検証に必要な環境・対応解・仮定スナップショット。
+ * @return 仮定成立チェックの結果。
+ */
+export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): VerifyTheoremHypothesesResult {
+    const { envA, envB, solution, anglePairs, lengthSymbolPairs, theoremConclusionShapeIds } = input;
+    const snapshot = input.hypothesisSnapshot ?? snapshotTheoremHypotheses(envA, theoremConclusionShapeIds, true);
+
+    const userAngleMap = new Map<Angle, Angle>(anglePairs);
+    const userLengthMap = new Map<LengthSymbol, LengthSymbol>(lengthSymbolPairs);
+
+    const shapesB = envB.view.allRealShapes();
+    const anglesB = shapesB.filter(
+        /**
+         * @brief Angleインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return Angleであればtrue。
+         */
+        (s): s is Angle => s instanceof Angle);
+    const symbolsB = shapesB.filter(
+        /**
+         * @brief LengthSymbolインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return LengthSymbolであればtrue。
+         */
+        (s): s is LengthSymbol => s instanceof LengthSymbol);
+    const polygonsB = shapesB.filter(
+        /**
+         * @brief Polygonインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return Polygonであればtrue。
+         */
+        (s): s is Polygon => s instanceof Polygon);
+    const circlesB = shapesB.filter(
+        /**
+         * @brief CircleArcインスタンスのみを残す。
+         * @param s 判定対象の図形。
+         * @return CircleArcであればtrue。
+         */
+        (s): s is CircleArc => s instanceof CircleArc);
+
+    const failedReasons: string[] = [];
+    let checkedCount = 0;
+
+    // 1. 等角仮定の検証。
+    for (const [idA1, idA2] of snapshot.equalAnglePairs) {
+        const a1 = envA.idMap.get(idA1);
+        const a2 = envA.idMap.get(idA2);
+        if (!(a1 instanceof Angle) || !(a2 instanceof Angle)) {
+            continue;
+        }
+        checkedCount++;
+        const b1 = findMappedAngle(a1, envA, envB, solution, userAngleMap, anglesB);
+        const b2 = findMappedAngle(a2, envA, envB, solution, userAngleMap, anglesB);
+        if (b1 === undefined || b2 === undefined) {
+            failedReasons.push(`等角仮定(${idA1}, ${idA2})に対応する角が作図側にありません。`);
+            continue;
+        }
+        const eq = isEqualAngle(envB, b1, b2) || (isRightAngleInEnv(envB, b1) && isRightAngleInEnv(envB, b2));
+        if (!eq) {
+            failedReasons.push(`等角仮定(${idA1}=${idA2})が作図側(${b1.id}, ${b2.id})で未成立です。`);
+        }
+    }
+
+    // 2. 直角仮定の検証。
+    for (const idA of snapshot.rightAngleIds) {
+        const a = envA.idMap.get(idA);
+        if (!(a instanceof Angle)) {
+            continue;
+        }
+        checkedCount++;
+        const b = findMappedAngle(a, envA, envB, solution, userAngleMap, anglesB);
+        if (b !== undefined) {
+            if (!isRightAngleInEnv(envB, b)) {
+                failedReasons.push(`直角仮定(${idA})が作図側(${b.id})で未成立です。`);
+            }
+            continue;
+        }
+        // 対応する角記号自体がない場合でも、対応する2直線が垂直であれば直角仮定の成立を認める。
+        const lineAIdB = solution.lineMap.get(a.lineA.id);
+        const lineBIdB = solution.lineMap.get(a.lineB.id);
+        const lineB1 = lineAIdB !== undefined ? envB.idMap.get(lineAIdB) : undefined;
+        const lineB2 = lineBIdB !== undefined ? envB.idMap.get(lineBIdB) : undefined;
+        if (!(lineB1 instanceof AbstractLine) || !(lineB2 instanceof AbstractLine) || !isPerpendicular(envB, lineB1, lineB2)) {
+            failedReasons.push(`直角仮定(${idA})が作図側で未成立です。`);
+        }
+    }
+
+    // 3. 等長仮定の検証。
+    for (const [idA1, idA2] of snapshot.equalLengthPairs) {
+        const s1 = envA.idMap.get(idA1);
+        const s2 = envA.idMap.get(idA2);
+        if (!(s1 instanceof LengthSymbol) || !(s2 instanceof LengthSymbol)) {
+            continue;
+        }
+        checkedCount++;
+        const t1 = findMappedLengthSymbol(s1, solution, userLengthMap, symbolsB);
+        const t2 = findMappedLengthSymbol(s2, solution, userLengthMap, symbolsB);
+        if (t1 === undefined || t2 === undefined) {
+            failedReasons.push(`等長仮定(${idA1}, ${idA2})に対応する寸法記号が作図側にありません。`);
+            continue;
+        }
+        if (!isEqualLength(envB, t1, t2)) {
+            failedReasons.push(`等長仮定(${idA1}=${idA2})が作図側(${t1.id}, ${t2.id})で未成立です。`);
+        }
+    }
+
+    // 4. 平行仮定の検証。
+    for (const [idA1, idA2] of snapshot.parallelLinePairs) {
+        const lA1 = envA.idMap.get(idA1);
+        const lA2 = envA.idMap.get(idA2);
+        if (!(lA1 instanceof AbstractLine) || !(lA2 instanceof AbstractLine)) {
+            continue;
+        }
+        checkedCount++;
+        const idB1 = solution.lineMap.get(lA1.id);
+        const idB2 = solution.lineMap.get(lA2.id);
+        const wB1 = idB1 !== undefined ? envB.idMap.get(idB1) : undefined;
+        const wB2 = idB2 !== undefined ? envB.idMap.get(idB2) : undefined;
+        if (!(wB1 instanceof AbstractLine) || !(wB2 instanceof AbstractLine)) {
+            failedReasons.push(`平行仮定(${idA1}//${idA2})に対応する直線が作図側にありません。`);
+            continue;
+        }
+        const parallelSet = getParallelLines(envB, wB1);
+        if (parallelSet === undefined || !parallelSet.has(wB2)) {
+            failedReasons.push(`平行仮定(${idA1}//${idA2})が作図側(${wB1.id}, ${wB2.id})で未成立です。`);
+        }
+    }
+
+    // 5. 垂直仮定の検証。
+    for (const [idA1, idA2] of snapshot.perpendicularLinePairs) {
+        const lA1 = envA.idMap.get(idA1);
+        const lA2 = envA.idMap.get(idA2);
+        if (!(lA1 instanceof AbstractLine) || !(lA2 instanceof AbstractLine)) {
+            continue;
+        }
+        checkedCount++;
+        const idB1 = solution.lineMap.get(lA1.id);
+        const idB2 = solution.lineMap.get(lA2.id);
+        const wB1 = idB1 !== undefined ? envB.idMap.get(idB1) : undefined;
+        const wB2 = idB2 !== undefined ? envB.idMap.get(idB2) : undefined;
+        if (!(wB1 instanceof AbstractLine) || !(wB2 instanceof AbstractLine)) {
+            failedReasons.push(`垂直仮定(${idA1}⊥${idA2})に対応する直線が作図側にありません。`);
+            continue;
+        }
+        if (!isPerpendicular(envB, wB1, wB2)) {
+            failedReasons.push(`垂直仮定(${idA1}⊥${idA2})が作図側(${wB1.id}, ${wB2.id})で未成立です。`);
+        }
+    }
+
+    // 6. 等積仮定の検証。
+    for (const [idA1, idA2] of snapshot.equalAreaPairs) {
+        const pA1 = envA.idMap.get(idA1);
+        const pA2 = envA.idMap.get(idA2);
+        if (!(pA1 instanceof Polygon) || !(pA2 instanceof Polygon)) {
+            continue;
+        }
+        checkedCount++;
+        const pB1 = findMappedPolygon(pA1, solution, polygonsB);
+        const pB2 = findMappedPolygon(pA2, solution, polygonsB);
+        if (pB1 === undefined || pB2 === undefined) {
+            failedReasons.push(`等積仮定(${idA1}, ${idA2})に対応する多角形が作図側にありません。`);
+            continue;
+        }
+        if (!isEqualArea(envB, pB1, pB2)) {
+            failedReasons.push(`等積仮定(${idA1}=${idA2})が作図側(${pB1.id}, ${pB2.id})で未成立です。`);
+        }
+    }
+
+    // 7. 等半径円・円弧仮定の検証。
+    for (const [idA1, idA2] of snapshot.equalCircleArcPairs) {
+        const cA1 = envA.idMap.get(idA1);
+        const cA2 = envA.idMap.get(idA2);
+        if (!(cA1 instanceof CircleArc) || !(cA2 instanceof CircleArc)) {
+            continue;
+        }
+        checkedCount++;
+        const cB1 = findMappedCircleArc(cA1, solution, circlesB);
+        const cB2 = findMappedCircleArc(cA2, solution, circlesB);
+        if (cB1 === undefined || cB2 === undefined) {
+            failedReasons.push(`等半径仮定(${idA1}, ${idA2})に対応する円・円弧が作図側にありません。`);
+            continue;
+        }
+        if (!areEqualCircleArcs(envB, cB1, cB2)) {
+            failedReasons.push(`等半径仮定(${idA1}=${idA2})が作図側(${cB1.id}, ${cB2.id})で未成立です。`);
+        }
+    }
+
+    return {
+        satisfied: failedReasons.length === 0,
+        checkedCount,
+        failedReasons,
+    };
+}
+
+/**
  * @brief 定理の主張に関わる拘束（等角・等長・平行・垂直）をGB側の対応図形へ付与し、座標を自動調整する。
  * @param input 定理適用に必要な環境・対応解・主張ID一覧。
  * @return 付与された拘束の件数。
@@ -292,8 +879,8 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                     if (filterByConclusion && !conclusionSet.has(a1.id) && !conclusionSet.has(a2.id)) {
                         continue;
                     }
-                    const b1 = findMappedAngle(a1, solution, userAngleMap, anglesB);
-                    const b2 = findMappedAngle(a2, solution, userAngleMap, anglesB);
+                    const b1 = findMappedAngle(a1, envA, envB, solution, userAngleMap, anglesB);
+                    const b2 = findMappedAngle(a2, envA, envB, solution, userAngleMap, anglesB);
                     if (b1 === undefined || b2 === undefined || b1 === b2) {
                         continue;
                     }

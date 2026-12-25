@@ -5,8 +5,8 @@
 import type { AbstractSpeech } from "@i18n";
 import { PlayMode, sleep, Vec2 } from "@i18n";
 import { $grid } from "@layout";
-import { AbstractLine, Angle, applyTheorem, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, TheoremApply } from "@plane";
-import type { MatchAngle, MatchGraph, MatchLengthSymbol, TheoremMatchSolution } from "@plane";
+import { AbstractLine, Angle, applyTheorem, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
+import type { MatchAngle, MatchGraph, MatchLengthSymbol, TheoremHypothesisSnapshot, TheoremMatchSolution } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
@@ -256,7 +256,7 @@ export class DrawingBrowser {
             });
         document.body.append(this.dialog);
         this.env.applyTheoremOperation = async (operation: TheoremApply, silent: boolean, speech?: AbstractSpeech): Promise<void> => {
-            await this.replayTheoremApply(operation, silent, speech);
+            await this.replayTheoremApply(operation, silent, speech, operation.env);
         };
     }
 
@@ -818,6 +818,10 @@ export class DrawingBrowser {
             await initPlane(targetEnv, previewPlane, previewRoot);
             initRelations(targetEnv);
 
+            const hasTheoremRange = typeof data.theoremStartIndex === "number";
+            const theoremStartIndex = hasTheoremRange ? (data.theoremStartIndex as number) : 0;
+            let hypothesisSnapshot: TheoremHypothesisSnapshot | undefined;
+
             await runPlayback(targetEnv,
                 /**
                  * @brief ポップアップ内のEnvへ操作履歴を読み込んで作図を復元する。
@@ -828,15 +832,39 @@ export class DrawingBrowser {
                     if (shouldStop()) {
                         return;
                     }
-                    for (const operation of operations) {
-                        targetEnv.view.addOperation(operation);
+                    if (hasTheoremRange) {
+                        targetEnv.playback.View__isPlayBack = true;
+                        targetEnv.setPlayMode(PlayMode.fastForward);
+                        const pb = new PlayBack(targetEnv, targetEnv.view, operations);
+                        targetEnv.playback.playBackOperations = pb;
+                        let stepIndex = 0;
+                        while (!pb.done()) {
+                            if (shouldStop()) {
+                                return;
+                            }
+                            if (stepIndex === theoremStartIndex) {
+                                hypothesisSnapshot = snapshotTheoremHypotheses(targetEnv);
+                            }
+                            await pb.stepSilent();
+                            stepIndex++;
+                        }
+                        if (hypothesisSnapshot === undefined) {
+                            hypothesisSnapshot = snapshotTheoremHypotheses(targetEnv);
+                        }
+                        targetEnv.playback.View__isPlayBack = false;
+                        targetEnv.setPlayMode(PlayMode.stop);
+                        targetEnv.view.resetMode();
+                        targetEnv.view.renderNow();
                     }
-                    targetEnv.playback.PlayBack__startIndex = NaN;
-                    await playBack(targetEnv, PlayMode.fastForward, true);
+                    else {
+                        for (const operation of operations) {
+                            targetEnv.view.addOperation(operation);
+                        }
+                        targetEnv.playback.PlayBack__startIndex = NaN;
+                        await playBack(targetEnv, PlayMode.fastForward, true);
+                    }
                 });
             if (!targetEnv.disposed) {
-                const hasTheoremRange = typeof data.theoremStartIndex === "number";
-                const theoremStartIndex = hasTheoremRange ? (data.theoremStartIndex as number) : 0;
                 const theoremConclusionShapeIds: string[] = Array.isArray(data.theoremConclusionShapeIds)
                     ? data.theoremConclusionShapeIds.filter(
                         /**
@@ -1259,13 +1287,33 @@ export class DrawingBrowser {
                         };
 
                         if (result.status === "unique") {
-                            matchedSolution = result.solutions[0];
-                            applyButton.disabled = false;
-                            highlightPairs(result.commonPointPairs, ShapeMode.target);
-                            highlightPairs(result.commonLinePairs, ShapeMode.target);
-                            targetEnv.view.dirty = true;
-                            this.env.view.dirty = true;
-                            updateMatchStatus(`1:1対応が確定しました（点 ${result.commonPointPairs.length}組, 直線 ${result.commonLinePairs.length}組）。`);
+                            const candidateSolution = result.solutions[0];
+                            const verification = verifyTheoremHypotheses({
+                                envA: targetEnv,
+                                envB: this.env,
+                                solution: candidateSolution,
+                                anglePairs,
+                                lengthSymbolPairs,
+                                theoremConclusionShapeIds,
+                                hypothesisSnapshot,
+                            });
+                            if (!verification.satisfied) {
+                                invalidateMatch();
+                                highlightPairs(result.commonPointPairs, ShapeMode.depend);
+                                highlightPairs(result.commonLinePairs, ShapeMode.depend);
+                                targetEnv.view.dirty = true;
+                                this.env.view.dirty = true;
+                                updateMatchStatus(`1:1対応は確定しましたが、定理の仮定条件が満たされていません（${verification.failedReasons[0]}）。`);
+                            }
+                            else {
+                                matchedSolution = candidateSolution;
+                                applyButton.disabled = false;
+                                highlightPairs(result.commonPointPairs, ShapeMode.target);
+                                highlightPairs(result.commonLinePairs, ShapeMode.target);
+                                targetEnv.view.dirty = true;
+                                this.env.view.dirty = true;
+                                updateMatchStatus(`1:1対応が確定しました（点 ${result.commonPointPairs.length}組, 直線 ${result.commonLinePairs.length}組, 仮定検証 ${verification.checkedCount}件通過）。`);
+                            }
                         }
                         else if (result.status === "multiple") {
                             invalidateMatch();
@@ -1292,6 +1340,20 @@ export class DrawingBrowser {
                         }
                         applyButton.disabled = true;
                         try {
+                            const verification = verifyTheoremHypotheses({
+                                envA: targetEnv,
+                                envB: this.env,
+                                solution: matchedSolution,
+                                anglePairs,
+                                lengthSymbolPairs,
+                                theoremConclusionShapeIds,
+                                hypothesisSnapshot,
+                            });
+                            if (!verification.satisfied) {
+                                applyButton.disabled = false;
+                                updateMatchStatus(`定理の仮定条件が満たされていません（${verification.failedReasons[0]}）。`);
+                                return;
+                            }
                             const applied = applyTheorem({
                                 theoremFile: fileName,
                                 envA: targetEnv,

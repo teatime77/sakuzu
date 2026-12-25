@@ -123,6 +123,17 @@ def build_result_markdown(meta: dict[str, Any]) -> str:
             f"関係 {state.get('relationCount', 0)} 件 / "
             f"推論・証明要素 {state.get('statementCount', 0)} 件"
         )
+    goal_check = meta.get("goal_check")
+    if isinstance(goal_check, dict):
+        kinds_str = ", ".join(goal_check.get("goal_kinds", [])) or "-"
+        status_str = "成立" if goal_check.get("completed") else "未成立"
+        start_sat = goal_check.get("start_satisfied")
+        total_cnt = goal_check.get("total_count", 0)
+        final_sat = goal_check.get("final_satisfied", 0)
+        start_suffix = f" [仮定時点: {start_sat}/{total_cnt}]" if start_sat is not None else ""
+        lines.append(
+            f"- **主張成立チェック**: {status_str} ({final_sat}/{total_cnt}: {kinds_str}){start_suffix}"
+        )
     if meta.get("error_file"):
         lines.append(f"- **エラー解析ファイル**: [{meta['error_file']}]({meta['error_file']})")
     lines.append("")
@@ -263,15 +274,20 @@ def build_summary_markdown(summary: dict[str, Any]) -> str:
         f"- **対象件数**: {counts['total']} 件（成功: {counts['ok']} / 警告: {counts['warning']} / エラー: {counts['error']}）",
         f"- **総所要時間**: {summary['total_duration_sec']:.3f} 秒",
         "",
-        "| 定理 | ステータス | ステップ数 | 警告 | エラー | レポート |",
-        "|---|---|---:|---:|---:|---|",
+        "| 定理 | ステータス | 主張成立 | ステップ数 | 警告 | エラー | レポート |",
+        "|---|---|---|---:|---:|---:|---|",
     ]
     for item in summary["theorems"]:
         report_link = f"[result.md]({item['result_md']})"
         if item.get("error_md"):
             report_link += f" / [error.md]({item['error_md']})"
+        gc = item.get("goal_check")
+        if isinstance(gc, dict):
+            gc_str = f"{'OK' if gc.get('completed') else 'NG'} ({gc.get('final_satisfied', 0)}/{gc.get('total_count', 0)})"
+        else:
+            gc_str = "-"
         lines.append(
-            f"| `{item['relative_path']}` | `{item['status']}` | {item['step_count']} | "
+            f"| `{item['relative_path']}` | `{item['status']}` | {gc_str} | {item['step_count']} | "
             f"{item['warning_count']} | {item['error_count']} | {report_link} |"
         )
     lines.append("")
@@ -374,15 +390,25 @@ def process_drawing(
     shutil.copy2(json_path, theorem_dir / "drawing.json")
 
     drawing_data = json.loads(json_path.read_text(encoding="utf-8"))
+    theorem_start_index: int | None = (
+        int(drawing_data["theoremStartIndex"])
+        if isinstance(drawing_data.get("theoremStartIndex"), int)
+        else None
+    )
     steps: list[dict[str, Any]] = []
     total_operations = 0
     canvas_info: dict[str, Any] = {}
     final_image_rel: str | None = None
     final_state: dict[str, Any] | None = None
+    goal_check: dict[str, Any] | None = None
     python_exception: str | None = None
     error_image_rel: str | None = None
 
     try:
+        goal_set = page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.extractTheoremGoalsFromJson(data)",
+            drawing_data,
+        )
         load_info = page.evaluate(
             "async (data) => await window.__sakuzuAutomation.loadDrawing(data)",
             drawing_data,
@@ -392,9 +418,15 @@ def process_drawing(
 
         step_idx = 0
         prev_hash: str | None = None
+        goal_eval_start: dict[str, Any] | None = None
 
         while True:
             diag.current_step = step_idx
+            if theorem_start_index is not None and step_idx == theorem_start_index and goal_eval_start is None:
+                goal_eval_start = page.evaluate(
+                    "(gs) => window.__sakuzuAutomation.evaluateTheoremGoals(gs)",
+                    goal_set,
+                )
             image_rel = f"images/step_{step_idx:04d}.png"
             data_url, ai_viewport = capture_canvas_with_viewport(page, ai_view, ai_size, ai_labels)
             img_hash = save_png_with_hash(data_url, theorem_dir / image_rel)
@@ -471,6 +503,32 @@ def process_drawing(
                 page.wait_for_timeout(step_delay_ms)
 
         final_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+        goal_eval_final = page.evaluate(
+            "(gs) => window.__sakuzuAutomation.evaluateTheoremGoals(gs)",
+            goal_set,
+        )
+        goal_kinds = sorted({str(g.get("kind", "")) for g in goal_set.get("goals", []) if g.get("kind")})
+        goal_check = {
+            "completed": bool(goal_eval_final.get("completed", False)),
+            "total_count": int(goal_eval_final.get("totalCount", 0)),
+            "start_satisfied": (
+                int(goal_eval_start.get("satisfiedCount", 0))
+                if isinstance(goal_eval_start, dict)
+                else None
+            ),
+            "final_satisfied": int(goal_eval_final.get("satisfiedCount", 0)),
+            "goal_kinds": goal_kinds,
+            "conclusion_shape_ids": list(goal_set.get("conclusionShapeIds", [])),
+        }
+        if goal_check["total_count"] == 0:
+            diag.warnings.append("主張成立チェック: 証明目標（theoremConclusionShapeIdsに対応する関係）が抽出できませんでした。")
+        elif isinstance(goal_eval_start, dict) and bool(goal_eval_start.get("completed", False)):
+            diag.warnings.append("主張成立チェック: 仮定時点（theoremStartIndex）で既にすべての主張が成立しています。")
+        elif not goal_check["completed"]:
+            diag.warnings.append(
+                f"主張成立チェック: 最終状態で主張が未成立です "
+                f"({goal_check['final_satisfied']}/{goal_check['total_count']})。"
+            )
     except Exception:
         python_exception = traceback.format_exc()
         try:
@@ -560,6 +618,7 @@ def process_drawing(
         "canvas": canvas_info,
         "final_image": final_image_rel,
         "final_state": final_state,
+        "goal_check": goal_check,
         "warnings": list(diag.warnings),
         "error_message": error_message,
         "error_file": error_md_name,
@@ -725,6 +784,7 @@ def main() -> None:
                 "theorem_name": meta["theorem_name"],
                 "relative_path": rel_posix,
                 "status": status,
+                "goal_check": meta.get("goal_check"),
                 "step_count": len(meta["steps"]),
                 "warning_count": len(meta["warnings"]),
                 "error_count": meta["page_error_count"] + (1 if meta["error_message"] else 0),
@@ -732,8 +792,14 @@ def main() -> None:
                 "result_md": f"{rel_theorem_dir}/result.md",
                 "error_md": f"{rel_theorem_dir}/error.md" if meta["error_file"] else None,
             })
+            gc = meta.get("goal_check")
+            gc_log = (
+                f" goals={'OK' if gc['completed'] else 'NG'}({gc['final_satisfied']}/{gc['total_count']})"
+                if isinstance(gc, dict)
+                else ""
+            )
             print(
-                f"  -> [{status}] {len(meta['steps'])} steps "
+                f"  -> [{status}] {len(meta['steps'])} steps{gc_log} "
                 f"({meta['duration_sec']:.2f}s) -> {theorem_dir}"
             )
 

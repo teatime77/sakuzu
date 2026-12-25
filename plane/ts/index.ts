@@ -20,8 +20,10 @@ export { discoverInvariantProperties, findPropertyCandidates, getMovablePoints, 
 export type { EqualAngleCandidate, EqualLengthCandidate, GeometricPropertyKind, ParallelCandidate, PerpendicularCandidate, PerturbPointsOptions, PropertyCandidate, PropertyToleranceOptions, PropertyVerificationResult, RightAngleCandidate, VerifyInvarianceOptions } from "./property_discovery";
 export { AbstractLine, Point, Shape } from "./shape";
 export { Statement } from "./statement";
-export { applyTheorem } from "./theorem_apply";
-export type { ApplyTheoremInput, ApplyTheoremResult } from "./theorem_apply";
+export { applyTheorem, snapshotTheoremHypotheses, verifyTheoremHypotheses } from "./theorem_apply";
+export type { ApplyTheoremInput, ApplyTheoremResult, TheoremHypothesisSnapshot, VerifyTheoremHypothesesInput, VerifyTheoremHypothesesResult } from "./theorem_apply";
+export { evaluateTheoremGoals, extractTheoremGoals } from "./theorem_goal";
+export type { GoalAngleRef, GoalLengthSymbolRef, GoalLineRef, GoalPointRef, GoalPolygonRef, TheoremGoal, TheoremGoalEvaluation, TheoremGoalSet } from "./theorem_goal";
 export { matchTheoremShapes } from "./theorem_matching";
 export type { MatchAngle, MatchGraph, MatchLengthSymbol, MatchLine, MatchPoint, TheoremMatchInput, TheoremMatchResult, TheoremMatchSolution } from "./theorem_matching";
 export { setPreviewSelectionTool, setTheoremConclusionSelectionTool } from "./tool";
