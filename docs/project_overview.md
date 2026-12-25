@@ -191,23 +191,79 @@ npm run check:cycles
 ## 6. Ubuntu 24 での環境構築と `best.pt` の実行方法
 
 ### 6.1 環境構築（Ubuntu 24.04 LTS）
+
+Node.js・Playwright の手順は Ubuntu 24.04 LTS（`x86_64`）全般で共通だが、**PyTorch の導入手順は搭載 GPU のアーキテクチャに依存する**ため、共通手順とハードウェア依存箇所を分けて記載する。
+
+#### (1) Node.js（v22 LTS）とアプリ依存関係の導入（共通）
+`package.json` で使用している `vite 7.3.8` は **Node.js 20.19+ または 22.12+** が必須である。Ubuntu 24.04 の標準 `apt` で入る Node.js（v18 系）では動作しないため、`nvm` 経由で Node.js 22 LTS を導入する。
+
 ```bash
-# 1. Node.js 依存関係のインストール（Node 20+ 推奨）
+# 1. 前提パッケージの導入（curl 未導入環境・venv 未導入環境向け）
+sudo apt update && sudo apt install -y curl python3-venv
+
+# 2. nvm をインストールしてシェルへ反映
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+source ~/.bashrc
+
+# 3. Node.js 22 LTS を導入し既定に設定
+nvm install 22
+nvm alias default 22
+node -v && npm -v
+
+# 4. プロジェクトの依存パッケージ導入と静的チェック
 cd /path/to/sakuzu
 npm install
+npm run typecheck
+npm run check:cycles
+```
 
-# 2. Python 仮想環境の作成と依存パッケージ導入
+#### (2) Python 仮想環境と共通パッケージ（Pillow / Playwright）の導入（共通）
+Ubuntu 24.04 のシステム Python（Python 3.12）は PEP 668 により直接 `pip install` できないため、プロジェクト配下に `.venv` を作成して導入する。
+
+```bash
+cd /path/to/sakuzu
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install torch pillow playwright
-
-# 3. Playwright 用 Chromium のインストール
-playwright install chromium
-# 必要なシステムライブラリが不足する場合は以下を実行:
-# sudo .venv/bin/playwright install-deps chromium
+pip install pillow playwright
 ```
-※GPU がない Ubuntu マシンでも、`best.pt` は約 440 万パラメータと軽量なため CPU で 1 ステップ 0.1 秒未満で推論できる。NVIDIA GPU がある場合は CUDA 対応の PyTorch を入れればそのまま GPU 推論・ローカル学習も可能。
+
+#### (3) PyTorch の導入（★ハードウェア構成に依存）
+
+> **現在の開発 PC のハードウェア構成（ハードウェア依存部分）**
+> * **OS / アーキテクチャ**：Ubuntu 24.04.5 LTS（`x86_64`）
+> * **GPU**：**NVIDIA GeForce GTX 1070**（VRAM 8GB、Pascal アーキテクチャ / Compute Capability **`sm_61`**）
+> * **NVIDIA ドライバ**：`580.196.11`（CUDA 13.0 対応ドライバ導入済み）
+
+**A. この PC（GTX 1070 / Pascal `sm_61`）で GPU を使う場合（★ハードウェア依存）：**  
+通常の `pip install torch` を実行すると最新の CUDA 12.6 / 12.8+ 向けビルドが入り、**Pascal 世代（`sm_61`）のサポートが打ち切られているため GPU 実行時に `no kernel image is available for execution on the device` エラーになる**。  
+GTX 1070 で CUDA を利用するには、`sm_61` カーネルを含む **`cu124` 向けの `torch==2.6.0` を明示指定**して導入する（NVIDIA ドライバ導入済みのため、OS 側への別途 CUDA Toolkit インストールは不要）。
+
+```bash
+source .venv/bin/activate
+pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+# torchvision が必要になった場合は同じ cu124 インデックスで追加:
+# pip install torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+```
+
+**GTX 1070 での CUDA 動作確認（実際に `sm_61` 上でテンソル演算が通ることを確認）：**
+```bash
+python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available(), torch.cuda.get_device_name(0)); x = torch.randn(4, 4, device='cuda'); print((x @ x).sum().item())"
+```
+
+**B. 別のハードウェア構成へ移行する場合の使い分け：**
+* **RTX 20 シリーズ以降（Turing `sm_75` 以上）の NVIDIA GPU 搭載 PC**：`sm_61` の制約がないため、最新の CUDA 対応 PyTorch（`pip install torch` または公式サイト指定の最新 `cu12x` wheel）をそのまま利用できる。
+* **NVIDIA GPU 非搭載 PC（CPU のみ）**：`pip install torch --index-url https://download.pytorch.org/whl/cpu` を導入する。`best.pt` は約 440 万パラメータと軽量なため、CPU でも 1 ステップ 0.1 秒未満で推論できる。
+* **ARM64（`aarch64`）環境**：上記は `x86_64` 前提のため、ARM64 向けの PyTorch ビルドを選択する必要がある。
+
+#### (4) Playwright 用 Chromium とシステム依存ライブラリの導入（共通）
+Ubuntu 24.04 では Chromium 実行に必要な共有ライブラリが不足している場合があるため、`install-deps` もあわせて実行する。
+
+```bash
+source .venv/bin/activate
+playwright install chromium
+sudo .venv/bin/playwright install-deps chromium
+```
 
 ### 6.2 `best.pt` の配置とライブ証明テスト実行
 Colab から持ち帰った `best.pt` を例として `checkpoints/visual_student/best.pt` へ配置する。
