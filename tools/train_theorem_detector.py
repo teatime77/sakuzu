@@ -52,6 +52,24 @@ def flip_flags_to_class(flip_h: bool, flip_v: bool) -> int:
     return (1 if flip_h else 0) + (2 if flip_v else 0)
 
 
+def canonicalize_o2_transform(
+    angle_deg: float,
+    flip_h: bool,
+    flip_v: bool,
+) -> tuple[float, bool, bool]:
+    """
+    2D直交群 O(2) の 2重表現（上下反転＋回転 ＝ 左右反転トグル＋180°回転）を解消し、
+    flip_v=False・angle_deg∈[-180, 180) の一意な標準形へ正規化する。
+    左右反転・上下反転・任意回転のすべての変換を漏れなく一意に表現できる。
+    """
+    if flip_v:
+        flip_h = not flip_h
+        flip_v = False
+        angle_deg += 180.0
+    angle_deg = ((angle_deg + 180.0) % 360.0) - 180.0
+    return angle_deg, flip_h, flip_v
+
+
 def decode_data_url_png(data_url: str) -> bytes:
     """DataURL形式のPNG画像をバイト列へデコードする。"""
     prefix = "data:image/png;base64,"
@@ -229,6 +247,8 @@ def synthesize_detection_sample(
         flip_h = rng.random() < 0.5
         flip_v = rng.random() < 0.5
         angle_deg = rng.uniform(-180.0, 180.0)
+        # O(2) の 2重表現を標準形へ統一（(flipV=True, θ) と (not flipH, flipV=False, θ+180°) は同一画像）
+        angle_deg, flip_h, flip_v = canonicalize_o2_transform(angle_deg, flip_h, flip_v)
         scale = rng.uniform(0.32, 0.85) if n_obj == 1 else rng.uniform(0.28, 0.58)
         target_side = max(72, int(round(canvas_h * scale)))
 
@@ -306,6 +326,11 @@ def collect_real_detections(
             goal_p = tdir / det["goal_image"]
             if not (curr_p.exists() and goal_p.exists()):
                 continue
+            c_angle, c_flip_h, c_flip_v = canonicalize_o2_transform(
+                float(det.get("angle_deg", 0.0)),
+                bool(det.get("flip_h", False)),
+                bool(det.get("flip_v", False)),
+            )
             rows.append({
                 "curr_image": str(curr_p),
                 "goal_image": str(goal_p),
@@ -316,9 +341,9 @@ def collect_real_detections(
                     "cy_norm": float(det["cy_norm"]),
                     "w_norm": float(det["w_norm"]),
                     "h_norm": float(det["h_norm"]),
-                    "angle_deg": float(det.get("angle_deg", 0.0)),
-                    "flip_h": bool(det.get("flip_h", False)),
-                    "flip_v": bool(det.get("flip_v", False)),
+                    "angle_deg": c_angle,
+                    "flip_h": c_flip_h,
+                    "flip_v": c_flip_v,
                 },
             })
     return rows
@@ -602,10 +627,14 @@ def train_detector(args: argparse.Namespace) -> None:
             self.num_samples = num_samples
             self.seed_offset = seed_offset
             self.real_mix_ratio = real_mix_ratio
-            self.epoch = 0
+            # DataLoader(persistent_workers=True) でも全ワーカーへ即時反映されるよう共有メモリテンソルで保持する
+            self._epoch = torch.zeros(1, dtype=torch.int64).share_memory_()
 
         def set_epoch(self, epoch: int) -> None:
-            self.epoch = epoch
+            self._epoch[0] = int(epoch)
+
+        def get_epoch(self) -> int:
+            return int(self._epoch[0].item())
 
         def __len__(self) -> int:
             return self.num_samples
@@ -618,7 +647,8 @@ def train_detector(args: argparse.Namespace) -> None:
             return data.view(img_size, img_size, 3).permute(2, 0, 1).float() / 255.0
 
         def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
-            rng = random.Random(args.seed + self.seed_offset + self.epoch * 100003 + idx)
+            cur_epoch = self.get_epoch()
+            rng = random.Random(args.seed + self.seed_offset + cur_epoch * 100003 + idx)
             use_real = bool(real_rows) and (rng.random() < self.real_mix_ratio)
 
             if use_real:

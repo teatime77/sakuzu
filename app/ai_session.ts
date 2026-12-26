@@ -409,12 +409,55 @@ function pixelLineDistance(
 }
 
 /**
+ * @brief 定理側(GA)の結合グラフに属する構造点ID集合（角頂点・寸法記号端点・2直線以上の交点）を収集する。
+ * @param env 対象の作図環境。
+ * @param visibleShapes 表示中の図形一覧。
+ * @return 構造点ID集合。
+ */
+function collectStructuralPointIds(env: Env, visibleShapes: Shape[]): Set<string> {
+    const ids = new Set<string>();
+    const lineDegree = new Map<string, number>();
+    let hasStructuredShapes = false;
+    for (const s of visibleShapes) {
+        if (s instanceof Angle) {
+            ids.add(s.intersection.id);
+            hasStructuredShapes = true;
+        }
+        else if (s instanceof LengthSymbol) {
+            ids.add(s.pointA.id);
+            ids.add(s.pointB.id);
+            hasStructuredShapes = true;
+        }
+        else if (s instanceof AbstractLine) {
+            hasStructuredShapes = true;
+            for (const pt of getPointsFromLine(env, s)) {
+                lineDegree.set(pt.id, (lineDegree.get(pt.id) ?? 0) + 1);
+            }
+        }
+    }
+    for (const [ptId, deg] of lineDegree.entries()) {
+        if (deg >= 2) {
+            ids.add(ptId);
+        }
+    }
+    if (!hasStructuredShapes) {
+        for (const s of visibleShapes) {
+            if (s instanceof Point) {
+                ids.add(s.id);
+            }
+        }
+    }
+    return ids;
+}
+
+/**
  * @brief 指定ビューポート上のピクセル座標から、定理対応付け対象（角・寸法記号・点・直線）の最近傍図形を検索する。
  * @param env 検索対象の作図環境。
  * @param vp 表示ビューポート。
  * @param px クリックX座標（px）。
  * @param py クリックY座標（px）。
  * @param requiredKind 期待する図形種別。未指定時は全4種から優先順検索する。
+ * @param excludeAuxiliaryEndpoints 定理側(GA)の次数1補助端点を点候補から除外する場合はtrue。
  * @return 見つかった図形。該当なしならundefined。
  */
 function findHitMatchableShape(
@@ -422,7 +465,8 @@ function findHitMatchableShape(
     vp: AiRectViewport,
     px: number,
     py: number,
-    requiredKind?: "angle" | "length" | "point" | "line"
+    requiredKind?: "angle" | "length" | "point" | "line",
+    excludeAuxiliaryEndpoints = false
 ): Angle | LengthSymbol | Point | AbstractLine | undefined {
     if (env.view === undefined) {
         return undefined;
@@ -435,14 +479,21 @@ function findHitMatchableShape(
          */
         s => s.visible);
 
+    const structuralPointIds = excludeAuxiliaryEndpoints
+        ? collectStructuralPointIds(env, visibleShapes)
+        : undefined;
+
     let bestPoint: { shape: Point; dist: number } | undefined;
     let bestAngle: { shape: Angle; dist: number } | undefined;
 
-    // 1. 点の検索（描画半径4.2pxに対し近傍10px）
+    // 1. 点の検索（描画半径4.2pxに対し近傍10px。定理側では次数1の補助端点を除外する）
     if (requiredKind === undefined || requiredKind === "point") {
         let bestDist = 10;
         for (const s of visibleShapes) {
             if (!(s instanceof Point)) {
+                continue;
+            }
+            if (structuralPointIds !== undefined && !structuralPointIds.has(s.id)) {
                 continue;
             }
             const pPx = drawingToAiPixel(vp, s.position);
@@ -454,10 +505,11 @@ function findHitMatchableShape(
         }
     }
 
-    // 2. 角記号の検索
+    // 2. 角記号の検索（弧上の3サンプル点との最短距離で判定）
     if (requiredKind === undefined || requiredKind === "angle") {
         const baseR = Math.min(vp.width, vp.height) * 0.07;
         let bestDist = 18;
+        const arcFractions = [0.25, 0.5, 0.75];
         for (const s of visibleShapes) {
             if (!(s instanceof Angle)) {
                 continue;
@@ -465,16 +517,24 @@ function findHitMatchableShape(
             const [start, end] = s.startEndAngle();
             const twoPi = 2 * Math.PI;
             const span = (((end - start) % twoPi) + twoPi) % twoPi;
-            const mid = start + span * 0.5;
             const acuteScale = span < Math.PI / 3 ? Math.min(1.8, (Math.PI / 3) / Math.max(span, 0.25)) : 1.0;
             const radiusPx = Math.min(Math.min(vp.width, vp.height) * 0.16, baseR * acuteScale);
             const rDraw = (radiusPx * 0.85) / vp.scale;
-            const samplePos = s.intersection.position.add(new Vec2(Math.cos(mid) * rDraw, Math.sin(mid) * rDraw));
-            const samplePx = drawingToAiPixel(vp, samplePos);
-            const d = Math.hypot(px - samplePx.x, py - samplePx.y);
-            if (d < bestDist) {
-                bestDist = d;
-                bestAngle = { shape: s, dist: d };
+            let minArcDist = Infinity;
+            for (const frac of arcFractions) {
+                const theta = start + span * frac;
+                const samplePos = s.intersection.position.add(
+                    new Vec2(Math.cos(theta) * rDraw, Math.sin(theta) * rDraw)
+                );
+                const samplePx = drawingToAiPixel(vp, samplePos);
+                const d = Math.hypot(px - samplePx.x, py - samplePx.y);
+                if (d < minArcDist) {
+                    minArcDist = d;
+                }
+            }
+            if (minArcDist < bestDist) {
+                bestDist = minArcDist;
+                bestAngle = { shape: s, dist: minArcDist };
             }
         }
     }
@@ -1394,9 +1454,9 @@ export class AiProofSession {
 
             const tm = this.theoremMatching;
 
-            // 3b. 左領域（定理プレビュー側）のクリック
+            // 3b. 左領域（定理プレビュー側）のクリック（GA外の次数1補助端点は点候補から除外する）
             if (layout.theoremViewport !== null && px < 256 && py >= layout.theoremViewport.y && py <= layout.theoremViewport.y + layout.theoremViewport.height) {
-                const hit = findHitMatchableShape(tm.theoremEnv, layout.theoremViewport, px, py);
+                const hit = findHitMatchableShape(tm.theoremEnv, layout.theoremViewport, px, py, undefined, true);
                 if (hit !== undefined) {
                     tm.pendingTheoremShape = hit;
                     return {

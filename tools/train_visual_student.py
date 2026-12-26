@@ -415,10 +415,14 @@ def train(args: argparse.Namespace) -> None:
         def __init__(self, rows: list[dict[str, Any]], apply_hints: bool) -> None:
             self.rows = rows
             self.apply_hints = apply_hints
-            self.progress = 0.0
+            # DataLoader(persistent_workers=True) でも全ワーカーへ即時反映されるよう共有メモリテンソルで保持する
+            self._progress = torch.zeros(1, dtype=torch.float64).share_memory_()
 
         def set_progress(self, progress: float) -> None:
-            self.progress = progress
+            self._progress[0] = float(progress)
+
+        def get_progress(self) -> float:
+            return float(self._progress[0].item())
 
         def __len__(self) -> int:
             return len(self.rows)
@@ -435,8 +439,10 @@ def train(args: argparse.Namespace) -> None:
             curr_img = Image.open(r["curr_image"]).convert("RGB")
             goal_img = Image.open(r["goal_image"]).convert("RGB")
 
+            hint_applied = False
             if self.apply_hints and not args.no_hints:
-                size_scale, alpha, drop_prob = compute_hint_curriculum(self.progress)
+                cur_progress = self.get_progress()
+                size_scale, alpha, drop_prob = compute_hint_curriculum(cur_progress)
                 if alpha > 1e-4 and random.random() >= drop_prob:
                     curr_img = render_uniform_hints_pil(
                         curr_img,
@@ -445,6 +451,7 @@ def train(args: argparse.Namespace) -> None:
                         size_scale=size_scale,
                         alpha=alpha,
                     )
+                    hint_applied = True
 
             img_pair = torch.cat([self._pil_to_tensor(curr_img), self._pil_to_tensor(goal_img)], dim=0)
 
@@ -463,6 +470,7 @@ def train(args: argparse.Namespace) -> None:
                 "target_map": tmap,
                 "peak_x": torch.tensor(float(r["peak_x"]), dtype=torch.float32),
                 "peak_y": torch.tensor(float(r["peak_y"]), dtype=torch.float32),
+                "hint_applied": torch.tensor(1.0 if hint_applied else 0.0, dtype=torch.float32),
             }
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -553,6 +561,7 @@ def train(args: argparse.Namespace) -> None:
         loss_sum = 0.0
         err_sum = 0.0
         hit_sum = 0.0
+        hint_sum = 0.0
         n_total = 0
 
         if is_train:
@@ -563,6 +572,7 @@ def train(args: argparse.Namespace) -> None:
             target_map = batch["target_map"].to(device, non_blocking=pin_mem)
             peak_x = batch["peak_x"].to(device, non_blocking=pin_mem)
             peak_y = batch["peak_y"].to(device, non_blocking=pin_mem)
+            hint_sum += float(batch["hint_applied"].sum().item())
 
             with torch.set_grad_enabled(is_train):
                 with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
@@ -610,6 +620,7 @@ def train(args: argparse.Namespace) -> None:
             "loss": loss_sum / max(1, n_total),
             "click_err": err_sum / max(1, n_total),
             "hit_rate": hit_sum / max(1, n_total),
+            "hint_frac": hint_sum / max(1, n_total),
         }
 
     for epoch in range(start_epoch, args.epochs + 1):
@@ -628,13 +639,14 @@ def train(args: argparse.Namespace) -> None:
             "hint_size": round(size_scale, 2),
             "hint_alpha": round(alpha, 3),
             "hint_drop": round(drop_prob, 2),
+            "train_hint_frac": round(tr["hint_frac"], 3),
             "train_loss": round(tr["loss"], 5),
             "train_err": round(tr["click_err"], 4),
             "train_hit": round(tr["hit_rate"], 4),
         }
         msg = (
             f"Epoch {epoch:03d}/{args.epochs:03d} "
-            f"[hint s={size_scale:.1f} a={alpha:.2f} drop={drop_prob:.2f}] | "
+            f"[hint s={size_scale:.1f} a={alpha:.2f} drop={drop_prob:.2f} actual={tr['hint_frac']:.2f}] | "
             f"train loss={tr['loss']:.4f} hit={tr['hit_rate']:.3f} err={tr['click_err']:.4f}"
         )
 
