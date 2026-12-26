@@ -466,16 +466,59 @@ def train(args: argparse.Namespace) -> None:
             }
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    amp_mode = str(getattr(args, "amp", "auto")).lower()
+    use_amp = False
+    amp_dtype = torch.float16
+    if device.type == "cuda" and amp_mode != "off":
+        major, _minor = torch.cuda.get_device_capability(device)
+        if amp_mode == "bf16":
+            use_amp = True
+            amp_dtype = torch.bfloat16
+        elif amp_mode == "fp16":
+            use_amp = True
+            amp_dtype = torch.float16
+        elif amp_mode == "auto":
+            # Ampere/Ada/Hopper (L4/A100等, CC>=8.0) は BF16、Turing (T4等, CC>=7.0) は FP16 を自動選択。
+            # Pascal (GTX 1070, CC 6.1) は Tensor Core 非搭載のため FP32 のままにする。
+            if major >= 8 and torch.cuda.is_bf16_supported():
+                use_amp = True
+                amp_dtype = torch.bfloat16
+            elif major >= 7:
+                use_amp = True
+                amp_dtype = torch.float16
+    use_scaler = use_amp and (amp_dtype == torch.float16)
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
+
     PureClickGeometryNet = build_model_class()
     model = PureClickGeometryNet(base_ch=args.base_ch).to(device)
     total_params = sum(p.numel() for p in model.parameters())
-    print(f"Device: {device} | PureClickGeometryNet params: {total_params:,}")
+    amp_label = (f"amp={str(amp_dtype).replace('torch.', '')}" if use_amp else "amp=off(fp32)")
+    print(f"Device: {device} ({amp_label}) | PureClickGeometryNet params: {total_params:,}")
 
     train_ds = PureClickDataset(train_samples, apply_hints=True)
     val_ds = PureClickDataset(val_samples, apply_hints=False) if val_samples else None
 
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=args.num_workers)
-    val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers) if val_ds else None
+    pin_mem = device.type == "cuda"
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=args.batch_size,
+        shuffle=True,
+        num_workers=args.num_workers,
+        pin_memory=pin_mem,
+        persistent_workers=args.num_workers > 0,
+    )
+    val_loader = (
+        DataLoader(
+            val_ds,
+            batch_size=args.batch_size,
+            shuffle=False,
+            num_workers=args.num_workers,
+            pin_memory=pin_mem,
+            persistent_workers=args.num_workers > 0,
+        )
+        if val_ds is not None
+        else None
+    )
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, args.epochs))
@@ -484,7 +527,26 @@ def train(args: argparse.Namespace) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     best_val_loss = math.inf
     history: list[dict[str, Any]] = []
+    start_epoch = 1
     grad_accum = max(1, int(args.grad_accum))
+
+    if getattr(args, "resume", None):
+        resume_path = Path(args.resume)
+        if resume_path.exists():
+            r_ckpt = torch.load(resume_path, map_location=device, weights_only=False)
+            model.load_state_dict(r_ckpt["model_state"])
+            if "optimizer_state" in r_ckpt:
+                optimizer.load_state_dict(r_ckpt["optimizer_state"])
+            if "scheduler_state" in r_ckpt:
+                scheduler.load_state_dict(r_ckpt["scheduler_state"])
+            if use_scaler and "scaler_state" in r_ckpt:
+                scaler.load_state_dict(r_ckpt["scaler_state"])
+            best_val_loss = float(r_ckpt.get("best_val_loss", math.inf))
+            start_epoch = int(r_ckpt.get("epoch", 0)) + 1
+            hist_path = out_dir / "history.json"
+            if hist_path.exists():
+                history = json.loads(hist_path.read_text(encoding="utf-8"))
+            print(f"Resumed from {resume_path} (next epoch={start_epoch}, best_val_loss={best_val_loss:.5f})")
 
     def run_epoch(loader: DataLoader, is_train: bool) -> dict[str, float]:
         model.train(is_train)
@@ -494,32 +556,45 @@ def train(args: argparse.Namespace) -> None:
         n_total = 0
 
         if is_train:
-            optimizer.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
 
         for step_i, batch in enumerate(loader):
-            img_pair = batch["img_pair"].to(device)
-            target_map = batch["target_map"].to(device)
-            peak_x = batch["peak_x"].to(device)
-            peak_y = batch["peak_y"].to(device)
+            img_pair = batch["img_pair"].to(device, non_blocking=pin_mem)
+            target_map = batch["target_map"].to(device, non_blocking=pin_mem)
+            peak_x = batch["peak_x"].to(device, non_blocking=pin_mem)
+            peak_y = batch["peak_y"].to(device, non_blocking=pin_mem)
 
             with torch.set_grad_enabled(is_train):
-                logits = model(img_pair)  # (B, hm_size, hm_size)
-                log_probs = F.log_softmax(logits.flatten(1), dim=1)
+                with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
+                    logits = model(img_pair)  # (B, hm_size, hm_size)
+                # 空間 Cross-Entropy は数値安定性のため FP32 で計算する
+                logits_f32 = logits.float()
+                log_probs = F.log_softmax(logits_f32.flatten(1), dim=1)
                 target_flat = target_map.flatten(1)
                 loss = -(target_flat * log_probs).sum(dim=1).mean()
 
                 if is_train:
-                    (loss / grad_accum).backward()
+                    scaled_loss = loss / grad_accum
+                    if use_scaler:
+                        scaler.scale(scaled_loss).backward()
+                    else:
+                        scaled_loss.backward()
                     if ((step_i + 1) % grad_accum == 0) or (step_i + 1 == len(loader)):
+                        if use_scaler:
+                            scaler.unscale_(optimizer)
                         torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
-                        optimizer.step()
-                        optimizer.zero_grad()
+                        if use_scaler:
+                            scaler.step(optimizer)
+                            scaler.update()
+                        else:
+                            optimizer.step()
+                        optimizer.zero_grad(set_to_none=True)
 
             bs = img_pair.size(0)
             loss_sum += float(loss.item()) * bs
             n_total += bs
 
-            pred_idx = logits.flatten(1).argmax(dim=1)
+            pred_idx = logits_f32.flatten(1).argmax(dim=1)
             py = (pred_idx // hm_size).float().add(0.5) / hm_size
             px = (pred_idx % hm_size).float().add(0.5) / hm_size
             dist = torch.hypot(px - peak_x, py - peak_y)
@@ -537,7 +612,7 @@ def train(args: argparse.Namespace) -> None:
             "hit_rate": hit_sum / max(1, n_total),
         }
 
-    for epoch in range(1, args.epochs + 1):
+    for epoch in range(start_epoch, args.epochs + 1):
         progress = (epoch - 1) / max(1, args.epochs - 1) if args.epochs > 1 else 1.0
         train_ds.set_progress(progress)
         size_scale, alpha, drop_prob = (
@@ -574,11 +649,19 @@ def train(args: argparse.Namespace) -> None:
             score = tr["loss"]
 
         history.append(row)
-        print(msg)
+        print(msg, flush=True)
+
+        is_best = score < best_val_loss
+        if is_best:
+            best_val_loss = score
 
         ckpt = {
             "arch": "PureClickGeometryNet",
             "model_state": model.state_dict(),
+            "optimizer_state": optimizer.state_dict(),
+            "scheduler_state": scheduler.state_dict(),
+            "scaler_state": scaler.state_dict() if use_scaler else None,
+            "best_val_loss": best_val_loss,
             "meta": meta,
             "img_size": img_size,
             "hm_size": hm_size,
@@ -586,14 +669,13 @@ def train(args: argparse.Namespace) -> None:
             "epoch": epoch,
         }
         torch.save(ckpt, out_dir / "last.pt")
-        if score < best_val_loss:
-            best_val_loss = score
+        if is_best:
             torch.save(ckpt, out_dir / "best.pt")
+        (out_dir / "history.json").write_text(
+            json.dumps(history, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
-    (out_dir / "history.json").write_text(
-        json.dumps(history, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
     print(f"Training complete. Best checkpoint saved to: {out_dir / 'best.pt'}")
 
 
@@ -611,6 +693,13 @@ def main() -> None:
     parser.add_argument("--val-ratio", type=float, default=0.15, help="検証用へ回す元定理の割合（既定: 0.15）")
     parser.add_argument("--num-workers", type=int, default=2, help="DataLoader ワーカー数（既定: 2）")
     parser.add_argument("--seed", type=int, default=42, help="乱数シード（既定: 42）")
+    parser.add_argument(
+        "--amp",
+        choices=("auto", "bf16", "fp16", "off"),
+        default="auto",
+        help="混合精度学習モード（既定: auto=L4/A100でBF16, T4でFP16, Pascal/CPUでFP32）",
+    )
+    parser.add_argument("--resume", default=None, help="途中再開するチェックポイント（last.pt 等）")
     parser.add_argument("--no-hints", action="store_true", help="ヒントカリキュラムを使わず最初からヒントなしで学習する")
     parser.add_argument("--dry-run", action="store_true", help="PyTorchを使わずデータ件数・内訳・カリキュラムのみ確認する")
     args = parser.parse_args()

@@ -2156,7 +2156,8 @@ function drawDetectedObbGuide(
     vp: AiRectViewport,
     obb: AiDetectedObb
 ): void {
-    const rad = (obb.angleDeg * Math.PI) / 180;
+    // angleDeg は画面座標系で時計回り正のため、Y軸上向きの作図座標系では符号を反転する。
+    const rad = (-obb.angleDeg * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
     const hw = obb.w * 0.5;
@@ -2568,6 +2569,117 @@ export function renderAiWorkspace(
         goalDataUrl: goalCanvas.toDataURL("image/png"),
         layout,
         progress,
+    };
+}
+
+/**
+ * @brief 物体検出用合成データ向けに、定理の仮定図と主張図のクリーンな正方形テンプレートを描画する結果を表す。
+ */
+export interface AiTheoremTemplateResult {
+    /**
+     * @brief 仮定のみ図形（curr合成用、白背景）のPNG DataURL。
+     */
+    readonly hypDataUrl: string;
+    /**
+     * @brief 仮定(青)＋主張(赤)図形（goal合成用、白背景）のPNG DataURL。
+     */
+    readonly goalDataUrl: string;
+    /**
+     * @brief テンプレートの1辺ピクセル数。
+     */
+    readonly size: number;
+    /**
+     * @brief テンプレート内の図形外接幅（正規化 0〜1）。
+     */
+    readonly boxWidthNorm: number;
+    /**
+     * @brief テンプレート内の図形外接高さ（正規化 0〜1）。
+     */
+    readonly boxHeightNorm: number;
+}
+
+/**
+ * @brief 物体検出用合成データ向けに、定理の仮定環境と目標環境を共通ビューポートで正方形テンプレートPNGとして描画する。
+ * @param hypEnv theoremStartIndex時点（仮定のみ）の環境。
+ * @param goalEnv 仮定＋主張のみ表示状態の目標環境。
+ * @param conclusionShapeIds 主張図形ID一覧（赤色表示用）。
+ * @param size 出力テンプレートの1辺ピクセル数。既定は256。
+ * @return 仮定・目標テンプレートPNGと正規化外接サイズ。
+ */
+export function renderAiTheoremTemplate(
+    hypEnv: Env,
+    goalEnv: Env,
+    conclusionShapeIds: string[],
+    size = 256
+): AiTheoremTemplateResult {
+    const rect: AiRect = { x: 0, y: 0, width: size, height: size };
+    const vp = computeSharedRectViewport([hypEnv, goalEnv], rect, 0.08);
+
+    const hypCanvas = document.createElement("canvas");
+    hypCanvas.width = size;
+    hypCanvas.height = size;
+    const hypCtx = hypCanvas.getContext("2d");
+    if (hypCtx !== null) {
+        hypCtx.fillStyle = "#ffffff";
+        hypCtx.fillRect(0, 0, size, size);
+        renderGeometryInViewport(hypCtx, hypEnv, vp, {
+            isGoalStyle: false,
+        });
+    }
+
+    const goalCanvas = document.createElement("canvas");
+    goalCanvas.width = size;
+    goalCanvas.height = size;
+    const goalCtx = goalCanvas.getContext("2d");
+    if (goalCtx !== null) {
+        goalCtx.fillStyle = "#ffffff";
+        goalCtx.fillRect(0, 0, size, size);
+        renderGeometryInViewport(goalCtx, goalEnv, vp, {
+            isGoalStyle: true,
+            conclusionShapeIds: new Set<string>(conclusionShapeIds),
+        });
+    }
+
+    // テンプレート内での表示点群の正規化外接サイズを計算する。
+    let minPx = size;
+    let maxPx = 0;
+    let minPy = size;
+    let maxPy = 0;
+    for (const targetEnv of [hypEnv, goalEnv]) {
+        if (targetEnv.view === undefined) {
+            continue;
+        }
+        for (const s of targetEnv.view.allRealShapes()) {
+            if (!s.visible || isPseudoEquation(s)) {
+                continue;
+            }
+            if (s instanceof Point && isFiniteVec2(s.position)) {
+                const p = drawingToAiPixel(vp, s.position);
+                minPx = Math.min(minPx, p.x);
+                maxPx = Math.max(maxPx, p.x);
+                minPy = Math.min(minPy, p.y);
+                maxPy = Math.max(maxPy, p.y);
+            }
+            else if (s instanceof Circle && isFiniteVec2(s.center.position)) {
+                const rPx = s.radius() * vp.scale;
+                const c = drawingToAiPixel(vp, s.center.position);
+                minPx = Math.min(minPx, c.x - rPx);
+                maxPx = Math.max(maxPx, c.x + rPx);
+                minPy = Math.min(minPy, c.y - rPx);
+                maxPy = Math.max(maxPy, c.y + rPx);
+            }
+        }
+    }
+    const padPx = size * 0.06;
+    const boxW = maxPx > minPx ? Math.min(1.0, (maxPx - minPx + 2 * padPx) / size) : 0.85;
+    const boxH = maxPy > minPy ? Math.min(1.0, (maxPy - minPy + 2 * padPx) / size) : 0.85;
+
+    return {
+        hypDataUrl: hypCanvas.toDataURL("image/png"),
+        goalDataUrl: goalCanvas.toDataURL("image/png"),
+        size,
+        boxWidthNorm: boxW,
+        boxHeightNorm: boxH,
     };
 }
 

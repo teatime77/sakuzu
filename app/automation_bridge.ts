@@ -34,6 +34,7 @@ import {
     type AiRenderResult,
     type AiTargetMapOptions,
     type AiTargetMapResult,
+    type AiTheoremTemplateResult,
     type AiWorkspaceMode,
     type TheoremGoalEvaluation,
     type TheoremGoalSet,
@@ -492,6 +493,24 @@ export interface SakuzuAutomationAPI {
         readonly goalDataUrl : string;
         readonly mode : AiWorkspaceMode;
     };
+    /**
+     * @brief 定理JSONから物体検出合成データ用の仮定・目標テンプレートPNGを生成する。
+     * @param theoremJson 定理JSONオブジェクト。
+     * @param size テンプレートの1辺ピクセル数（既定256）。
+     * @return 仮定・目標テンプレートPNGと正規化外接サイズ。
+     */
+    captureTheoremTemplate(theoremJson : unknown, size? : number) : Promise<AiTheoremTemplateResult>;
+    /**
+     * @brief 本図側の指定図形ID群から512x512統合画面上の正規化外接矩形を計算する。
+     * @param shapeIds 本図側の対象図形ID一覧。
+     * @return 正規化外接矩形。該当なしはnull。
+     */
+    computeWorkspaceBboxForShapeIds(shapeIds : string[]) : {
+        readonly cxNorm : number;
+        readonly cyNorm : number;
+        readonly wNorm : number;
+        readonly hNorm : number;
+    } | null;
     /**
      * @brief キャンバスとステップ実行状態を初期化する。
      */
@@ -1314,6 +1333,14 @@ export function installAutomationBridge(env : Env) : void {
             }
         ) {
             return aiSession!.computeTargetForOperation(opJson, options);
+        },
+
+        async captureTheoremTemplate(theoremJson : unknown, size? : number) : Promise<AiTheoremTemplateResult> {
+            return await aiSession!.captureTheoremTemplate(theoremJson, size);
+        },
+
+        computeWorkspaceBboxForShapeIds(shapeIds : string[]) {
+            return aiSession!.computeWorkspaceBboxForShapeIds(shapeIds);
         },
 
         reset() : void {

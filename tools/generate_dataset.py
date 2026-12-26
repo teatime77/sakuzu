@@ -677,6 +677,7 @@ def process_drawing_ai_workspace(
     drawing_data = json.loads(json_path.read_text(encoding="utf-8"))
     all_ops: list[dict[str, Any]] = drawing_data.get("operations", [])
     samples: list[dict[str, Any]] = []
+    theorem_detections: list[dict[str, Any]] = []
     goal_cache: dict[str, str] = {}
     goal_check: dict[str, Any] | None = None
     final_state: dict[str, Any] | None = None
@@ -773,8 +774,34 @@ def process_drawing_ai_workspace(
                     diag.warnings.append(f"canvas op failed at op {start_idx + op_i}: {exec_res.get('error')}")
             elif op_type == "theorem":
                 # 1. 定理適用アイコンのクリックサンプルを記録
-                record_sample({"op": "theorem"}, "theorem_icon")
+                th_icon_entry = record_sample({"op": "theorem"}, "theorem_icon")
                 th_file = str(op.get("theoremFile", ""))
+                # 物体検出用の実データOBBサンプルも記録する
+                target_shape_ids: list[str] = []
+                for v_id in (op.get("pointMap") or {}).values():
+                    target_shape_ids.append(str(v_id))
+                for _a_id, b_id in op.get("anglePairs", []):
+                    target_shape_ids.append(str(b_id))
+                for _a_id, b_id in op.get("lengthSymbolPairs", []):
+                    target_shape_ids.append(str(b_id))
+                bbox = page.evaluate(
+                    "(ids) => window.__sakuzuAutomation.computeWorkspaceBboxForShapeIds(ids)",
+                    target_shape_ids,
+                )
+                if isinstance(bbox, dict) and th_file:
+                    theorem_detections.append({
+                        "step": th_icon_entry["step"],
+                        "curr_image": th_icon_entry["curr_image"],
+                        "goal_image": th_icon_entry["goal_image"],
+                        "theorem_file": th_file,
+                        "cx_norm": float(bbox["cxNorm"]),
+                        "cy_norm": float(bbox["cyNorm"]),
+                        "w_norm": float(bbox["wNorm"]),
+                        "h_norm": float(bbox["hNorm"]),
+                        "angle_deg": 0.0,
+                        "flip_h": False,
+                        "flip_v": False,
+                    })
                 th_path = drawings_root / th_file
                 th_json = json.loads(th_path.read_text(encoding="utf-8")) if th_path.exists() else None
                 sub_res = page.evaluate(
@@ -884,6 +911,20 @@ def process_drawing_ai_workspace(
         json.dumps(workspace_payload, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    if theorem_detections:
+        (theorem_dir / "theorem_detections.json").write_text(
+            json.dumps(
+                {
+                    "theorem_name": json_path.stem,
+                    "relative_path": rel_posix,
+                    "frame_size": 512,
+                    "detections": theorem_detections,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
     meta = {
         "theorem_name": json_path.stem,

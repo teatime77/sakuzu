@@ -28,6 +28,7 @@ import {
     Plane,
     PlayBack,
     Point,
+    renderAiTheoremTemplate,
     renderAiWorkspace,
     Shape,
     snapshotTheoremHypotheses,
@@ -42,6 +43,7 @@ import {
     type AiTargetMapResult,
     type AiTheoremMatchingRenderState,
     type AiTheoremMatchingStatus,
+    type AiTheoremTemplateResult,
     type AiWorkspaceMode,
     type AiWorkspaceRenderResult,
     type MatchAngle,
@@ -1716,6 +1718,103 @@ export class AiProofSession {
             currDataUrl: withHints.currDataUrl,
             goalDataUrl: withHints.goalDataUrl,
             mode: withHints.mode,
+        };
+    }
+
+    /**
+     * @brief 指定した定理JSONから物体検出合成データ用の仮定・目標テンプレートPNGを生成する。
+     * @param theoremJson 定理JSONオブジェクト。
+     * @param size テンプレートの1辺ピクセル数。既定は256。
+     * @return 仮定・目標テンプレートPNGと正規化外接サイズ。
+     */
+    async captureTheoremTemplate(theoremJson: unknown, size = 256): Promise<AiTheoremTemplateResult> {
+        const data = theoremJson as Record<string, unknown>;
+        const startIndex = typeof data.theoremStartIndex === "number" ? data.theoremStartIndex : 0;
+        const hypHandle = await buildOffscreenEnv(this.env, data, startIndex, false);
+        const goalHandle = await buildOffscreenEnv(this.env, data, undefined, true);
+        try {
+            return renderAiTheoremTemplate(hypHandle.tempEnv, goalHandle.tempEnv, goalHandle.conclusionIds, size);
+        }
+        finally {
+            hypHandle.dispose();
+            goalHandle.dispose();
+        }
+    }
+
+    /**
+     * @brief 指定した本図側の図形ID群（定理適用時の対象点・角・線等）の512x512統合画面上での正規化外接矩形を返す。
+     * @param shapeIds 本図側の対象図形ID一覧。
+     * @return 正規化外接矩形（cx, cy, w, h）。対象が見つからない場合はnull。
+     */
+    computeWorkspaceBboxForShapeIds(shapeIds: string[]): {
+        readonly cxNorm: number;
+        readonly cyNorm: number;
+        readonly wNorm: number;
+        readonly hNorm: number;
+    } | null {
+        const cap = this.captureWorkspace();
+        const vp = cap.render.layout.mainViewport;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+
+        /**
+         * @brief 点のピクセル座標を外接矩形へ取り込む。
+         * @param pt 対象の点。
+         */
+        const includePoint = (pt: Point): void => {
+            const pPx = drawingToAiPixel(vp, pt.position);
+            if (pPx.x < minX) {
+                minX = pPx.x;
+            }
+            if (pPx.y < minY) {
+                minY = pPx.y;
+            }
+            if (pPx.x > maxX) {
+                maxX = pPx.x;
+            }
+            if (pPx.y > maxY) {
+                maxY = pPx.y;
+            }
+        };
+
+        for (const id of shapeIds) {
+            const ent = this.env.idMap.get(id);
+            if (ent instanceof Point) {
+                includePoint(ent);
+            }
+            else if (ent instanceof Angle) {
+                includePoint(ent.intersection);
+            }
+            else if (ent instanceof LengthSymbol) {
+                includePoint(ent.pointA);
+                includePoint(ent.pointB);
+            }
+            else if (ent instanceof AbstractLine) {
+                for (const pt of getPointsFromLine(this.env, ent)) {
+                    includePoint(pt);
+                }
+            }
+        }
+
+        if (!Number.isFinite(minX) || !Number.isFinite(maxX)) {
+            return null;
+        }
+        const pad = 28;
+        const clampedMinX = Math.max(vp.x, minX - pad);
+        const clampedMaxX = Math.min(vp.x + vp.width, maxX + pad);
+        const clampedMinY = Math.max(vp.y, minY - pad);
+        const clampedMaxY = Math.min(vp.y + vp.height, maxY + pad);
+        const w = Math.max(36, clampedMaxX - clampedMinX);
+        const h = Math.max(36, clampedMaxY - clampedMinY);
+        const cx = (clampedMinX + clampedMaxX) * 0.5;
+        const cy = (clampedMinY + clampedMaxY) * 0.5;
+        return {
+            cxNorm: cx / AI_FRAME_SIZE,
+            cyNorm: cy / AI_FRAME_SIZE,
+            wNorm: w / AI_FRAME_SIZE,
+            hNorm: h / AI_FRAME_SIZE,
         };
     }
 }
