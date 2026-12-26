@@ -1,5 +1,5 @@
 """
-public/drawings 以下の作図・定理JSON（version 3）に対して、
+public/drawings や public/exercises 以下の作図・定理・演習JSON（version 3）に対して、
 幾何学的性質と反時計回りの角の向きを完全に保つ2次元相似変換
 （回転・一様拡大縮小・平行移動）を適用し、学習用JSONを水増しするスクリプト。
 
@@ -7,13 +7,16 @@ public/drawings 以下の作図・定理JSON（version 3）に対して、
     鏡映（左右/上下反転）は反時計回りの角度定義を反転させてしまうため行わない。
     変換後の全クリック座標が sakuzu の標準キャンバス表示範囲内に収まるよう
     自動でスケール補正と平行移動クランプを行う。
+    --input を複数指定した場合は、各入力ディレクトリ名のサブフォルダ配下へ統合出力する。
 
 使い方:
     1. 39定理から各5パターン（計234ファイル ≒ 約7,000〜8,000ステップ）を生成:
          python tools/augment_drawings.py --input public/drawings --output drawings_augmented --variants 5
-    2. Playwright で AI向け画像を生成:
+    2. 定理集＋演習問題集を統合して生成:
+         python tools/augment_drawings.py --input public/drawings --input public/exercises --output drawings_augmented --variants 5
+    3. Playwright で AI向け画像を生成:
          python tools/generate_dataset.py --input drawings_augmented --output dataset_ai_aug --ai-view
-    3. 純粋視覚生徒AI（VisualGeometryNet）で学習:
+    4. 純粋視覚生徒AI（VisualGeometryNet）で学習:
          python tools/train_visual_student.py --dataset-dir dataset_ai_aug --output-dir checkpoints/visual_student
 """
 
@@ -156,13 +159,58 @@ def augment_drawing_data(
     return out, params
 
 
+def collect_input_entries(
+    input_paths: list[Path],
+    theorem_filter: str | None,
+) -> list[tuple[Path, Path]]:
+    """
+    1つ以上の入力パスから (元JSONファイル, 出力用相対パス) の一覧を収集する。
+    複数入力時は名前衝突を防ぐため各入力ルート名のサブディレクトリを先頭に付与する。
+    """
+    use_namespace = len(input_paths) >= 2
+    used_namespaces: set[str] = set()
+    entries: list[tuple[Path, Path]] = []
+    keyword = theorem_filter.replace("\\", "/") if theorem_filter else None
+
+    for idx, input_path in enumerate(input_paths):
+        if input_path.is_file():
+            input_root = input_path.parent
+            raw_files = [input_path]
+            base_ns = input_path.parent.name or f"input_{idx}"
+        else:
+            input_root = input_path
+            raw_files = sorted(input_path.rglob("*.json"))
+            base_ns = input_path.name or f"input_{idx}"
+
+        ns = base_ns
+        if use_namespace:
+            while ns in used_namespaces:
+                ns = f"{base_ns}_{idx}"
+            used_namespaces.add(ns)
+
+        for jf in raw_files:
+            rel = jf.relative_to(input_root)
+            out_rel = (Path(ns) / rel) if use_namespace else rel
+            if keyword:
+                if (
+                    keyword not in out_rel.as_posix()
+                    and keyword not in rel.as_posix()
+                    and keyword not in jf.stem
+                ):
+                    continue
+            entries.append((jf, out_rel))
+
+    return entries
+
+
 def main() -> None:
-    """CLI引数を解析し、入力ディレクトリ配下の定理JSONをデータ拡張して保存する。"""
+    """CLI引数を解析し、入力ディレクトリ配下の定理・演習JSONをデータ拡張して保存する。"""
     parser = argparse.ArgumentParser(description="Augment sakuzu drawing JSONs with 2D similarity transforms")
     parser.add_argument(
         "--input",
-        default="public/drawings",
-        help="入力JSONファイルまたはディレクトリ（既定: public/drawings）",
+        action="append",
+        default=None,
+        help="入力JSONファイルまたはディレクトリ（複数指定可。既定: public/drawings）",
     )
     parser.add_argument(
         "--output",
@@ -217,23 +265,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    input_path = Path(args.input)
-    if input_path.is_file():
-        input_root = input_path.parent
-        json_files = [input_path]
-    else:
-        input_root = input_path
-        json_files = sorted(input_path.rglob("*.json"))
+    input_paths = [Path(p) for p in (args.input or ["public/drawings"])]
+    entries = collect_input_entries(input_paths, args.theorem)
 
-    if args.theorem:
-        keyword = args.theorem.replace("\\", "/")
-        json_files = [
-            f for f in json_files
-            if keyword in f.relative_to(input_root).as_posix() or keyword in f.stem
-        ]
-
-    if not json_files:
-        raise SystemExit(f"対象のJSONファイルが見つかりません: {input_path}")
+    if not entries:
+        joined = ", ".join(str(p) for p in input_paths)
+        raise SystemExit(f"対象のJSONファイルが見つかりません: {joined}")
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -242,8 +279,7 @@ def main() -> None:
     manifest: list[dict[str, Any]] = []
     total_written = 0
 
-    for src in json_files:
-        rel = src.relative_to(input_root)
+    for src, rel in entries:
         target_parent = out_dir / rel.parent
         target_parent.mkdir(parents=True, exist_ok=True)
 
@@ -292,7 +328,7 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"Augmented {len(json_files)} theorems -> {total_written} JSON files in {out_dir} "
+        f"Augmented {len(entries)} drawings -> {total_written} JSON files in {out_dir} "
         f"(manifest: {manifest_path})"
     )
 

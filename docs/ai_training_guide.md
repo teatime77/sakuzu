@@ -63,7 +63,10 @@ flowchart LR
   - `25%`：`goal` にも背景ノイズ図形を重ねる（多段証明の途中ステップ模擬）
   - `25%`：`goal` を全面黒（ゼロ埋め）にする（目標情報が乏しい場合でも `curr` の幾何構造だけで適用可能な定理を検出できるようにする）
 - **実データ混合（`--real-mix-ratio`、既定 `0.25`）**：
-  - `--real-dataset-dir` を指定すると、指定確率で `theorem_detections.json` の実データサンプルを混ぜて学習し、合成と実画面のドメインギャップを埋める。検証セット（`val_ds`）は固定シードの未見合成200サンプル（`real_mix_ratio=0.0`）で評価する。
+  - `--real-dataset-dir` を指定すると、指定確率で `theorem_detections.json` の実データサンプルを混ぜて学習し、合成と実画面のドメインギャップを埋める。
+- **ハードネガティブ学習（`--hard-neg-ratio`、既定 `0.25`、Phase 5A）**：
+  - `--real-dataset-dir` 配下の `workspace_samples.json` から、定理適用ではない通常盤面（`mode == "normal"` かつ `theorem_icon` / 定理対応付けステップ・`theorem_detections.json` 記載画像を除外）を負例（全クラス目標 `0`）として混合する。
+  - 元問題グループ単位で `train` / `val`（85% / 15%）に分割し、検証時には通常の合成正例 200 サンプルに加えて、未見の通常盤面に対する偽陽性率 `val_neg_fp`（閾値 `--fp-threshold`、既定 `0.35`）・最大予測確率平均 `val_neg_max_p`・1盤面あたり負例損失 `val_neg_loss` を計測する。`best.pt` は `val_loss + 0.5 * val_neg_loss` 最小で選抜される。
 
 ### 2.3 2次元直交群 $O(2)$ の標準化（`canonicalize_o2_transform`）
 
@@ -122,8 +125,11 @@ $$\mathcal{L} = \mathcal{L}_{\text{cls}} + 2.0\,\mathcal{L}_{\text{wh}} + 1.0\,\
 |---|---|---|
 | `--export-templates` | `False` | Playwright 経由で全定理テンプレートPNGを出力して終了 |
 | `--template-dir` | `theorem_templates` | テンプレートディレクトリ |
-| `--real-dataset-dir` | `None` | 実データ（`generate_dataset.py --ai-workspace` 出力先） |
-| `--real-mix-ratio` | `0.25` | 実データ混合比率 |
+| `--real-dataset-dir` | `None` | 実データ（`generate_dataset.py --ai-workspace` 出力先、複数指定可） |
+| `--real-mix-ratio` | `0.25` | 実データ正例の混合比率 |
+| `--hard-neg-ratio` | `0.25` | 通常盤面ハードネガティブ負例の混合比率（`0` で無効化） |
+| `--val-neg-samples` | `120` | 検証用ハードネガティブ評価の最大サンプル数 |
+| `--fp-threshold` | `0.35` | 検証用偽陽性率（`val_neg_fp`）の判定スコア閾値 |
 | `--output-dir` | `checkpoints/theorem_detector` | `best.pt` / `last.pt` / `history.json` 出力先 |
 | `--epochs` | `40` | エポック数 |
 | `--samples-per-epoch` | `1600` | 1エポックあたり学習サンプル数 |
@@ -206,6 +212,7 @@ $$\mathcal{L} = \mathcal{L}_{\text{cls}} + 2.0\,\mathcal{L}_{\text{wh}} + 1.0\,\
 | `--batch-size` / `--grad-accum` | `8` / `2` | マイクロバッチサイズ・勾配蓄積回数 |
 | `--val-ratio` | `0.15` | 検証用に割り当てる元定理グループの割合 |
 | `--no-hints` | `False` | カリキュラムを使わず最初からヒントなしで学習 |
+| `--visual-aug-prob` | `0.5` | 学習時の軽微な線幅・コントラスト・ノイズ摂動の適用確率（`0` で無効化、検証時は常に無効） |
 | `--amp` | `auto` | 混合精度モード（`auto / bf16 / fp16 / off`） |
 | `--resume` | `None` | 途中再開するチェックポイント（`last.pt` 等） |
 | `--dry-run` | `False` | データ件数・操作内訳・カリキュラム値のみ確認 |

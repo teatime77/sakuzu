@@ -473,8 +473,40 @@ export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, t
     }
 
     const triangles_list = is_congruent ? env.relations.congruentTriangles : env.relations.similarTriangles;
+    const isSameOrder = (a : Triangle, b : Triangle) : boolean => {
+        return a.points.length == b.points.length
+            && range(a.points.length).every(
+                /**
+                 * @brief 同じ位置の頂点が一致するか調べる。
+                 * @param i 対象の添字。
+                 * @return 一致すればtrue。
+                 */
+                i => a.points[i] == b.points[i]);
+    };
 
     for(const triangles of triangles_list){
+        // 自己合同・自己相似（例: △ABC ≡ △ACB）の重複再登録を安全にスキップする。
+        if(triangles.some(
+            /**
+             * @brief 第1三角形と頂点順まで一致するか調べる。
+             * @param x 登録済み三角形。
+             * @return 一致すればtrue。
+             */
+            x => isSameOrder(x, triangle1))
+            && triangles.some(
+                /**
+                 * @brief 第2三角形と頂点順まで一致するか調べる。
+                 * @param x 登録済み三角形。
+                 * @return 一致すればtrue。
+                 */
+                x => isSameOrder(x, triangle2))){
+            return;
+        }
+        // 自己対称ペア同士は別グループとの頂点順衝突を避けるためスキップする。
+        if(triangle1.isEqual(triangle2)){
+            continue;
+        }
+
         let equal_triangle1 = triangles.find(
             /**
              * @brief 検索対象の要素が条件を満たすか調べる。
@@ -845,6 +877,25 @@ export function findAngle(env: Env, angle_points_arg : Point[]) : Angle | undefi
  * @param angle2 他方の角。
  */
 export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
+    // 一直線上の隣接補角（線対）同士が等角となった場合は、両方とも直角かつ2直線が垂直となる。
+    const isLinearPair = (a : Angle, b : Angle) : boolean => {
+        if(a.intersection != b.intersection){
+            return false;
+        }
+        if(a.commonLineBA(b) && a.lineA == b.lineB && a.directionA == -b.directionB){
+            return true;
+        }
+        if(b.commonLineBA(a) && b.lineA == a.lineB && b.directionA == -a.directionB){
+            return true;
+        }
+        return false;
+    };
+    if(isLinearPair(angle1, angle2)){
+        env.relations.rightAngles.add(angle1);
+        env.relations.rightAngles.add(angle2);
+        addPerpendicularPairs(env, angle1.lineA, angle1.lineB);
+    }
+
     const findPair = (angle : Angle) : [[MySet<Angle>, MySet<Angle>], 0 | 1] | undefined => {
         for(const pair of env.relations.supplementaryAngles){
             if(pair[0].has(angle)){
@@ -882,12 +933,14 @@ export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
         if(side1 == side2){
             return;
         }
-        // 補角同士が等しい場合は両方とも直角として登録する。
+        // 補角同士が等しい場合は両方とも直角および2直線の垂直として登録する。
         for(const a of pair1[0]){
             env.relations.rightAngles.add(a);
+            addPerpendicularPairs(env, a.lineA, a.lineB);
         }
         for(const a of pair1[1]){
             env.relations.rightAngles.add(a);
+            addPerpendicularPairs(env, a.lineA, a.lineB);
         }
         return;
     }

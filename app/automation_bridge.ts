@@ -45,6 +45,8 @@ import {
 import {
     AiProofSession,
     type AiClickExecutionResult,
+    type AiReplaySessionResult,
+    type AiSessionReplayAction,
     type AiSubmitCandidatesResult,
     type AiTheoremCandidate,
     type AiWorkspaceCaptureResult,
@@ -477,6 +479,12 @@ export interface SakuzuAutomationAPI {
         candidates : AiTheoremCandidate[],
         options? : { readonly disableOnEmpty? : boolean }
     ) : Promise<AiSubmitCandidatesResult>;
+    /**
+     * @brief 仮定作図時点へ高速に巻き戻して指定行動列を一括リプレイし、最新画面・評価・状態サマリーを返す。
+     * @param actions 仮定時点から順に実行するクリック・定理候補投入の行動列。
+     * @return リプレイ結果。
+     */
+    replayAiSessionActions(actions : AiSessionReplayAction[]) : Promise<AiReplaySessionResult>;
     /**
      * @brief 教師データ生成用に、次の正解操作JSONからターゲット・128x128距離場マップ・ヒント付きcurr/goal画像を計算する。
      * @param opJson 次の正解操作JSON。
@@ -1329,6 +1337,11 @@ export function installAutomationBridge(env : Env) : void {
             options? : { readonly disableOnEmpty? : boolean }
         ) : Promise<AiSubmitCandidatesResult> {
             return await aiSession!.submitTheoremCandidates(candidates, options);
+        },
+
+        async replayAiSessionActions(actions : AiSessionReplayAction[]) : Promise<AiReplaySessionResult> {
+            pendingMenuToolOp = undefined;
+            return await aiSession!.replaySessionActions(actions);
         },
 
         computeAiTargetMapForOp(

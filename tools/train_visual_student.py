@@ -204,6 +204,31 @@ def render_uniform_hints_pil(
     return Image.alpha_composite(base_rgb.convert("RGBA"), yellow_layer).convert("RGB")
 
 
+def apply_visual_perturbation_pil(img_rgb: Any, rng: random.Random) -> Any:
+    """
+    座標位置や色相（青=仮定 / 赤=主張 / 等角等長色分け）を一切変えずに、
+    線幅（軽微な膨張/軟化）とコントラスト・明度のみをランダム摂動する（5A-3 視覚拡張）。
+    """
+    from PIL import Image, ImageEnhance, ImageFilter
+
+    out = img_rgb
+    # 1. 軽微な線幅・アンチエイリアス変動（白背景上の暗い線画を太らせたりわずかに軟化）
+    stroke_roll = rng.random()
+    if stroke_roll < 0.30:
+        thick = out.filter(ImageFilter.MinFilter(3))
+        out = Image.blend(out, thick, rng.uniform(0.15, 0.45))
+    elif stroke_roll < 0.45:
+        soft = out.filter(ImageFilter.GaussianBlur(radius=rng.uniform(0.35, 0.65)))
+        out = Image.blend(out, soft, rng.uniform(0.25, 0.55))
+
+    # 2. 軽微なコントラスト・明度変動（色相は不変）
+    if rng.random() < 0.70:
+        out = ImageEnhance.Contrast(out).enhance(rng.uniform(0.85, 1.15))
+    if rng.random() < 0.60:
+        out = ImageEnhance.Brightness(out).enhance(rng.uniform(0.94, 1.06))
+    return out
+
+
 def collect_workspace_samples(dataset_root: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """generate_dataset.py --ai-workspace 出力配下の workspace_samples.json 群から学習サンプルを収集する。"""
     sample_files = sorted(dataset_root.rglob("workspace_samples.json"))
@@ -219,6 +244,8 @@ def collect_workspace_samples(dataset_root: Path) -> tuple[list[dict[str, Any]],
         frame_size = int(payload.get("frame_size", 512))
         grid_size = int(payload.get("grid_size", 128))
         group_key = base_theorem_group(tdir, dataset_root)
+        rel_parts = tdir.relative_to(dataset_root).parts
+        source_group = rel_parts[0] if rel_parts else dataset_root.name
 
         for item in payload.get("samples", []):
             curr_path = tdir / item["curr_image"]
@@ -229,6 +256,7 @@ def collect_workspace_samples(dataset_root: Path) -> tuple[list[dict[str, Any]],
                 continue
             rows.append({
                 "group": group_key,
+                "source_group": source_group,
                 "curr_image": str(curr_path),
                 "goal_image": str(goal_path),
                 "target_map": str(map_path),
@@ -247,6 +275,17 @@ def collect_workspace_samples(dataset_root: Path) -> tuple[list[dict[str, Any]],
         "source_grid_size": grid_size,
     }
     return rows, meta
+
+
+def summarize_workspace_samples(samples: list[dict[str, Any]]) -> str:
+    """収集した通常モードAIサンプルのグループ数・ソース別件数の要約文字列を返す。"""
+    groups = {str(s["group"]) for s in samples}
+    by_source: dict[str, int] = {}
+    for s in samples:
+        src = str(s.get("source_group", "unknown"))
+        by_source[src] = by_source.get(src, 0) + 1
+    src_str = ", ".join(f"{k}={v}" for k, v in sorted(by_source.items()))
+    return f"groups={len(groups)}, by_source=({src_str})"
 
 
 def split_by_group(
@@ -406,20 +445,26 @@ def train(args: argparse.Namespace) -> None:
             "先に `python tools/generate_dataset.py --ai-workspace` でデータセットを生成してください。"
         )
 
+    visual_aug_prob = float(getattr(args, "visual_aug_prob", 0.5))
+    if visual_aug_prob < 0.0 or visual_aug_prob > 1.0:
+        raise SystemExit("--visual-aug-prob は 0.0〜1.0 の範囲で指定してください。")
+
     train_samples, val_samples = split_by_group(samples, args.val_ratio, args.seed)
     img_size = int(args.img_size)
     hm_size = img_size // 4
+    sample_summary = summarize_workspace_samples(samples)
     print(
-        f"PureClick dataset ready: total={len(samples)} (train={len(train_samples)}, val={len(val_samples)}), "
-        f"img_size={img_size}, hm_size={hm_size}"
+        f"PureClick dataset ready: total={len(samples)} (train={len(train_samples)}, val={len(val_samples)}, "
+        f"{sample_summary}), visual_aug_prob={visual_aug_prob:.2f}, img_size={img_size}, hm_size={hm_size}"
     )
 
     class PureClickDataset(Dataset):
-        """[curr, goal] 6ch テンソルと距離場ターゲットマップを返すデータセット（動的ヒント重畳対応）。"""
+        """[curr, goal] 6ch テンソルと距離場ターゲットマップを返すデータセット（動的ヒント重畳・視覚摂動対応）。"""
 
-        def __init__(self, rows: list[dict[str, Any]], apply_hints: bool) -> None:
+        def __init__(self, rows: list[dict[str, Any]], apply_hints: bool, apply_visual_aug: bool = False) -> None:
             self.rows = rows
             self.apply_hints = apply_hints
+            self.apply_visual_aug = apply_visual_aug
             # DataLoader(persistent_workers=True) でも全ワーカーへ即時反映されるよう共有メモリテンソルで保持する
             self._progress = torch.zeros(1, dtype=torch.float64).share_memory_()
 
@@ -458,7 +503,15 @@ def train(args: argparse.Namespace) -> None:
                     )
                     hint_applied = True
 
+            do_visual_aug = self.apply_visual_aug and visual_aug_prob > 0.0 and (random.random() < visual_aug_prob)
+            if do_visual_aug:
+                curr_img = apply_visual_perturbation_pil(curr_img, random)
+                goal_img = apply_visual_perturbation_pil(goal_img, random)
+
             img_pair = torch.cat([self._pil_to_tensor(curr_img), self._pil_to_tensor(goal_img)], dim=0)
+            if do_visual_aug and random.random() < 0.60:
+                noise_std = random.uniform(0.005, 0.020)
+                img_pair = (img_pair + torch.randn_like(img_pair) * noise_std).clamp(0.0, 1.0)
 
             src_grid = int(r["grid_size"])
             raw_vals = load_target_map_f16z(Path(r["target_map"]), src_grid)
@@ -508,8 +561,8 @@ def train(args: argparse.Namespace) -> None:
     amp_label = (f"amp={str(amp_dtype).replace('torch.', '')}" if use_amp else "amp=off(fp32)")
     print(f"Device: {device} ({amp_label}) | PureClickGeometryNet params: {total_params:,}")
 
-    train_ds = PureClickDataset(train_samples, apply_hints=True)
-    val_ds = PureClickDataset(val_samples, apply_hints=False) if val_samples else None
+    train_ds = PureClickDataset(train_samples, apply_hints=True, apply_visual_aug=True)
+    val_ds = PureClickDataset(val_samples, apply_hints=False, apply_visual_aug=False) if val_samples else None
 
     pin_mem = device.type == "cuda"
     train_loader = DataLoader(
@@ -749,6 +802,12 @@ def main() -> None:
     )
     parser.add_argument("--resume", default=None, help="途中再開するチェックポイント（last.pt 等）")
     parser.add_argument("--no-hints", action="store_true", help="ヒントカリキュラムを使わず最初からヒントなしで学習する")
+    parser.add_argument(
+        "--visual-aug-prob",
+        type=float,
+        default=0.5,
+        help="学習時の軽微な線幅・コントラスト・ノイズ摂動の適用確率（0で無効化、既定: 0.5）",
+    )
     parser.add_argument("--dry-run", action="store_true", help="PyTorchを使わずデータ件数・内訳・カリキュラムのみ確認する")
     args = parser.parse_args()
 
@@ -760,9 +819,11 @@ def main() -> None:
         for s in samples:
             op_counts[s["op_kind"]] = op_counts.get(s["op_kind"], 0) + 1
             mode_counts[s["mode"]] = mode_counts.get(s["mode"], 0) + 1
+        sample_summary = summarize_workspace_samples(samples)
         print(
             f"[dry-run] arch={meta['arch']} total={len(samples)} "
-            f"(train={len(train_s)}, val={len(val_s)}), "
+            f"(train={len(train_s)}, val={len(val_s)}, {sample_summary}), "
+            f"visual_aug_prob={args.visual_aug_prob}, "
             f"op_kinds={op_counts}, modes={mode_counts}"
         )
         for p in (0.0, 0.20, 0.35, 0.45, 0.55, 0.65, 0.85, 1.0):

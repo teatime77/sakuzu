@@ -1098,30 +1098,56 @@ export function extractTheoremGoals(
         }
     }
 
-    // 6. 新規の比例式目標。
+    // 6. 新規の比例式目標（補助線上の長さ記号は等長な主張記号へ置換して抽出する）。
+    const endSymbolsList = endEnv.view.allRealShapes().filter(
+        /**
+         * @brief LengthSymbolのみを残す。
+         * @param s 検査対象の図形。
+         * @return LengthSymbolならtrue。
+         */
+        (s): s is LengthSymbol => s instanceof LengthSymbolClass);
+    const mapLengthToConclusion = (sym: LengthSymbol): LengthSymbol | undefined => {
+        if (!hasFilter || conclusionSet.has(sym.id)) {
+            return sym;
+        }
+        for (const cand of endSymbolsList) {
+            if (conclusionSet.has(cand.id) && lengthsEquivalent(endEnv, sym, cand)) {
+                return cand;
+            }
+        }
+        return undefined;
+    };
+
     const seenLengthRatios = new Set<string>();
     for (const rel of endEnv.relations.proportionalLengths) {
-        const allSyms = [...rel.leftNum, ...rel.leftDen, ...rel.rightNum, ...rel.rightDen];
-        const ids = allSyms.map(
-            /**
-             * @brief 寸法記号のIDを取得する。
-             * @param s 対象の寸法記号。
-             * @return ID文字列。
-             */
-            s => s.id);
-        if (!allInConclusion(ids)) {
+        const mapSymList = (list: LengthSymbol[]): LengthSymbol[] | undefined => {
+            const out: LengthSymbol[] = [];
+            for (const s of list) {
+                const ms = mapLengthToConclusion(s);
+                if (ms === undefined) {
+                    return undefined;
+                }
+                out.push(ms);
+            }
+            return out;
+        };
+        const mLN = mapSymList(rel.leftNum);
+        const mLD = mapSymList(rel.leftDen);
+        const mRN = mapSymList(rel.rightNum);
+        const mRD = mapSymList(rel.rightDen);
+        if (mLN === undefined || mLD === undefined || mRN === undefined || mRD === undefined) {
             continue;
         }
-        const crossA = [...rel.leftNum, ...rel.rightDen].map(s => s.id).sort().join(",");
-        const crossB = [...rel.rightNum, ...rel.leftDen].map(s => s.id).sort().join(",");
+        const crossA = [...mLN, ...mRD].map(s => s.id).sort().join(",");
+        const crossB = [...mRN, ...mLD].map(s => s.id).sort().join(",");
         const ratioKey = unorderedPairKey(crossA, crossB);
         if (seenLengthRatios.has(ratioKey)) {
             continue;
         }
-        const leftNum = rel.leftNum.map(makeLengthRef);
-        const leftDen = rel.leftDen.map(makeLengthRef);
-        const rightNum = rel.rightNum.map(makeLengthRef);
-        const rightDen = rel.rightDen.map(makeLengthRef);
+        const leftNum = mLN.map(makeLengthRef);
+        const leftDen = mLD.map(makeLengthRef);
+        const rightNum = mRN.map(makeLengthRef);
+        const rightDen = mRD.map(makeLengthRef);
         // 既にstartEnvで成立していれば除外する。
         const sLN = leftNum.map(r => resolveLengthSymbol(startEnv, r, startPoints, startSymbols));
         const sLD = leftDen.map(r => resolveLengthSymbol(startEnv, r, startPoints, startSymbols));
@@ -1151,22 +1177,54 @@ export function extractTheoremGoals(
         goals.push({ kind: "length_ratio", leftNum, leftDen, rightNum, rightDen });
     }
 
-    // 7. 新規の角の和目標。
+    // 7. 新規の角の和目標（補助線上の角は等角な主張角へ置換して抽出する）。
+    const endAnglesList = endEnv.view.allRealShapes().filter(
+        /**
+         * @brief Angleのみを残す。
+         * @param s 検査対象の図形。
+         * @return Angleならtrue。
+         */
+        (s): s is Angle => s instanceof AngleClass);
+    const mapAngleToConclusion = (ang: Angle): Angle | undefined => {
+        if (!hasFilter || conclusionSet.has(ang.id)) {
+            return ang;
+        }
+        for (const cand of endAnglesList) {
+            if (conclusionSet.has(cand.id) && anglesEquivalent(endEnv, ang, cand)) {
+                return cand;
+            }
+        }
+        return undefined;
+    };
+
     const seenAngleSums = new Set<string>();
     for (const rel of endEnv.relations.angleSums) {
-        const ids = rel.terms.map(a => a.id);
-        if (rel.total !== undefined) {
-            ids.push(rel.total.id);
+        const mappedTermAngles: Angle[] = [];
+        let allMapped = true;
+        for (const a of rel.terms) {
+            const ma = mapAngleToConclusion(a);
+            if (ma === undefined) {
+                allMapped = false;
+                break;
+            }
+            mappedTermAngles.push(ma);
         }
-        if (!allInConclusion(ids)) {
+        if (!allMapped) {
             continue;
         }
-        const sumKey = `${rel.kind}:${rel.terms.map(a => a.id).sort().join(",")}=${rel.total?.id ?? ""}`;
+        let mappedTotalAngle: Angle | undefined;
+        if (rel.total !== undefined) {
+            mappedTotalAngle = mapAngleToConclusion(rel.total);
+            if (mappedTotalAngle === undefined) {
+                continue;
+            }
+        }
+        const sumKey = `${rel.kind}:${mappedTermAngles.map(a => a.id).sort().join(",")}=${mappedTotalAngle?.id ?? ""}`;
         if (seenAngleSums.has(sumKey)) {
             continue;
         }
-        const terms = rel.terms.map(makeAngleRef);
-        const total = rel.total !== undefined ? makeAngleRef(rel.total) : undefined;
+        const terms = mappedTermAngles.map(makeAngleRef);
+        const total = mappedTotalAngle !== undefined ? makeAngleRef(mappedTotalAngle) : undefined;
         const sTerms = terms.map(r => resolveAngle(startEnv, r, startPoints, startAngles));
         const sTotal = total !== undefined ? resolveAngle(startEnv, total, startPoints, startAngles) : undefined;
         if (sTerms.every(x => x !== undefined) && (total === undefined || sTotal !== undefined)) {

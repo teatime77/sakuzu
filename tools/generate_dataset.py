@@ -384,12 +384,13 @@ def process_drawing(
     ai_view: bool = False,
     ai_size: int = 672,
     ai_labels: bool = False,
+    rel_path_override: Path | None = None,
 ) -> dict[str, Any]:
     """1つの定理JSONをステップ実行し、画像群・実行結果・エラー解析ファイルを保存する。"""
     diag.reset()
     start_time = time.perf_counter()
 
-    rel_path = json_path.relative_to(input_root)
+    rel_path = rel_path_override if rel_path_override is not None else json_path.relative_to(input_root)
     rel_posix = rel_path.as_posix()
     theorem_dir = out_dir / rel_path.parent / json_path.stem
     images_dir = theorem_dir / "images"
@@ -658,6 +659,7 @@ def process_drawing_ai_workspace(
     grid_size: int = 128,
     sigma_px: float = 10.0,
     drawings_root: Path = Path("public/drawings"),
+    rel_path_override: Path | None = None,
 ) -> dict[str, Any]:
     """
     Phase 3 Pure Click 学習用に、512x512統合画面（curr/goal）・128x128距離場ターゲットマップ・
@@ -666,7 +668,7 @@ def process_drawing_ai_workspace(
     diag.reset()
     start_time = time.perf_counter()
 
-    rel_path = json_path.relative_to(input_root)
+    rel_path = rel_path_override if rel_path_override is not None else json_path.relative_to(input_root)
     rel_posix = rel_path.as_posix()
     theorem_dir = out_dir / rel_path.parent / json_path.stem
     images_dir = theorem_dir / "images"
@@ -986,19 +988,48 @@ def process_drawing_ai_workspace(
     }
 
 
-def collect_json_files(input_path: Path, theorem_filter: str | None) -> tuple[Path, list[Path]]:
-    """入力パスから再帰的に定理JSONを収集し、フィルタがあれば絞り込む。"""
-    if input_path.is_file():
-        return input_path.parent, [input_path]
+def collect_json_entries(
+    input_paths: list[Path],
+    theorem_filter: str | None,
+) -> list[tuple[Path, Path, Path]]:
+    """
+    1つ以上の入力パスから (元JSONファイル, 入力ルート, 出力用相対パス) の一覧を収集する。
+    複数入力時は名前衝突を防ぐため各入力ルート名のサブディレクトリを先頭に付与する。
+    """
+    use_namespace = len(input_paths) >= 2
+    used_namespaces: set[str] = set()
+    entries: list[tuple[Path, Path, Path]] = []
+    keyword = theorem_filter.replace("\\", "/") if theorem_filter else None
 
-    files = sorted(input_path.rglob("*.json"))
-    if theorem_filter:
-        keyword = theorem_filter.replace("\\", "/")
-        files = [
-            f for f in files
-            if keyword in f.relative_to(input_path).as_posix() or keyword in f.stem
-        ]
-    return input_path, files
+    for idx, input_path in enumerate(input_paths):
+        if input_path.is_file():
+            input_root = input_path.parent
+            raw_files = [input_path]
+            base_ns = input_path.parent.name or f"input_{idx}"
+        else:
+            input_root = input_path
+            raw_files = sorted(input_path.rglob("*.json"))
+            base_ns = input_path.name or f"input_{idx}"
+
+        ns = base_ns
+        if use_namespace:
+            while ns in used_namespaces:
+                ns = f"{base_ns}_{idx}"
+            used_namespaces.add(ns)
+
+        for jf in raw_files:
+            rel = jf.relative_to(input_root)
+            out_rel = (Path(ns) / rel) if use_namespace else rel
+            if keyword:
+                if (
+                    keyword not in out_rel.as_posix()
+                    and keyword not in rel.as_posix()
+                    and keyword not in jf.stem
+                ):
+                    continue
+            entries.append((jf, input_root, out_rel))
+
+    return entries
 
 
 def main() -> None:
@@ -1011,8 +1042,14 @@ def main() -> None:
     )
     parser.add_argument(
         "--input",
+        action="append",
+        default=None,
+        help="入力JSONファイルまたはディレクトリ（複数指定可。既定: public/drawings）",
+    )
+    parser.add_argument(
+        "--drawings-root",
         default="public/drawings",
-        help="入力JSONファイルまたはディレクトリ（既定: public/drawings）",
+        help="TheoremApply 内の theoremFile を解決する定理ルートディレクトリ（既定: public/drawings）",
     )
     parser.add_argument(
         "--output",
@@ -1092,17 +1129,19 @@ def main() -> None:
     else:
         theorem_delay_ms = (BASE_THEOREM_DELAY_MS / speed) if (args.headed and speed > 0) else 0.0
 
-    input_path = Path(args.input)
-    input_root, json_files = collect_json_files(input_path, args.theorem)
-    if not json_files:
-        raise SystemExit(f"対象のJSONファイルが見つかりません: {input_path}")
+    input_paths = [Path(p) for p in (args.input or ["public/drawings"])]
+    entries = collect_json_entries(input_paths, args.theorem)
+    if not entries:
+        joined = ", ".join(str(p) for p in input_paths)
+        raise SystemExit(f"対象のJSONファイルが見つかりません: {joined}")
 
+    drawings_root = Path(args.drawings_root)
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     run_start = time.perf_counter()
     summary_items: list[dict[str, Any]] = []
-    counts = {"total": len(json_files), "ok": 0, "warning": 0, "error": 0}
+    counts = {"total": len(entries), "ok": 0, "warning": 0, "error": 0}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not args.headed)
@@ -1123,8 +1162,8 @@ def main() -> None:
             encoding="utf-8",
         )
 
-        for idx, json_file in enumerate(json_files):
-            rel_posix = json_file.relative_to(input_root).as_posix()
+        for idx, (json_file, input_root, out_rel) in enumerate(entries):
+            rel_posix = out_rel.as_posix()
             print(f"Processing: {rel_posix}")
             if args.ai_workspace:
                 outcome = process_drawing_ai_workspace(
@@ -1135,6 +1174,8 @@ def main() -> None:
                     diag,
                     grid_size=args.grid_size,
                     sigma_px=args.sigma_px,
+                    drawings_root=drawings_root,
+                    rel_path_override=out_rel,
                 )
             else:
                 outcome = process_drawing(
@@ -1147,6 +1188,7 @@ def main() -> None:
                     ai_view=args.ai_view,
                     ai_size=args.ai_size,
                     ai_labels=args.ai_labels,
+                    rel_path_override=out_rel,
                 )
             meta = outcome["meta"]
             theorem_dir: Path = outcome["theorem_dir"]
@@ -1182,14 +1224,15 @@ def main() -> None:
             if status == "error":
                 page.goto(args.url, wait_until="networkidle")
                 page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
-            elif theorem_delay_ms > 0 and idx + 1 < len(json_files):
+            elif theorem_delay_ms > 0 and idx + 1 < len(entries):
                 page.wait_for_timeout(theorem_delay_ms)
 
         browser.close()
 
     summary = {
         "generated_at": iso_now(),
-        "input": str(input_path),
+        "input": str(input_paths[0]) if len(input_paths) == 1 else [str(p) for p in input_paths],
+        "drawings_root": str(drawings_root),
         "output": str(out_dir),
         "total_duration_sec": time.perf_counter() - run_start,
         "counts": counts,

@@ -308,35 +308,88 @@ function cloneState(state: MatchState): MatchState {
 }
 
 /**
- * @brief 1:1制約を検査しながら点の対応を追加する。
+ * @brief GA図形グラフの連結成分番号（点ID・直線IDごと）を計算する。
+ * @param graphA GA側の索引付き図形グラフ。
+ * @param rawGraphA GA側の元図形グラフ。
+ * @return 点・直線ごとの連結成分IDと総成分数。
+ */
+function computeGraphComponents(
+    graphA: IndexedGraph,
+    rawGraphA: MatchGraph
+): {
+    readonly pointComponent: Map<string, number>;
+    readonly lineComponent: Map<string, number>;
+    readonly componentCount: number;
+} {
+    const pointComponent = new Map<string, number>();
+    const lineComponent = new Map<string, number>();
+    let nextComp = 0;
+
+    for (const startP of rawGraphA.points) {
+        if (pointComponent.has(startP.id)) {
+            continue;
+        }
+        const compId = nextComp++;
+        const queueP: string[] = [startP.id];
+        pointComponent.set(startP.id, compId);
+        while (queueP.length > 0) {
+            const pid = queueP.shift()!;
+            for (const ln of graphA.linesOnPoint.get(pid) ?? []) {
+                if (!lineComponent.has(ln.id)) {
+                    lineComponent.set(ln.id, compId);
+                    for (const pt of graphA.pointsOnLine.get(ln.id) ?? []) {
+                        if (!pointComponent.has(pt.id)) {
+                            pointComponent.set(pt.id, compId);
+                            queueP.push(pt.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (const startL of rawGraphA.lines) {
+        if (!lineComponent.has(startL.id)) {
+            lineComponent.set(startL.id, nextComp++);
+        }
+    }
+
+    return { pointComponent, lineComponent, componentCount: nextComp };
+}
+
+/**
+ * @brief 同一連結成分内の1:1制約を検査しながら点の対応を追加する。
  * @param state 更新対象の探索状態。
  * @param pAId GA側の点ID。
  * @param pBId GB側の点ID。
+ * @param compId GA側点の連結成分ID。
  * @return 矛盾なく追加または既存と一致すればtrue、矛盾すればfalse。
  */
-function assignPoint(state: MatchState, pAId: string, pBId: string): boolean {
+function assignPoint(state: MatchState, pAId: string, pBId: string, compId: number): boolean {
     const existingB = state.pointMap.get(pAId);
     if (existingB !== undefined) {
         return existingB === pBId;
     }
-    const existingA = state.reversePointMap.get(pBId);
+    const revKey = `${compId}:${pBId}`;
+    const existingA = state.reversePointMap.get(revKey);
     if (existingA !== undefined) {
         return existingA === pAId;
     }
     state.pointMap.set(pAId, pBId);
-    state.reversePointMap.set(pBId, pAId);
+    state.reversePointMap.set(revKey, pAId);
     return true;
 }
 
 /**
- * @brief 1:1制約と向き符号を検査しながら直線の対応を追加する。
+ * @brief 同一連結成分内の1:1制約と向き符号を検査しながら直線の対応を追加する。
  * @param state 更新対象の探索状態。
  * @param lAId GA側の直線ID。
  * @param lBId GB側の直線ID。
+ * @param compId GA側直線の連結成分ID。
  * @param dirSign 既知の向き符号（1または-1）。未確定ならundefined。
  * @return 矛盾なく追加または既存と一致すればtrue、矛盾すればfalse。
  */
-function assignLine(state: MatchState, lAId: string, lBId: string, dirSign?: 1 | -1): boolean {
+function assignLine(state: MatchState, lAId: string, lBId: string, compId: number, dirSign?: 1 | -1): boolean {
     const existingB = state.lineMap.get(lAId);
     if (existingB !== undefined) {
         if (existingB !== lBId) {
@@ -344,12 +397,13 @@ function assignLine(state: MatchState, lAId: string, lBId: string, dirSign?: 1 |
         }
     }
     else {
-        const existingA = state.reverseLineMap.get(lBId);
+        const revKey = `${compId}:${lBId}`;
+        const existingA = state.reverseLineMap.get(revKey);
         if (existingA !== undefined) {
             return false;
         }
         state.lineMap.set(lAId, lBId);
-        state.reverseLineMap.set(lBId, lAId);
+        state.reverseLineMap.set(revKey, lAId);
     }
 
     if (dirSign !== undefined) {
@@ -512,6 +566,21 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
     const maxSolutions = input.maxSolutions ?? 64;
     const graphA = buildIndexedGraph(input.graphA);
     const graphB = buildIndexedGraph(input.graphB);
+    const { pointComponent, lineComponent, componentCount } = computeGraphComponents(graphA, input.graphA);
+    const assignPt = (state: MatchState, pAId: string, pBId: string): boolean => {
+        return assignPoint(state, pAId, pBId, pointComponent.get(pAId) ?? 0);
+    };
+    const assignLn = (state: MatchState, lAId: string, lBId: string, dirSign?: 1 | -1): boolean => {
+        return assignLine(state, lAId, lBId, lineComponent.get(lAId) ?? 0, dirSign);
+    };
+    const isPtUsedInComp = (state: MatchState, pAId: string, pBId: string): boolean => {
+        const compId = pointComponent.get(pAId) ?? 0;
+        return state.reversePointMap.has(`${compId}:${pBId}`);
+    };
+    const isLnUsedInComp = (state: MatchState, lAId: string, lBId: string): boolean => {
+        const compId = lineComponent.get(lAId) ?? 0;
+        return state.reverseLineMap.has(`${compId}:${lBId}`);
+    };
 
     /**
      * @brief 現在の対応状態が結合関係・直線上の点順序・点周りの直線順序と矛盾しないか検査する。
@@ -570,7 +639,7 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                         if (pBId === undefined) {
                             return false;
                         }
-                        if (!assignPoint(state, pAId, pBId)) {
+                        if (!assignPt(state, pAId, pBId)) {
                             return false;
                         }
                         changed = true;
@@ -589,7 +658,7 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                         if (lBId === undefined) {
                             return false;
                         }
-                        if (!assignLine(state, lAId, lBId)) {
+                        if (!assignLn(state, lAId, lBId)) {
                             return false;
                         }
                         changed = true;
@@ -602,13 +671,13 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 const mappedB = state.pointMap.get(symA.pointBId);
                 if (mappedA !== undefined && mappedB === undefined) {
                     if (mappedA === symB.pointAId) {
-                        if (!assignPoint(state, symA.pointBId, symB.pointBId)) {
+                        if (!assignPt(state, symA.pointBId, symB.pointBId)) {
                             return false;
                         }
                         changed = true;
                     }
                     else if (mappedA === symB.pointBId) {
-                        if (!assignPoint(state, symA.pointBId, symB.pointAId)) {
+                        if (!assignPt(state, symA.pointBId, symB.pointAId)) {
                             return false;
                         }
                         changed = true;
@@ -619,13 +688,13 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 }
                 else if (mappedB !== undefined && mappedA === undefined) {
                     if (mappedB === symB.pointAId) {
-                        if (!assignPoint(state, symA.pointAId, symB.pointBId)) {
+                        if (!assignPt(state, symA.pointAId, symB.pointBId)) {
                             return false;
                         }
                         changed = true;
                     }
                     else if (mappedB === symB.pointBId) {
-                        if (!assignPoint(state, symA.pointAId, symB.pointAId)) {
+                        if (!assignPt(state, symA.pointAId, symB.pointAId)) {
                             return false;
                         }
                         changed = true;
@@ -662,7 +731,7 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         if (!graphA.pointById.has(pAId) || !graphB.pointById.has(pBId)) {
             return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
         }
-        if (!assignPoint(initialState, pAId, pBId)) {
+        if (!assignPt(initialState, pAId, pBId)) {
             return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
         }
     }
@@ -671,13 +740,13 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         if (!graphA.lineById.has(lAId) || !graphB.lineById.has(lBId)) {
             return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
         }
-        if (!assignLine(initialState, lAId, lBId)) {
+        if (!assignLn(initialState, lAId, lBId)) {
             return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
         }
     }
 
     for (const [angleA, angleB] of input.anglePairs) {
-        if (!assignPoint(initialState, angleA.intersectionId, angleB.intersectionId)) {
+        if (!assignPt(initialState, angleA.intersectionId, angleB.intersectionId)) {
             return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
         }
         const crossA = angleA.eA.cross(angleA.eB);
@@ -687,26 +756,60 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         if (sameOrientation) {
             const dirSignA: 1 | -1 = angleA.directionA * angleB.directionA >= 0 ? 1 : -1;
             const dirSignB: 1 | -1 = angleA.directionB * angleB.directionB >= 0 ? 1 : -1;
-            if (!assignLine(initialState, angleA.lineAId, angleB.lineAId, dirSignA)) {
+            if (!assignLn(initialState, angleA.lineAId, angleB.lineAId, dirSignA)) {
                 return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
             }
-            if (!assignLine(initialState, angleA.lineBId, angleB.lineBId, dirSignB)) {
+            if (!assignLn(initialState, angleA.lineBId, angleB.lineBId, dirSignB)) {
                 return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
             }
         }
         else {
             const dirSignA: 1 | -1 = angleA.directionA * angleB.directionB >= 0 ? 1 : -1;
             const dirSignB: 1 | -1 = angleA.directionB * angleB.directionA >= 0 ? 1 : -1;
-            if (!assignLine(initialState, angleA.lineAId, angleB.lineBId, dirSignA)) {
+            if (!assignLn(initialState, angleA.lineAId, angleB.lineBId, dirSignA)) {
                 return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
             }
-            if (!assignLine(initialState, angleA.lineBId, angleB.lineAId, dirSignB)) {
+            if (!assignLn(initialState, angleA.lineBId, angleB.lineAId, dirSignB)) {
                 return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
             }
         }
     }
 
     const solutions: TheoremMatchSolution[] = [];
+
+    /**
+     * @brief 複数の連結成分がGB側で完全に同一の点集合へ潰れていないか検査する。
+     * @param state 完了した探索状態。
+     * @return 異なる連結成分が同一像へ退化していなければtrue。
+     */
+    const componentsHaveDistinctImages = (state: MatchState): boolean => {
+        if (componentCount <= 1) {
+            return true;
+        }
+        const compImages = new Map<number, string[]>();
+        for (const pA of input.graphA.points) {
+            const c = pointComponent.get(pA.id) ?? 0;
+            const bId = state.pointMap.get(pA.id);
+            if (bId === undefined) {
+                continue;
+            }
+            let list = compImages.get(c);
+            if (list === undefined) {
+                list = [];
+                compImages.set(c, list);
+            }
+            list.push(bId);
+        }
+        const seenKeys = new Set<string>();
+        for (const list of compImages.values()) {
+            const key = list.slice().sort().join(",");
+            if (seenKeys.has(key)) {
+                return false;
+            }
+            seenKeys.add(key);
+        }
+        return true;
+    };
 
     /**
      * @brief バックトラック探索を再帰的に実行する。
@@ -721,6 +824,9 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         }
 
         if (state.pointMap.size === input.graphA.points.length && state.lineMap.size === input.graphA.lines.length) {
+            if (!componentsHaveDistinctImages(state)) {
+                return;
+            }
             solutions.push({
                 pointMap: new Map(state.pointMap),
                 lineMap: new Map(state.lineMap),
@@ -732,11 +838,11 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         for (const [symA, symB] of input.lengthSymbolPairs) {
             if (!state.pointMap.has(symA.pointAId) && !state.pointMap.has(symA.pointBId)) {
                 const branch1 = cloneState(state);
-                if (assignPoint(branch1, symA.pointAId, symB.pointAId) && assignPoint(branch1, symA.pointBId, symB.pointBId)) {
+                if (assignPt(branch1, symA.pointAId, symB.pointAId) && assignPt(branch1, symA.pointBId, symB.pointBId)) {
                     search(branch1);
                 }
                 const branch2 = cloneState(state);
-                if (assignPoint(branch2, symA.pointAId, symB.pointBId) && assignPoint(branch2, symA.pointBId, symB.pointAId)) {
+                if (assignPt(branch2, symA.pointAId, symB.pointBId) && assignPt(branch2, symA.pointBId, symB.pointAId)) {
                     search(branch2);
                 }
                 return;
@@ -759,11 +865,11 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 const ptsB = graphB.pointsOnLine.get(lBId) ?? [];
                 const candidates: MatchPoint[] = [];
                 for (const pB of ptsB) {
-                    if (state.reversePointMap.has(pB.id)) {
+                    if (isPtUsedInComp(state, unmatchedPA.id, pB.id)) {
                         continue;
                     }
                     const testState = cloneState(state);
-                    if (assignPoint(testState, unmatchedPA.id, pB.id) && checkCollinearOrder(testState, lA, lB, graphA, graphB)) {
+                    if (assignPt(testState, unmatchedPA.id, pB.id) && checkCollinearOrder(testState, lA, lB, graphA, graphB)) {
                         candidates.push(pB);
                     }
                 }
@@ -772,14 +878,14 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 }
                 if (candidates.length === 1) {
                     const nextState = cloneState(state);
-                    if (assignPoint(nextState, unmatchedPA.id, candidates[0].id)) {
+                    if (assignPt(nextState, unmatchedPA.id, candidates[0].id)) {
                         search(nextState);
                     }
                     return;
                 }
                 for (const pB of candidates) {
                     const nextState = cloneState(state);
-                    if (assignPoint(nextState, unmatchedPA.id, pB.id)) {
+                    if (assignPt(nextState, unmatchedPA.id, pB.id)) {
                         search(nextState);
                     }
                     if (solutions.length >= maxSolutions) {
@@ -804,11 +910,11 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 const lsB = graphB.linesOnPoint.get(pBId) ?? [];
                 const candidates: MatchLine[] = [];
                 for (const lB of lsB) {
-                    if (state.reverseLineMap.has(lB.id)) {
+                    if (isLnUsedInComp(state, unmatchedLA.id, lB.id)) {
                         continue;
                     }
                     const testState = cloneState(state);
-                    if (assignLine(testState, unmatchedLA.id, lB.id) && checkCyclicLineOrder(testState, lsA, graphB)) {
+                    if (assignLn(testState, unmatchedLA.id, lB.id) && checkCyclicLineOrder(testState, lsA, graphB)) {
                         candidates.push(lB);
                     }
                 }
@@ -817,14 +923,14 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 }
                 if (candidates.length === 1) {
                     const nextState = cloneState(state);
-                    if (assignLine(nextState, unmatchedLA.id, candidates[0].id)) {
+                    if (assignLn(nextState, unmatchedLA.id, candidates[0].id)) {
                         search(nextState);
                     }
                     return;
                 }
                 for (const lB of candidates) {
                     const nextState = cloneState(state);
-                    if (assignLine(nextState, unmatchedLA.id, lB.id)) {
+                    if (assignLn(nextState, unmatchedLA.id, lB.id)) {
                         search(nextState);
                     }
                     if (solutions.length >= maxSolutions) {
@@ -845,11 +951,11 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
             p => !state.pointMap.has(p.id));
         if (remainingPA !== undefined) {
             for (const pB of input.graphB.points) {
-                if (state.reversePointMap.has(pB.id)) {
+                if (isPtUsedInComp(state, remainingPA.id, pB.id)) {
                     continue;
                 }
                 const nextState = cloneState(state);
-                if (assignPoint(nextState, remainingPA.id, pB.id)) {
+                if (assignPt(nextState, remainingPA.id, pB.id)) {
                     search(nextState);
                 }
                 if (solutions.length >= maxSolutions) {
@@ -868,11 +974,11 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
             l => !state.lineMap.has(l.id));
         if (remainingLA !== undefined) {
             for (const lB of input.graphB.lines) {
-                if (state.reverseLineMap.has(lB.id)) {
+                if (isLnUsedInComp(state, remainingLA.id, lB.id)) {
                     continue;
                 }
                 const nextState = cloneState(state);
-                if (assignLine(nextState, remainingLA.id, lB.id)) {
+                if (assignLn(nextState, remainingLA.id, lB.id)) {
                     search(nextState);
                 }
                 if (solutions.length >= maxSolutions) {

@@ -237,6 +237,7 @@ const {
     Point,
     Polygon,
     PropertySetting,
+    PseudoEquation,
     TheoremApply,
     ToolSelection,
     applyTheorem,
@@ -555,12 +556,12 @@ function clickPosForShape(shape) {
  * - Each mapped line L in A -> L' in B must have a single consistent direction sign (+1 or -1).
  * - If two lines L1, L2 in A are parallel, their mapped lines L1', L2' in B must preserve relative direction sign.
  */
-function areAnglePairsOrientationConsistent(envA, envB, lineMap, anglePairs) {
+function areAnglePairsOrientationConsistent(envA, envB, pointMap, lineMap, anglePairs) {
     if (anglePairs.length === 0) {
         return true;
     }
     const lineSign = new Map();
-    const recordLineSign = (lineA, rayA, lineB, rayB) => {
+    const recordLineSign = (lineA, rayA, lineB, rayB, vertexA, vertexB) => {
         const signA = rayA.dot(lineA.e) >= 0 ? 1 : -1;
         const signB = rayB.dot(lineB.e) >= 0 ? 1 : -1;
         const rel = signA * signB;
@@ -569,6 +570,26 @@ function areAnglePairsOrientationConsistent(envA, envB, lineMap, anglePairs) {
             return false;
         }
         lineSign.set(lineA.id, rel);
+
+        // Also enforce point-side consistency along the mapped ray (distinguishes interior vs exterior angles!).
+        for (const pA of getPointsFromLine(envA, lineA)) {
+            if (pA.id === vertexA.id) {
+                continue;
+            }
+            const pBId = pointMap.get(pA.id);
+            if (!pBId) {
+                continue;
+            }
+            const pB = envB.idMap.get(pBId);
+            if (!(pB instanceof Point) || pB.id === vertexB.id) {
+                continue;
+            }
+            const sideA = pA.position.sub(vertexA.position).dot(rayA);
+            const sideB = pB.position.sub(vertexB.position).dot(rayB);
+            if (Math.abs(sideA) > 1e-4 && Math.abs(sideB) > 1e-4 && (sideA > 0) !== (sideB > 0)) {
+                return false;
+            }
+        }
         return true;
     };
 
@@ -576,18 +597,18 @@ function areAnglePairsOrientationConsistent(envA, envB, lineMap, anglePairs) {
         const mA = lineMap.get(angA.lineA.id);
         const mB = lineMap.get(angA.lineB.id);
         if (mA === angB.lineA.id && mB === angB.lineB.id) {
-            if (!recordLineSign(angA.lineA, angA.eA, angB.lineA, angB.eA)) {
+            if (!recordLineSign(angA.lineA, angA.eA, angB.lineA, angB.eA, angA.intersection, angB.intersection)) {
                 return false;
             }
-            if (!recordLineSign(angA.lineB, angA.eB, angB.lineB, angB.eB)) {
+            if (!recordLineSign(angA.lineB, angA.eB, angB.lineB, angB.eB, angA.intersection, angB.intersection)) {
                 return false;
             }
         }
         else if (mA === angB.lineB.id && mB === angB.lineA.id) {
-            if (!recordLineSign(angA.lineA, angA.eA, angB.lineB, angB.eB)) {
+            if (!recordLineSign(angA.lineA, angA.eA, angB.lineB, angB.eB, angA.intersection, angB.intersection)) {
                 return false;
             }
-            if (!recordLineSign(angA.lineB, angA.eB, angB.lineA, angB.eA)) {
+            if (!recordLineSign(angA.lineB, angA.eB, angB.lineA, angB.eA, angA.intersection, angB.intersection)) {
                 return false;
             }
         }
@@ -739,7 +760,7 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
         const graphA = buildGraph(targetEnv, Array.from(gaPointSet), Array.from(gaLineSet));
         const graphB = buildGraph(env, pointsB, linesB);
 
-        // Search all topological embeddings (up to 128)
+        // Search all topological embeddings (up to 1024 to cover multi-component 2-triangle theorems)
         const matchRes = matchTheoremShapes({
             graphA,
             graphB,
@@ -747,7 +768,7 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
             lengthSymbolPairs: [],
             pointPairs: [],
             linePairs: [],
-            maxSolutions: 128,
+            maxSolutions: 1024,
         });
 
         if (matchRes.solutions.length === 0) {
@@ -807,9 +828,7 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
                     return;
                 }
                 if (idx === visibleAnglesA.length) {
-                    if (cur.length > 0 || visibleAnglesA.length === 0) {
-                        angleCombos.push(cur.slice());
-                    }
+                    angleCombos.push(cur.slice());
                     return;
                 }
                 const opts = angleOptionsPerA[idx];
@@ -818,7 +837,7 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
                         continue;
                     }
                     cur.push([visibleAnglesA[idx], b]);
-                    if (areAnglePairsOrientationConsistent(targetEnv, env, sol.lineMap, cur)) {
+                    if (areAnglePairsOrientationConsistent(targetEnv, env, sol.pointMap, sol.lineMap, cur)) {
                         usedB.add(b.id);
                         dfs(idx + 1, usedB, cur);
                         usedB.delete(b.id);
@@ -1006,6 +1025,16 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
         case "line": {
             const p1 = requireId(step.p1, Point, "Point");
             const p2 = requireId(step.p2, Point, "Point");
+            const existing = findLineThroughPoints(env, p1, p2);
+            if (existing) {
+                if (cmd === "line") {
+                    await runOps(env, view, recordedOps, [
+                        { op: "property", id: existing.id, name: "lineKind", value: LineKind.line },
+                    ]);
+                }
+                dslMap.set(step.id, existing);
+                return;
+            }
             await runOps(env, view, recordedOps, [
                 { op: "tool", name: "LineSegmentBuilder" },
                 { op: "click", x: round4(p1.position.x), y: round4(p1.position.y), shapeId: p1.id },
@@ -1021,6 +1050,13 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
                 ]);
             }
             dslMap.set(step.id, ln);
+            return;
+        }
+        case "extend_line": {
+            const ln = requireId(step.line ?? step.id, AbstractLine, "AbstractLine");
+            await runOps(env, view, recordedOps, [
+                { op: "property", id: ln.id, name: "lineKind", value: LineKind.line },
+            ]);
             return;
         }
         case "parallel_line": {
@@ -1226,15 +1262,70 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
             }
             const a = requireId(step.a, LengthSymbol, "LengthSymbol");
             const b = requireId(step.b, LengthSymbol, "LengthSymbol");
-            const pa = clickPosForShape(a);
-            const pb = clickPosForShape(b);
             const relBefore = view.relationLogs.length;
-            await runOps(env, view, recordedOps, [
-                { op: "tool", name: "LengthEqualityBuilder" },
-                { op: "enum", value: reason },
-                { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
-                { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
-            ]);
+            let batch;
+            if (reason === LengthEqualityReason.pseudo_equation) {
+                const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation);
+                const eqHas = (eq, sym) => (eq.lengthTerms || []).includes(sym) || eq.lengthTotal === sym
+                    || (eq.ratioLeftNum || []).includes(sym) || (eq.ratioLeftDen || []).includes(sym)
+                    || (eq.ratioRightNum || []).includes(sym) || (eq.ratioRightDen || []).includes(sym);
+                let pair = null;
+                for (let i = 0; i < eqs.length && !pair; i++) {
+                    for (let j = i + 1; j < eqs.length && !pair; j++) {
+                        if ((eqHas(eqs[i], a) && eqHas(eqs[j], b)) || (eqHas(eqs[i], b) && eqHas(eqs[j], a))) {
+                            pair = [eqs[i], eqs[j]];
+                        }
+                    }
+                }
+                if (!pair) {
+                    throw new Error(`${phaseLabel} [equal_length]: could not find two PseudoEquations referencing "${step.a}" and "${step.b}"`);
+                }
+                batch = [
+                    { op: "tool", name: "LengthEqualityBuilder" },
+                    { op: "enum", value: reason },
+                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
+                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
+                ];
+            }
+            else {
+                const pa = clickPosForShape(a);
+                const pb = clickPosForShape(b);
+                batch = [
+                    { op: "tool", name: "LengthEqualityBuilder" },
+                    { op: "enum", value: reason },
+                    { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
+                    { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
+                ];
+            }
+            if (reason === LengthEqualityReason.common_circle) {
+                let circle = step.circle ? requireId(step.circle, CircleArc, "CircleArc") : undefined;
+                if (!circle) {
+                    const ptsA = [a.pointA, a.pointB];
+                    const ptsB = [b.pointA, b.pointB];
+                    const shared = ptsA.find((p) => ptsB.includes(p));
+                    const otherA = ptsA.find((p) => p !== shared);
+                    const otherB = ptsB.find((p) => p !== shared);
+                    if (shared && otherA && otherB) {
+                        for (const sh of view.allRealShapes()) {
+                            if (
+                                sh instanceof CircleArc
+                                && sh.center === shared
+                                && sh.includesPoint(otherA)
+                                && sh.includesPoint(otherB)
+                            ) {
+                                circle = sh;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!circle) {
+                    throw new Error(`${phaseLabel} [equal_length]: common_circle requires a circle centered at the shared endpoint`);
+                }
+                const pc = clickPosForShape(circle);
+                batch.push({ op: "click", x: round4(pc.x), y: round4(pc.y), shapeId: circle.id });
+            }
+            await runOps(env, view, recordedOps, batch);
             if (view.relationLogs.length === relBefore && view.shapes.length === shapesBefore) {
                 throw new Error(`${phaseLabel} [equal_length]: relation not established with reason "${step.reason}"`);
             }
@@ -1247,16 +1338,50 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
             }
             const a = requireId(step.a, Angle, "Angle");
             const b = requireId(step.b, Angle, "Angle");
-            const pa = clickPosForShape(a);
-            const pb = clickPosForShape(b);
             const relBefore = view.relationLogs.length;
-            await runOps(env, view, recordedOps, [
-                { op: "tool", name: "AngleEqualityBuilder" },
-                { op: "enum", value: reason },
-                { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
-                { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
-            ]);
+            let batch;
+            if (reason === AngleEqualityReason.pseudo_equation) {
+                const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation);
+                const eqHas = (eq, ang) => (eq.terms || []).includes(ang) || eq.total === ang;
+                let pair = null;
+                for (let i = 0; i < eqs.length && !pair; i++) {
+                    for (let j = i + 1; j < eqs.length && !pair; j++) {
+                        if ((eqHas(eqs[i], a) && eqHas(eqs[j], b)) || (eqHas(eqs[i], b) && eqHas(eqs[j], a))) {
+                            pair = [eqs[i], eqs[j]];
+                        }
+                    }
+                }
+                if (!pair) {
+                    throw new Error(`${phaseLabel} [equal_angle]: could not find two PseudoEquations referencing "${step.a}" and "${step.b}"`);
+                }
+                batch = [
+                    { op: "tool", name: "AngleEqualityBuilder" },
+                    { op: "enum", value: reason },
+                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
+                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
+                ];
+            }
+            else {
+                const pa = clickPosForShape(a);
+                const pb = clickPosForShape(b);
+                batch = [
+                    { op: "tool", name: "AngleEqualityBuilder" },
+                    { op: "enum", value: reason },
+                    { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
+                    { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
+                ];
+            }
+            await runOps(env, view, recordedOps, batch);
             if (view.relationLogs.length === relBefore && view.shapes.length === shapesBefore) {
+                if (verboseMode && reason === AngleEqualityReason.pseudo_equation) {
+                    const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation);
+                    origLog(
+                        "[verbose] PseudoEquations:",
+                        eqs.map((e) => ({ id: e.id, kind: e.kind, terms: (e.terms || []).map((x) => x.id), total: e.total?.id })),
+                        "target:",
+                        { a: a.id, b: b.id }
+                    );
+                }
                 throw new Error(`${phaseLabel} [equal_angle]: relation not established with reason "${step.reason}"`);
             }
             return;

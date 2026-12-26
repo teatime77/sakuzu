@@ -11,8 +11,8 @@
         4. angle_pred  : (B, 2, 64, 64) 回転角の連続ベクトル (sin θ, cos θ)（360°境界不連続なし）
         5. flip_logits : (B, 4, 64, 64) 反転4クラス (none / flipH / flipV / flipH+flipV)
     - 39定理テンプレートからのオンザフライ合成データ（任意回転・左右反転・上下反転・ランダム背景図形重畳・
-      Goal Dropout）と、generate_dataset.py --ai-workspace が出力する実データ（theorem_detections.json）を
-      統合して学習できる。
+      Goal Dropout）と、generate_dataset.py --ai-workspace が出力する実データ（theorem_detections.json）、
+      および通常操作ステップの実盤面ハードネガティブ負例（workspace_samples.json）を統合して学習できる。
 
 使い方:
     1. 全39定理のテンプレートPNGを1回だけ書き出す（npm run dev 起動中）:
@@ -36,6 +36,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 from typing import Any
 
 
@@ -308,45 +309,176 @@ def synthesize_detection_sample(
 
 
 def collect_real_detections(
-    real_dataset_dir: Path,
+    real_dataset_dirs: Path | list[Path],
     file_to_id: dict[str, int],
 ) -> list[dict[str, Any]]:
-    """generate_dataset.py --ai-workspace が出力した theorem_detections.json 群を収集する。"""
+    """
+    generate_dataset.py --ai-workspace が出力した theorem_detections.json 群を収集する。
+    単一ディレクトリまたは複数ディレクトリに対応し、catalog（39定理）に含まれる定理のみを抽出する。
+    """
+    dirs = [real_dataset_dirs] if isinstance(real_dataset_dirs, Path) else list(real_dataset_dirs)
     rows: list[dict[str, Any]] = []
-    if not real_dataset_dir.exists():
-        return rows
-    for df in sorted(real_dataset_dir.rglob("theorem_detections.json")):
-        tdir = df.parent
-        payload = json.loads(df.read_text(encoding="utf-8"))
-        for det in payload.get("detections", []):
-            th_file = str(det.get("theorem_file", ""))
-            if th_file not in file_to_id:
+    seen_files: set[Path] = set()
+
+    for real_dataset_dir in dirs:
+        if not real_dataset_dir.exists():
+            continue
+        for df in sorted(real_dataset_dir.rglob("theorem_detections.json")):
+            resolved = df.resolve()
+            if resolved in seen_files:
                 continue
-            curr_p = tdir / det["curr_image"]
-            goal_p = tdir / det["goal_image"]
-            if not (curr_p.exists() and goal_p.exists()):
-                continue
-            c_angle, c_flip_h, c_flip_v = canonicalize_o2_transform(
-                float(det.get("angle_deg", 0.0)),
-                bool(det.get("flip_h", False)),
-                bool(det.get("flip_v", False)),
-            )
-            rows.append({
-                "curr_image": str(curr_p),
-                "goal_image": str(goal_p),
-                "annotation": {
-                    "theorem_id": file_to_id[th_file],
-                    "theorem_file": th_file,
-                    "cx_norm": float(det["cx_norm"]),
-                    "cy_norm": float(det["cy_norm"]),
-                    "w_norm": float(det["w_norm"]),
-                    "h_norm": float(det["h_norm"]),
-                    "angle_deg": c_angle,
-                    "flip_h": c_flip_h,
-                    "flip_v": c_flip_v,
-                },
-            })
+            seen_files.add(resolved)
+            tdir = df.parent
+            rel_parts = tdir.relative_to(real_dataset_dir).parts
+            source_group = rel_parts[0] if rel_parts else real_dataset_dir.name
+            payload = json.loads(df.read_text(encoding="utf-8"))
+            for det in payload.get("detections", []):
+                th_file = str(det.get("theorem_file", ""))
+                if th_file not in file_to_id:
+                    continue
+                curr_p = tdir / det["curr_image"]
+                goal_p = tdir / det["goal_image"]
+                if not (curr_p.exists() and goal_p.exists()):
+                    continue
+                c_angle, c_flip_h, c_flip_v = canonicalize_o2_transform(
+                    float(det.get("angle_deg", 0.0)),
+                    bool(det.get("flip_h", False)),
+                    bool(det.get("flip_v", False)),
+                )
+                rows.append({
+                    "curr_image": str(curr_p),
+                    "goal_image": str(goal_p),
+                    "source_group": source_group,
+                    "annotation": {
+                        "theorem_id": file_to_id[th_file],
+                        "theorem_file": th_file,
+                        "cx_norm": float(det["cx_norm"]),
+                        "cy_norm": float(det["cy_norm"]),
+                        "w_norm": float(det["w_norm"]),
+                        "h_norm": float(det["h_norm"]),
+                        "angle_deg": c_angle,
+                        "flip_h": c_flip_h,
+                        "flip_v": c_flip_v,
+                    },
+                })
     return rows
+
+
+def summarize_real_detections(real_rows: list[dict[str, Any]], num_classes: int) -> str:
+    """収集した実データ検出サンプルのソース別件数とカバー定理数の要約文字列を返す。"""
+    if not real_rows:
+        return "covered_theorems=0/{}".format(num_classes)
+    by_source: dict[str, int] = {}
+    covered_ids: set[int] = set()
+    for r in real_rows:
+        src = str(r.get("source_group", "unknown"))
+        by_source[src] = by_source.get(src, 0) + 1
+        covered_ids.add(int(r["annotation"]["theorem_id"]))
+    src_str = ", ".join(f"{k}={v}" for k, v in sorted(by_source.items()))
+    return f"covered_theorems={len(covered_ids)}/{num_classes}, by_source=({src_str})"
+
+
+NON_NEGATIVE_OP_KINDS = {
+    "theorem_icon",
+    "theorem_click_source",
+    "theorem_click_dest",
+}
+
+
+def collect_hard_negatives(real_dataset_dirs: Path | list[Path]) -> list[dict[str, Any]]:
+    """
+    generate_dataset.py --ai-workspace が出力した workspace_samples.json 群から、
+    定理適用ではない通常盤面（mode == "normal" かつ定理適用ステップ以外）を
+    ハードネガティブ負例として収集する。
+    """
+    dirs = [real_dataset_dirs] if isinstance(real_dataset_dirs, Path) else list(real_dataset_dirs)
+    rows: list[dict[str, Any]] = []
+    seen_files: set[Path] = set()
+
+    for real_dataset_dir in dirs:
+        if not real_dataset_dir.exists():
+            continue
+        for sf in sorted(real_dataset_dir.rglob("workspace_samples.json")):
+            resolved = sf.resolve()
+            if resolved in seen_files:
+                continue
+            seen_files.add(resolved)
+            tdir = sf.parent
+            payload = json.loads(sf.read_text(encoding="utf-8"))
+            if payload.get("status") == "error":
+                continue
+
+            # 同一問題フォルダで正例定理検出として記録済みの画像は負例から確実に除外する
+            pos_curr_images: set[str] = set()
+            det_path = tdir / "theorem_detections.json"
+            if det_path.exists():
+                det_payload = json.loads(det_path.read_text(encoding="utf-8"))
+                for det in det_payload.get("detections", []):
+                    if det.get("curr_image"):
+                        pos_curr_images.add(str(det["curr_image"]))
+
+            rel_dir_posix = tdir.relative_to(real_dataset_dir).as_posix()
+            rel_parts = tdir.relative_to(real_dataset_dir).parts
+            source_group = rel_parts[0] if rel_parts else real_dataset_dir.name
+            problem_group = re.sub(r"__aug\d+$", "", rel_dir_posix)
+
+            for item in payload.get("samples", []):
+                if str(item.get("mode", "normal")) != "normal":
+                    continue
+                op_kind = str(item.get("op_kind", ""))
+                if op_kind in NON_NEGATIVE_OP_KINDS:
+                    continue
+                curr_rel = str(item.get("curr_image", ""))
+                goal_rel = str(item.get("goal_image", ""))
+                if not curr_rel or not goal_rel or curr_rel in pos_curr_images:
+                    continue
+                curr_p = tdir / curr_rel
+                goal_p = tdir / goal_rel
+                if not (curr_p.exists() and goal_p.exists()):
+                    continue
+                rows.append({
+                    "curr_image": str(curr_p),
+                    "goal_image": str(goal_p),
+                    "source_group": source_group,
+                    "problem_group": problem_group,
+                    "op_kind": op_kind,
+                })
+    return rows
+
+
+def summarize_hard_negatives(hard_neg_rows: list[dict[str, Any]]) -> str:
+    """収集したハードネガティブ負例のソース別件数と元問題グループ数の要約文字列を返す。"""
+    if not hard_neg_rows:
+        return "groups=0"
+    by_source: dict[str, int] = {}
+    groups: set[str] = set()
+    for r in hard_neg_rows:
+        src = str(r.get("source_group", "unknown"))
+        by_source[src] = by_source.get(src, 0) + 1
+        groups.add(str(r.get("problem_group", "")))
+    src_str = ", ".join(f"{k}={v}" for k, v in sorted(by_source.items()))
+    return f"groups={len(groups)}, by_source=({src_str})"
+
+
+def split_hard_negatives_by_group(
+    hard_neg_rows: list[dict[str, Any]],
+    val_ratio: float = 0.15,
+    seed: int = 42,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """元問題グループ単位でハードネガティブ負例を train / val に分割し、リークを防ぐ。"""
+    if not hard_neg_rows:
+        return [], []
+    groups = sorted({str(r["problem_group"]) for r in hard_neg_rows})
+    if len(groups) < 2 or val_ratio <= 0.0:
+        return list(hard_neg_rows), list(hard_neg_rows)
+    rng = random.Random(seed)
+    rng.shuffle(groups)
+    val_count = max(1, int(round(len(groups) * val_ratio)))
+    val_count = min(val_count, len(groups) - 1)
+    val_groups = set(groups[:val_count])
+    train_rows = [r for r in hard_neg_rows if r["problem_group"] not in val_groups]
+    val_rows = [r for r in hard_neg_rows if r["problem_group"] in val_groups]
+    return train_rows, val_rows
 
 
 def build_detector_model_class() -> Any:
@@ -566,7 +698,11 @@ def decode_theorem_detections(
 
 
 def centernet_focal_loss(logits: Any, targets: Any) -> Any:
-    """CenterNet 標準の Modified Focal Loss（α=2, β=4）を計算する。"""
+    """
+    CenterNet 標準の Modified Focal Loss（α=2, β=4）を計算する。
+    ハードネガティブのみのミニバッチ（pos_mask==0）でも安全に学習できるよう、
+    正例0件時はバッチサイズで正規化する。
+    """
     import torch
 
     probs = torch.sigmoid(logits).clamp(1e-6, 1.0 - 1e-6)
@@ -576,8 +712,10 @@ def centernet_focal_loss(logits: Any, targets: Any) -> Any:
     pos_loss = -torch.log(probs) * torch.pow(1.0 - probs, 2.0) * pos_mask
     neg_loss = -torch.log(1.0 - probs) * torch.pow(probs, 2.0) * neg_weights * (1.0 - pos_mask)
 
-    num_pos = pos_mask.sum().clamp_min(1.0)
-    return (pos_loss.sum() + neg_loss.sum()) / num_pos
+    num_pos_raw = pos_mask.sum()
+    batch_denom = torch.tensor(float(logits.shape[0]), device=logits.device, dtype=logits.dtype)
+    denom = torch.where(num_pos_raw > 0.0, num_pos_raw, batch_denom)
+    return (pos_loss.sum() + neg_loss.sum()) / denom
 
 
 def train_detector(args: argparse.Namespace) -> None:
@@ -609,24 +747,69 @@ def train_detector(args: argparse.Namespace) -> None:
             white_to_transparent_rgba(goal_img),
         )
 
+    real_mix_ratio = float(args.real_mix_ratio)
+    hard_neg_ratio = float(args.hard_neg_ratio)
+    if real_mix_ratio < 0.0 or hard_neg_ratio < 0.0:
+        raise SystemExit("--real-mix-ratio と --hard-neg-ratio は 0.0 以上で指定してください。")
+    if real_mix_ratio + hard_neg_ratio >= 1.0:
+        raise SystemExit(
+            f"--real-mix-ratio ({real_mix_ratio}) + --hard-neg-ratio ({hard_neg_ratio}) は 1.0 未満にしてください。"
+        )
+
     real_rows: list[dict[str, Any]] = []
+    hard_neg_rows: list[dict[str, Any]] = []
     if args.real_dataset_dir:
-        real_rows = collect_real_detections(Path(args.real_dataset_dir), file_to_id)
+        real_dirs = [Path(d) for d in args.real_dataset_dir]
+        real_rows = collect_real_detections(real_dirs, file_to_id)
+        if hard_neg_ratio > 0.0:
+            hard_neg_rows = collect_hard_negatives(real_dirs)
+
+    train_hard_negs, val_hard_negs = split_hard_negatives_by_group(
+        hard_neg_rows,
+        val_ratio=0.15,
+        seed=args.seed,
+    )
+    if len(val_hard_negs) > args.val_neg_samples > 0:
+        val_neg_rng = random.Random(args.seed + 777)
+        val_hard_negs = val_neg_rng.sample(val_hard_negs, k=args.val_neg_samples)
 
     img_size = int(args.img_size)
     grid_size = img_size // 8
+    real_summary = summarize_real_detections(real_rows, num_classes)
+    hn_summary = summarize_hard_negatives(hard_neg_rows)
+    eff_real_ratio = real_mix_ratio if real_rows else 0.0
+    eff_hn_ratio = hard_neg_ratio if train_hard_negs else 0.0
+    eff_synth_ratio = max(0.0, 1.0 - eff_real_ratio - eff_hn_ratio)
     print(
-        f"TheoremDetector ready: num_classes={num_classes}, real_detections={len(real_rows)}, "
+        f"TheoremDetector ready: num_classes={num_classes}, real_detections={len(real_rows)} "
+        f"({real_summary}), hard_negatives={len(hard_neg_rows)} ({hn_summary}, "
+        f"train={len(train_hard_negs)}/val={len(val_hard_negs)}), "
+        f"mix=(synth={eff_synth_ratio:.2f}, real={eff_real_ratio:.2f}, hard_neg={eff_hn_ratio:.2f}), "
         f"img_size={img_size}, grid_size={grid_size}"
     )
 
-    class TheoremDetectorDataset(Dataset):
-        """合成サンプルと実データサンプルを混合して OBB+反転ターゲットテンソルを返すデータセット。"""
+    def pil_to_tensor(img: Any) -> torch.Tensor:
+        if img.size != (img_size, img_size):
+            img = img.resize((img_size, img_size), Image.BILINEAR)
+        data = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
+        return data.view(img_size, img_size, 3).permute(2, 0, 1).float() / 255.0
 
-        def __init__(self, num_samples: int, seed_offset: int, real_mix_ratio: float) -> None:
+    class TheoremDetectorDataset(Dataset):
+        """合成正例・実データ正例・通常盤面ハードネガティブ負例を混合して OBB+反転ターゲットテンソルを返す。"""
+
+        def __init__(
+            self,
+            num_samples: int,
+            seed_offset: int,
+            real_ratio: float,
+            neg_ratio: float,
+            neg_pool: list[dict[str, Any]],
+        ) -> None:
             self.num_samples = num_samples
             self.seed_offset = seed_offset
-            self.real_mix_ratio = real_mix_ratio
+            self.real_ratio = real_ratio if real_rows else 0.0
+            self.neg_ratio = neg_ratio if neg_pool else 0.0
+            self.neg_pool = neg_pool
             # DataLoader(persistent_workers=True) でも全ワーカーへ即時反映されるよう共有メモリテンソルで保持する
             self._epoch = torch.zeros(1, dtype=torch.int64).share_memory_()
 
@@ -639,19 +822,21 @@ def train_detector(args: argparse.Namespace) -> None:
         def __len__(self) -> int:
             return self.num_samples
 
-        @staticmethod
-        def _pil_to_tensor(img: Any) -> torch.Tensor:
-            if img.size != (img_size, img_size):
-                img = img.resize((img_size, img_size), Image.BILINEAR)
-            data = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
-            return data.view(img_size, img_size, 3).permute(2, 0, 1).float() / 255.0
-
         def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
             cur_epoch = self.get_epoch()
             rng = random.Random(args.seed + self.seed_offset + cur_epoch * 100003 + idx)
-            use_real = bool(real_rows) and (rng.random() < self.real_mix_ratio)
+            roll = rng.random()
 
-            if use_real:
+            if self.neg_pool and roll < self.neg_ratio:
+                r = rng.choice(self.neg_pool)
+                curr_img = Image.open(r["curr_image"]).convert("RGB")
+                # 合成データと同様に 25% で Goal Dropout を適用し、目標非依存の誤発火も防ぐ
+                if rng.random() < 0.25:
+                    goal_img = Image.new("RGB", curr_img.size, (0, 0, 0))
+                else:
+                    goal_img = Image.open(r["goal_image"]).convert("RGB")
+                anns: list[dict[str, Any]] = []
+            elif real_rows and roll < self.neg_ratio + self.real_ratio:
                 r = rng.choice(real_rows)
                 curr_img = Image.open(r["curr_image"]).convert("RGB")
                 goal_img = Image.open(r["goal_image"]).convert("RGB")
@@ -665,7 +850,7 @@ def train_detector(args: argparse.Namespace) -> None:
                     max_objects=2,
                 )
 
-            img_pair = torch.cat([self._pil_to_tensor(curr_img), self._pil_to_tensor(goal_img)], dim=0)
+            img_pair = torch.cat([pil_to_tensor(curr_img), pil_to_tensor(goal_img)], dim=0)
 
             cls_target = torch.zeros((num_classes, grid_size, grid_size), dtype=torch.float32)
             wh_target = torch.zeros((2, grid_size, grid_size), dtype=torch.float32)
@@ -674,32 +859,33 @@ def train_detector(args: argparse.Namespace) -> None:
             flip_target = torch.zeros((grid_size, grid_size), dtype=torch.long)
             pos_mask = torch.zeros((grid_size, grid_size), dtype=torch.bool)
 
-            ys = torch.arange(grid_size, dtype=torch.float32)
-            xs = torch.arange(grid_size, dtype=torch.float32)
-            yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+            if anns:
+                ys = torch.arange(grid_size, dtype=torch.float32)
+                xs = torch.arange(grid_size, dtype=torch.float32)
+                yy, xx = torch.meshgrid(ys, xs, indexing="ij")
 
-            for ann in anns:
-                cid = int(ann["theorem_id"])
-                fx = float(ann["cx_norm"]) * grid_size
-                fy = float(ann["cy_norm"]) * grid_size
-                gx = min(grid_size - 1, max(0, int(fx)))
-                gy = min(grid_size - 1, max(0, int(fy)))
+                for ann in anns:
+                    cid = int(ann["theorem_id"])
+                    fx = float(ann["cx_norm"]) * grid_size
+                    fy = float(ann["cy_norm"]) * grid_size
+                    gx = min(grid_size - 1, max(0, int(fx)))
+                    gy = min(grid_size - 1, max(0, int(fy)))
 
-                sigma = max(1.5, 0.14 * max(float(ann["w_norm"]), float(ann["h_norm"])) * grid_size)
-                gauss = torch.exp(-((xx - gx) ** 2 + (yy - gy) ** 2) / (2.0 * sigma * sigma))
-                cls_target[cid] = torch.maximum(cls_target[cid], gauss)
-                cls_target[cid, gy, gx] = 1.0
+                    sigma = max(1.5, 0.14 * max(float(ann["w_norm"]), float(ann["h_norm"])) * grid_size)
+                    gauss = torch.exp(-((xx - gx) ** 2 + (yy - gy) ** 2) / (2.0 * sigma * sigma))
+                    cls_target[cid] = torch.maximum(cls_target[cid], gauss)
+                    cls_target[cid, gy, gx] = 1.0
 
-                wh_target[0, gy, gx] = float(ann["w_norm"])
-                wh_target[1, gy, gx] = float(ann["h_norm"])
-                off_target[0, gy, gx] = fx - (gx + 0.5)
-                off_target[1, gy, gx] = fy - (gy + 0.5)
+                    wh_target[0, gy, gx] = float(ann["w_norm"])
+                    wh_target[1, gy, gx] = float(ann["h_norm"])
+                    off_target[0, gy, gx] = fx - (gx + 0.5)
+                    off_target[1, gy, gx] = fy - (gy + 0.5)
 
-                rad = math.radians(float(ann["angle_deg"]))
-                ang_target[0, gy, gx] = math.sin(rad)
-                ang_target[1, gy, gx] = math.cos(rad)
-                flip_target[gy, gx] = flip_flags_to_class(bool(ann["flip_h"]), bool(ann["flip_v"]))
-                pos_mask[gy, gx] = True
+                    rad = math.radians(float(ann["angle_deg"]))
+                    ang_target[0, gy, gx] = math.sin(rad)
+                    ang_target[1, gy, gx] = math.cos(rad)
+                    flip_target[gy, gx] = flip_flags_to_class(bool(ann["flip_h"]), bool(ann["flip_v"]))
+                    pos_mask[gy, gx] = True
 
             return {
                 "img_pair": img_pair,
@@ -710,6 +896,22 @@ def train_detector(args: argparse.Namespace) -> None:
                 "flip_target": flip_target,
                 "pos_mask": pos_mask,
             }
+
+    class HardNegativeEvalDataset(Dataset):
+        """検証用の通常盤面ハードネガティブ実画像を固定順序で返すデータセット。"""
+
+        def __init__(self, rows: list[dict[str, Any]]) -> None:
+            self.rows = rows
+
+        def __len__(self) -> int:
+            return len(self.rows)
+
+        def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+            r = self.rows[idx]
+            curr_img = Image.open(r["curr_image"]).convert("RGB")
+            goal_img = Image.open(r["goal_image"]).convert("RGB")
+            img_pair = torch.cat([pil_to_tensor(curr_img), pil_to_tensor(goal_img)], dim=0)
+            return {"img_pair": img_pair}
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     amp_mode = str(getattr(args, "amp", "auto")).lower()
@@ -739,8 +941,20 @@ def train_detector(args: argparse.Namespace) -> None:
     amp_label = (f"amp={str(amp_dtype).replace('torch.', '')}" if use_amp else "amp=off(fp32)")
     print(f"Device: {device} ({amp_label}) | TheoremDetectorNet params: {total_params:,}")
 
-    train_ds = TheoremDetectorDataset(args.samples_per_epoch, seed_offset=0, real_mix_ratio=args.real_mix_ratio)
-    val_ds = TheoremDetectorDataset(args.val_samples, seed_offset=9999999, real_mix_ratio=0.0)
+    train_ds = TheoremDetectorDataset(
+        args.samples_per_epoch,
+        seed_offset=0,
+        real_ratio=real_mix_ratio,
+        neg_ratio=hard_neg_ratio,
+        neg_pool=train_hard_negs,
+    )
+    val_ds = TheoremDetectorDataset(
+        args.val_samples,
+        seed_offset=9999999,
+        real_ratio=0.0,
+        neg_ratio=0.0,
+        neg_pool=[],
+    )
 
     pin_mem = device.type == "cuda"
     train_loader = DataLoader(
@@ -759,6 +973,17 @@ def train_detector(args: argparse.Namespace) -> None:
         pin_memory=pin_mem,
         persistent_workers=args.num_workers > 0,
     )
+    val_neg_loader: DataLoader | None = None
+    if val_hard_negs:
+        val_neg_ds = HardNegativeEvalDataset(val_hard_negs)
+        val_neg_loader = DataLoader(
+            val_neg_ds,
+            batch_size=args.batch_size,
+            shuffle=False,
+            num_workers=args.num_workers,
+            pin_memory=pin_mem,
+            persistent_workers=args.num_workers > 0,
+        )
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, args.epochs))
@@ -795,6 +1020,7 @@ def train_detector(args: argparse.Namespace) -> None:
         ang_err_sum = 0.0
         flip_acc_sum = 0.0
         n_batches = 0
+        n_pos_batches = 0
 
         if is_train:
             optimizer.zero_grad(set_to_none=True)
@@ -821,29 +1047,32 @@ def train_detector(args: argparse.Namespace) -> None:
 
                 l_cls = centernet_focal_loss(cls_logits, cls_target)
 
-                mask_2 = pos_mask.unsqueeze(1).expand_as(wh_target)
-                n_pos = pos_mask.sum().clamp_min(1.0)
-                l_wh = F.smooth_l1_loss(wh_pred[mask_2], wh_target[mask_2], reduction="sum") / (2.0 * n_pos)
-                l_off = F.smooth_l1_loss(off_pred[mask_2], off_target[mask_2], reduction="sum") / (2.0 * n_pos)
+                has_pos = bool(pos_mask.any().item())
+                if has_pos:
+                    mask_2 = pos_mask.unsqueeze(1).expand_as(wh_target)
+                    n_pos = pos_mask.sum().clamp_min(1.0)
+                    l_wh = F.smooth_l1_loss(wh_pred[mask_2], wh_target[mask_2], reduction="sum") / (2.0 * n_pos)
+                    l_off = F.smooth_l1_loss(off_pred[mask_2], off_target[mask_2], reduction="sum") / (2.0 * n_pos)
 
-                pred_ang = angle_pred.permute(0, 2, 3, 1)[pos_mask]  # (P, 2)
-                true_ang = ang_target.permute(0, 2, 3, 1)[pos_mask]
-                if pred_ang.numel() > 0:
+                    pred_ang = angle_pred.permute(0, 2, 3, 1)[pos_mask]  # (P, 2)
+                    true_ang = ang_target.permute(0, 2, 3, 1)[pos_mask]
                     cos_sim = (pred_ang * true_ang).sum(dim=1).clamp(-1.0, 1.0)
                     l_ang = (1.0 - cos_sim).mean()
                     ang_deg_err = float(torch.rad2deg(torch.acos(cos_sim)).mean().item())
-                else:
-                    l_ang = torch.tensor(0.0, device=device)
-                    ang_deg_err = 0.0
 
-                pred_flip = flip_logits.permute(0, 2, 3, 1)[pos_mask]
-                true_flip = flip_target[pos_mask]
-                if pred_flip.numel() > 0:
+                    pred_flip = flip_logits.permute(0, 2, 3, 1)[pos_mask]
+                    true_flip = flip_target[pos_mask]
                     l_flip = F.cross_entropy(pred_flip, true_flip)
                     flip_acc = float((pred_flip.argmax(dim=1) == true_flip).float().mean().item())
+                    n_pos_batches += 1
+                    ang_err_sum += ang_deg_err
+                    flip_acc_sum += flip_acc
                 else:
-                    l_flip = torch.tensor(0.0, device=device)
-                    flip_acc = 0.0
+                    zero = torch.tensor(0.0, device=device)
+                    l_wh = zero
+                    l_off = zero
+                    l_ang = zero
+                    l_flip = zero
 
                 loss = l_cls + 2.0 * l_wh + 1.0 * l_off + 1.5 * l_ang + 1.0 * l_flip
 
@@ -866,16 +1095,46 @@ def train_detector(args: argparse.Namespace) -> None:
 
             loss_sum += float(loss.item())
             cls_sum += float(l_cls.item())
-            ang_err_sum += ang_deg_err
-            flip_acc_sum += flip_acc
             n_batches += 1
 
         denom = max(1, n_batches)
+        pos_denom = max(1, n_pos_batches)
         return {
             "loss": loss_sum / denom,
             "cls_loss": cls_sum / denom,
-            "ang_err_deg": ang_err_sum / denom,
-            "flip_acc": flip_acc_sum / denom,
+            "ang_err_deg": ang_err_sum / pos_denom,
+            "flip_acc": flip_acc_sum / pos_denom,
+        }
+
+    def run_neg_eval(loader: DataLoader) -> dict[str, float]:
+        """検証用ハードネガティブ盤面で偽陽性率（val_neg_fp）・最大確率平均・1盤面あたり負例損失を計測する。"""
+        model.eval()
+        neg_loss_sum = 0.0
+        max_p_sum = 0.0
+        fp_count = 0.0
+        n_samples = 0
+        fp_thr = float(args.fp_threshold)
+
+        with torch.no_grad():
+            for batch in loader:
+                img_pair = batch["img_pair"].to(device, non_blocking=pin_mem)
+                with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
+                    out = model(img_pair)
+                cls_logits = out["cls_logits"].float()
+                probs = torch.sigmoid(cls_logits).clamp(1e-6, 1.0 - 1e-6)
+                per_sample_loss = (-torch.log(1.0 - probs) * torch.pow(probs, 2.0)).sum(dim=(1, 2, 3))
+                per_sample_max = probs.amax(dim=(1, 2, 3))
+
+                neg_loss_sum += float(per_sample_loss.sum().item())
+                max_p_sum += float(per_sample_max.sum().item())
+                fp_count += float((per_sample_max >= fp_thr).float().sum().item())
+                n_samples += int(img_pair.shape[0])
+
+        denom = max(1, n_samples)
+        return {
+            "neg_loss": neg_loss_sum / denom,
+            "neg_max_p": max_p_sum / denom,
+            "neg_fp": fp_count / denom,
         }
 
     for epoch in range(start_epoch, args.epochs + 1):
@@ -883,8 +1142,9 @@ def train_detector(args: argparse.Namespace) -> None:
         tr = run_epoch(train_loader, is_train=True)
         scheduler.step()
         va = run_epoch(val_loader, is_train=False)
+        va_neg = run_neg_eval(val_neg_loader) if val_neg_loader is not None else None
 
-        row = {
+        row: dict[str, Any] = {
             "epoch": epoch,
             "train_loss": round(tr["loss"], 4),
             "train_ang_deg": round(tr["ang_err_deg"], 2),
@@ -893,17 +1153,29 @@ def train_detector(args: argparse.Namespace) -> None:
             "val_ang_deg": round(va["ang_err_deg"], 2),
             "val_flip_acc": round(va["flip_acc"], 4),
         }
+        neg_log = ""
+        val_select_loss = va["loss"]
+        if va_neg is not None:
+            row["val_neg_loss"] = round(va_neg["neg_loss"], 4)
+            row["val_neg_max_p"] = round(va_neg["neg_max_p"], 4)
+            row["val_neg_fp"] = round(va_neg["neg_fp"], 4)
+            val_select_loss = va["loss"] + 0.5 * va_neg["neg_loss"]
+            neg_log = (
+                f" | val_neg loss={va_neg['neg_loss']:.4f} "
+                f"fp={va_neg['neg_fp']:.3f} max_p={va_neg['neg_max_p']:.3f}"
+            )
+
         history.append(row)
         print(
             f"Epoch {epoch:03d}/{args.epochs:03d} | "
             f"train loss={tr['loss']:.4f} ang={tr['ang_err_deg']:.1f}° flip={tr['flip_acc']:.3f} | "
-            f"val loss={va['loss']:.4f} ang={va['ang_err_deg']:.1f}° flip={va['flip_acc']:.3f}",
+            f"val loss={va['loss']:.4f} ang={va['ang_err_deg']:.1f}° flip={va['flip_acc']:.3f}{neg_log}",
             flush=True,
         )
 
-        is_best = va["loss"] < best_val_loss
+        is_best = val_select_loss < best_val_loss
         if is_best:
-            best_val_loss = va["loss"]
+            best_val_loss = val_select_loss
 
         ckpt = {
             "arch": "TheoremDetectorNet",
@@ -937,8 +1209,31 @@ def main() -> None:
     parser.add_argument("--drawings-dir", default="public/drawings", help="定理JSONディレクトリ")
     parser.add_argument("--template-dir", default="theorem_templates", help="定理テンプレート保存先ディレクトリ")
     parser.add_argument("--template-size", type=int, default=256, help="テンプレートPNGの1辺ピクセル数（既定: 256）")
-    parser.add_argument("--real-dataset-dir", default=None, help="generate_dataset.py --ai-workspace の出力ディレクトリ（任意）")
-    parser.add_argument("--real-mix-ratio", type=float, default=0.25, help="実データ混合比率（既定: 0.25）")
+    parser.add_argument(
+        "--real-dataset-dir",
+        action="append",
+        default=None,
+        help="generate_dataset.py --ai-workspace の出力ディレクトリ（複数指定可、任意）",
+    )
+    parser.add_argument("--real-mix-ratio", type=float, default=0.25, help="実データ正例の混合比率（既定: 0.25）")
+    parser.add_argument(
+        "--hard-neg-ratio",
+        type=float,
+        default=0.25,
+        help="通常盤面ハードネガティブ負例の混合比率（0で無効化、既定: 0.25）",
+    )
+    parser.add_argument(
+        "--val-neg-samples",
+        type=int,
+        default=120,
+        help="検証用ハードネガティブ評価の最大サンプル数（既定: 120）",
+    )
+    parser.add_argument(
+        "--fp-threshold",
+        type=float,
+        default=0.35,
+        help="検証用ハードネガティブ偽陽性率（val_neg_fp）の判定スコア閾値（既定: 0.35）",
+    )
     parser.add_argument("--output-dir", default="checkpoints/theorem_detector", help="チェックポイント出力先")
     parser.add_argument("--img-size", type=int, default=512, help="入力画像サイズ（既定: 512）")
     parser.add_argument("--base-ch", type=int, default=32, help="基準チャネル数（既定: 32）")
@@ -976,10 +1271,18 @@ def main() -> None:
         catalog_data = json.loads(catalog_path.read_text(encoding="utf-8"))
         theorems = catalog_data["theorems"]
         file_to_id = {str(t["theorem_file"]): int(t["id"]) for t in theorems}
-        real_rows = collect_real_detections(Path(args.real_dataset_dir), file_to_id) if args.real_dataset_dir else []
+        real_dirs = [Path(d) for d in args.real_dataset_dir] if args.real_dataset_dir else []
+        real_rows = collect_real_detections(real_dirs, file_to_id) if real_dirs else []
+        hard_neg_rows = collect_hard_negatives(real_dirs) if (real_dirs and args.hard_neg_ratio > 0.0) else []
+        train_hn, val_hn = split_hard_negatives_by_group(hard_neg_rows, val_ratio=0.15, seed=args.seed)
+        real_summary = summarize_real_detections(real_rows, len(theorems))
+        hn_summary = summarize_hard_negatives(hard_neg_rows)
         print(
             f"[dry-run] arch=TheoremDetectorNet num_theorems={len(theorems)}, "
-            f"real_detections={len(real_rows)}, img_size={args.img_size}, grid_size={args.img_size // 8}"
+            f"real_detections={len(real_rows)} ({real_summary}), "
+            f"hard_negatives={len(hard_neg_rows)} ({hn_summary}, train={len(train_hn)}/val={len(val_hn)}), "
+            f"hard_neg_ratio={args.hard_neg_ratio}, "
+            f"img_size={args.img_size}, grid_size={args.img_size // 8}"
         )
         return
 

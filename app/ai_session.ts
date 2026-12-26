@@ -34,6 +34,7 @@ import {
     renderAiWorkspace,
     Shape,
     snapshotTheoremHypotheses,
+    Statement,
     TheoremApply,
     verifyTheoremHypotheses,
     type AiClickTarget,
@@ -295,6 +296,87 @@ export interface AiWorkspaceCaptureResult {
  * @brief 単一操作実行関数の型を表す。
  */
 export type ExecuteSingleOperationFn = (opJson: unknown) => Promise<{ readonly ok: boolean; readonly error: string | null }>;
+
+/**
+ * @brief ビーム探索やロールバック再生で再現する1行動を表す。
+ */
+export type AiSessionReplayAction =
+    | {
+        /**
+         * @brief クリック操作種別。
+         */
+        readonly kind: "click";
+        /**
+         * @brief 正規化X座標（0〜1）。
+         */
+        readonly u: number;
+        /**
+         * @brief 正規化Y座標（0〜1）。
+         */
+        readonly v: number;
+    }
+    | {
+        /**
+         * @brief 定理候補投入操作種別。
+         */
+        readonly kind: "submit_candidates";
+        /**
+         * @brief 定理候補一覧。
+         */
+        readonly candidates: AiTheoremCandidate[];
+        /**
+         * @brief 候補投入オプション。
+         */
+        readonly options?: {
+            /**
+             * @brief 有効候補が0件のとき定理適用アイコンを無効表示にする場合はtrue。
+             */
+            readonly disableOnEmpty?: boolean;
+        };
+    };
+
+/**
+ * @brief セッションの仮定巻き戻し＋行動列一括リプレイの結果を表す。
+ */
+export interface AiReplaySessionResult {
+    /**
+     * @brief リプレイした行動の総数。
+     */
+    readonly replayedCount: number;
+    /**
+     * @brief 最後に実行したクリックの結果。クリックなし時はnull。
+     */
+    readonly lastClickResult: AiClickExecutionResult | null;
+    /**
+     * @brief 最後に実行した定理候補投入の結果。投入なし時はnull。
+     */
+    readonly lastSubmitResult: AiSubmitCandidatesResult | null;
+    /**
+     * @brief リプレイ完了時点の512x512統合画面キャプチャ結果。
+     */
+    readonly capture: AiWorkspaceCaptureResult;
+    /**
+     * @brief リプレイ完了時点の目標達成評価。
+     */
+    readonly goalEvaluation: TheoremGoalEvaluation | null;
+    /**
+     * @brief リプレイ完了時点のキャンバス状態サマリー。
+     */
+    readonly stateSummary: {
+        /**
+         * @brief 実体図形の総数。
+         */
+        readonly shapeCount: number;
+        /**
+         * @brief 関係ログの総数。
+         */
+        readonly relationCount: number;
+        /**
+         * @brief 推論・証明ステートメントの総数。
+         */
+        readonly statementCount: number;
+    };
+}
 
 /**
  * @brief メニュー選択が必要なツール名一覧。
@@ -1075,6 +1157,18 @@ function resolveNormalCanvasClick(
             return { pos: drawPos, shapeId: angle?.id };
         }
         case "LengthEqualityBuilder": {
+            const builder = env.tool.Builder__tool as {
+                lengthSymbolA?: LengthSymbol;
+                lengthSymbolB?: LengthSymbol;
+                lengthEqualityReason?: number;
+            } | undefined;
+            // common_circle(102)で2つの長さ記号選択後は3クリック目の円・円弧を優先ヒットする。
+            if (builder?.lengthEqualityReason === 102 && builder.lengthSymbolA !== undefined && builder.lengthSymbolB !== undefined) {
+                const curve = findHitCurveInViewport(env, vp, px, py, 18, true);
+                if (curve instanceof CircleArc) {
+                    return { pos: drawPos, shapeId: curve.id };
+                }
+            }
             const sym = findHitMatchableShape(env, vp, px, py, "length");
             return { pos: drawPos, shapeId: sym?.id };
         }
@@ -1149,6 +1243,18 @@ export class AiProofSession {
      * @brief 却下リストの有効基準となる盤面状態キー。
      */
     private lastBoardKey = "";
+    /**
+     * @brief 現在の問題JSON（仮定への高速巻き戻しリプレイ用）。
+     */
+    private initialDrawingData: Record<string, unknown> | undefined;
+    /**
+     * @brief 現在の問題の仮定終了ステップ番号。
+     */
+    private initialTheoremStartIndex = 0;
+    /**
+     * @brief 定理ファイル名ごとの定理JSONキャッシュ（リプレイ高速化用）。
+     */
+    private readonly theoremJsonCache = new Map<string, unknown>();
 
     /**
      * @brief AI証明セッションを初期化する。
@@ -1214,11 +1320,49 @@ export class AiProofSession {
         }
         this.goalConclusionShapeIds = [];
         this.goalSet = null;
+        this.initialDrawingData = undefined;
+        this.initialTheoremStartIndex = 0;
         this.mode = "normal";
         this.pendingMenuToolName = undefined;
         this.rejectedCandidates = [];
         this.appliedCandidates = [];
         this.theoremDetectDisabled = false;
+        this.lastBoardKey = this.computeBoardKey();
+    }
+
+    /**
+     * @brief goalEnvとgoalSetを保持したまま、メインキャンバスとセッション状態を仮定作図完了時点へ巻き戻す。
+     * @details 探索（Beam Search等）でオフスクリーン目標環境を再構築せずに高速ロールバックするために使用する。
+     */
+    private async replayAssumptionsToStart(): Promise<void> {
+        if (this.initialDrawingData === undefined) {
+            throw new Error("AI証明セッションが初期化されていません。先に initProofSession を実行してください。");
+        }
+        this.clearTheoremMatching();
+        this.mode = "normal";
+        this.pendingMenuToolName = undefined;
+        this.rejectedCandidates = [];
+        this.appliedCandidates = [];
+        this.theoremDetectDisabled = false;
+
+        const view = this.env.view!;
+        view.clearCanvas();
+        const ops = await loadOperationsJSON(this.env, this.initialDrawingData);
+        this.env.playback.View__isPlayBack = true;
+        this.env.setPlayMode(PlayMode.fastForward);
+        const pb = new PlayBack(this.env, view, ops);
+        this.env.playback.playBackOperations = pb;
+        let idx = 0;
+        while (!pb.done() && idx < this.initialTheoremStartIndex) {
+            await pb.stepSilent();
+            idx++;
+        }
+        this.env.playback.View__isPlayBack = false;
+        this.env.setPlayMode(PlayMode.stop);
+        this.env.playback.playBackOperations = undefined;
+        view.resetMode();
+        view.renderNow();
+
         this.lastBoardKey = this.computeBoardKey();
     }
 
@@ -1248,32 +1392,60 @@ export class AiProofSession {
         this.goalEnv = goalHandle.tempEnv;
         this.disposeGoalEnv = goalHandle.dispose;
         this.goalConclusionShapeIds = goalHandle.conclusionIds;
+        this.initialDrawingData = data;
+        this.initialTheoremStartIndex = startIndex;
 
         // 2. メイン環境を theoremStartIndex まで仮定作図する。
-        const view = this.env.view!;
-        view.clearCanvas();
-        const ops = await loadOperationsJSON(this.env, data);
-        this.env.playback.View__isPlayBack = true;
-        this.env.setPlayMode(PlayMode.fastForward);
-        const pb = new PlayBack(this.env, view, ops);
-        this.env.playback.playBackOperations = pb;
-        let idx = 0;
-        while (!pb.done() && idx < startIndex) {
-            await pb.stepSilent();
-            idx++;
-        }
-        this.env.playback.View__isPlayBack = false;
-        this.env.setPlayMode(PlayMode.stop);
-        this.env.playback.playBackOperations = undefined;
-        view.resetMode();
-        view.renderNow();
+        await this.replayAssumptionsToStart();
 
-        this.lastBoardKey = this.computeBoardKey();
         const evalRes = evaluateTheoremGoals(this.env, this.goalSet);
         return {
             goalSet: this.goalSet,
             goalEvaluation: evalRes,
             theoremStartIndex: startIndex,
+        };
+    }
+
+    /**
+     * @brief 仮定作図時点へ高速に巻き戻したうえで指定行動列を一括リプレイし、最新画面・評価・状態サマリーを返す。
+     * @param actions 仮定時点から順に実行するクリック・定理候補投入の行動列。
+     * @return リプレイ結果と最新キャプチャ情報。
+     */
+    async replaySessionActions(actions: AiSessionReplayAction[]): Promise<AiReplaySessionResult> {
+        await this.replayAssumptionsToStart();
+        let lastClickResult: AiClickExecutionResult | null = null;
+        let lastSubmitResult: AiSubmitCandidatesResult | null = null;
+
+        for (const action of actions) {
+            if (action.kind === "click") {
+                lastClickResult = await this.executeAiClick(action.u, action.v);
+            }
+            else if (action.kind === "submit_candidates") {
+                lastSubmitResult = await this.submitTheoremCandidates(action.candidates, action.options);
+            }
+        }
+
+        const capture = this.captureWorkspace();
+        const view = this.env.view!;
+        const stateSummary = {
+            shapeCount: view.shapes.length,
+            relationCount: view.relationLogs.length,
+            statementCount: view.shapes.filter(
+                /**
+                 * @brief 推論・証明ステートメントか判定する。
+                 * @param s 図形エンティティ。
+                 * @return Statementのインスタンスならtrue。
+                 */
+                s => s instanceof Statement).length,
+        };
+
+        return {
+            replayedCount: actions.length,
+            lastClickResult,
+            lastSubmitResult,
+            capture,
+            goalEvaluation: capture.goalEvaluation,
+            stateSummary,
         };
     }
 
@@ -1374,6 +1546,12 @@ export class AiProofSession {
         this.syncBoardChange();
         this.clearTheoremMatching();
 
+        for (const cand of candidates) {
+            if (cand.theoremJson !== undefined) {
+                this.theoremJsonCache.set(cand.theoremFile, cand.theoremJson);
+            }
+        }
+
         const sorted = candidates.slice().sort(
             /**
              * @brief スコア降順に並べる。
@@ -1423,9 +1601,18 @@ export class AiProofSession {
             };
         }
 
-        const theoremJson = chosen.theoremJson !== undefined
-            ? chosen.theoremJson
-            : JSON.parse(await readTextFile(`public/drawings/${chosen.theoremFile}`));
+        let theoremJson: unknown;
+        if (chosen.theoremJson !== undefined) {
+            theoremJson = chosen.theoremJson;
+            this.theoremJsonCache.set(chosen.theoremFile, theoremJson);
+        }
+        else if (this.theoremJsonCache.has(chosen.theoremFile)) {
+            theoremJson = this.theoremJsonCache.get(chosen.theoremFile);
+        }
+        else {
+            theoremJson = JSON.parse(await readTextFile(`public/drawings/${chosen.theoremFile}`));
+            this.theoremJsonCache.set(chosen.theoremFile, theoremJson);
+        }
 
         const handle = await buildOffscreenEnv(this.env, theoremJson, undefined, true);
         this.theoremMatching = {

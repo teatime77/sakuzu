@@ -5,12 +5,14 @@
 import type { Reading } from "@i18n";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
+import { PseudoEquation } from "./deduction/pseudo_equation";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
+import { PseudoEquationKind } from "./enums";
 import type { Env } from "./env";
 import type { MathEntity } from "./json";
-import { addEqualAngles, addEqualAreas, addEqualLengths, addParallelLines, addPerpendicularPairs, areEqualCircleArcs, getParallelLines, getPointsFromLine, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "./relations";
-import { AbstractLine, CircleArc, LineByPoints, Point, Polygon, Shape } from "./shape";
+import { addCongruentTriangles, addEqualAngles, addEqualAreas, addEqualLengths, addParallelLines, addPerpendicularPairs, addPointOnCircleArcs, addSimilarTriangles, areEqualCircleArcs, getParallelLines, getPointsFromLine, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "./relations";
+import { AbstractLine, CircleArc, LineByPoints, Point, Polygon, Shape, Triangle } from "./shape";
 import { Statement } from "./statement";
 import type { TheoremMatchSolution } from "./theorem_matching";
 
@@ -143,6 +145,10 @@ export interface TheoremHypothesisSnapshot {
      * @brief 仮定として成立している等半径なCircleArc IDペア一覧。
      */
     readonly equalCircleArcPairs: [string, string][];
+    /**
+     * @brief 仮定として成立している円周上点（[circleId, pointId]）ペア一覧。
+     */
+    readonly circlePointPairs?: [string, string][];
 }
 
 /**
@@ -470,22 +476,63 @@ function isRightAngleInEnv(env: Env, angle: Angle): boolean {
  */
 function findMappedCircleArc(
     circleA: CircleArc,
+    envA: Env,
     solution: TheoremMatchSolution,
     circlesB: CircleArc[]
 ): CircleArc | undefined {
     const centerBId = solution.pointMap.get(circleA.center.id);
-    if (centerBId === undefined) {
-        return undefined;
+    if (centerBId !== undefined) {
+        const candidates = circlesB.filter(
+            /**
+             * @brief 中心点IDが一致するか判定する。
+             * @param c GB側の円・円弧候補。
+             * @return 一致すればtrue。
+             */
+            c => c.center.id === centerBId);
+        if (candidates.length === 1) {
+            return candidates[0];
+        }
     }
-    const candidates = circlesB.filter(
-        /**
-         * @brief 中心点IDが一致するか判定する。
-         * @param c GB側の円・円弧候補。
-         * @return 一致すればtrue。
-         */
-        c => c.center.id === centerBId);
-    if (candidates.length === 1) {
-        return candidates[0];
+
+    // 中心点が結合グラフ外の定理では、円周上の対応点が最も多く所属する円を選択する。
+    const mappedCircumIds: string[] = [];
+    if (envA.view !== undefined) {
+        for (const s of envA.view.allRealShapes()) {
+            if (s instanceof Point && s !== circleA.center && circleA.includesPoint(s)) {
+                const bId = solution.pointMap.get(s.id);
+                if (bId !== undefined) {
+                    mappedCircumIds.push(bId);
+                }
+            }
+        }
+    }
+    if (mappedCircumIds.length >= 2) {
+        let best: CircleArc | undefined;
+        let bestHits = 1;
+        let tie = false;
+        for (const cB of circlesB) {
+            let hits = 0;
+            for (const bId of mappedCircumIds) {
+                const ptB = cB.env.idMap.get(bId);
+                if (ptB instanceof Point && cB.includesPoint(ptB)) {
+                    hits++;
+                }
+            }
+            if (hits > bestHits) {
+                bestHits = hits;
+                best = cB;
+                tie = false;
+            }
+            else if (hits === bestHits && best !== undefined) {
+                tie = true;
+            }
+        }
+        if (best !== undefined && !tie) {
+            return best;
+        }
+    }
+    if (circlesB.length === 1) {
+        return circlesB[0];
     }
     return undefined;
 }
@@ -657,6 +704,28 @@ export function snapshotTheoremHypotheses(
         }
     }
 
+    const circlesA = envA.view.allRealShapes().filter(
+        /**
+         * @brief CircleArcインスタンスのみを残す。
+         * @param s 検査対象の図形。
+         * @return CircleArcならtrue。
+         */
+        (s): s is CircleArc => s instanceof CircleArc);
+    const circlePointPairs: [string, string][] = [];
+    for (const cA of circlesA) {
+        if (!isEligible(cA)) {
+            continue;
+        }
+        for (const s of envA.view.allRealShapes()) {
+            if (!(s instanceof Point) || s === cA.center || !isEligible(s)) {
+                continue;
+            }
+            if (cA.includesPoint(s)) {
+                circlePointPairs.push([cA.id, s.id]);
+            }
+        }
+    }
+
     return {
         equalAnglePairs,
         rightAngleIds,
@@ -665,6 +734,7 @@ export function snapshotTheoremHypotheses(
         perpendicularLinePairs,
         equalAreaPairs,
         equalCircleArcPairs,
+        circlePointPairs,
     };
 }
 
@@ -846,14 +916,37 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
             continue;
         }
         checkedCount++;
-        const cB1 = findMappedCircleArc(cA1, solution, circlesB);
-        const cB2 = findMappedCircleArc(cA2, solution, circlesB);
+        const cB1 = findMappedCircleArc(cA1, envA, solution, circlesB);
+        const cB2 = findMappedCircleArc(cA2, envA, solution, circlesB);
         if (cB1 === undefined || cB2 === undefined) {
             failedReasons.push(`等半径仮定(${idA1}, ${idA2})に対応する円・円弧が作図側にありません。`);
             continue;
         }
         if (!areEqualCircleArcs(envB, cB1, cB2)) {
             failedReasons.push(`等半径仮定(${idA1}=${idA2})が作図側(${cB1.id}, ${cB2.id})で未成立です。`);
+        }
+    }
+
+    // 8. 円周上点（共円）仮定の検証。
+    for (const [cAId, pAId] of snapshot.circlePointPairs ?? []) {
+        const cA = envA.idMap.get(cAId);
+        const pA = envA.idMap.get(pAId);
+        if (!(cA instanceof CircleArc) || !(pA instanceof Point)) {
+            continue;
+        }
+        const pBId = solution.pointMap.get(pA.id);
+        if (pBId === undefined) {
+            continue;
+        }
+        checkedCount++;
+        const cB = findMappedCircleArc(cA, envA, solution, circlesB);
+        const pB = envB.idMap.get(pBId);
+        if (cB === undefined || !(pB instanceof Point)) {
+            failedReasons.push(`共円仮定(${cAId}, ${pAId})に対応する円または点が作図側にありません。`);
+            continue;
+        }
+        if (!cB.includesPoint(pB)) {
+            failedReasons.push(`共円仮定(点${pB.id}が円${cB.id}上)が作図側で未成立です。`);
         }
     }
 
@@ -1088,6 +1181,336 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
                 pB2.color = provedColor;
                 affectedShapes.push(pB1, pB2);
                 appliedCount++;
+            }
+        }
+    }
+
+    // 5. 角の和関係（envA.relations.angleSums）から主張に関わる角の和をGBへ付与する。
+    const anglesA = envA.view.allRealShapes().filter(
+        /**
+         * @brief Angleのみを残す。
+         * @param s 検査対象の図形。
+         * @return Angleならtrue。
+         */
+        (s): s is Angle => s instanceof Angle);
+    const resolveMappedAngleWithEquality = (angA: Angle): Angle | undefined => {
+        const direct = findMappedAngle(angA, envA, envB, solution, userAngleMap, anglesB);
+        if (direct !== undefined) {
+            return direct;
+        }
+        // 補助線上の角は、envA内で等角な結論・仮定角を経由してGB側へ写像する。
+        for (const cand of anglesA) {
+            if (cand === angA) {
+                continue;
+            }
+            if (filterByConclusion && !conclusionSet.has(cand.id)) {
+                continue;
+            }
+            if (isEqualAngle(envA, angA, cand)) {
+                const mapped = findMappedAngle(cand, envA, envB, solution, userAngleMap, anglesB);
+                if (mapped !== undefined) {
+                    return mapped;
+                }
+            }
+        }
+        for (const cand of anglesA) {
+            if (cand === angA || !isEqualAngle(envA, angA, cand)) {
+                continue;
+            }
+            const mapped = findMappedAngle(cand, envA, envB, solution, userAngleMap, anglesB);
+            if (mapped !== undefined) {
+                return mapped;
+            }
+        }
+        return undefined;
+    };
+
+    const appliedAngleSumKeys = new Set<string>();
+    for (const rel of envA.relations.angleSums) {
+        const mappedTerms: Angle[] = [];
+        let ok = true;
+        for (const t of rel.terms) {
+            const mt = resolveMappedAngleWithEquality(t);
+            if (mt === undefined) {
+                ok = false;
+                break;
+            }
+            mappedTerms.push(mt);
+        }
+        if (!ok || mappedTerms.length === 0) {
+            continue;
+        }
+        let mappedTotal: Angle | undefined;
+        if (rel.total !== undefined) {
+            mappedTotal = resolveMappedAngleWithEquality(rel.total);
+            if (mappedTotal === undefined) {
+                continue;
+            }
+        }
+        const termKey = mappedTerms.map(
+            /**
+             * @brief 角IDを抽出する。
+             * @param a 対象の角。
+             * @return 角ID。
+             */
+            a => a.id).sort().join(",");
+        const sumKey = `${rel.kind}:${termKey}:${mappedTotal?.id ?? ""}`;
+        if (appliedAngleSumKeys.has(sumKey)) {
+            continue;
+        }
+        appliedAngleSumKeys.add(sumKey);
+
+        const eqKind = rel.kind === "pi"
+            ? PseudoEquationKind.angle_sum_pi
+            : (rel.kind === "right"
+                ? PseudoEquationKind.angle_sum_right
+                : (rel.kind === "two_pi"
+                    ? PseudoEquationKind.angle_sum_2pi
+                    : PseudoEquationKind.angle_sum_equal));
+        const eqShapes: MathEntity[] = mappedTotal !== undefined
+            ? [...mappedTerms, mappedTotal]
+            : mappedTerms.slice();
+        const pseudoEq = new PseudoEquation(envB, {
+            kind: eqKind,
+            terms: mappedTerms,
+            total: mappedTotal,
+            shapes: eqShapes,
+        });
+        pseudoEq.setRelations();
+        for (const mt of mappedTerms) {
+            mt.color = provedColor;
+            affectedShapes.push(mt);
+        }
+        if (mappedTotal !== undefined) {
+            mappedTotal.color = provedColor;
+            affectedShapes.push(mappedTotal);
+        }
+        createdConstraints.push(pseudoEq);
+        appliedCount++;
+    }
+
+    // 6. 比例式関係（envA.relations.proportionalLengths）から主張に関わる比例式をGBへ付与する。
+    const symbolsA = envA.view.allRealShapes().filter(
+        /**
+         * @brief LengthSymbolのみを残す。
+         * @param s 検査対象の図形。
+         * @return LengthSymbolならtrue。
+         */
+        (s): s is LengthSymbol => s instanceof LengthSymbol);
+    const resolveMappedLengthWithEquality = (symA: LengthSymbol): LengthSymbol | undefined => {
+        const direct = findMappedLengthSymbol(symA, solution, userLengthMap, symbolsB);
+        if (direct !== undefined) {
+            return direct;
+        }
+        // 補助線上の長さ記号は、envA内で等長な結論・仮定記号を経由してGB側へ写像する。
+        for (const cand of symbolsA) {
+            if (cand === symA) {
+                continue;
+            }
+            if (filterByConclusion && !conclusionSet.has(cand.id)) {
+                continue;
+            }
+            if (isEqualLength(envA, symA, cand)) {
+                const mapped = findMappedLengthSymbol(cand, solution, userLengthMap, symbolsB);
+                if (mapped !== undefined) {
+                    return mapped;
+                }
+            }
+        }
+        for (const cand of symbolsA) {
+            if (cand === symA || !isEqualLength(envA, symA, cand)) {
+                continue;
+            }
+            const mapped = findMappedLengthSymbol(cand, solution, userLengthMap, symbolsB);
+            if (mapped !== undefined) {
+                return mapped;
+            }
+        }
+        return undefined;
+    };
+
+    const appliedRatioKeys = new Set<string>();
+    for (const rel of envA.relations.proportionalLengths) {
+        const mapList = (list: LengthSymbol[]): LengthSymbol[] | undefined => {
+            const out: LengthSymbol[] = [];
+            for (const s of list) {
+                const ms = resolveMappedLengthWithEquality(s);
+                if (ms === undefined) {
+                    return undefined;
+                }
+                out.push(ms);
+            }
+            return out;
+        };
+        const mLN = mapList(rel.leftNum);
+        const mLD = mapList(rel.leftDen);
+        const mRN = mapList(rel.rightNum);
+        const mRD = mapList(rel.rightDen);
+        if (mLN === undefined || mLD === undefined || mRN === undefined || mRD === undefined) {
+            continue;
+        }
+        const allMapped = [...mLN, ...mLD, ...mRN, ...mRD];
+        if (allMapped.length === 0) {
+            continue;
+        }
+        const crossA = [...mLN, ...mRD].map(
+            /**
+             * @brief 長さ記号IDを抽出する。
+             * @param s 対象の記号。
+             * @return ID文字列。
+             */
+            s => s.id).sort().join(",");
+        const crossB = [...mRN, ...mLD].map(
+            /**
+             * @brief 長さ記号IDを抽出する。
+             * @param s 対象の記号。
+             * @return ID文字列。
+             */
+            s => s.id).sort().join(",");
+        const ratioKey = unorderedPairKey(crossA, crossB);
+        if (appliedRatioKeys.has(ratioKey)) {
+            continue;
+        }
+        appliedRatioKeys.add(ratioKey);
+
+        const pseudoEq = new PseudoEquation(envB, {
+            kind: PseudoEquationKind.length_ratio,
+            ratioLeftNum: mLN,
+            ratioLeftDen: mLD,
+            ratioRightNum: mRN,
+            ratioRightDen: mRD,
+            shapes: allMapped,
+        });
+        pseudoEq.setRelations();
+        for (const ms of allMapped) {
+            ms.color = provedColor;
+            affectedShapes.push(ms);
+        }
+        createdConstraints.push(pseudoEq);
+        appliedCount++;
+    }
+
+    // 7. 三角形合同・相似関係（envA.relations.congruentTriangles / similarTriangles）をGBへ付与する。
+    const mapTriangleToB = (triA: Triangle): Triangle | undefined => {
+        const ptsB: Point[] = [];
+        for (const pA of triA.points) {
+            const idB = solution.pointMap.get(pA.id);
+            if (idB === undefined) {
+                return undefined;
+            }
+            const wB = envB.idMap.get(idB);
+            if (!(wB instanceof Point)) {
+                return undefined;
+            }
+            ptsB.push(wB);
+        }
+        const linesB: AbstractLine[] = [];
+        for (const lA of triA.lines) {
+            const idB = solution.lineMap.get(lA.id);
+            if (idB === undefined) {
+                return undefined;
+            }
+            const wB = envB.idMap.get(idB);
+            if (!(wB instanceof AbstractLine)) {
+                return undefined;
+            }
+            linesB.push(wB);
+        }
+        return ptsB.length === 3 ? new Triangle(envB, { points: ptsB, lines: linesB }) : undefined;
+    };
+
+    const transferTriangleGroups = (isCongruent: boolean): void => {
+        const groups = isCongruent ? envA.relations.congruentTriangles : envA.relations.similarTriangles;
+        const appliedKeys = new Set<string>();
+        for (const group of groups) {
+            const tris = Array.from(group);
+            for (let i = 0; i < tris.length; i++) {
+                for (let j = i + 1; j < tris.length; j++) {
+                    const tA1 = tris[i];
+                    const tA2 = tris[j];
+                    if (filterByConclusion) {
+                        const touchesConc = tA1.points.some(p => conclusionSet.has(p.id))
+                            || tA2.points.some(p => conclusionSet.has(p.id));
+                        if (!touchesConc) {
+                            continue;
+                        }
+                    }
+                    const tB1 = mapTriangleToB(tA1);
+                    const tB2 = mapTriangleToB(tA2);
+                    if (tB1 === undefined || tB2 === undefined) {
+                        continue;
+                    }
+                    const sameExact = tB1.points.every((p, idx) => p === tB2.points[idx]);
+                    if (sameExact) {
+                        continue;
+                    }
+                    const k1 = tB1.points.map(p => p.id).join("-");
+                    const k2 = tB2.points.map(p => p.id).join("-");
+                    const key = unorderedPairKey(k1, k2);
+                    if (appliedKeys.has(key)) {
+                        continue;
+                    }
+                    appliedKeys.add(key);
+
+                    if (isCongruent) {
+                        addCongruentTriangles(envB, tB1, tB2);
+                    }
+                    else {
+                        addSimilarTriangles(envB, tB1, tB2);
+                    }
+                    for (const pt of [...tB1.points, ...tB2.points]) {
+                        affectedShapes.push(pt);
+                    }
+                    appliedCount++;
+                }
+            }
+        }
+    };
+    transferTriangleGroups(true);
+    transferTriangleGroups(false);
+
+    // 8. 背理法による共円結論（例：円周角の定理の逆・方べきの定理の逆）の転記。
+    if (envA.caseTree.root !== undefined) {
+        const circlesB = shapesB.filter(
+            /**
+             * @brief CircleArcインスタンスのみを残す。
+             * @param s 判定対象の図形。
+             * @return CircleArcであればtrue。
+             */
+            (s): s is CircleArc => s instanceof CircleArc);
+        const pointsB = shapesB.filter(
+            /**
+             * @brief Pointインスタンスのみを残す。
+             * @param s 判定対象の図形。
+             * @return Pointであればtrue。
+             */
+            (s): s is Point => s instanceof Point);
+
+        for (const entA of envA.view.allRealShapes()) {
+            if (!(entA instanceof CircleArc)) {
+                continue;
+            }
+            if (filterByConclusion && !conclusionSet.has(entA.id)) {
+                continue;
+            }
+            const cB = findMappedCircleArc(entA, envA, solution, circlesB);
+            if (cB === undefined) {
+                continue;
+            }
+            const radius = cB.radius();
+            const tol = Math.max(1e-2, radius * 1e-2);
+            for (const ptB of pointsB) {
+                if (ptB === cB.center || cB.includesPoint(ptB)) {
+                    continue;
+                }
+                const dist = ptB.position.distance(cB.center.position);
+                if (Math.abs(dist - radius) <= tol) {
+                    addPointOnCircleArcs(envB, ptB, cB);
+                    ptB.color = provedColor;
+                    cB.color = provedColor;
+                    affectedShapes.push(ptB, cB);
+                    appliedCount++;
+                }
             }
         }
     }

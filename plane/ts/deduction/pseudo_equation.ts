@@ -1818,6 +1818,82 @@ export function deduceAngleEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqu
         return undefined;
     }
 
+    // 一方が平角和（π）、他方が直角和（π/2）の場合：
+    // 平角和を登録済み分割和（angle_sum_equal）で展開して等角の2つ組へ分割できれば、
+    // その半分（和＝π/2）と直角和を比較して共通項を消去する。
+    if((rel1.kind == "right" && rel2.kind == "pi") || (rel1.kind == "pi" && rel2.kind == "right")){
+        const relRight = rel1.kind == "right" ? rel1 : rel2;
+        const relPi = rel1.kind == "pi" ? rel1 : rel2;
+
+        const equalSplits = env.relations.angleSums.filter(
+            /**
+             * @brief 分割和の角関係のみを残す。
+             * @param r 検査対象の角の和関係。
+             * @return equal種別かつtotalがあればtrue。
+             */
+            r => r.kind == "equal" && r.total != undefined);
+
+        // 平角和の各項について、登録済み分割和があれば展開する。
+        const expanded : Angle[] = [];
+        for(const term of relPi.terms){
+            const split = equalSplits.find(
+                /**
+                 * @brief 対象角と等しいtotalを持つ分割和を探す。
+                 * @param r 分割和関係。
+                 * @return 一致すればtrue。
+                 */
+                r => r.total != undefined && isEqualAngle(env, r.total, term));
+            if(split != undefined){
+                expanded.push(...split.terms);
+            }
+            else{
+                expanded.push(term);
+            }
+        }
+
+        // 展開後の多重集合を等角の2つ組へ完全に分割し、半分（和＝π/2）を得る。
+        const pool = expanded.slice();
+        const halfTerms : Angle[] = [];
+        let pairedAll = pool.length >= 2 && pool.length % 2 == 0;
+        while(pairedAll && pool.length > 0){
+            const first = pool.pop()!;
+            const idx = pool.findIndex(
+                /**
+                 * @brief 先頭角と等角な要素を探す。
+                 * @param x 比較対象の角。
+                 * @return 等角ならtrue。
+                 */
+                x => isEqualAngle(env, first, x));
+            if(idx == -1){
+                pairedAll = false;
+                break;
+            }
+            pool.splice(idx, 1);
+            halfTerms.push(first);
+        }
+
+        if(pairedAll){
+            // halfTermsから直接比較し、一致しなければ分割和で1回畳み込んで比較する。
+            const candidateHalves : Angle[][] = [halfTerms];
+            for(const split of equalSplits){
+                if(split.total == undefined){
+                    continue;
+                }
+                const [remHalf, remSplit] = cancelEqualItems(halfTerms, split.terms, eqAngle, false);
+                if(remSplit.length == 0){
+                    candidateHalves.push([...remHalf, split.total]);
+                }
+            }
+            for(const cand of candidateHalves){
+                const [remR, remH] = cancelEqualItems(relRight.terms, cand, eqAngle, true);
+                if(remR.length == 1 && remH.length == 1 && remR[0] != remH[0]){
+                    return [remR[0], remH[0]];
+                }
+            }
+        }
+        return undefined;
+    }
+
     // 両方が分割和（a + ... = c）の場合：
     if(rel1.kind == "equal" && rel2.kind == "equal" && rel1.total != undefined && rel2.total != undefined){
         // 左辺がすべて等しければ右辺同士が等しい（和の等式）。
