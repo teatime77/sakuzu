@@ -26,9 +26,11 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import struct
 import time
 import traceback
 from typing import Any
+import zlib
 
 from playwright.sync_api import sync_playwright
 
@@ -96,6 +98,12 @@ def save_png_with_hash(data_url: str, output_path: Path) -> str:
     raw = decode_data_url_png(data_url)
     output_path.write_bytes(raw)
     return hashlib.sha256(raw).hexdigest()
+
+
+def save_target_map_f16z(values: list[float], output_path: Path) -> None:
+    """距離場ターゲットマップ配列を IEEE 754 float16 + zlib 圧縮形式で保存する。"""
+    packed = struct.pack(f"<{len(values)}e", *(float(v) for v in values))
+    output_path.write_bytes(zlib.compress(packed, level=6))
 
 
 def format_coord(value: float | None) -> str:
@@ -640,6 +648,294 @@ def process_drawing(
     }
 
 
+def process_drawing_ai_workspace(
+    page: Any,
+    json_path: Path,
+    input_root: Path,
+    out_dir: Path,
+    diag: RunDiagnostics,
+    grid_size: int = 128,
+    sigma_px: float = 10.0,
+    drawings_root: Path = Path("public/drawings"),
+) -> dict[str, Any]:
+    """
+    Phase 3 Pure Click 学習用に、512x512統合画面（curr/goal）・128x128距離場ターゲットマップ・
+    ヒントメタ情報（targets）を証明フェーズ（prove）の全クリックステップについて生成する。
+    """
+    diag.reset()
+    start_time = time.perf_counter()
+
+    rel_path = json_path.relative_to(input_root)
+    rel_posix = rel_path.as_posix()
+    theorem_dir = out_dir / rel_path.parent / json_path.stem
+    images_dir = theorem_dir / "images"
+    maps_dir = theorem_dir / "target_maps"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    maps_dir.mkdir(parents=True, exist_ok=True)
+
+    shutil.copy2(json_path, theorem_dir / "drawing.json")
+    drawing_data = json.loads(json_path.read_text(encoding="utf-8"))
+    all_ops: list[dict[str, Any]] = drawing_data.get("operations", [])
+    samples: list[dict[str, Any]] = []
+    goal_cache: dict[str, str] = {}
+    goal_check: dict[str, Any] | None = None
+    final_state: dict[str, Any] | None = None
+    python_exception: str | None = None
+    error_image_rel: str | None = None
+
+    sample_idx = 0
+
+    def record_sample(op_payload: dict[str, Any], op_kind: str) -> dict[str, Any]:
+        nonlocal sample_idx
+        res = page.evaluate(
+            "(args) => window.__sakuzuAutomation.computeAiTargetMapForOp(args.op, args.opts)",
+            {
+                "op": op_payload,
+                "opts": {
+                    "hintOptions": {"enabled": False},
+                    "targetMapOptions": {
+                        "frameSize": 512,
+                        "gridSize": grid_size,
+                        "sigmaPx": sigma_px,
+                        "includePng": False,
+                    },
+                },
+            },
+        )
+        curr_rel = f"images/curr_{sample_idx:04d}.png"
+        save_png_with_hash(res["currDataUrl"], theorem_dir / curr_rel)
+
+        goal_raw = decode_data_url_png(res["goalDataUrl"])
+        goal_hash = hashlib.sha256(goal_raw).hexdigest()
+        if goal_hash in goal_cache:
+            goal_rel = goal_cache[goal_hash]
+        else:
+            goal_rel = f"images/goal_{len(goal_cache):04d}.png"
+            (theorem_dir / goal_rel).write_bytes(goal_raw)
+            goal_cache[goal_hash] = goal_rel
+
+        tmap = res["targetMap"]
+        map_rel = f"target_maps/step_{sample_idx:04d}.f16z"
+        save_target_map_f16z(tmap["values"], theorem_dir / map_rel)
+
+        entry = {
+            "step": sample_idx,
+            "op_kind": op_kind,
+            "mode": res["mode"],
+            "curr_image": curr_rel,
+            "goal_image": goal_rel,
+            "target_map": map_rel,
+            "targets": res["targets"],
+            "peak_x": float(tmap["peakX"]),
+            "peak_y": float(tmap["peakY"]),
+        }
+        samples.append(entry)
+        sample_idx += 1
+        return entry
+
+    try:
+        init_res = page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+            drawing_data,
+        )
+        start_idx = int(init_res["theoremStartIndex"])
+        goal_set = init_res["goalSet"]
+        goal_eval_start = init_res["goalEvaluation"]
+        prove_ops = all_ops[start_idx:]
+
+        for op_i, op in enumerate(prove_ops):
+            diag.current_step = start_idx + op_i
+            op_type = op.get("op")
+
+            if op_type == "tool":
+                entry = record_sample(op, "tool")
+                click_res = page.evaluate(
+                    "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                    {"u": entry["peak_x"], "v": entry["peak_y"]},
+                )
+                if not click_res.get("ok"):
+                    diag.warnings.append(f"tool click failed at op {start_idx + op_i}: {click_res.get('message')}")
+            elif op_type == "enum":
+                entry = record_sample(op, "enum")
+                click_res = page.evaluate(
+                    "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                    {"u": entry["peak_x"], "v": entry["peak_y"]},
+                )
+                if not click_res.get("ok"):
+                    diag.warnings.append(f"enum click failed at op {start_idx + op_i}: {click_res.get('message')}")
+            elif op_type == "click":
+                record_sample(op, "click")
+                exec_res = page.evaluate(
+                    "async (o) => await window.__sakuzuAutomation.executeOperation(o)",
+                    op,
+                )
+                if not exec_res.get("ok"):
+                    diag.warnings.append(f"canvas op failed at op {start_idx + op_i}: {exec_res.get('error')}")
+            elif op_type == "theorem":
+                # 1. 定理適用アイコンのクリックサンプルを記録
+                record_sample({"op": "theorem"}, "theorem_icon")
+                th_file = str(op.get("theoremFile", ""))
+                th_path = drawings_root / th_file
+                th_json = json.loads(th_path.read_text(encoding="utf-8")) if th_path.exists() else None
+                sub_res = page.evaluate(
+                    "async (cands) => await window.__sakuzuAutomation.submitTheoremCandidates(cands)",
+                    [{
+                        "theoremFile": th_file,
+                        "theoremJson": th_json,
+                        "score": 1.0,
+                        "angleDeg": 0.0,
+                        "flipH": False,
+                        "flipV": False,
+                    }],
+                )
+                applied_ok = False
+                if sub_res.get("accepted"):
+                    pair_sequence: list[tuple[str, str]] = []
+                    for a_id, b_id in op.get("anglePairs", []):
+                        pair_sequence.append((str(a_id), str(b_id)))
+                    for a_id, b_id in op.get("lengthSymbolPairs", []):
+                        pair_sequence.append((str(a_id), str(b_id)))
+                    for a_id, b_id in (op.get("pointMap") or {}).items():
+                        pair_sequence.append((str(a_id), str(b_id)))
+
+                    for id_a, id_b in pair_sequence:
+                        src_entry = record_sample({"op": "theorem_click_source", "shapeId": id_a}, "theorem_click_source")
+                        if not src_entry["targets"]:
+                            samples.pop()
+                            sample_idx -= 1
+                            continue
+                        src_click = page.evaluate(
+                            "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                            {"u": src_entry["peak_x"], "v": src_entry["peak_y"]},
+                        )
+                        if not src_click.get("ok"):
+                            continue
+
+                        dst_entry = record_sample({"op": "theorem_click_dest", "shapeId": id_b}, "theorem_click_dest")
+                        if not dst_entry["targets"]:
+                            samples.pop()
+                            sample_idx -= 1
+                            continue
+                        dst_click = page.evaluate(
+                            "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                            {"u": dst_entry["peak_x"], "v": dst_entry["peak_y"]},
+                        )
+                        if dst_click.get("theoremApplied"):
+                            applied_ok = True
+                            break
+
+                if not applied_ok:
+                    # クリック展開で自動適用に届かなかった場合はキャンセルして元操作でフォールバック継続
+                    cancel_entry = record_sample({"op": "cancel"}, "cancel")
+                    if cancel_entry["targets"]:
+                        page.evaluate(
+                            "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                            {"u": cancel_entry["peak_x"], "v": cancel_entry["peak_y"]},
+                        )
+                    diag.warnings.append(f"theorem click expansion fallback at op {start_idx + op_i} ({th_file})")
+                    page.evaluate("async (o) => await window.__sakuzuAutomation.executeOperation(o)", op)
+            else:
+                page.evaluate("async (o) => await window.__sakuzuAutomation.executeOperation(o)", op)
+
+        final_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+        goal_eval_final = page.evaluate(
+            "(gs) => window.__sakuzuAutomation.evaluateTheoremGoals(gs)",
+            goal_set,
+        )
+        goal_kinds = sorted({str(g.get("kind", "")) for g in goal_set.get("goals", []) if g.get("kind")})
+        goal_check = {
+            "completed": bool(goal_eval_final.get("completed", False)),
+            "total_count": int(goal_eval_final.get("totalCount", 0)),
+            "start_satisfied": int(goal_eval_start.get("satisfiedCount", 0)),
+            "final_satisfied": int(goal_eval_final.get("satisfiedCount", 0)),
+            "goal_kinds": goal_kinds,
+            "conclusion_shape_ids": list(goal_set.get("conclusionShapeIds", [])),
+        }
+        if not goal_check["completed"]:
+            diag.warnings.append(
+                f"主張成立チェック: 最終状態で主張が未成立です "
+                f"({goal_check['final_satisfied']}/{goal_check['total_count']})。"
+            )
+    except Exception:
+        python_exception = traceback.format_exc()
+        try:
+            err_img_name = f"images/error_step_{max(0, diag.current_step):04d}.png"
+            err_url = page.evaluate("() => window.__sakuzuAutomation.captureCanvasPngBase64()")
+            save_png_with_hash(err_url, theorem_dir / err_img_name)
+            error_image_rel = err_img_name
+        except Exception:
+            error_image_rel = None
+
+    duration_sec = time.perf_counter() - start_time
+    has_error = python_exception is not None or diag.has_browser_errors()
+    status = "error" if has_error else ("warning" if diag.warnings else "ok")
+
+    workspace_payload = {
+        "theorem_name": json_path.stem,
+        "relative_path": rel_posix,
+        "status": status,
+        "frame_size": 512,
+        "grid_size": grid_size,
+        "sigma_px": sigma_px,
+        "goal_check": goal_check,
+        "samples": samples,
+    }
+    (theorem_dir / "workspace_samples.json").write_text(
+        json.dumps(workspace_payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    meta = {
+        "theorem_name": json_path.stem,
+        "relative_path": rel_posix,
+        "source": str(json_path),
+        "status": status,
+        "duration_sec": duration_sec,
+        "total_operations": len(all_ops),
+        "canvas": {"width": 512, "height": 512},
+        "final_image": samples[-1]["curr_image"] if samples else None,
+        "final_state": final_state,
+        "goal_check": goal_check,
+        "warnings": list(diag.warnings),
+        "error_message": python_exception.strip().splitlines()[-1] if python_exception else None,
+        "error_file": "error.md" if has_error else None,
+        "console_log_count": len(diag.console_logs),
+        "page_error_count": len(diag.page_errors),
+        "workspace_sample_count": len(samples),
+        "steps": [],
+    }
+    (theorem_dir / "result.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    if has_error:
+        error_report = {
+            "theorem_name": json_path.stem,
+            "relative_path": rel_posix,
+            "timestamp": iso_now(),
+            "failed_step": diag.current_step,
+            "error_image": error_image_rel,
+            "python_exception": python_exception,
+            "page_errors": diag.page_errors,
+            "failed_requests": diag.failed_requests,
+            "http_errors": diag.http_errors,
+            "console_logs": diag.console_logs,
+            "state_summary": final_state,
+        }
+        (theorem_dir / "error.json").write_text(
+            json.dumps(error_report, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        (theorem_dir / "error.md").write_text(
+            build_error_markdown(error_report),
+            encoding="utf-8",
+        )
+    return {
+        "meta": meta,
+        "theorem_dir": theorem_dir,
+    }
+
+
 def collect_json_files(input_path: Path, theorem_filter: str | None) -> tuple[Path, list[Path]]:
     """入力パスから再帰的に定理JSONを収集し、フィルタがあれば絞り込む。"""
     if input_path.is_file():
@@ -716,6 +1012,23 @@ def main() -> None:
         action="store_true",
         help="--ai-view 時にデバッグ用のshapeIdラベルを重ねて描画する（既定: 非表示）",
     )
+    parser.add_argument(
+        "--ai-workspace",
+        action="store_true",
+        help="Phase 3 Pure Click 学習用に512x512統合画面(curr/goal)・128x128距離場ターゲットマップ・ヒントメタ情報を生成する",
+    )
+    parser.add_argument(
+        "--grid-size",
+        type=int,
+        default=128,
+        help="--ai-workspace 時のターゲットマップ解像度（既定: 128）",
+    )
+    parser.add_argument(
+        "--sigma-px",
+        type=float,
+        default=10.0,
+        help="--ai-workspace 時の距離場ガウス標準偏差px（既定: 10.0）",
+    )
     args = parser.parse_args()
 
     speed = args.speed if args.speed is not None else (1.0 if args.headed else 0.0)
@@ -763,29 +1076,41 @@ def main() -> None:
         for idx, json_file in enumerate(json_files):
             rel_posix = json_file.relative_to(input_root).as_posix()
             print(f"Processing: {rel_posix}")
-            outcome = process_drawing(
-                page,
-                json_file,
-                input_root,
-                out_dir,
-                diag,
-                step_delay_ms=step_delay_ms,
-                ai_view=args.ai_view,
-                ai_size=args.ai_size,
-                ai_labels=args.ai_labels,
-            )
+            if args.ai_workspace:
+                outcome = process_drawing_ai_workspace(
+                    page,
+                    json_file,
+                    input_root,
+                    out_dir,
+                    diag,
+                    grid_size=args.grid_size,
+                    sigma_px=args.sigma_px,
+                )
+            else:
+                outcome = process_drawing(
+                    page,
+                    json_file,
+                    input_root,
+                    out_dir,
+                    diag,
+                    step_delay_ms=step_delay_ms,
+                    ai_view=args.ai_view,
+                    ai_size=args.ai_size,
+                    ai_labels=args.ai_labels,
+                )
             meta = outcome["meta"]
             theorem_dir: Path = outcome["theorem_dir"]
             status = meta["status"]
             counts[status] += 1
 
             rel_theorem_dir = theorem_dir.relative_to(out_dir).as_posix()
+            step_cnt = meta.get("workspace_sample_count", len(meta["steps"]))
             summary_items.append({
                 "theorem_name": meta["theorem_name"],
                 "relative_path": rel_posix,
                 "status": status,
                 "goal_check": meta.get("goal_check"),
-                "step_count": len(meta["steps"]),
+                "step_count": step_cnt,
                 "warning_count": len(meta["warnings"]),
                 "error_count": meta["page_error_count"] + (1 if meta["error_message"] else 0),
                 "duration_sec": meta["duration_sec"],
@@ -799,7 +1124,7 @@ def main() -> None:
                 else ""
             )
             print(
-                f"  -> [{status}] {len(meta['steps'])} steps{gc_log} "
+                f"  -> [{status}] {step_cnt} steps{gc_log} "
                 f"({meta['duration_sec']:.2f}s) -> {theorem_dir}"
             )
 

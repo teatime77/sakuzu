@@ -1,18 +1,20 @@
 """
-非言語・純粋視覚生徒AI（VisualGeometryNet）のチェックポイント（best.pt）を使い、
-Playwright 経由で sakuzu をライブ操作させて証明テストを行う推論スクリプト。
+非言語・純粋視覚生徒AI（PureClickGeometryNet）のチェックポイント（best.pt）を使い、
+Playwright 経由で sakuzu の 512x512 統合画面を純粋クリックのみでライブ操作させて証明テストを行う推論スクリプト（Phase 3）。
 
 特徴:
-    - 定理名・テキスト・shapeId を一切AIへ渡さない。
-    - ラベルなしの純粋図形画像（現在＋直前）と選択中ツール番号のみから、
-      AIが空間ヒートマップ（64x64）で直感的にクリック位置とツールを出力する。
-    - 予測したヒートマップを画像へ重ねた可視化PNG（heatmap_XXXX.png）も保存する。
+    - 定理名・テキスト・shapeId・ツール番号を一切 AI へ渡さない。
+    - 入力は [curr(3ch), goal(3ch)] の 6ch @ 512x512 のみ。
+    - 出力は 128x128 空間クリックヒートマップのみ。
+    - 証明完了は sakuzu 側の自動目標達成判定（goalEvaluation.completed）で終了する。
+    - Phase 4（物体検出AI）統合前の通常モード単体テスト用に、定理適用アイコンがクリックされた際に
+      正解JSON内の定理を候補として渡す --oracle-theorem-detect オプションを備える。
 
 使い方:
     python tools/eval_visual_student.py \
-        --drawing public/drawings/03_相似・線分の比・三平方の定理/平行線と線分の比.json \
-        --checkpoint checkpoints/visual_student/best.pt \
-        --output eval_runs/visual_test1 --headed --speed 1.0
+        --drawing public/drawings/01_直線と角/平行線の錯角は等しい.json \
+        --checkpoint checkpoints/pure_click/best.pt \
+        --output eval_runs/pure_click_test1 --oracle-theorem-detect --headed --speed 1.0
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from typing import Any
 
 from playwright.sync_api import sync_playwright
 
-from train_visual_student import ID_TO_OP, build_model_class
+from train_visual_student import build_model_class
 
 
 def decode_data_url_png(data_url: str) -> bytes:
@@ -39,7 +41,7 @@ def decode_data_url_png(data_url: str) -> bytes:
 
 
 def save_heatmap_overlay(png_bytes: bytes, heatmap_2d: Any, out_path: Path) -> None:
-    """空間ヒートマップ（0..1）を元の図形PNGへ半透明赤色で重ねて保存する。"""
+    """空間ヒートマップ（0..1）を元の統合画面PNGへ半透明赤色で重ねて保存する。"""
     from PIL import Image
 
     base = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
@@ -52,7 +54,7 @@ def save_heatmap_overlay(png_bytes: bytes, heatmap_2d: Any, out_path: Path) -> N
         hm = hm / max_v
 
     gh, gw = hm.shape
-    alpha_bytes = bytearray(int(min(255, max(0, float(v) * 180.0))) for v in hm.flatten().tolist())
+    alpha_bytes = bytearray(int(min(255, max(0, float(v) * 185.0))) for v in hm.flatten().tolist())
     alpha_img = Image.frombytes("L", (gw, gh), bytes(alpha_bytes)).resize((w, h), Image.BILINEAR)
     red_layer = Image.new("RGBA", (w, h), (239, 68, 68, 0))
     red_layer.putalpha(alpha_img)
@@ -61,36 +63,58 @@ def save_heatmap_overlay(png_bytes: bytes, heatmap_2d: Any, out_path: Path) -> N
     blended.save(out_path)
 
 
+def build_oracle_candidates(drawing_data: dict[str, Any], drawings_root: Path) -> list[dict[str, Any]]:
+    """Phase 3 単体評価用に、対象定理JSON内に含まれる定理適用候補をオラクル候補リストとして組み立てる。"""
+    seen: set[str] = set()
+    cands: list[dict[str, Any]] = []
+    start_idx = int(drawing_data.get("theoremStartIndex", 0))
+    for op in drawing_data.get("operations", [])[start_idx:]:
+        if op.get("op") != "theorem":
+            continue
+        th_file = str(op.get("theoremFile", ""))
+        if not th_file or th_file in seen:
+            continue
+        seen.add(th_file)
+        th_path = drawings_root / th_file
+        th_json = json.loads(th_path.read_text(encoding="utf-8")) if th_path.exists() else None
+        cands.append({
+            "theoremFile": th_file,
+            "theoremJson": th_json,
+            "score": 0.95 - 0.02 * len(cands),
+            "angleDeg": 0.0,
+            "flipH": False,
+            "flipV": False,
+        })
+    return cands
+
+
 def run_eval(args: argparse.Namespace) -> None:
-    """学習済み VisualGeometryNet を読み込み、sakuzu 上でライブ証明テストを実行する。"""
+    """学習済み PureClickGeometryNet を読み込み、sakuzu 上でライブ純粋クリック証明テストを実行する。"""
     import torch
     from PIL import Image
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
-    meta = ckpt["meta"]
     img_size = int(ckpt["img_size"])
     hm_size = int(ckpt["hm_size"])
+    base_ch = int(ckpt.get("base_ch", 32))
 
-    VisualGeometryNet = build_model_class()
-    model = VisualGeometryNet(num_tools=meta["num_tools"], num_enums=meta["num_enums"]).to(device)
+    PureClickGeometryNet = build_model_class()
+    model = PureClickGeometryNet(base_ch=base_ch).to(device)
     model.load_state_dict(ckpt["model_state"])
     model.eval()
 
-    tool_idx_to_name = {int(item["index"]): str(item["name"]) for item in meta.get("tool_catalog", [])}
-    tool_name_to_idx = {v: k for k, v in tool_idx_to_name.items()}
-    enum_values: list[int] = [int(v) for v in meta.get("enum_values", [])]
-
     def png_to_tensor(png_bytes: bytes) -> torch.Tensor:
-        img = Image.open(io.BytesIO(png_bytes)).convert("RGB").resize((img_size, img_size), Image.BILINEAR)
+        img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+        if img.size != (img_size, img_size):
+            img = img.resize((img_size, img_size), Image.BILINEAR)
         data = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
         return data.view(img_size, img_size, 3).permute(2, 0, 1).float() / 255.0
 
     drawing_path = Path(args.drawing)
     drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
-    all_ops: list[dict[str, Any]] = drawing_data.get("operations", [])
-    start_idx = int(drawing_data.get("theoremStartIndex", len(all_ops)))
-    hypothesis_ops = all_ops[:start_idx]
+    drawings_root = Path(args.drawings_root)
+    oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
 
     out_dir = Path(args.output) / drawing_path.stem
     images_dir = out_dir / "images"
@@ -104,96 +128,84 @@ def run_eval(args: argparse.Namespace) -> None:
         page.goto(args.url, wait_until="networkidle")
         page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
 
-        # 1. 仮定部分を作図
-        page.evaluate(
-            "async (data) => await window.__sakuzuAutomation.loadDrawing(data)",
-            {"version": drawing_data.get("version", 3), "operations": hypothesis_ops},
+        # 1. AI証明セッション初期化（仮定作図＋goal画面＋目標抽出）
+        init_res = page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+            drawing_data,
         )
-        active_tool_idx = 0
-        for op in hypothesis_ops:
-            page.evaluate("async () => await window.__sakuzuAutomation.stepNext()")
-            if op.get("op") == "tool" and op.get("name") in tool_name_to_idx:
-                active_tool_idx = tool_name_to_idx[op["name"]]
-
         initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
-        prev_tensor: torch.Tensor | None = None
+        goal_eval = init_res["goalEvaluation"]
         trace: list[dict[str, Any]] = []
-        predicted_ops: list[dict[str, Any]] = []
         stop_reason = "max_steps"
+        consecutive_misses = 0
         t0 = time.perf_counter()
 
-        # 2. 純粋視覚推論ループ（テキスト・定理名・ID一切なし）
+        # 2. Pure Click 推論ループ（[curr, goal] 6ch -> 128x128 クリック位置）
         for step_i in range(args.max_steps):
-            cap = page.evaluate(
-                "(opts) => window.__sakuzuAutomation.captureAiCanvasWithViewport(opts)",
-                {"size": args.ai_size, "showLabels": False},
-            )
-            png_bytes = decode_data_url_png(cap["dataUrl"])
-            vp = cap["viewport"]
-            (images_dir / f"step_{step_i:04d}.png").write_bytes(png_bytes)
+            cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+            curr_bytes = decode_data_url_png(cap["currDataUrl"])
+            goal_bytes = decode_data_url_png(cap["goalDataUrl"])
+            (images_dir / f"curr_{step_i:04d}.png").write_bytes(curr_bytes)
+            if step_i == 0:
+                (images_dir / "goal_0000.png").write_bytes(goal_bytes)
 
-            curr_tensor = png_to_tensor(png_bytes)
-            if prev_tensor is None:
-                prev_tensor = curr_tensor
-
-            img_pair = torch.cat([prev_tensor, curr_tensor], dim=0).unsqueeze(0).to(device)
-            tool_t = torch.tensor([active_tool_idx], dtype=torch.long, device=device)
+            img_pair = torch.cat([png_to_tensor(curr_bytes), png_to_tensor(goal_bytes)], dim=0).unsqueeze(0).to(device)
 
             with torch.no_grad():
-                out = model(img_pair, tool_t)
-                op_id = int(out["op_logits"].argmax(dim=1).item())
-                op_name = ID_TO_OP[op_id]
-                hm_probs = torch.softmax(out["heatmap_logits"].flatten(1), dim=1).view(hm_size, hm_size)
+                logits = model(img_pair)  # (1, hm_size, hm_size)
+                hm_probs = torch.softmax(logits.flatten(1), dim=1).view(hm_size, hm_size)
 
-            if op_name == "done":
-                trace.append({"step": step_i, "op": "done", "ok": True, "error": None})
-                stop_reason = "done"
-                break
+            save_heatmap_overlay(curr_bytes, hm_probs, images_dir / f"heatmap_{step_i:04d}.png")
 
-            action: dict[str, Any]
-            if op_name == "tool":
-                pred_tool_idx = int(out["tool_logits"].argmax(dim=1).item())
-                pred_tool_name = tool_idx_to_name.get(pred_tool_idx, "SelectionTool")
-                action = {"op": "tool", "name": pred_tool_name}
-            elif op_name == "click":
-                flat_idx = int(hm_probs.flatten().argmax().item())
-                gy = flat_idx // hm_size
-                gx = flat_idx % hm_size
-                u = (gx + 0.5) / hm_size
-                v = (gy + 0.5) / hm_size
-                draw_x = float(vp["minX"]) + u * float(vp["span"])
-                draw_y = float(vp["minY"]) + (1.0 - v) * float(vp["span"])
-                action = {"op": "click", "x": round(draw_x, 4), "y": round(draw_y, 4)}
-                save_heatmap_overlay(png_bytes, hm_probs, images_dir / f"heatmap_{step_i:04d}.png")
-            elif op_name == "enum" and enum_values:
-                pred_enum_cls = int(out["enum_logits"].argmax(dim=1).item())
-                pred_enum_val = enum_values[min(pred_enum_cls, len(enum_values) - 1)]
-                action = {"op": "enum", "value": pred_enum_val}
-            else:
-                stop_reason = "unsupported_op"
-                break
+            # 無効クリックが続いた場合は Top-K 次点候補を試す（同一盤面での停滞回避）
+            flat_sorted = torch.argsort(hm_probs.flatten(), descending=True)
+            pick_rank = min(consecutive_misses, min(15, flat_sorted.numel() - 1))
+            flat_idx = int(flat_sorted[pick_rank].item())
+            gy = flat_idx // hm_size
+            gx = flat_idx % hm_size
+            u = (gx + 0.5) / hm_size
+            v = (gy + 0.5) / hm_size
 
-            exec_res = page.evaluate(
-                "async (op) => await window.__sakuzuAutomation.executeOperation(op)",
-                action,
+            click_res = page.evaluate(
+                "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                {"u": u, "v": v},
             )
+
+            # 定理適用モード要求が返ったら候補を投入して通常モード（対応付け）へ復帰
+            theorem_detect_res: dict[str, Any] | None = None
+            if click_res.get("requestTheoremDetect"):
+                theorem_detect_res = page.evaluate(
+                    "async (cands) => await window.__sakuzuAutomation.submitTheoremCandidates(cands)",
+                    oracle_candidates,
+                )
+
+            goal_eval = click_res.get("goalEvaluation") or goal_eval
             trace.append({
                 "step": step_i,
-                "action": action,
-                "ok": bool(exec_res["ok"]),
-                "error": exec_res["error"],
-                "shapes_after": exec_res["shapesAfter"],
-                "relations_after": exec_res["relationsAfter"],
+                "u": round(u, 4),
+                "v": round(v, 4),
+                "rank_used": pick_rank,
+                "ok": bool(click_res["ok"]),
+                "action_kind": click_res["actionKind"],
+                "mode": click_res["mode"],
+                "theorem_applied": bool(click_res["theoremApplied"]),
+                "theorem_detect": theorem_detect_res,
+                "message": click_res["message"],
+                "goal_satisfied": goal_eval.get("satisfiedCount") if isinstance(goal_eval, dict) else None,
+                "goal_total": goal_eval.get("totalCount") if isinstance(goal_eval, dict) else None,
             })
 
-            if not exec_res["ok"]:
-                stop_reason = "exec_error"
-                break
+            if click_res.get("ok"):
+                consecutive_misses = 0
+            else:
+                consecutive_misses += 1
+                if consecutive_misses >= 10:
+                    stop_reason = "too_many_misses"
+                    break
 
-            predicted_ops.append(action)
-            if exec_res["currentTool"] in tool_name_to_idx:
-                active_tool_idx = tool_name_to_idx[exec_res["currentTool"]]
-            prev_tensor = curr_tensor
+            if isinstance(goal_eval, dict) and goal_eval.get("completed"):
+                stop_reason = "proved"
+                break
 
             if step_delay_ms > 0:
                 page.wait_for_timeout(step_delay_ms)
@@ -204,44 +216,38 @@ def run_eval(args: argparse.Namespace) -> None:
     elapsed = time.perf_counter() - t0
     summary = {
         "theorem": drawing_path.stem,
+        "arch": "PureClickGeometryNet",
         "stop_reason": stop_reason,
-        "predicted_steps": len(predicted_ops),
+        "proved": stop_reason == "proved",
+        "steps": len(trace),
         "elapsed_sec": round(elapsed, 3),
+        "goal_evaluation": goal_eval,
         "new_shapes": final_state["shapeCount"] - initial_state["shapeCount"],
         "new_relations": final_state["relationCount"] - initial_state["relationCount"],
         "new_statements": final_state["statementCount"] - initial_state["statementCount"],
         "trace": trace,
     }
-    (out_dir / "eval_result.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out_dir / "predicted_drawing.json").write_text(
-        json.dumps(
-            {
-                "version": drawing_data.get("version", 3),
-                "operations": hypothesis_ops + predicted_ops,
-                "theoremStartIndex": start_idx,
-                "theoremConclusionShapeIds": drawing_data.get("theoremConclusionShapeIds", []),
-            },
-            ensure_ascii=False,
-            indent=4,
-        ),
+    (out_dir / "eval_result.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     print(
-        f"Done: theorem={drawing_path.stem} stop={stop_reason} steps={len(predicted_ops)} "
-        f"new_shapes=+{summary['new_shapes']} new_relations=+{summary['new_relations']} "
-        f"new_statements=+{summary['new_statements']}"
+        f"Done: theorem={drawing_path.stem} stop={stop_reason} proved={summary['proved']} "
+        f"steps={len(trace)} new_shapes=+{summary['new_shapes']} "
+        f"new_relations=+{summary['new_relations']}"
     )
 
 
 def main() -> None:
-    """CLI引数を解析して純粋視覚生徒AIの証明テストを実行する。"""
-    parser = argparse.ArgumentParser(description="Evaluate non-linguistic VisualGeometryNet live on sakuzu")
+    """CLI引数を解析して PureClickGeometryNet のライブ証明テストを実行する。"""
+    parser = argparse.ArgumentParser(description="Evaluate PureClickGeometryNet live on sakuzu")
     parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="作図アプリのURL")
     parser.add_argument("--drawing", required=True, help="テスト対象の定理JSONファイル")
     parser.add_argument("--checkpoint", required=True, help="学習済みチェックポイント（best.pt）")
-    parser.add_argument("--output", default="eval_runs/visual_latest", help="出力先ディレクトリ")
-    parser.add_argument("--ai-size", type=int, default=672, help="キャプチャ正方形サイズ")
-    parser.add_argument("--max-steps", type=int, default=40, help="最大ステップ数")
+    parser.add_argument("--output", default="eval_runs/pure_click_latest", help="出力先ディレクトリ")
+    parser.add_argument("--drawings-root", default="public/drawings", help="定理ファイル参照ルート")
+    parser.add_argument("--max-steps", type=int, default=60, help="最大クリックステップ数")
+    parser.add_argument("--oracle-theorem-detect", action="store_true", help="Phase 3単体評価用に正解JSON内の定理を定理適用候補として返す")
     parser.add_argument("--headed", action="store_true", help="ブラウザを表示して観察する")
     parser.add_argument("--speed", type=float, default=1.0, help="--headed時の再生速度倍率")
     args = parser.parse_args()

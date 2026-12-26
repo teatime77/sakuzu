@@ -1659,6 +1659,34 @@ export class AiProofSession {
                     });
                 }
             }
+            else if (kind === "theorem_click_source" && typeof op.shapeId === "string" && this.theoremMatching !== undefined && layout.theoremViewport !== null) {
+                const entity = this.theoremMatching.theoremEnv.idMap.get(op.shapeId);
+                if (entity instanceof Shape) {
+                    const shapeTargets = buildClickTargetsForShape(
+                        this.theoremMatching.theoremEnv,
+                        layout.theoremViewport,
+                        entity,
+                        new Vec2(0, 0),
+                        "TheoremApply",
+                        []
+                    );
+                    targets.push(...shapeTargets);
+                }
+            }
+            else if (kind === "theorem_click_dest" && typeof op.shapeId === "string") {
+                const entity = this.env.idMap.get(op.shapeId);
+                if (entity instanceof Shape) {
+                    const shapeTargets = buildClickTargetsForShape(
+                        this.env,
+                        layout.mainViewport,
+                        entity,
+                        new Vec2(0, 0),
+                        "TheoremApply",
+                        []
+                    );
+                    targets.push(...shapeTargets);
+                }
+            }
             else if (kind === "click" && typeof op.x === "number" && typeof op.y === "number") {
                 const clickPos = new Vec2(op.x, op.y);
                 const shapeId = typeof op.shapeId === "string" ? op.shapeId : undefined;
