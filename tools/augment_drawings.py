@@ -151,6 +151,8 @@ def augment_drawing_data(
         "tx": round(tx, 4),
         "ty": round(ty, 4),
     }
+    # AIワークスペース学習データ生成で実データOBBと定理プレビュー向きを合わせるために回転角を保持する。
+    out["augmentAngleDeg"] = params["angle_deg"]
     return out, params
 
 

@@ -52,13 +52,13 @@ def encode_png_data_url(png_bytes: bytes) -> str:
     return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
 
 
-def save_heatmap_overlay(
+def render_or_save_heatmap_overlay(
     png_bytes: bytes,
     heatmap_2d: Any,
-    out_path: Path,
+    out_path: Path | None,
     click_uv: tuple[float, float] | None = None,
 ) -> bytes:
-    """空間ヒートマップ（0..1）を元の統合画面PNGへ半透明赤色で重ね、選択クリック位置（緑十字）を描いて保存する。"""
+    """空間ヒートマップ（0..1）を元の統合画面PNGへ半透明赤色で重ね、選択クリック位置（緑十字）を描く。out_path指定時は保存する。"""
     from PIL import Image, ImageDraw
 
     base = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
@@ -88,16 +88,17 @@ def save_heatmap_overlay(
     buf = io.BytesIO()
     blended.save(buf, format="PNG")
     out_bytes = buf.getvalue()
-    out_path.write_bytes(out_bytes)
+    if out_path is not None:
+        out_path.write_bytes(out_bytes)
     return out_bytes
 
 
-def save_detection_overlay(
+def render_or_save_detection_overlay(
     png_bytes: bytes,
     detections: list[dict[str, Any]],
-    out_path: Path,
+    out_path: Path | None,
 ) -> bytes:
-    """定理適用モードAIが検出した回転矩形（OBB）群を元の統合画面PNGへ重畳保存する（人間確認用）。"""
+    """定理適用モードAIが検出した回転矩形（OBB）群を元の統合画面PNGへ重畳描画する。out_path指定時は保存する。"""
     from PIL import Image, ImageDraw
 
     img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
@@ -148,7 +149,8 @@ def save_detection_overlay(
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     out_bytes = buf.getvalue()
-    out_path.write_bytes(out_bytes)
+    if out_path is not None:
+        out_path.write_bytes(out_bytes)
     return out_bytes
 
 
@@ -348,11 +350,60 @@ def build_oracle_candidates(drawing_data: dict[str, Any], drawings_root: Path) -
     return cands
 
 
+def extract_chapter_index(rel_path: str) -> int | None:
+    """相対パス先頭の章番号（例: '01_直線と角/...' -> 1）を取得する。"""
+    head = rel_path.replace("\\", "/").split("/", 1)[0]
+    digits = ""
+    for ch in head:
+        if ch.isdigit():
+            digits += ch
+        else:
+            break
+    return int(digits) if digits else None
+
+
+def is_allowed_theorem_candidate(cand_rel: str, target_rel: str) -> bool:
+    """
+    循環証明を防ぐため、証明対象自身およびより後の章に属する定理候補を除外する。
+    """
+    cand_norm = cand_rel.replace("\\", "/")
+    target_norm = target_rel.replace("\\", "/")
+    if cand_norm == target_norm or Path(cand_norm).stem == Path(target_norm).stem:
+        return False
+    cand_ch = extract_chapter_index(cand_norm)
+    target_ch = extract_chapter_index(target_norm)
+    if cand_ch is not None and target_ch is not None and cand_ch > target_ch:
+        return False
+    return True
+
+
+def collect_drawing_files(target_path: Path, theorem_filter: str | None = None) -> tuple[Path, list[Path]]:
+    """単一JSONファイルまたはディレクトリから評価対象の定理JSON一覧を収集する。"""
+    if target_path.is_file():
+        return target_path.parent, [target_path]
+    if not target_path.exists():
+        raise SystemExit(f"対象のファイルまたはディレクトリが見つかりません: {target_path}")
+    files = sorted(target_path.rglob("*.json"))
+    if theorem_filter:
+        kw = theorem_filter.replace("\\", "/")
+        files = [
+            f for f in files
+            if kw in f.relative_to(target_path).as_posix() or kw in f.stem
+        ]
+    if not files:
+        raise SystemExit(f"評価対象の定理JSONが見つかりません: {target_path}")
+    return target_path, files
+
+
 def run_eval(args: argparse.Namespace) -> None:
-    """学習済み PureClickGeometryNet（＋任意で TheoremDetectorNet）を読み込み、sakuzu 上でライブ証明テストを実行する。"""
+    """学習済み PureClickGeometryNet（＋任意で TheoremDetectorNet）を読み込み、単一定理または全定理一括のライブ証明テストを実行する。"""
     import torch
     from PIL import Image
     from playwright.sync_api import sync_playwright
+
+    input_root, drawing_files = collect_drawing_files(Path(args.drawing), args.theorem)
+    is_batch = len(drawing_files) > 1 or Path(args.drawing).is_dir()
+    save_images = not bool(args.no_save_images)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
@@ -394,28 +445,29 @@ def run_eval(args: argparse.Namespace) -> None:
         data = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
         return data.view(target_size, target_size, 3).permute(2, 0, 1).float() / 255.0
 
-    drawing_path = Path(args.drawing)
-    drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
     drawings_root = Path(args.drawings_root)
-    oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
+    out_root = Path(args.output)
+    out_root.mkdir(parents=True, exist_ok=True)
     theorem_json_cache: dict[str, Any] = {}
-
-    out_dir = Path(args.output) / drawing_path.stem
-    images_dir = out_dir / "images"
-    images_dir.mkdir(parents=True, exist_ok=True)
     step_delay_ms = (600.0 / args.speed) if (args.headed and args.speed > 0) else 0.0
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not args.headed)
-        context = browser.new_context(viewport={"width": 1280, "height": 840}, device_scale_factor=1)
-        page = context.new_page()
-        page.goto(args.url, wait_until="networkidle")
-        page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+    def eval_one(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
+        drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        try:
+            target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
+        except ValueError:
+            target_rel_from_drawings = drawing_path.relative_to(input_root).as_posix()
+        oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
+        out_dir = out_root / drawing_path.stem
+        out_dir.mkdir(parents=True, exist_ok=True)
+        images_dir = out_dir / "images"
+        if save_images:
+            images_dir.mkdir(parents=True, exist_ok=True)
 
         if args.headed:
-            install_headed_monitor(page, drawing_path.stem, detector_mode)
+            install_headed_monitor(page, f"[{idx + 1}/{total}] {drawing_path.stem}", detector_mode)
 
-        # 1. AI証明セッション初期化（仮定作図＋goal画面＋目標抽出）
+        page.evaluate("() => window.__sakuzuAutomation.reset()")
         init_res = page.evaluate(
             "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
             drawing_data,
@@ -427,22 +479,135 @@ def run_eval(args: argparse.Namespace) -> None:
         stop_reason = "max_steps"
         # 同一画面ハッシュごとに試行済みNMSピーク順位を保持し、無変化ループ・2手振動を自動で脱出する
         tried_rank_by_state: dict[str, int] = {}
+        # 直近クリック格子座標（128x128基準）を記録し、重複図形生成による1手/2手反復サイクルを検知する
+        recent_click_cells: list[tuple[int, int]] = []
+        last_action_kind: str | None = None
+        # 自動定理検出で未却下候補が尽きた盤面キー（shapeCount:relationCount）を記録する
+        exhausted_auto_detect_boards: set[str] = set()
         t0 = time.perf_counter()
 
-        # 2. 2モード自律推論ループ（通常モード: PureClickGeometryNet / 定理適用モード: TheoremDetectorNet）
+        # 2モード自律推論ループ（通常モード: PureClickGeometryNet / 定理適用モード: TheoremDetectorNet）
         for step_i in range(args.max_steps):
             cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
             curr_bytes = decode_data_url_png(cap["currDataUrl"])
             goal_bytes = decode_data_url_png(cap["goalDataUrl"])
             curr_hash = hashlib.sha256(curr_bytes).hexdigest()
-            (images_dir / f"curr_{step_i:04d}.png").write_bytes(curr_bytes)
-            if step_i == 0:
-                (images_dir / "goal_0000.png").write_bytes(goal_bytes)
+            if save_images:
+                (images_dir / f"curr_{step_i:04d}.png").write_bytes(curr_bytes)
+                if step_i == 0:
+                    (images_dir / "goal_0000.png").write_bytes(goal_bytes)
 
             img_pair = torch.cat(
                 [png_to_tensor(curr_bytes, img_size), png_to_tensor(goal_bytes, img_size)],
                 dim=0,
             ).unsqueeze(0).to(device)
+
+            # オプション: 盤面変化直後かつ途中操作なしの通常モード時に sakuzu 側が自動で定理検出AIを走らせる
+            # ツール選択直後はAIがそのツールを使おうとしているため割り込まない
+            if (
+                args.auto_theorem_detect
+                and detector_model is not None
+                and cap["mode"] == "normal"
+                and last_action_kind not in ("tool_select", "enter_enum_select", "enum_select")
+            ):
+                board_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+                board_key = f"{board_state['shapeCount']}:{board_state['relationCount']}"
+                progress_info = (cap.get("render") or {}).get("progress") or {}
+                completed_slots = int(progress_info.get("completedSlots", 0))
+                if (
+                    completed_slots == 0
+                    and not cap.get("theoremDetectDisabled", False)
+                    and board_key not in exhausted_auto_detect_boards
+                ):
+                    det_pair = (
+                        img_pair
+                        if det_img_size == img_size
+                        else torch.cat(
+                            [png_to_tensor(curr_bytes, det_img_size), png_to_tensor(goal_bytes, det_img_size)],
+                            dim=0,
+                        ).unsqueeze(0).to(device)
+                    )
+                    with torch.no_grad():
+                        det_out = detector_model(det_pair)
+                    auto_detections = [
+                        d for d in decode_theorem_detections(
+                            det_out,
+                            det_theorem_files,
+                            score_threshold=args.auto_detect_threshold,
+                            top_k=args.detector_top_k,
+                        )
+                        if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
+                    ]
+                    if auto_detections:
+                        main_vp = cap["render"]["layout"]["mainViewport"]
+                        frame_size = float(cap["render"]["layout"].get("frameSize", 512))
+                        auto_candidates = [
+                            convert_detection_to_candidate(
+                                d,
+                                main_vp,
+                                drawings_root,
+                                frame_size=frame_size,
+                                theorem_json_cache=theorem_json_cache,
+                            )
+                            for d in auto_detections
+                        ]
+                        auto_sub_res = page.evaluate(
+                            "async (args) => await window.__sakuzuAutomation.submitTheoremCandidates(args.cands, args.opts)",
+                            {"cands": auto_candidates, "opts": {"disableOnEmpty": False}},
+                        )
+                        if auto_sub_res.get("accepted"):
+                            auto_detect_bytes: bytes | None = None
+                            if save_images or args.headed:
+                                target_path = (
+                                    images_dir / f"detect_auto_{step_i:04d}.png"
+                                    if save_images
+                                    else None
+                                )
+                                auto_detect_bytes = render_or_save_detection_overlay(
+                                    curr_bytes,
+                                    auto_detections,
+                                    target_path,
+                                )
+                            goal_sat = goal_eval.get("satisfiedCount", 0) if isinstance(goal_eval, dict) else 0
+                            goal_tot = goal_eval.get("totalCount", 0) if isinstance(goal_eval, dict) else 0
+                            sel_name = Path(str(auto_sub_res.get("selectedTheoremFile", ""))).stem
+                            top_d = auto_detections[0]
+                            monitor_logs.append(
+                                f"Step {step_i:02d} [AUTO-DETECT] ({len(auto_detections)} hits) -> "
+                                f"selected={sel_name} (top s={top_d['score']:.2f}, a={top_d['angle_deg']:.0f}°)"
+                            )
+                            trace.append({
+                                "step": step_i,
+                                "u": None,
+                                "v": None,
+                                "rank_used": None,
+                                "peak_prob": None,
+                                "ok": True,
+                                "action_kind": "auto_theorem_detect",
+                                "mode": auto_sub_res.get("mode", "theorem_matching"),
+                                "theorem_applied": False,
+                                "detected_candidates": auto_detections,
+                                "theorem_detect": auto_sub_res,
+                                "message": f"auto-detected: {sel_name}",
+                                "goal_satisfied": goal_sat,
+                                "goal_total": goal_tot,
+                            })
+                            if args.headed and auto_detect_bytes is not None:
+                                update_headed_monitor(
+                                    page,
+                                    left_data_url=encode_png_data_url(auto_detect_bytes),
+                                    right_data_url=cap["goalDataUrl"],
+                                    left_caption=f"Auto TheoremDetectorNet OBB -> {sel_name}",
+                                    status_text=f"Step {step_i + 1}/{args.max_steps} | AUTO DETECT | goal={goal_sat}/{goal_tot} | {sel_name}",
+                                    log_lines=monitor_logs,
+                                )
+                                if step_delay_ms > 0:
+                                    page.wait_for_timeout(step_delay_ms * 1.1)
+                            last_action_kind = "auto_theorem_detect"
+                            recent_click_cells.clear()
+                            continue
+                    # 閾値以上の未適用・未却下候補がないため、この盤面では通常モードAIへ委ねる
+                    exhausted_auto_detect_boards.add(board_key)
 
             with torch.no_grad():
                 logits = model(img_pair)  # (1, hm_size, hm_size)
@@ -450,23 +615,47 @@ def run_eval(args: argparse.Namespace) -> None:
 
             peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=16)
             pick_rank = tried_rank_by_state.get(curr_hash, 0)
-            if pick_rank >= len(peaks) or pick_rank >= 12:
+            max_rank = min(len(peaks), 12)
+            while pick_rank < max_rank:
+                cand_u, cand_v, _ = peaks[pick_rank]
+                cand_cell = (int(round(cand_u * hm_size)), int(round(cand_v * hm_size)))
+                is_1step_loop = (
+                    len(recent_click_cells) >= 2
+                    and recent_click_cells[-1] == cand_cell
+                    and recent_click_cells[-2] == cand_cell
+                )
+                is_2step_loop = (
+                    len(recent_click_cells) >= 4
+                    and recent_click_cells[-2] == cand_cell
+                    and recent_click_cells[-4] == cand_cell
+                    and recent_click_cells[-1] == recent_click_cells[-3]
+                )
+                if not is_1step_loop and not is_2step_loop:
+                    break
+                pick_rank += 1
+            if pick_rank >= max_rank:
                 stop_reason = "stalled"
                 monitor_logs.append(f"Step {step_i:02d}: all top-{pick_rank} NMS peaks exhausted on this state -> stop")
                 break
             tried_rank_by_state[curr_hash] = pick_rank + 1
             u, v, peak_prob = peaks[pick_rank]
+            recent_click_cells.append((int(round(u * hm_size)), int(round(v * hm_size))))
+            if len(recent_click_cells) > 12:
+                recent_click_cells = recent_click_cells[-12:]
 
-            heatmap_bytes = save_heatmap_overlay(
-                curr_bytes,
-                hm_probs,
-                images_dir / f"heatmap_{step_i:04d}.png",
-                click_uv=(u, v),
-            )
+            heatmap_bytes: bytes | None = None
+            if save_images or args.headed:
+                hm_path = images_dir / f"heatmap_{step_i:04d}.png" if save_images else None
+                heatmap_bytes = render_or_save_heatmap_overlay(
+                    curr_bytes,
+                    hm_probs,
+                    hm_path,
+                    click_uv=(u, v),
+                )
 
             goal_sat = goal_eval.get("satisfiedCount", 0) if isinstance(goal_eval, dict) else 0
             goal_tot = goal_eval.get("totalCount", 0) if isinstance(goal_eval, dict) else 0
-            if args.headed:
+            if args.headed and heatmap_bytes is not None:
                 update_headed_monitor(
                     page,
                     left_data_url=encode_png_data_url(heatmap_bytes),
@@ -482,6 +671,7 @@ def run_eval(args: argparse.Namespace) -> None:
                 "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
                 {"u": u, "v": v},
             )
+            last_action_kind = str(click_res.get("actionKind", ""))
 
             # 定理適用モード要求が返ったら、定理検出AI（またはオラクル）で候補を取得して投入する
             theorem_detect_res: dict[str, Any] | None = None
@@ -499,17 +689,22 @@ def run_eval(args: argparse.Namespace) -> None:
                     )
                     with torch.no_grad():
                         det_out = detector_model(det_pair)
-                    raw_detections = decode_theorem_detections(
-                        det_out,
-                        det_theorem_files,
-                        score_threshold=args.detector_threshold,
-                        top_k=args.detector_top_k,
-                    )
-                    detect_bytes = save_detection_overlay(
-                        curr_bytes,
-                        raw_detections,
-                        images_dir / f"detect_{step_i:04d}.png",
-                    )
+                    raw_detections = [
+                        d for d in decode_theorem_detections(
+                            det_out,
+                            det_theorem_files,
+                            score_threshold=args.detector_threshold,
+                            top_k=args.detector_top_k,
+                        )
+                        if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
+                    ]
+                    if save_images or args.headed:
+                        det_path = images_dir / f"detect_{step_i:04d}.png" if save_images else None
+                        detect_bytes = render_or_save_detection_overlay(
+                            curr_bytes,
+                            raw_detections,
+                            det_path,
+                        )
                     main_vp = cap["render"]["layout"]["mainViewport"]
                     frame_size = float(cap["render"]["layout"].get("frameSize", 512))
                     candidates = [
@@ -611,45 +806,143 @@ def run_eval(args: argparse.Namespace) -> None:
                 status_text=f"DONE | proved={stop_reason == 'proved'} | stop={stop_reason} | steps={len(trace)}",
                 log_lines=monitor_logs + [f"=== Finished: stop={stop_reason}, proved={stop_reason == 'proved'} ==="],
             )
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(1200 if not is_batch else 600)
+
+        elapsed = time.perf_counter() - t0
+        rel_posix = drawing_path.relative_to(input_root).as_posix()
+        summary = {
+            "theorem": drawing_path.stem,
+            "relative_path": rel_posix,
+            "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
+            "detector_mode": detector_mode,
+            "auto_theorem_detect": bool(args.auto_theorem_detect),
+            "auto_detect_threshold": float(args.auto_detect_threshold),
+            "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "stop_reason": stop_reason,
+            "proved": stop_reason == "proved",
+            "steps": len(trace),
+            "elapsed_sec": round(elapsed, 3),
+            "goal_evaluation": goal_eval,
+            "new_shapes": final_state["shapeCount"] - initial_state["shapeCount"],
+            "new_relations": final_state["relationCount"] - initial_state["relationCount"],
+            "new_statements": final_state["statementCount"] - initial_state["statementCount"],
+            "error": None,
+            "trace": trace,
+        }
+        (out_dir / "eval_result.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return summary
+
+    batch_t0 = time.perf_counter()
+    batch_rows: list[dict[str, Any]] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=not args.headed)
+        context = browser.new_context(viewport={"width": 1280, "height": 840}, device_scale_factor=1)
+        page = context.new_page()
+        page.goto(args.url, wait_until="networkidle")
+        page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+
+        total_n = len(drawing_files)
+        for idx, jf in enumerate(drawing_files):
+            try:
+                res = eval_one(page, jf, idx, total_n)
+            except Exception as exc:
+                res = {
+                    "theorem": jf.stem,
+                    "relative_path": jf.relative_to(input_root).as_posix(),
+                    "proved": False,
+                    "stop_reason": "error",
+                    "steps": 0,
+                    "elapsed_sec": 0.0,
+                    "goal_evaluation": None,
+                    "new_shapes": 0,
+                    "new_relations": 0,
+                    "new_statements": 0,
+                    "error": str(exc),
+                }
+            mark = "OK" if res["proved"] else ("ER" if res.get("error") else "--")
+            if is_batch:
+                print(
+                    f"[{idx + 1:02d}/{total_n:02d}] [{mark}] {res['theorem']} | "
+                    f"steps={res['steps']:2d} stop={res['stop_reason']} "
+                    f"+{res['new_shapes']}s +{res['new_relations']}r ({res['elapsed_sec']:.1f}s)",
+                    flush=True,
+                )
+            else:
+                print(
+                    f"Done: theorem={res['theorem']} mode={detector_mode} stop={res['stop_reason']} "
+                    f"proved={res['proved']} steps={res['steps']} "
+                    f"new_shapes=+{res['new_shapes']} new_relations=+{res['new_relations']}",
+                    flush=True,
+                )
+            ge = res.get("goal_evaluation") or {}
+            batch_rows.append({
+                "theorem": res["theorem"],
+                "relative_path": res["relative_path"],
+                "proved": bool(res["proved"]),
+                "stop_reason": res["stop_reason"],
+                "steps": int(res["steps"]),
+                "elapsed_sec": float(res["elapsed_sec"]),
+                "new_shapes": int(res["new_shapes"]),
+                "new_relations": int(res["new_relations"]),
+                "goal_satisfied": ge.get("satisfiedCount") if isinstance(ge, dict) else None,
+                "goal_total": ge.get("totalCount") if isinstance(ge, dict) else None,
+                "error": res.get("error"),
+            })
+
         browser.close()
 
-    elapsed = time.perf_counter() - t0
-    summary = {
-        "theorem": drawing_path.stem,
-        "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
-        "detector_mode": detector_mode,
-        "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
-        "stop_reason": stop_reason,
-        "proved": stop_reason == "proved",
-        "steps": len(trace),
-        "elapsed_sec": round(elapsed, 3),
-        "goal_evaluation": goal_eval,
-        "new_shapes": final_state["shapeCount"] - initial_state["shapeCount"],
-        "new_relations": final_state["relationCount"] - initial_state["relationCount"],
-        "new_statements": final_state["statementCount"] - initial_state["statementCount"],
-        "trace": trace,
-    }
-    (out_dir / "eval_result.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    print(
-        f"Done: theorem={drawing_path.stem} mode={detector_mode} stop={stop_reason} proved={summary['proved']} "
-        f"steps={len(trace)} new_shapes=+{summary['new_shapes']} "
-        f"new_relations=+{summary['new_relations']}"
-    )
+    if is_batch:
+        batch_elapsed = time.perf_counter() - batch_t0
+        proved_cnt = sum(1 for r in batch_rows if r["proved"])
+        batch_summary = {
+            "total": len(batch_rows),
+            "proved_count": proved_cnt,
+            "proved_rate": round(proved_cnt / max(1, len(batch_rows)), 4),
+            "elapsed_sec": round(batch_elapsed, 2),
+            "detector_mode": detector_mode,
+            "auto_theorem_detect": bool(args.auto_theorem_detect),
+            "auto_detect_threshold": float(args.auto_detect_threshold),
+            "checkpoint": str(args.checkpoint),
+            "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "results": batch_rows,
+        }
+        summary_path = out_root / "summary.json"
+        summary_path.write_text(
+            json.dumps(batch_summary, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        print(
+            f"\nBatch complete: Proved {proved_cnt} / {len(batch_rows)} "
+            f"({batch_summary['proved_rate'] * 100:.1f}%) in {batch_elapsed:.1f}s -> {summary_path}",
+            flush=True,
+        )
 
 
 def main() -> None:
     """CLI引数を解析して2モード統合（または通常モード単体）のライブ証明テストを実行する。"""
     parser = argparse.ArgumentParser(description="Evaluate PureClickGeometryNet + TheoremDetectorNet live on sakuzu")
     parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="作図アプリのURL")
-    parser.add_argument("--drawing", required=True, help="テスト対象の定理JSONファイル")
+    parser.add_argument("--drawing", required=True, help="テスト対象の定理JSONファイルまたはディレクトリ（例: public/drawings）")
+    parser.add_argument("--theorem", default=None, help="ディレクトリ指定時に定理名で絞り込む部分一致キーワード（任意）")
     parser.add_argument("--checkpoint", required=True, help="通常モードAIチェックポイント（best.pt）")
     parser.add_argument("--detector-checkpoint", default=None, help="定理適用モードAIチェックポイント（best.pt、Phase 4）")
     parser.add_argument("--detector-threshold", type=float, default=0.35, help="定理検出スコア閾値（既定: 0.35）")
     parser.add_argument("--detector-top-k", type=int, default=10, help="定理検出の最大候補数（既定: 10）")
+    parser.add_argument(
+        "--auto-theorem-detect",
+        action="store_true",
+        help="盤面変化直後かつ途中操作なしの通常モード時に自動で定理検出AIを実行し、高スコア候補があれば自動で定理対応付けへ入る",
+    )
+    parser.add_argument(
+        "--auto-detect-threshold",
+        type=float,
+        default=0.55,
+        help="--auto-theorem-detect 時の自動起動スコア閾値（既定: 0.55）",
+    )
     parser.add_argument("--output", default="eval_runs/two_mode_latest", help="出力先ディレクトリ")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理ファイル参照ルート")
     parser.add_argument("--max-steps", type=int, default=60, help="最大クリックステップ数")
@@ -658,6 +951,7 @@ def main() -> None:
         action="store_true",
         help="detector未指定時に正解JSON内の定理を定理適用候補として返す（Phase 3互換）",
     )
+    parser.add_argument("--no-save-images", action="store_true", help="各ステップPNGのディスク保存を省略してバッチ評価を高速化する")
     parser.add_argument("--headed", action="store_true", help="ブラウザ上にライブモニターを表示して観察する")
     parser.add_argument("--speed", type=float, default=1.0, help="--headed時の再生速度倍率")
     args = parser.parse_args()

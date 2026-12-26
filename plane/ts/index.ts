@@ -22,7 +22,7 @@ export { PlayBack, playBack } from "./playback";
 export { getPointsFromLine, hasContradiction, initRelations } from "./relations";
 export { discoverInvariantProperties, findPropertyCandidates, getMovablePoints, holdsPropertyCandidate, perturbMovablePoints, restorePointPositions, snapshotPointPositions, verifyPropertyInvariance } from "./property_discovery";
 export type { EqualAngleCandidate, EqualLengthCandidate, GeometricPropertyKind, ParallelCandidate, PerpendicularCandidate, PerturbPointsOptions, PropertyCandidate, PropertyToleranceOptions, PropertyVerificationResult, RightAngleCandidate, VerifyInvarianceOptions } from "./property_discovery";
-export { AbstractLine, Point, Shape } from "./shape";
+export { AbstractLine, CircleArc, Point, Polygon, Shape } from "./shape";
 export { Statement } from "./statement";
 export { applyTheorem, snapshotTheoremHypotheses, verifyTheoremHypotheses } from "./theorem_apply";
 export type { ApplyTheoremInput, ApplyTheoremResult, TheoremHypothesisSnapshot, VerifyTheoremHypothesesInput, VerifyTheoremHypothesesResult } from "./theorem_apply";

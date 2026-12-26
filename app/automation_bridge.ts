@@ -473,7 +473,10 @@ export interface SakuzuAutomationAPI {
      * @param candidates 定理候補配列。
      * @return 候補採択結果。
      */
-    submitTheoremCandidates(candidates : AiTheoremCandidate[]) : Promise<AiSubmitCandidatesResult>;
+    submitTheoremCandidates(
+        candidates : AiTheoremCandidate[],
+        options? : { readonly disableOnEmpty? : boolean }
+    ) : Promise<AiSubmitCandidatesResult>;
     /**
      * @brief 教師データ生成用に、次の正解操作JSONからターゲット・128x128距離場マップ・ヒント付きcurr/goal画像を計算する。
      * @param opJson 次の正解操作JSON。
@@ -1321,8 +1324,11 @@ export function installAutomationBridge(env : Env) : void {
             return await aiSession!.executeAiClick(u, v);
         },
 
-        async submitTheoremCandidates(candidates : AiTheoremCandidate[]) : Promise<AiSubmitCandidatesResult> {
-            return await aiSession!.submitTheoremCandidates(candidates);
+        async submitTheoremCandidates(
+            candidates : AiTheoremCandidate[],
+            options? : { readonly disableOnEmpty? : boolean }
+        ) : Promise<AiSubmitCandidatesResult> {
+            return await aiSession!.submitTheoremCandidates(candidates, options);
         },
 
         computeAiTargetMapForOp(

@@ -1,0 +1,2576 @@
+[
+  {
+    "file": "00_公理/同位角が等しければ平行.json",
+    "source": "00_公理/同位角が等しければ平行.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "00_公理/同位角が等しければ平行__aug01.json",
+    "source": "00_公理/同位角が等しければ平行.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 50.19,
+      "scale": 0.6779,
+      "tx": -0.27,
+      "ty": -0.0886
+    }
+  },
+  {
+    "file": "00_公理/同位角が等しければ平行__aug02.json",
+    "source": "00_公理/同位角が等しければ平行.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 85.13,
+      "scale": 0.663,
+      "tx": 0.4706,
+      "ty": -0.1322
+    }
+  },
+  {
+    "file": "00_公理/同位角が等しければ平行__aug03.json",
+    "source": "00_公理/同位角が等しければ平行.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -28.11,
+      "scale": 0.7634,
+      "tx": -0.3376,
+      "ty": 0.0038
+    }
+  },
+  {
+    "file": "00_公理/同位角が等しければ平行__aug04.json",
+    "source": "00_公理/同位角が等しければ平行.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -170.45,
+      "scale": 0.8395,
+      "tx": 0.1799,
+      "ty": 0.0221
+    }
+  },
+  {
+    "file": "00_公理/同位角が等しければ平行__aug05.json",
+    "source": "00_公理/同位角が等しければ平行.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -100.64,
+      "scale": 0.6483,
+      "tx": 0.3713,
+      "ty": -0.1579
+    }
+  },
+  {
+    "file": "00_公理/平行線の同位角は等しい.json",
+    "source": "00_公理/平行線の同位角は等しい.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "00_公理/平行線の同位角は等しい__aug01.json",
+    "source": "00_公理/平行線の同位角は等しい.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 110.09,
+      "scale": 0.7257,
+      "tx": -0.1917,
+      "ty": -0.3596
+    }
+  },
+  {
+    "file": "00_公理/平行線の同位角は等しい__aug02.json",
+    "source": "00_公理/平行線の同位角は等しい.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 164.6,
+      "scale": 0.9015,
+      "tx": -0.4967,
+      "ty": -0.4951
+    }
+  },
+  {
+    "file": "00_公理/平行線の同位角は等しい__aug03.json",
+    "source": "00_公理/平行線の同位角は等しい.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 125.1,
+      "scale": 0.8329,
+      "tx": 0.3686,
+      "ty": -0.3949
+    }
+  },
+  {
+    "file": "00_公理/平行線の同位角は等しい__aug04.json",
+    "source": "00_公理/平行線の同位角は等しい.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 13.04,
+      "scale": 0.8581,
+      "tx": -0.1458,
+      "ty": 0.0167
+    }
+  },
+  {
+    "file": "00_公理/平行線の同位角は等しい__aug05.json",
+    "source": "00_公理/平行線の同位角は等しい.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 118.59,
+      "scale": 0.7761,
+      "tx": 0.434,
+      "ty": -0.3466
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の内角の和は180度.json",
+    "source": "01_直線と角/三角形の内角の和は180度.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の内角の和は180度__aug01.json",
+    "source": "01_直線と角/三角形の内角の和は180度.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 73.65,
+      "scale": 0.7706,
+      "tx": -0.3265,
+      "ty": 0.0653
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の内角の和は180度__aug02.json",
+    "source": "01_直線と角/三角形の内角の和は180度.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -151.27,
+      "scale": 0.8548,
+      "tx": -0.4788,
+      "ty": -0.2745
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の内角の和は180度__aug03.json",
+    "source": "01_直線と角/三角形の内角の和は180度.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 48.85,
+      "scale": 0.843,
+      "tx": -0.1558,
+      "ty": 0.0975
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の内角の和は180度__aug04.json",
+    "source": "01_直線と角/三角形の内角の和は180度.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -83.89,
+      "scale": 0.8607,
+      "tx": 0.1776,
+      "ty": 0.1449
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の内角の和は180度__aug05.json",
+    "source": "01_直線と角/三角形の内角の和は180度.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -118.39,
+      "scale": 0.8371,
+      "tx": -0.4039,
+      "ty": -0.2595
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の外角の定理.json",
+    "source": "01_直線と角/三角形の外角の定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の外角の定理__aug01.json",
+    "source": "01_直線と角/三角形の外角の定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 176.23,
+      "scale": 1.038,
+      "tx": -0.2518,
+      "ty": 0.2076
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の外角の定理__aug02.json",
+    "source": "01_直線と角/三角形の外角の定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 123.43,
+      "scale": 0.848,
+      "tx": -0.3251,
+      "ty": -0.5936
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の外角の定理__aug03.json",
+    "source": "01_直線と角/三角形の外角の定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -66.44,
+      "scale": 0.7721,
+      "tx": -0.3468,
+      "ty": 0.5121
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の外角の定理__aug04.json",
+    "source": "01_直線と角/三角形の外角の定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 135.49,
+      "scale": 0.8689,
+      "tx": 0.0934,
+      "ty": -0.4921
+    }
+  },
+  {
+    "file": "01_直線と角/三角形の外角の定理__aug05.json",
+    "source": "01_直線と角/三角形の外角の定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 149.24,
+      "scale": 0.9427,
+      "tx": -0.4106,
+      "ty": -0.4668
+    }
+  },
+  {
+    "file": "01_直線と角/四角形の内角の和は360度.json",
+    "source": "01_直線と角/四角形の内角の和は360度.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "01_直線と角/四角形の内角の和は360度__aug01.json",
+    "source": "01_直線と角/四角形の内角の和は360度.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 22.09,
+      "scale": 0.8682,
+      "tx": 0.1015,
+      "ty": 0.3796
+    }
+  },
+  {
+    "file": "01_直線と角/四角形の内角の和は360度__aug02.json",
+    "source": "01_直線と角/四角形の内角の和は360度.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -36.22,
+      "scale": 0.8487,
+      "tx": 0.597,
+      "ty": -0.0408
+    }
+  },
+  {
+    "file": "01_直線と角/四角形の内角の和は360度__aug03.json",
+    "source": "01_直線と角/四角形の内角の和は360度.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -147.27,
+      "scale": 0.7712,
+      "tx": -0.4684,
+      "ty": 0.1106
+    }
+  },
+  {
+    "file": "01_直線と角/四角形の内角の和は360度__aug04.json",
+    "source": "01_直線と角/四角形の内角の和は360度.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 105.15,
+      "scale": 0.94,
+      "tx": -0.5238,
+      "ty": -0.0591
+    }
+  },
+  {
+    "file": "01_直線と角/四角形の内角の和は360度__aug05.json",
+    "source": "01_直線と角/四角形の内角の和は360度.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 178.6,
+      "scale": 0.9881,
+      "tx": 0.5653,
+      "ty": 0.4285
+    }
+  },
+  {
+    "file": "01_直線と角/対頂角は等しい.json",
+    "source": "01_直線と角/対頂角は等しい.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "01_直線と角/対頂角は等しい__aug01.json",
+    "source": "01_直線と角/対頂角は等しい.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -175.87,
+      "scale": 0.9959,
+      "tx": 0.4358,
+      "ty": -0.2132
+    }
+  },
+  {
+    "file": "01_直線と角/対頂角は等しい__aug02.json",
+    "source": "01_直線と角/対頂角は等しい.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -83.94,
+      "scale": 0.4989,
+      "tx": -0.4661,
+      "ty": -0.3209
+    }
+  },
+  {
+    "file": "01_直線と角/対頂角は等しい__aug03.json",
+    "source": "01_直線と角/対頂角は等しい.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -16.66,
+      "scale": 0.7496,
+      "tx": 0.451,
+      "ty": -0.3757
+    }
+  },
+  {
+    "file": "01_直線と角/対頂角は等しい__aug04.json",
+    "source": "01_直線と角/対頂角は等しい.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 0.21,
+      "scale": 0.8304,
+      "tx": 0.4954,
+      "ty": 0.3273
+    }
+  },
+  {
+    "file": "01_直線と角/対頂角は等しい__aug05.json",
+    "source": "01_直線と角/対頂角は等しい.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -72.56,
+      "scale": 0.4796,
+      "tx": 0.1308,
+      "ty": -0.4111
+    }
+  },
+  {
+    "file": "01_直線と角/平行線の錯角は等しい.json",
+    "source": "01_直線と角/平行線の錯角は等しい.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "01_直線と角/平行線の錯角は等しい__aug01.json",
+    "source": "01_直線と角/平行線の錯角は等しい.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 94.5,
+      "scale": 0.6836,
+      "tx": 0.3344,
+      "ty": -0.044
+    }
+  },
+  {
+    "file": "01_直線と角/平行線の錯角は等しい__aug02.json",
+    "source": "01_直線と角/平行線の錯角は等しい.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -179.79,
+      "scale": 0.8959,
+      "tx": -0.5766,
+      "ty": 0.252
+    }
+  },
+  {
+    "file": "01_直線と角/平行線の錯角は等しい__aug03.json",
+    "source": "01_直線と角/平行線の錯角は等しい.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 136.34,
+      "scale": 0.9197,
+      "tx": -0.231,
+      "ty": -0.5872
+    }
+  },
+  {
+    "file": "01_直線と角/平行線の錯角は等しい__aug04.json",
+    "source": "01_直線と角/平行線の錯角は等しい.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 136.08,
+      "scale": 0.9184,
+      "tx": -0.4972,
+      "ty": -0.4938
+    }
+  },
+  {
+    "file": "01_直線と角/平行線の錯角は等しい__aug05.json",
+    "source": "01_直線と角/平行線の錯角は等しい.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -155.08,
+      "scale": 0.8103,
+      "tx": 0.319,
+      "ty": -0.1189
+    }
+  },
+  {
+    "file": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "source": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/2角が等しい三角形は二等辺三角形__aug01.json",
+    "source": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -8.9,
+      "scale": 0.9974,
+      "tx": -0.2819,
+      "ty": 0.4583
+    }
+  },
+  {
+    "file": "02_三角形・四角形/2角が等しい三角形は二等辺三角形__aug02.json",
+    "source": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -27.67,
+      "scale": 0.8453,
+      "tx": 0.0472,
+      "ty": 0.3457
+    }
+  },
+  {
+    "file": "02_三角形・四角形/2角が等しい三角形は二等辺三角形__aug03.json",
+    "source": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -107.59,
+      "scale": 0.8903,
+      "tx": 0.5942,
+      "ty": -0.3056
+    }
+  },
+  {
+    "file": "02_三角形・四角形/2角が等しい三角形は二等辺三角形__aug04.json",
+    "source": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -22.28,
+      "scale": 0.9829,
+      "tx": -0.4548,
+      "ty": 0.0013
+    }
+  },
+  {
+    "file": "02_三角形・四角形/2角が等しい三角形は二等辺三角形__aug05.json",
+    "source": "02_三角形・四角形/2角が等しい三角形は二等辺三角形.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -58.29,
+      "scale": 1.0147,
+      "tx": -0.3239,
+      "ty": 0.3816
+    }
+  },
+  {
+    "file": "02_三角形・四角形/中点連結定理.json",
+    "source": "02_三角形・四角形/中点連結定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/中点連結定理__aug01.json",
+    "source": "02_三角形・四角形/中点連結定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -154.44,
+      "scale": 1.034,
+      "tx": -0.3253,
+      "ty": -0.4038
+    }
+  },
+  {
+    "file": "02_三角形・四角形/中点連結定理__aug02.json",
+    "source": "02_三角形・四角形/中点連結定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 129.47,
+      "scale": 0.7819,
+      "tx": -0.3144,
+      "ty": -0.0059
+    }
+  },
+  {
+    "file": "02_三角形・四角形/中点連結定理__aug03.json",
+    "source": "02_三角形・四角形/中点連結定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -102.87,
+      "scale": 0.7406,
+      "tx": 0.5226,
+      "ty": -0.1845
+    }
+  },
+  {
+    "file": "02_三角形・四角形/中点連結定理__aug04.json",
+    "source": "02_三角形・四角形/中点連結定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -9.84,
+      "scale": 1.1031,
+      "tx": 0.0392,
+      "ty": -0.2481
+    }
+  },
+  {
+    "file": "02_三角形・四角形/中点連結定理__aug05.json",
+    "source": "02_三角形・四角形/中点連結定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -145.1,
+      "scale": 0.944,
+      "tx": -0.0917,
+      "ty": -0.5078
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "source": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の底角は等しい__aug01.json",
+    "source": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 82.47,
+      "scale": 0.928,
+      "tx": 0.581,
+      "ty": -0.0704
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の底角は等しい__aug02.json",
+    "source": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -35.06,
+      "scale": 0.9027,
+      "tx": 0.434,
+      "ty": 0.0722
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の底角は等しい__aug03.json",
+    "source": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -111.52,
+      "scale": 0.9519,
+      "tx": -0.0937,
+      "ty": -0.5234
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の底角は等しい__aug04.json",
+    "source": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -90.07,
+      "scale": 0.92,
+      "tx": -0.0682,
+      "ty": 0.0142
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の底角は等しい__aug05.json",
+    "source": "02_三角形・四角形/二等辺三角形の底角は等しい.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 18.12,
+      "scale": 0.7728,
+      "tx": 0.5991,
+      "ty": 0.4032
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "source": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する__aug01.json",
+    "source": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 168.84,
+      "scale": 1.1669,
+      "tx": 0.2629,
+      "ty": -0.5069
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する__aug02.json",
+    "source": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -5.17,
+      "scale": 0.8462,
+      "tx": -0.1188,
+      "ty": -0.5296
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する__aug03.json",
+    "source": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -43.57,
+      "scale": 1.128,
+      "tx": -0.2818,
+      "ty": 0.5822
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する__aug04.json",
+    "source": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -16.2,
+      "scale": 0.9404,
+      "tx": 0.5488,
+      "ty": 0.5954
+    }
+  },
+  {
+    "file": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する__aug05.json",
+    "source": "02_三角形・四角形/二等辺三角形の頂角の二等分線は底辺を垂直二等分する.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 20.08,
+      "scale": 1.0733,
+      "tx": -0.429,
+      "ty": 0.1379
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形になる条件.json",
+    "source": "02_三角形・四角形/平行四辺形になる条件.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形になる条件__aug01.json",
+    "source": "02_三角形・四角形/平行四辺形になる条件.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 168.74,
+      "scale": 1.0106,
+      "tx": 0.0506,
+      "ty": 0.2976
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形になる条件__aug02.json",
+    "source": "02_三角形・四角形/平行四辺形になる条件.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -159.42,
+      "scale": 1.0129,
+      "tx": 0.0034,
+      "ty": 0.0727
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形になる条件__aug03.json",
+    "source": "02_三角形・四角形/平行四辺形になる条件.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -123.32,
+      "scale": 0.8086,
+      "tx": -0.5039,
+      "ty": -0.2005
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形になる条件__aug04.json",
+    "source": "02_三角形・四角形/平行四辺形になる条件.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 34.21,
+      "scale": 0.9045,
+      "tx": -0.3178,
+      "ty": -0.2216
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形になる条件__aug05.json",
+    "source": "02_三角形・四角形/平行四辺形になる条件.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 140.5,
+      "scale": 0.8608,
+      "tx": 0.1134,
+      "ty": 0.1433
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "source": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形の対辺は等しい__aug01.json",
+    "source": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -29.08,
+      "scale": 1.0127,
+      "tx": 0.0273,
+      "ty": 0.3668
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形の対辺は等しい__aug02.json",
+    "source": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -106.47,
+      "scale": 0.8252,
+      "tx": -0.3136,
+      "ty": -0.1333
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形の対辺は等しい__aug03.json",
+    "source": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 61.81,
+      "scale": 0.8062,
+      "tx": -0.2206,
+      "ty": -0.0194
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形の対辺は等しい__aug04.json",
+    "source": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -153.88,
+      "scale": 0.9562,
+      "tx": 0.5981,
+      "ty": 0.112
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行四辺形の対辺は等しい__aug05.json",
+    "source": "02_三角形・四角形/平行四辺形の対辺は等しい.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -153.63,
+      "scale": 0.8459,
+      "tx": -0.2818,
+      "ty": 0.2594
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行線と面積.json",
+    "source": "02_三角形・四角形/平行線と面積.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行線と面積__aug01.json",
+    "source": "02_三角形・四角形/平行線と面積.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 137.11,
+      "scale": 1.0044,
+      "tx": -0.1808,
+      "ty": -0.3146
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行線と面積__aug02.json",
+    "source": "02_三角形・四角形/平行線と面積.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 120.15,
+      "scale": 1.0147,
+      "tx": 0.134,
+      "ty": -0.1073
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行線と面積__aug03.json",
+    "source": "02_三角形・四角形/平行線と面積.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 55.43,
+      "scale": 0.7535,
+      "tx": 0.3805,
+      "ty": -0.0738
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行線と面積__aug04.json",
+    "source": "02_三角形・四角形/平行線と面積.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 58.82,
+      "scale": 0.761,
+      "tx": -0.4389,
+      "ty": -0.1231
+    }
+  },
+  {
+    "file": "02_三角形・四角形/平行線と面積__aug05.json",
+    "source": "02_三角形・四角形/平行線と面積.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -141.47,
+      "scale": 0.8189,
+      "tx": -0.2732,
+      "ty": 0.0335
+    }
+  },
+  {
+    "file": "02_三角形・四角形/直角三角形の合同条件.json",
+    "source": "02_三角形・四角形/直角三角形の合同条件.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "02_三角形・四角形/直角三角形の合同条件__aug01.json",
+    "source": "02_三角形・四角形/直角三角形の合同条件.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 78.34,
+      "scale": 0.7226,
+      "tx": 0.1611,
+      "ty": 0.1851
+    }
+  },
+  {
+    "file": "02_三角形・四角形/直角三角形の合同条件__aug02.json",
+    "source": "02_三角形・四角形/直角三角形の合同条件.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -4.13,
+      "scale": 1.1574,
+      "tx": -0.1852,
+      "ty": -0.32
+    }
+  },
+  {
+    "file": "02_三角形・四角形/直角三角形の合同条件__aug03.json",
+    "source": "02_三角形・四角形/直角三角形の合同条件.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -27.51,
+      "scale": 0.8453,
+      "tx": -0.5957,
+      "ty": 0.1868
+    }
+  },
+  {
+    "file": "02_三角形・四角形/直角三角形の合同条件__aug04.json",
+    "source": "02_三角形・四角形/直角三角形の合同条件.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 49.36,
+      "scale": 0.8679,
+      "tx": 0.2895,
+      "ty": 0.5256
+    }
+  },
+  {
+    "file": "02_三角形・四角形/直角三角形の合同条件__aug05.json",
+    "source": "02_三角形・四角形/直角三角形の合同条件.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -26.03,
+      "scale": 0.7544,
+      "tx": -0.5097,
+      "ty": 0.4016
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理__aug01.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 145.41,
+      "scale": 0.5948,
+      "tx": 0.4015,
+      "ty": 0.224
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理__aug02.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -126.69,
+      "scale": 0.71,
+      "tx": -0.2301,
+      "ty": 0.4814
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理__aug03.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 106.6,
+      "scale": 0.5534,
+      "tx": 0.4787,
+      "ty": 0.1778
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理__aug04.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -90.17,
+      "scale": 0.5585,
+      "tx": 0.3361,
+      "ty": 0.2189
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理__aug05.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -33.7,
+      "scale": 0.599,
+      "tx": -0.4145,
+      "ty": 0.1328
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理の逆__aug01.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 131.26,
+      "scale": 0.8978,
+      "tx": 0.3729,
+      "ty": 0.3221
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理の逆__aug02.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -171.08,
+      "scale": 1.0815,
+      "tx": -0.2183,
+      "ty": 0.517
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理の逆__aug03.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 108.8,
+      "scale": 0.8084,
+      "tx": 0.3729,
+      "ty": 0.1254
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理の逆__aug04.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 103.45,
+      "scale": 0.7986,
+      "tx": 0.4466,
+      "ty": 0.3289
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三平方の定理の逆__aug05.json",
+    "source": "03_相似・線分の比・三平方の定理/三平方の定理の逆.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -99.92,
+      "scale": 0.8491,
+      "tx": -0.0476,
+      "ty": 0.0499
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比__aug01.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 106.32,
+      "scale": 0.8524,
+      "tx": -0.5716,
+      "ty": -0.4142
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比__aug02.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -61.83,
+      "scale": 1.139,
+      "tx": 0.5603,
+      "ty": -0.5061
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比__aug03.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 50.93,
+      "scale": 0.9299,
+      "tx": 0.5774,
+      "ty": 0.0435
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比__aug04.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 158.13,
+      "scale": 0.8019,
+      "tx": 0.5645,
+      "ty": -0.4982
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比__aug05.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の内角の二等分線と比.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 166.51,
+      "scale": 0.8695,
+      "tx": -0.4699,
+      "ty": -0.3892
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比__aug01.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 82.28,
+      "scale": 0.8912,
+      "tx": 0.1275,
+      "ty": 0.2131
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比__aug02.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -41.33,
+      "scale": 1.0095,
+      "tx": -0.2943,
+      "ty": 0.4589
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比__aug03.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -179.39,
+      "scale": 1.1665,
+      "tx": -0.2348,
+      "ty": 0.2633
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比__aug04.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 87.1,
+      "scale": 0.9212,
+      "tx": -0.1629,
+      "ty": 0.0043
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比__aug05.json",
+    "source": "03_相似・線分の比・三平方の定理/三角形の外角の二等分線と比.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 59.13,
+      "scale": 0.8986,
+      "tx": -0.2233,
+      "ty": 0.5176
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "source": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/平行線と線分の比__aug01.json",
+    "source": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 79.11,
+      "scale": 0.8851,
+      "tx": -0.2289,
+      "ty": 0.0694
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/平行線と線分の比__aug02.json",
+    "source": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -35.14,
+      "scale": 0.883,
+      "tx": -0.4473,
+      "ty": 0.1684
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/平行線と線分の比__aug03.json",
+    "source": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 158.53,
+      "scale": 1.0548,
+      "tx": 0.4834,
+      "ty": -0.3219
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/平行線と線分の比__aug04.json",
+    "source": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -71.66,
+      "scale": 0.9692,
+      "tx": -0.5995,
+      "ty": 0.2283
+    }
+  },
+  {
+    "file": "03_相似・線分の比・三平方の定理/平行線と線分の比__aug05.json",
+    "source": "03_相似・線分の比・三平方の定理/平行線と線分の比.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -25.24,
+      "scale": 1.011,
+      "tx": 0.1856,
+      "ty": 0.2243
+    }
+  },
+  {
+    "file": "04_三角形の五心/傍心の存在.json",
+    "source": "04_三角形の五心/傍心の存在.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "04_三角形の五心/傍心の存在__aug01.json",
+    "source": "04_三角形の五心/傍心の存在.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -20.82,
+      "scale": 0.8462,
+      "tx": -0.0322,
+      "ty": 0.4814
+    }
+  },
+  {
+    "file": "04_三角形の五心/傍心の存在__aug02.json",
+    "source": "04_三角形の五心/傍心の存在.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 106.57,
+      "scale": 0.8264,
+      "tx": -0.4982,
+      "ty": 0.0185
+    }
+  },
+  {
+    "file": "04_三角形の五心/傍心の存在__aug03.json",
+    "source": "04_三角形の五心/傍心の存在.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 47.86,
+      "scale": 0.9008,
+      "tx": 0.3821,
+      "ty": 0.3029
+    }
+  },
+  {
+    "file": "04_三角形の五心/傍心の存在__aug04.json",
+    "source": "04_三角形の五心/傍心の存在.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 62.21,
+      "scale": 0.8511,
+      "tx": -0.361,
+      "ty": -0.5707
+    }
+  },
+  {
+    "file": "04_三角形の五心/傍心の存在__aug05.json",
+    "source": "04_三角形の五心/傍心の存在.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -91.86,
+      "scale": 0.9638,
+      "tx": 0.4197,
+      "ty": -0.5126
+    }
+  },
+  {
+    "file": "04_三角形の五心/内心の存在.json",
+    "source": "04_三角形の五心/内心の存在.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "04_三角形の五心/内心の存在__aug01.json",
+    "source": "04_三角形の五心/内心の存在.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -30.8,
+      "scale": 0.9946,
+      "tx": -0.3667,
+      "ty": -0.1372
+    }
+  },
+  {
+    "file": "04_三角形の五心/内心の存在__aug02.json",
+    "source": "04_三角形の五心/内心の存在.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -2.02,
+      "scale": 0.8598,
+      "tx": 0.1873,
+      "ty": -0.5933
+    }
+  },
+  {
+    "file": "04_三角形の五心/内心の存在__aug03.json",
+    "source": "04_三角形の五心/内心の存在.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 90.35,
+      "scale": 1.0965,
+      "tx": -0.4721,
+      "ty": -0.2356
+    }
+  },
+  {
+    "file": "04_三角形の五心/内心の存在__aug04.json",
+    "source": "04_三角形の五心/内心の存在.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -116.68,
+      "scale": 1.1811,
+      "tx": 0.0215,
+      "ty": -0.5962
+    }
+  },
+  {
+    "file": "04_三角形の五心/内心の存在__aug05.json",
+    "source": "04_三角形の五心/内心の存在.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -90.29,
+      "scale": 1.1318,
+      "tx": -0.0522,
+      "ty": -0.0928
+    }
+  },
+  {
+    "file": "04_三角形の五心/垂心の存在.json",
+    "source": "04_三角形の五心/垂心の存在.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "04_三角形の五心/垂心の存在__aug01.json",
+    "source": "04_三角形の五心/垂心の存在.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 60.33,
+      "scale": 1.0588,
+      "tx": 0.1145,
+      "ty": 0.115
+    }
+  },
+  {
+    "file": "04_三角形の五心/垂心の存在__aug02.json",
+    "source": "04_三角形の五心/垂心の存在.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 140.91,
+      "scale": 1.0257,
+      "tx": 0.2631,
+      "ty": 1.1174
+    }
+  },
+  {
+    "file": "04_三角形の五心/垂心の存在__aug03.json",
+    "source": "04_三角形の五心/垂心の存在.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 1.72,
+      "scale": 1.1238,
+      "tx": 0.0574,
+      "ty": 0.5316
+    }
+  },
+  {
+    "file": "04_三角形の五心/垂心の存在__aug04.json",
+    "source": "04_三角形の五心/垂心の存在.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 87.72,
+      "scale": 0.9207,
+      "tx": -0.289,
+      "ty": 0.4464
+    }
+  },
+  {
+    "file": "04_三角形の五心/垂心の存在__aug05.json",
+    "source": "04_三角形の五心/垂心の存在.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 49.56,
+      "scale": 1.0946,
+      "tx": 0.0256,
+      "ty": -0.1674
+    }
+  },
+  {
+    "file": "04_三角形の五心/外心の存在.json",
+    "source": "04_三角形の五心/外心の存在.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "04_三角形の五心/外心の存在__aug01.json",
+    "source": "04_三角形の五心/外心の存在.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -81.14,
+      "scale": 0.7849,
+      "tx": -0.2571,
+      "ty": -0.26
+    }
+  },
+  {
+    "file": "04_三角形の五心/外心の存在__aug02.json",
+    "source": "04_三角形の五心/外心の存在.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -64.9,
+      "scale": 0.9931,
+      "tx": -0.434,
+      "ty": 0.1972
+    }
+  },
+  {
+    "file": "04_三角形の五心/外心の存在__aug03.json",
+    "source": "04_三角形の五心/外心の存在.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 69.82,
+      "scale": 0.9802,
+      "tx": -0.5229,
+      "ty": 0.1761
+    }
+  },
+  {
+    "file": "04_三角形の五心/外心の存在__aug04.json",
+    "source": "04_三角形の五心/外心の存在.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 15.34,
+      "scale": 0.9371,
+      "tx": -0.3518,
+      "ty": -0.0958
+    }
+  },
+  {
+    "file": "04_三角形の五心/外心の存在__aug05.json",
+    "source": "04_三角形の五心/外心の存在.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 145.74,
+      "scale": 1.0128,
+      "tx": 0.2346,
+      "ty": -0.3814
+    }
+  },
+  {
+    "file": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "source": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "04_三角形の五心/重心の存在と2対1の内分__aug01.json",
+    "source": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 95.61,
+      "scale": 0.8804,
+      "tx": -0.5929,
+      "ty": -0.3508
+    }
+  },
+  {
+    "file": "04_三角形の五心/重心の存在と2対1の内分__aug02.json",
+    "source": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 91.25,
+      "scale": 0.8764,
+      "tx": 0.5441,
+      "ty": -0.2489
+    }
+  },
+  {
+    "file": "04_三角形の五心/重心の存在と2対1の内分__aug03.json",
+    "source": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 89.11,
+      "scale": 0.8763,
+      "tx": 0.1239,
+      "ty": -0.273
+    }
+  },
+  {
+    "file": "04_三角形の五心/重心の存在と2対1の内分__aug04.json",
+    "source": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -101.01,
+      "scale": 0.8926,
+      "tx": -0.5652,
+      "ty": -0.457
+    }
+  },
+  {
+    "file": "04_三角形の五心/重心の存在と2対1の内分__aug05.json",
+    "source": "04_三角形の五心/重心の存在と2対1の内分.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 64.49,
+      "scale": 0.9319,
+      "tx": -0.4019,
+      "ty": 0.2664
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/チェバの定理.json",
+    "source": "05_チェバ・メネラウス/チェバの定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/チェバの定理__aug01.json",
+    "source": "05_チェバ・メネラウス/チェバの定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -134.05,
+      "scale": 0.4976,
+      "tx": -0.5676,
+      "ty": 0.1315
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/チェバの定理__aug02.json",
+    "source": "05_チェバ・メネラウス/チェバの定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 23.18,
+      "scale": 0.6257,
+      "tx": 0.1713,
+      "ty": 0.1409
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/チェバの定理__aug03.json",
+    "source": "05_チェバ・メネラウス/チェバの定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -13.79,
+      "scale": 0.7726,
+      "tx": -0.1451,
+      "ty": -0.4296
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/チェバの定理__aug04.json",
+    "source": "05_チェバ・メネラウス/チェバの定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -62.34,
+      "scale": 0.5643,
+      "tx": -0.145,
+      "ty": -0.1003
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/チェバの定理__aug05.json",
+    "source": "05_チェバ・メネラウス/チェバの定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 119.49,
+      "scale": 0.5659,
+      "tx": -0.5017,
+      "ty": 0.429
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "source": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/メネラウスの定理__aug01.json",
+    "source": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 14.19,
+      "scale": 0.9079,
+      "tx": -0.2448,
+      "ty": 0.1802
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/メネラウスの定理__aug02.json",
+    "source": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 101.24,
+      "scale": 0.4622,
+      "tx": 0.3051,
+      "ty": -0.1561
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/メネラウスの定理__aug03.json",
+    "source": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -108.23,
+      "scale": 0.5478,
+      "tx": -0.4171,
+      "ty": -0.5053
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/メネラウスの定理__aug04.json",
+    "source": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 61.01,
+      "scale": 0.6267,
+      "tx": -0.3384,
+      "ty": -0.0843
+    }
+  },
+  {
+    "file": "05_チェバ・メネラウス/メネラウスの定理__aug05.json",
+    "source": "05_チェバ・メネラウス/メネラウスの定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 96.08,
+      "scale": 0.4698,
+      "tx": 0.1287,
+      "ty": -0.2207
+    }
+  },
+  {
+    "file": "06_円の性質/トレミーの定理.json",
+    "source": "06_円の性質/トレミーの定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/トレミーの定理__aug01.json",
+    "source": "06_円の性質/トレミーの定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -138.77,
+      "scale": 1.1187,
+      "tx": 0.5577,
+      "ty": -0.5562
+    }
+  },
+  {
+    "file": "06_円の性質/トレミーの定理__aug02.json",
+    "source": "06_円の性質/トレミーの定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -170.76,
+      "scale": 0.8904,
+      "tx": 0.2128,
+      "ty": 0.4289
+    }
+  },
+  {
+    "file": "06_円の性質/トレミーの定理__aug03.json",
+    "source": "06_円の性質/トレミーの定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -37.2,
+      "scale": 1.0718,
+      "tx": -0.5088,
+      "ty": 0.1292
+    }
+  },
+  {
+    "file": "06_円の性質/トレミーの定理__aug04.json",
+    "source": "06_円の性質/トレミーの定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 45.81,
+      "scale": 0.7959,
+      "tx": 0.327,
+      "ty": 0.4204
+    }
+  },
+  {
+    "file": "06_円の性質/トレミーの定理__aug05.json",
+    "source": "06_円の性質/トレミーの定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 36.15,
+      "scale": 0.8045,
+      "tx": 0.5806,
+      "ty": 0.3392
+    }
+  },
+  {
+    "file": "06_円の性質/円に内接する四角形の性質.json",
+    "source": "06_円の性質/円に内接する四角形の性質.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/円に内接する四角形の性質__aug01.json",
+    "source": "06_円の性質/円に内接する四角形の性質.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -55.01,
+      "scale": 0.9428,
+      "tx": -0.1553,
+      "ty": -0.0304
+    }
+  },
+  {
+    "file": "06_円の性質/円に内接する四角形の性質__aug02.json",
+    "source": "06_円の性質/円に内接する四角形の性質.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -57.16,
+      "scale": 1.0293,
+      "tx": 0.3868,
+      "ty": -0.1465
+    }
+  },
+  {
+    "file": "06_円の性質/円に内接する四角形の性質__aug03.json",
+    "source": "06_円の性質/円に内接する四角形の性質.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 165.88,
+      "scale": 1.036,
+      "tx": 0.3944,
+      "ty": 0.1008
+    }
+  },
+  {
+    "file": "06_円の性質/円に内接する四角形の性質__aug04.json",
+    "source": "06_円の性質/円に内接する四角形の性質.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -23.22,
+      "scale": 1.0802,
+      "tx": 0.5586,
+      "ty": -0.2425
+    }
+  },
+  {
+    "file": "06_円の性質/円に内接する四角形の性質__aug05.json",
+    "source": "06_円の性質/円に内接する四角形の性質.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 110.95,
+      "scale": 0.9922,
+      "tx": -0.0198,
+      "ty": -0.3256
+    }
+  },
+  {
+    "file": "06_円の性質/円の接線の性質.json",
+    "source": "06_円の性質/円の接線の性質.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/円の接線の性質__aug01.json",
+    "source": "06_円の性質/円の接線の性質.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 83.17,
+      "scale": 0.8708,
+      "tx": 0.4221,
+      "ty": 0.3969
+    }
+  },
+  {
+    "file": "06_円の性質/円の接線の性質__aug02.json",
+    "source": "06_円の性質/円の接線の性質.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -148.8,
+      "scale": 1.1467,
+      "tx": -0.3074,
+      "ty": -0.0423
+    }
+  },
+  {
+    "file": "06_円の性質/円の接線の性質__aug03.json",
+    "source": "06_円の性質/円の接線の性質.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 39.72,
+      "scale": 0.9205,
+      "tx": -0.5656,
+      "ty": 0.4211
+    }
+  },
+  {
+    "file": "06_円の性質/円の接線の性質__aug04.json",
+    "source": "06_円の性質/円の接線の性質.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -114.54,
+      "scale": 0.8455,
+      "tx": 0.3574,
+      "ty": -0.1916
+    }
+  },
+  {
+    "file": "06_円の性質/円の接線の性質__aug05.json",
+    "source": "06_円の性質/円の接線の性質.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 136.92,
+      "scale": 1.0655,
+      "tx": -0.2685,
+      "ty": -0.5878
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理.json",
+    "source": "06_円の性質/円周角の定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理__aug01.json",
+    "source": "06_円の性質/円周角の定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 161.3,
+      "scale": 0.7885,
+      "tx": 0.2641,
+      "ty": -0.0322
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理__aug02.json",
+    "source": "06_円の性質/円周角の定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 92.94,
+      "scale": 1.0608,
+      "tx": 0.1751,
+      "ty": -0.011
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理__aug03.json",
+    "source": "06_円の性質/円周角の定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 105.46,
+      "scale": 0.7919,
+      "tx": -0.3341,
+      "ty": 0.2301
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理__aug04.json",
+    "source": "06_円の性質/円周角の定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -69.77,
+      "scale": 1.0117,
+      "tx": -0.0321,
+      "ty": 0.0371
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理__aug05.json",
+    "source": "06_円の性質/円周角の定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -26.82,
+      "scale": 1.0857,
+      "tx": -0.2031,
+      "ty": -0.0895
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理の逆.json",
+    "source": "06_円の性質/円周角の定理の逆.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理の逆__aug01.json",
+    "source": "06_円の性質/円周角の定理の逆.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -82.47,
+      "scale": 0.8631,
+      "tx": -0.4552,
+      "ty": -0.3689
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理の逆__aug02.json",
+    "source": "06_円の性質/円周角の定理の逆.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -136.96,
+      "scale": 0.9911,
+      "tx": 0.3146,
+      "ty": -0.4375
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理の逆__aug03.json",
+    "source": "06_円の性質/円周角の定理の逆.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -102.1,
+      "scale": 0.9679,
+      "tx": 0.2695,
+      "ty": 0.4755
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理の逆__aug04.json",
+    "source": "06_円の性質/円周角の定理の逆.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 8.87,
+      "scale": 0.8773,
+      "tx": -0.4794,
+      "ty": -0.3671
+    }
+  },
+  {
+    "file": "06_円の性質/円周角の定理の逆__aug05.json",
+    "source": "06_円の性質/円周角の定理の逆.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -98.11,
+      "scale": 0.8307,
+      "tx": -0.583,
+      "ty": 0.041
+    }
+  },
+  {
+    "file": "06_円の性質/接弦定理.json",
+    "source": "06_円の性質/接弦定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/接弦定理__aug01.json",
+    "source": "06_円の性質/接弦定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -81.25,
+      "scale": 1.1884,
+      "tx": 0.064,
+      "ty": 0.2369
+    }
+  },
+  {
+    "file": "06_円の性質/接弦定理__aug02.json",
+    "source": "06_円の性質/接弦定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -134.54,
+      "scale": 1.1408,
+      "tx": -0.0109,
+      "ty": 0.1958
+    }
+  },
+  {
+    "file": "06_円の性質/接弦定理__aug03.json",
+    "source": "06_円の性質/接弦定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 26.66,
+      "scale": 0.9612,
+      "tx": -0.0714,
+      "ty": -0.2586
+    }
+  },
+  {
+    "file": "06_円の性質/接弦定理__aug04.json",
+    "source": "06_円の性質/接弦定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -161.5,
+      "scale": 1.1735,
+      "tx": -0.0267,
+      "ty": -0.0103
+    }
+  },
+  {
+    "file": "06_円の性質/接弦定理__aug05.json",
+    "source": "06_円の性質/接弦定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -35.75,
+      "scale": 0.7833,
+      "tx": 0.1553,
+      "ty": -0.5357
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理.json",
+    "source": "06_円の性質/方べきの定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理__aug01.json",
+    "source": "06_円の性質/方べきの定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -126.29,
+      "scale": 1.0033,
+      "tx": -0.2354,
+      "ty": 0.432
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理__aug02.json",
+    "source": "06_円の性質/方べきの定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -137.36,
+      "scale": 1.094,
+      "tx": 0.1276,
+      "ty": 0.1024
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理__aug03.json",
+    "source": "06_円の性質/方べきの定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -98.75,
+      "scale": 0.9852,
+      "tx": -0.0594,
+      "ty": -0.0687
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理__aug04.json",
+    "source": "06_円の性質/方べきの定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 129.66,
+      "scale": 1.1955,
+      "tx": -0.2335,
+      "ty": 0.3458
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理__aug05.json",
+    "source": "06_円の性質/方べきの定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 39.47,
+      "scale": 1.083,
+      "tx": 0.5371,
+      "ty": -0.1171
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理の逆.json",
+    "source": "06_円の性質/方べきの定理の逆.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理の逆__aug01.json",
+    "source": "06_円の性質/方べきの定理の逆.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -104.03,
+      "scale": 1.0472,
+      "tx": -0.4115,
+      "ty": -0.3914
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理の逆__aug02.json",
+    "source": "06_円の性質/方べきの定理の逆.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -152.98,
+      "scale": 0.7512,
+      "tx": -0.0594,
+      "ty": 0.1126
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理の逆__aug03.json",
+    "source": "06_円の性質/方べきの定理の逆.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -75.15,
+      "scale": 0.8542,
+      "tx": 0.2483,
+      "ty": 0.2436
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理の逆__aug04.json",
+    "source": "06_円の性質/方べきの定理の逆.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -16.55,
+      "scale": 1.0593,
+      "tx": 0.5087,
+      "ty": 0.3454
+    }
+  },
+  {
+    "file": "06_円の性質/方べきの定理の逆__aug05.json",
+    "source": "06_円の性質/方べきの定理の逆.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 45.02,
+      "scale": 1.0475,
+      "tx": 0.5204,
+      "ty": 0.0446
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "source": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/sin2乗+cos2乗=1__aug01.json",
+    "source": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": 16.04,
+      "scale": 1.0414,
+      "tx": 0.5613,
+      "ty": 0.0637
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/sin2乗+cos2乗=1__aug02.json",
+    "source": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -154.29,
+      "scale": 0.8247,
+      "tx": -0.2309,
+      "ty": 0.3977
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/sin2乗+cos2乗=1__aug03.json",
+    "source": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 24.91,
+      "scale": 0.8799,
+      "tx": -0.2027,
+      "ty": -0.041
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/sin2乗+cos2乗=1__aug04.json",
+    "source": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 71.9,
+      "scale": 0.631,
+      "tx": 0.0006,
+      "ty": -0.0539
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/sin2乗+cos2乗=1__aug05.json",
+    "source": "07_図形と計量・三角関数/sin2乗+cos2乗=1.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -151.04,
+      "scale": 0.7679,
+      "tx": -0.0816,
+      "ty": 0.0249
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "source": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/三角関数の加法定理__aug01.json",
+    "source": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -89.87,
+      "scale": 0.7911,
+      "tx": 0.5543,
+      "ty": 0.4032
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/三角関数の加法定理__aug02.json",
+    "source": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 27.07,
+      "scale": 1.1779,
+      "tx": 0.5995,
+      "ty": 0.1871
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/三角関数の加法定理__aug03.json",
+    "source": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": -82.98,
+      "scale": 0.7681,
+      "tx": 0.3075,
+      "ty": -0.0354
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/三角関数の加法定理__aug04.json",
+    "source": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 54.54,
+      "scale": 1.1622,
+      "tx": -0.3822,
+      "ty": 0.1374
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/三角関数の加法定理__aug05.json",
+    "source": "07_図形と計量・三角関数/三角関数の加法定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 48.52,
+      "scale": 0.9713,
+      "tx": -0.4905,
+      "ty": -0.1178
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/余弦定理.json",
+    "source": "07_図形と計量・三角関数/余弦定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/余弦定理__aug01.json",
+    "source": "07_図形と計量・三角関数/余弦定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -60.01,
+      "scale": 0.603,
+      "tx": 0.4293,
+      "ty": -0.1593
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/余弦定理__aug02.json",
+    "source": "07_図形と計量・三角関数/余弦定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": 69.72,
+      "scale": 0.8651,
+      "tx": 0.5342,
+      "ty": -0.2146
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/余弦定理__aug03.json",
+    "source": "07_図形と計量・三角関数/余弦定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 18.03,
+      "scale": 0.9547,
+      "tx": 0.1125,
+      "ty": -0.4075
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/余弦定理__aug04.json",
+    "source": "07_図形と計量・三角関数/余弦定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": 169.27,
+      "scale": 0.8948,
+      "tx": 0.0175,
+      "ty": -0.1257
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/余弦定理__aug05.json",
+    "source": "07_図形と計量・三角関数/余弦定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": 56.76,
+      "scale": 0.9942,
+      "tx": 0.0852,
+      "ty": -0.5549
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/正弦定理.json",
+    "source": "07_図形と計量・三角関数/正弦定理.json",
+    "variant": "original",
+    "params": {
+      "angle_deg": 0.0,
+      "scale": 1.0,
+      "tx": 0.0,
+      "ty": 0.0
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/正弦定理__aug01.json",
+    "source": "07_図形と計量・三角関数/正弦定理.json",
+    "variant": "aug01",
+    "params": {
+      "angle_deg": -49.76,
+      "scale": 1.0904,
+      "tx": 0.1505,
+      "ty": 0.3272
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/正弦定理__aug02.json",
+    "source": "07_図形と計量・三角関数/正弦定理.json",
+    "variant": "aug02",
+    "params": {
+      "angle_deg": -106.72,
+      "scale": 0.9971,
+      "tx": 0.5132,
+      "ty": -0.1356
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/正弦定理__aug03.json",
+    "source": "07_図形と計量・三角関数/正弦定理.json",
+    "variant": "aug03",
+    "params": {
+      "angle_deg": 71.37,
+      "scale": 0.8046,
+      "tx": 0.5678,
+      "ty": 0.1306
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/正弦定理__aug04.json",
+    "source": "07_図形と計量・三角関数/正弦定理.json",
+    "variant": "aug04",
+    "params": {
+      "angle_deg": -93.85,
+      "scale": 0.8213,
+      "tx": 0.061,
+      "ty": 0.0627
+    }
+  },
+  {
+    "file": "07_図形と計量・三角関数/正弦定理__aug05.json",
+    "source": "07_図形と計量・三角関数/正弦定理.json",
+    "variant": "aug05",
+    "params": {
+      "angle_deg": -146.44,
+      "scale": 1.1965,
+      "tx": 0.4955,
+      "ty": -0.4111
+    }
+  }
+]

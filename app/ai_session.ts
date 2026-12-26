@@ -13,6 +13,7 @@ import {
     applyTheorem,
     aiPixelToDrawing,
     buildClickTargetsForShape,
+    CircleArc,
     computeAiTargetHeatmap,
     drawingToAiPixel,
     Env,
@@ -28,6 +29,7 @@ import {
     Plane,
     PlayBack,
     Point,
+    Polygon,
     renderAiTheoremTemplate,
     renderAiWorkspace,
     Shape,
@@ -753,6 +755,353 @@ async function buildOffscreenEnv(
 }
 
 /**
+ * @brief 通常モードのキャンバスクリック解決結果を表す。
+ */
+interface ResolvedCanvasClick {
+    /**
+     * @brief 送信する作図座標（点スナップ時は点座標、それ以外はクリック座標）。
+     */
+    readonly pos: Vec2;
+    /**
+     * @brief ヒットした図形ID。該当なしまたは自由クリック時はundefined。
+     */
+    readonly shapeId: string | undefined;
+}
+
+/**
+ * @brief 指定ビューポート上のピクセル座標から、最近傍の可視点を検索する。
+ * @param env 検索対象の作図環境。
+ * @param vp 表示ビューポート。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @param maxDistPx 最大許容距離（px）。
+ * @return 見つかった点。該当なしならundefined。
+ */
+function findHitPointInViewport(
+    env: Env,
+    vp: AiRectViewport,
+    px: number,
+    py: number,
+    maxDistPx: number
+): Point | undefined {
+    if (env.view === undefined) {
+        return undefined;
+    }
+    let best: Point | undefined;
+    let bestDist = maxDistPx;
+    for (const s of env.view.allRealShapes()) {
+        if (!s.visible || !(s instanceof Point)) {
+            continue;
+        }
+        const pPx = drawingToAiPixel(vp, s.position);
+        const d = Math.hypot(px - pPx.x, py - pPx.y);
+        if (d < bestDist) {
+            bestDist = d;
+            best = s;
+        }
+    }
+    return best;
+}
+
+/**
+ * @brief 指定ビューポート上のピクセル座標から、最近傍の可視直線・線分・円弧を検索する。
+ * @param env 検索対象の作図環境。
+ * @param vp 表示ビューポート。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @param maxDistPx 最大許容距離（px）。
+ * @param includeCircles 円・円弧も対象に含める場合はtrue。
+ * @return 見つかった直線または円弧。該当なしならundefined。
+ */
+function findHitCurveInViewport(
+    env: Env,
+    vp: AiRectViewport,
+    px: number,
+    py: number,
+    maxDistPx: number,
+    includeCircles: boolean
+): AbstractLine | CircleArc | undefined {
+    if (env.view === undefined) {
+        return undefined;
+    }
+    let best: AbstractLine | CircleArc | undefined;
+    let bestDist = maxDistPx;
+    for (const s of env.view.allRealShapes()) {
+        if (!s.visible) {
+            continue;
+        }
+        if (s instanceof AbstractLine) {
+            const pA = drawingToAiPixel(vp, s.pointA.position);
+            const pB = drawingToAiPixel(vp, s.pointA.position.add(s.e));
+            const isSegment = s.constructor.name === "LineByPoints" && (s as { lineKind?: number }).lineKind === 0;
+            let d: number;
+            if (isSegment) {
+                const segB = drawingToAiPixel(vp, (s as unknown as { pointB: Point }).pointB.position);
+                d = pixelLineDistance(px, py, pA.x, pA.y, segB.x, segB.y, false);
+            }
+            else {
+                d = pixelLineDistance(px, py, pA.x, pA.y, pB.x, pB.y, true);
+            }
+            if (d < bestDist) {
+                bestDist = d;
+                best = s;
+            }
+        }
+        else if (includeCircles && s instanceof CircleArc) {
+            const cPx = drawingToAiPixel(vp, s.center.position);
+            const rPx = s.radius() * vp.scale;
+            const d = Math.abs(Math.hypot(px - cPx.x, py - cPx.y) - rPx);
+            if (d < bestDist) {
+                bestDist = d;
+                best = s;
+            }
+        }
+    }
+    return best;
+}
+
+/**
+ * @brief ピクセル座標が2D多角形の内部にあるか偶奇法（レイキャスティング）で判定する。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @param verts 多角形頂点のピクセル座標列。
+ * @return 内部ならtrue。
+ */
+function isPointInPixelPolygon(px: number, py: number, verts: { x: number; y: number }[]): boolean {
+    let inside = false;
+    for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+        const xi = verts[i].x;
+        const yi = verts[i].y;
+        const xj = verts[j].x;
+        const yj = verts[j].y;
+        const intersects = ((yi > py) !== (yj > py))
+            && (px < ((xj - xi) * (py - yi)) / ((yj - yi) + 1e-12) + xi);
+        if (intersects) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+/**
+ * @brief 指定ビューポート上のピクセル座標から、該当する可視多角形を検索する。
+ * @param env 検索対象の作図環境。
+ * @param vp 表示ビューポート。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @return 見つかった多角形。該当なしならundefined。
+ */
+function findHitPolygonInViewport(
+    env: Env,
+    vp: AiRectViewport,
+    px: number,
+    py: number
+): Polygon | undefined {
+    if (env.view === undefined) {
+        return undefined;
+    }
+    let bestInside: Polygon | undefined;
+    let bestInsideArea = Infinity;
+    let bestNear: Polygon | undefined;
+    let bestNearDist = 24;
+
+    for (const s of env.view.allRealShapes()) {
+        if (!s.visible || !(s instanceof Polygon) || s.points.length < 3) {
+            continue;
+        }
+        const verts = s.points.map(
+            /**
+             * @brief 多角形頂点をピクセル座標へ変換する。
+             * @param p 頂点。
+             * @return ピクセル座標。
+             */
+            p => drawingToAiPixel(vp, p.position));
+        if (isPointInPixelPolygon(px, py, verts)) {
+            let area2 = 0;
+            for (let i = 0; i < verts.length; i++) {
+                const j = (i + 1) % verts.length;
+                area2 += verts[i].x * verts[j].y - verts[j].x * verts[i].y;
+            }
+            const area = Math.abs(area2) * 0.5;
+            if (area < bestInsideArea) {
+                bestInsideArea = area;
+                bestInside = s;
+            }
+            continue;
+        }
+        let cx = 0;
+        let cy = 0;
+        let minEdgeDist = Infinity;
+        for (let i = 0; i < verts.length; i++) {
+            const j = (i + 1) % verts.length;
+            cx += verts[i].x;
+            cy += verts[i].y;
+            const dEdge = pixelLineDistance(px, py, verts[i].x, verts[i].y, verts[j].x, verts[j].y, false);
+            if (dEdge < minEdgeDist) {
+                minEdgeDist = dEdge;
+            }
+        }
+        const dCenter = Math.hypot(px - cx / verts.length, py - cy / verts.length);
+        const d = Math.min(minEdgeDist, dCenter);
+        if (d < bestNearDist) {
+            bestNearDist = d;
+            bestNear = s;
+        }
+    }
+    return bestInside ?? bestNear;
+}
+
+/**
+ * @brief 通常モードのアクティブツールに応じて、AIビューポート基準でクリック座標と図形IDを解決する。
+ * @param env 作図環境。
+ * @param vp メインキャンバスのAIビューポート。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @param activeTool 現在選択中のツール名。
+ * @return スナップ後の作図座標と図形ID。
+ */
+function resolveNormalCanvasClick(
+    env: Env,
+    vp: AiRectViewport,
+    px: number,
+    py: number,
+    activeTool: string
+): ResolvedCanvasClick {
+    const drawPos = aiPixelToDrawing(vp, px, py);
+
+    switch (activeTool) {
+        case "TriangleCongruenceBuilder":
+        case "TriangleSimilarityBuilder":
+        case "LengthSymbolBuilder": {
+            const pt = findHitPointInViewport(env, vp, px, py, 18);
+            if (pt !== undefined) {
+                return { pos: pt.position, shapeId: pt.id };
+            }
+            return { pos: drawPos, shapeId: undefined };
+        }
+        case "LineSegmentBuilder":
+        case "PolygonBuilder":
+        case "CircleByPointBuilder":
+        case "ArcByPointBuilder": {
+            const pt = findHitPointInViewport(env, vp, px, py, 16);
+            if (pt !== undefined) {
+                return { pos: pt.position, shapeId: pt.id };
+            }
+            return { pos: drawPos, shapeId: undefined };
+        }
+        case "CircleByRadiusBuilder": {
+            const builder = env.tool.Builder__tool as { center?: Point } | undefined;
+            if (builder?.center === undefined) {
+                const pt = findHitPointInViewport(env, vp, px, py, 16);
+                if (pt !== undefined) {
+                    return { pos: pt.position, shapeId: pt.id };
+                }
+                return { pos: drawPos, shapeId: undefined };
+            }
+            const sym = findHitMatchableShape(env, vp, px, py, "length");
+            return { pos: drawPos, shapeId: sym?.id };
+        }
+        case "ArcByRadiusBuilder": {
+            const builder = env.tool.Builder__tool as {
+                lengthSymbol?: LengthSymbol;
+                circle?: CircleArc;
+                center?: Point;
+            } | undefined;
+            if (builder?.lengthSymbol === undefined && builder?.circle === undefined) {
+                const sym = findHitMatchableShape(env, vp, px, py, "length");
+                if (sym !== undefined) {
+                    return { pos: drawPos, shapeId: sym.id };
+                }
+                const pt = findHitPointInViewport(env, vp, px, py, 14);
+                if (pt !== undefined) {
+                    return { pos: pt.position, shapeId: pt.id };
+                }
+                const curve = findHitCurveInViewport(env, vp, px, py, 16, true);
+                if (curve instanceof CircleArc) {
+                    return { pos: drawPos, shapeId: curve.id };
+                }
+                return { pos: drawPos, shapeId: undefined };
+            }
+            const pt = findHitPointInViewport(env, vp, px, py, 16);
+            if (pt !== undefined) {
+                return { pos: pt.position, shapeId: pt.id };
+            }
+            return { pos: drawPos, shapeId: undefined };
+        }
+        case "PointBuilder": {
+            const curve = findHitCurveInViewport(env, vp, px, py, 14, true);
+            return { pos: drawPos, shapeId: curve?.id };
+        }
+        case "ParallelLineBuilder":
+        case "PerpendicularLineBuilder": {
+            const builder = env.tool.Builder__tool as {
+                line?: AbstractLine;
+                point?: Point;
+                pointA?: Point;
+            } | undefined;
+            const hasLine = builder?.line !== undefined;
+            const hasPoint = builder?.point !== undefined || builder?.pointA !== undefined;
+            if (hasLine && !hasPoint) {
+                const pt = findHitPointInViewport(env, vp, px, py, 18);
+                if (pt !== undefined) {
+                    return { pos: pt.position, shapeId: pt.id };
+                }
+                return { pos: drawPos, shapeId: undefined };
+            }
+            if (hasPoint && !hasLine) {
+                const line = findHitCurveInViewport(env, vp, px, py, 18, false);
+                return { pos: drawPos, shapeId: line?.id };
+            }
+            const nearPt = findHitPointInViewport(env, vp, px, py, 12);
+            if (nearPt !== undefined) {
+                return { pos: nearPt.position, shapeId: nearPt.id };
+            }
+            const line = findHitCurveInViewport(env, vp, px, py, 18, false);
+            return { pos: drawPos, shapeId: line?.id };
+        }
+        case "AngleBuilder":
+        case "ParallelConstraintBuilder":
+        case "PerpendicularConstraintBuilder": {
+            const line = findHitCurveInViewport(env, vp, px, py, 18, false);
+            return { pos: drawPos, shapeId: line?.id };
+        }
+        case "IntersectionBuilder":
+        case "CaseSplitBuilder": {
+            const curve = findHitCurveInViewport(env, vp, px, py, 18, true);
+            return { pos: drawPos, shapeId: curve?.id };
+        }
+        case "AngleEqualityBuilder": {
+            const angle = findHitMatchableShape(env, vp, px, py, "angle");
+            return { pos: drawPos, shapeId: angle?.id };
+        }
+        case "LengthEqualityBuilder": {
+            const sym = findHitMatchableShape(env, vp, px, py, "length");
+            return { pos: drawPos, shapeId: sym?.id };
+        }
+        case "AreaEqualityBuilder": {
+            const poly = findHitPolygonInViewport(env, vp, px, py);
+            return { pos: drawPos, shapeId: poly?.id };
+        }
+        case "EqualityConstraintBuilder":
+        case "PseudoEquationBuilder": {
+            const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
+            if (hitAngle !== undefined) {
+                return { pos: drawPos, shapeId: hitAngle.id };
+            }
+            const hitLen = findHitMatchableShape(env, vp, px, py, "length");
+            if (hitLen !== undefined) {
+                return { pos: drawPos, shapeId: hitLen.id };
+            }
+            const hitPoly = findHitPolygonInViewport(env, vp, px, py);
+            return { pos: drawPos, shapeId: hitPoly?.id };
+        }
+        default: {
+            return { pos: drawPos, shapeId: undefined };
+        }
+    }
+}
+
+/**
  * @brief AI証明セッション全体の状態・クリックルーティング・定理候補キュー・自動定理適用を管理するクラス。
  */
 export class AiProofSession {
@@ -1010,9 +1359,18 @@ export class AiProofSession {
     /**
      * @brief 物体検出AIが出力した定理候補リストを受け取り、却下済み・適用済みを除外した最上位候補で定理対応付けモードへ入る。
      * @param candidates スコア付きの定理候補一覧。
+     * @param options 候補0件時の無効化動作などのオプション。
      * @return 候補採択結果。
      */
-    async submitTheoremCandidates(candidates: AiTheoremCandidate[]): Promise<AiSubmitCandidatesResult> {
+    async submitTheoremCandidates(
+        candidates: AiTheoremCandidate[],
+        options?: {
+            /**
+             * @brief 有効候補が0件のとき定理適用アイコンを無効表示にする場合はtrue。既定はtrue。
+             */
+            readonly disableOnEmpty?: boolean;
+        }
+    ): Promise<AiSubmitCandidatesResult> {
         this.syncBoardChange();
         this.clearTheoremMatching();
 
@@ -1054,12 +1412,14 @@ export class AiProofSession {
 
         if (chosen === undefined) {
             this.mode = "normal";
-            this.theoremDetectDisabled = true;
+            if (options?.disableOnEmpty !== false) {
+                this.theoremDetectDisabled = true;
+            }
             return {
                 accepted: false,
                 selectedTheoremFile: null,
                 mode: this.mode,
-                theoremDetectDisabled: true,
+                theoremDetectDisabled: this.theoremDetectDisabled,
             };
         }
 
@@ -1321,10 +1681,28 @@ export class AiProofSession {
 
         // 1. 上部ツールアイコン領域（y < 64）
         if (py < AI_TOOLBAR_HEIGHT) {
-            for (const btn of layout.toolButtons) {
-                if (!pointInRect(btn.rect, px, py)) {
-                    continue;
+            let hitBtn = layout.toolButtons.find(
+                /**
+                 * @brief ボタン矩形内にクリック位置があるか判定する。
+                 * @param b ツールボタン配置。
+                 * @return 矩形内ならtrue。
+                 */
+                b => pointInRect(b.rect, px, py));
+            if (hitBtn === undefined) {
+                // ボタン間の数pxの隙間に落ちた場合は、境界から6px以内の最近傍ボタンへ吸着する。
+                let bestDist = 6;
+                for (const b of layout.toolButtons) {
+                    const dx = Math.max(b.rect.x - px, 0, px - (b.rect.x + b.rect.width));
+                    const dy = Math.max(b.rect.y - py, 0, py - (b.rect.y + b.rect.height));
+                    const d = Math.hypot(dx, dy);
+                    if (d <= bestDist) {
+                        bestDist = d;
+                        hitBtn = b;
+                    }
                 }
+            }
+            if (hitBtn !== undefined) {
+                const btn = hitBtn;
                 if (btn.name === "TheoremApply") {
                     if (this.theoremDetectDisabled) {
                         return {
@@ -1348,8 +1726,9 @@ export class AiProofSession {
                     };
                 }
 
-                // 定理対応付け中に別ツールを選んだ場合は対応付けを中断する。
-                if (this.mode === "theorem_matching") {
+                // 定理対応付け中に別ツールを選んだ場合は、進行中の候補を却下リストへ登録してから対応付けを中断する。
+                if (this.mode === "theorem_matching" && this.theoremMatching !== undefined) {
+                    this.rejectedCandidates.push(makeCandidateSignature(this.theoremMatching.candidate));
                     this.clearTheoremMatching();
                 }
 
@@ -1436,8 +1815,14 @@ export class AiProofSession {
 
         // 3. 定理対応付けモード（theorem_matching）
         if (this.mode === "theorem_matching" && this.theoremMatching !== undefined) {
-            // 3a. キャンセルボタン
-            if (pointInRect(AI_CANCEL_BUTTON_RECT, px, py)) {
+            // 3a. キャンセルボタン（端の数pxズレを許容するため8pxマージンを持たせる）
+            const cancelHitRect: AiRect = {
+                x: AI_CANCEL_BUTTON_RECT.x - 8,
+                y: AI_CANCEL_BUTTON_RECT.y - 8,
+                width: AI_CANCEL_BUTTON_RECT.width + 16,
+                height: AI_CANCEL_BUTTON_RECT.height + 16,
+            };
+            if (pointInRect(cancelHitRect, px, py)) {
                 this.rejectedCandidates.push(makeCandidateSignature(this.theoremMatching.candidate));
                 this.clearTheoremMatching();
                 this.mode = "normal";
@@ -1512,6 +1897,11 @@ export class AiProofSession {
                     };
                 }
 
+                const prevAnglePairs = tm.anglePairs.slice();
+                const prevLengthPairs = tm.lengthSymbolPairs.slice();
+                const prevPointPairs = tm.pointPairs.slice();
+                const prevLinePairs = tm.linePairs.slice();
+
                 if (tm.pendingTheoremShape instanceof Angle && hitB instanceof Angle) {
                     upsertPair(tm.anglePairs, tm.pendingTheoremShape, hitB);
                 }
@@ -1550,6 +1940,11 @@ export class AiProofSession {
                     };
                 }
                 if (matchOutcome.outcome === "none") {
+                    // 矛盾を引き起こした直前ペアのみ取り消し、赤×表示は維持したまま回復またはキャンセルを可能にする。
+                    tm.anglePairs.splice(0, tm.anglePairs.length, ...prevAnglePairs);
+                    tm.lengthSymbolPairs.splice(0, tm.lengthSymbolPairs.length, ...prevLengthPairs);
+                    tm.pointPairs.splice(0, tm.pointPairs.length, ...prevPointPairs);
+                    tm.linePairs.splice(0, tm.linePairs.length, ...prevLinePairs);
                     return {
                         ok: true,
                         actionKind: "theorem_match_none",
@@ -1602,29 +1997,17 @@ export class AiProofSession {
             }
 
             // 4b. キャンバス作図座標へのクリック
-            // AI画面上で鋭角拡大表示している角記号や寸法記号が見た目通りにヒットするよう、対象ツール時はAIビューポート基準でshapeIdを解決する。
-            const drawPos = aiPixelToDrawing(layout.mainViewport, px, py);
+            // 128x128ヒートマップの量子化誤差（2〜4px）やAI画面の拡大記号に追従するため、全ツール共通でAIビューポート基準のスナップとshapeId解決を行う。
             const activeTool = this.env.tool.Builder__toolName ?? "";
-            let resolvedShapeId: string | undefined;
-            if (activeTool === "AngleEqualityBuilder") {
-                resolvedShapeId = findHitMatchableShape(this.env, layout.mainViewport, px, py, "angle")?.id;
-            }
-            else if (activeTool === "LengthEqualityBuilder") {
-                resolvedShapeId = findHitMatchableShape(this.env, layout.mainViewport, px, py, "length")?.id;
-            }
-            else if (activeTool === "EqualityConstraintBuilder" || activeTool === "PseudoEquationBuilder") {
-                const hitAngle = findHitMatchableShape(this.env, layout.mainViewport, px, py, "angle");
-                const hitLen = findHitMatchableShape(this.env, layout.mainViewport, px, py, "length");
-                resolvedShapeId = hitAngle?.id ?? hitLen?.id;
-            }
+            const resolved = resolveNormalCanvasClick(this.env, layout.mainViewport, px, py, activeTool);
 
             const clickOp: Record<string, unknown> = {
                 op: "click",
-                x: Number(drawPos.x.toFixed(4)),
-                y: Number(drawPos.y.toFixed(4)),
+                x: Number(resolved.pos.x.toFixed(4)),
+                y: Number(resolved.pos.y.toFixed(4)),
             };
-            if (resolvedShapeId !== undefined) {
-                clickOp.shapeId = resolvedShapeId;
+            if (resolved.shapeId !== undefined) {
+                clickOp.shapeId = resolved.shapeId;
             }
             const execRes = await this.executeSingleOp(clickOp);
             this.syncBoardChange();

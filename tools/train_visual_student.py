@@ -47,26 +47,31 @@ def compute_hint_curriculum(progress: float) -> tuple[float, float, float]:
     """
     学習進行度 progress ∈ [0, 1] から 3 軸ヒントカリキュラムのパラメータを返す。
     戻り値: (size_scale, alpha, drop_prob)
-        - Stage 1 (0.0 -> 0.3): size 1.0x, alpha 0.55 -> 0.45, dropout 0.10
-        - Stage 2 (0.3 -> 0.7): size 1.0x -> 3.0x, alpha 0.45 -> 0.20, dropout 0.10 -> 0.60
-        - Stage 3 (0.7 -> 1.0): size 3.0x -> 5.0x, alpha 0.20 -> 0.00, dropout 0.60 -> 1.00
+        - Stage 1 (0.00 -> 0.20): size 1.0x, alpha 0.55 -> 0.45, dropout 0.10（初期導入）
+        - Stage 2 (0.20 -> 0.45): size 1.0x -> 3.0x, alpha 0.45 -> 0.20, dropout 0.10 -> 0.60（拡大・減衰）
+        - Stage 3 (0.45 -> 0.65): size 3.0x -> 5.0x, alpha 0.20 -> 0.00, dropout 0.60 -> 1.00（完全離脱）
+        - Stage 4 (0.65 -> 1.00): size 5.0x, alpha 0.00, dropout 1.00（残り35%を完全ヒントなしで仕上げ）
     """
     p = min(1.0, max(0.0, float(progress)))
-    if p <= 0.3:
-        t = p / 0.3
+    if p <= 0.20:
+        t = p / 0.20
         size_scale = 1.0
         alpha = 0.55 - 0.10 * t
         drop_prob = 0.10
-    elif p <= 0.7:
-        t = (p - 0.3) / 0.4
+    elif p <= 0.45:
+        t = (p - 0.20) / 0.25
         size_scale = 1.0 + 2.0 * t
         alpha = 0.45 - 0.25 * t
         drop_prob = 0.10 + 0.50 * t
-    else:
-        t = (p - 0.7) / 0.3
+    elif p <= 0.65:
+        t = (p - 0.45) / 0.20
         size_scale = 3.0 + 2.0 * t
         alpha = max(0.0, 0.20 * (1.0 - t))
         drop_prob = 0.60 + 0.40 * t
+    else:
+        size_scale = 5.0
+        alpha = 0.0
+        drop_prob = 1.0
     return size_scale, alpha, drop_prob
 
 
@@ -534,6 +539,8 @@ def train(args: argparse.Namespace) -> None:
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     best_val_loss = math.inf
+    best_val_hit = -1.0
+    best_from_no_hint_stage = False
     history: list[dict[str, Any]] = []
     start_epoch = 1
     grad_accum = max(1, int(args.grad_accum))
@@ -550,11 +557,16 @@ def train(args: argparse.Namespace) -> None:
             if use_scaler and "scaler_state" in r_ckpt:
                 scaler.load_state_dict(r_ckpt["scaler_state"])
             best_val_loss = float(r_ckpt.get("best_val_loss", math.inf))
+            best_val_hit = float(r_ckpt.get("best_val_hit", -1.0))
+            best_from_no_hint_stage = bool(r_ckpt.get("best_from_no_hint_stage", False))
             start_epoch = int(r_ckpt.get("epoch", 0)) + 1
             hist_path = out_dir / "history.json"
             if hist_path.exists():
                 history = json.loads(hist_path.read_text(encoding="utf-8"))
-            print(f"Resumed from {resume_path} (next epoch={start_epoch}, best_val_loss={best_val_loss:.5f})")
+            print(
+                f"Resumed from {resume_path} "
+                f"(next epoch={start_epoch}, best_val_hit={best_val_hit:.4f}, best_val_loss={best_val_loss:.5f})"
+            )
 
     def run_epoch(loader: DataLoader, is_train: bool) -> dict[str, float]:
         model.train(is_train)
@@ -656,16 +668,38 @@ def train(args: argparse.Namespace) -> None:
             row["val_err"] = round(va["click_err"], 4)
             row["val_hit"] = round(va["hit_rate"], 4)
             msg += f" | val(no-hint) loss={va['loss']:.4f} hit={va['hit_rate']:.3f} err={va['click_err']:.4f}"
-            score = va["loss"]
+            eval_loss = va["loss"]
+            eval_hit = va["hit_rate"]
         else:
-            score = tr["loss"]
+            eval_loss = tr["loss"]
+            eval_hit = tr["hit_rate"]
+
+        # ヒント0%仕上げフェーズ（progress >= 0.65 または --no-hints）に入ったら、
+        # 実戦精度に直結する val_hit 最大（同率時は val_loss 最小）で best.pt を優先選抜する。
+        in_no_hint_stage = bool(args.no_hints or progress >= 0.65)
+        if in_no_hint_stage and not best_from_no_hint_stage:
+            is_best = True
+            best_from_no_hint_stage = True
+            best_val_hit = eval_hit
+            best_val_loss = eval_loss
+        elif in_no_hint_stage:
+            is_best = (eval_hit > best_val_hit + 1e-6) or (
+                abs(eval_hit - best_val_hit) <= 1e-6 and eval_loss < best_val_loss
+            )
+            if is_best:
+                best_val_hit = eval_hit
+                best_val_loss = eval_loss
+        else:
+            is_best = eval_loss < best_val_loss
+            if is_best:
+                best_val_loss = eval_loss
+                best_val_hit = max(best_val_hit, eval_hit)
+
+        if is_best:
+            msg += " [BEST]"
 
         history.append(row)
         print(msg, flush=True)
-
-        is_best = score < best_val_loss
-        if is_best:
-            best_val_loss = score
 
         ckpt = {
             "arch": "PureClickGeometryNet",
@@ -674,6 +708,8 @@ def train(args: argparse.Namespace) -> None:
             "scheduler_state": scheduler.state_dict(),
             "scaler_state": scaler.state_dict() if use_scaler else None,
             "best_val_loss": best_val_loss,
+            "best_val_hit": best_val_hit,
+            "best_from_no_hint_stage": best_from_no_hint_stage,
             "meta": meta,
             "img_size": img_size,
             "hm_size": hm_size,
@@ -729,7 +765,7 @@ def main() -> None:
             f"(train={len(train_s)}, val={len(val_s)}), "
             f"op_kinds={op_counts}, modes={mode_counts}"
         )
-        for p in (0.0, 0.15, 0.3, 0.5, 0.7, 0.85, 1.0):
+        for p in (0.0, 0.20, 0.35, 0.45, 0.55, 0.65, 0.85, 1.0):
             sz, al, dr = compute_hint_curriculum(p)
             print(f"  curriculum p={p:.2f} -> size={sz:.2f}x, alpha={al:.2f}, drop={dr:.2f}")
         return

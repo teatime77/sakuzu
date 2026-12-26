@@ -10,7 +10,8 @@
 #   5. （任意）rclone 指定時は Google Drive へそのままアップロード
 #
 # 使い方:
-#   ./tools/colab_prepare.sh
+#   ./tools/colab_prepare.sh                            # 既定: 各定理5パターンの幾何拡張付き（計6倍）
+#   ./tools/colab_prepare.sh --variants 0               # 幾何拡張なし（元39定理のみ）
 #   ./tools/colab_prepare.sh --skip-generate            # 既存データ＋最新スクリプトだけ再梱包
 #   ./tools/colab_prepare.sh --rclone-remote gdrive:sakuzu
 # ==============================================================================
@@ -22,6 +23,7 @@ cd "$ROOT_DIR"
 VENV_DIR="${VENV_DIR:-${VIRTUAL_ENV:-$HOME/venv/sakuzu}}"
 URL="${SAKUZU_URL:-http://127.0.0.1:5173/plane/}"
 BUNDLE_PATH="${BUNDLE_PATH:-tmp/colab_bundle.tar}"
+VARIANTS="${AUG_VARIANTS:-5}"
 SKIP_GENERATE=0
 RCLONE_REMOTE=""
 
@@ -30,6 +32,10 @@ while [[ $# -gt 0 ]]; do
         --skip-generate)
             SKIP_GENERATE=1
             shift
+            ;;
+        --variants)
+            VARIANTS="${2:?--variants requires an integer (0 to disable augmentation)}"
+            shift 2
             ;;
         --rclone-remote)
             RCLONE_REMOTE="${2:?--rclone-remote requires a remote path (e.g. gdrive:sakuzu)}"
@@ -92,16 +98,30 @@ ensure_vite() {
 if [[ "$SKIP_GENERATE" -eq 0 ]]; then
     ensure_vite
 
-    echo "[colab_prepare] 1/3 Exporting theorem templates -> theorem_templates/"
+    echo "[colab_prepare] 1/4 Exporting theorem templates -> theorem_templates/"
     python tools/train_theorem_detector.py --export-templates \
         --url "$URL" \
         --drawings-dir public/drawings \
         --template-dir theorem_templates
 
-    echo "[colab_prepare] 2/3 Generating AI workspace dataset (+ real OBB) -> dataset_workspace/"
+    INPUT_DRAWINGS="public/drawings"
+    if [[ "$VARIANTS" -gt 0 ]]; then
+        echo "[colab_prepare] 2/4 Augmenting drawings (variants=$VARIANTS) -> drawings_augmented/"
+        rm -rf drawings_augmented
+        python tools/augment_drawings.py \
+            --input public/drawings \
+            --output drawings_augmented \
+            --variants "$VARIANTS"
+        INPUT_DRAWINGS="drawings_augmented"
+    else
+        echo "[colab_prepare] 2/4 Skipping geometric augmentation (--variants 0)."
+    fi
+
+    echo "[colab_prepare] 3/4 Generating AI workspace dataset (+ real OBB + pairing order aug) -> dataset_workspace/"
+    rm -rf dataset_workspace
     python tools/generate_dataset.py --ai-workspace \
         --url "$URL" \
-        --input public/drawings \
+        --input "$INPUT_DRAWINGS" \
         --output dataset_workspace
 else
     echo "[colab_prepare] Skipping data generation (--skip-generate)."
@@ -114,7 +134,7 @@ for req in tools/train_visual_student.py tools/train_theorem_detector.py theorem
     fi
 done
 
-echo "[colab_prepare] 3/3 Creating Colab bundle -> $BUNDLE_PATH"
+echo "[colab_prepare] 4/4 Creating Colab bundle -> $BUNDLE_PATH"
 mkdir -p "$(dirname "$BUNDLE_PATH")"
 # PNG と .f16z は既に圧縮済みのため無圧縮 tar の方が作成・Colab展開ともに高速
 tar -cf "$BUNDLE_PATH" \

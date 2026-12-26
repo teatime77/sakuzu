@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import struct
 import time
@@ -744,6 +745,13 @@ def process_drawing_ai_workspace(
         goal_eval_start = init_res["goalEvaluation"]
         prove_ops = all_ops[start_idx:]
 
+        # 拡張バリアント（__aug01, __aug03, ...）では対応付け順序を逆順にして、上→下・下→上の両順を学習させる
+        aug_match = re.search(r"__aug(\d+)$", json_path.stem)
+        reverse_pairs = bool(aug_match and (int(aug_match.group(1)) % 2 == 1))
+        # augment_drawings.py の数学座標系反時計回り回転角を、画面座標系時計回り正の angleDeg へ変換する
+        aug_math_angle = float(drawing_data.get("augmentAngleDeg", 0.0))
+        screen_angle_deg = round((((-aug_math_angle) + 180.0) % 360.0) - 180.0, 2) if abs(aug_math_angle) > 1e-6 else 0.0
+
         for op_i, op in enumerate(prove_ops):
             diag.current_step = start_idx + op_i
             op_type = op.get("op")
@@ -798,7 +806,7 @@ def process_drawing_ai_workspace(
                         "cy_norm": float(bbox["cyNorm"]),
                         "w_norm": float(bbox["wNorm"]),
                         "h_norm": float(bbox["hNorm"]),
-                        "angle_deg": 0.0,
+                        "angle_deg": screen_angle_deg,
                         "flip_h": False,
                         "flip_v": False,
                     })
@@ -810,20 +818,21 @@ def process_drawing_ai_workspace(
                         "theoremFile": th_file,
                         "theoremJson": th_json,
                         "score": 1.0,
-                        "angleDeg": 0.0,
+                        "angleDeg": screen_angle_deg,
                         "flipH": False,
                         "flipV": False,
                     }],
                 )
                 applied_ok = False
                 if sub_res.get("accepted"):
-                    pair_sequence: list[tuple[str, str]] = []
-                    for a_id, b_id in op.get("anglePairs", []):
-                        pair_sequence.append((str(a_id), str(b_id)))
-                    for a_id, b_id in op.get("lengthSymbolPairs", []):
-                        pair_sequence.append((str(a_id), str(b_id)))
-                    for a_id, b_id in (op.get("pointMap") or {}).items():
-                        pair_sequence.append((str(a_id), str(b_id)))
+                    angle_pairs = [(str(a_id), str(b_id)) for a_id, b_id in op.get("anglePairs", [])]
+                    length_pairs = [(str(a_id), str(b_id)) for a_id, b_id in op.get("lengthSymbolPairs", [])]
+                    point_pairs = [(str(a_id), str(b_id)) for a_id, b_id in (op.get("pointMap") or {}).items()]
+                    if reverse_pairs:
+                        angle_pairs.reverse()
+                        length_pairs.reverse()
+                        point_pairs.reverse()
+                    pair_sequence: list[tuple[str, str]] = angle_pairs + length_pairs + point_pairs
 
                     for id_a, id_b in pair_sequence:
                         src_entry = record_sample({"op": "theorem_click_source", "shapeId": id_a}, "theorem_click_source")
