@@ -1255,13 +1255,163 @@ function deduceLengthEqualityFromRatioPair(
 // ============================================================================
 
 /**
+ * @brief 二つの図形ID配列が順不同マルチセットとして一致するか調べる。
+ * @param a 一方の配列。
+ * @param b 他方の配列。
+ * @return 一致すればtrue、それ以外はfalse。
+ */
+function sameIdMultiset(a : string[], b : string[]) : boolean {
+    if(a.length != b.length){
+        return false;
+    }
+    const sa = a.slice().sort();
+    const sb = b.slice().sort();
+    for(let i = 0; i < sa.length; i++){
+        if(sa[i] != sb[i]){
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief 指定の疑似数式カードと同一内容の可視カードが既に作図環境へ存在するか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param candidate 検査対象の疑似数式カード。
+ * @return 同一内容の可視カードが既に存在する場合はtrue、それ以外はfalse。
+ */
+export function hasEquivalentPseudoEquation(env : Env, candidate : PseudoEquation) : boolean {
+    const view = env.view;
+    if(view == undefined){
+        return false;
+    }
+
+    for(const sh of view.allRealShapes()){
+        if(!(sh instanceof PseudoEquation) || !sh.visible || sh == candidate){
+            continue;
+        }
+        if(sh.kind != candidate.kind){
+            continue;
+        }
+
+        if(candidate.kind == PseudoEquationKind.angle_sum_pi
+            || candidate.kind == PseudoEquationKind.angle_sum_right
+            || candidate.kind == PseudoEquationKind.angle_sum_2pi
+            || candidate.kind == PseudoEquationKind.angle_sum_equal){
+            if(sh.total?.id == candidate.total?.id
+                && sameIdMultiset(
+                    sh.terms.map(
+                        /**
+                         * @brief 角IDを取り出す。
+                         * @param a 対象の角。
+                         * @return 角ID。
+                         */
+                        a => a.id),
+                    candidate.terms.map(
+                        /**
+                         * @brief 角IDを取り出す。
+                         * @param a 対象の角。
+                         * @return 角ID。
+                         */
+                        a => a.id)
+                )){
+                return true;
+            }
+        }
+        else if(candidate.kind == PseudoEquationKind.length_sum_equal){
+            if(sh.lengthTotal?.id == candidate.lengthTotal?.id
+                && sameIdMultiset(
+                    sh.lengthTerms.map(
+                        /**
+                         * @brief 長さ記号IDを取り出す。
+                         * @param s 対象の長さ記号。
+                         * @return 長さ記号ID。
+                         */
+                        s => s.id),
+                    candidate.lengthTerms.map(
+                        /**
+                         * @brief 長さ記号IDを取り出す。
+                         * @param s 対象の長さ記号。
+                         * @return 長さ記号ID。
+                         */
+                        s => s.id)
+                )){
+                return true;
+            }
+        }
+        else if(candidate.kind == PseudoEquationKind.area_sum_equal
+            || candidate.kind == PseudoEquationKind.area_half_equal){
+            const sameTotal = sh.areaTotal != undefined && candidate.areaTotal != undefined
+                && (sh.areaTotal.id == candidate.areaTotal.id || sh.areaTotal.isEqual(candidate.areaTotal));
+            if(sameTotal
+                && sameIdMultiset(
+                    sh.areaTerms.map(
+                        /**
+                         * @brief 多角形IDを取り出す。
+                         * @param p 対象の多角形。
+                         * @return 多角形ID。
+                         */
+                        p => p.id),
+                    candidate.areaTerms.map(
+                        /**
+                         * @brief 多角形IDを取り出す。
+                         * @param p 対象の多角形。
+                         * @return 多角形ID。
+                         */
+                        p => p.id)
+                )){
+                return true;
+            }
+        }
+        else if(candidate.kind == PseudoEquationKind.length_ratio){
+            const crossA1 = [...sh.ratioLeftNum, ...sh.ratioRightDen].map(
+                /**
+                 * @brief 長さ記号IDを取り出す。
+                 * @param s 対象の長さ記号。
+                 * @return 長さ記号ID。
+                 */
+                s => s.id);
+            const crossB1 = [...sh.ratioRightNum, ...sh.ratioLeftDen].map(
+                /**
+                 * @brief 長さ記号IDを取り出す。
+                 * @param s 対象の長さ記号。
+                 * @return 長さ記号ID。
+                 */
+                s => s.id);
+            const crossA2 = [...candidate.ratioLeftNum, ...candidate.ratioRightDen].map(
+                /**
+                 * @brief 長さ記号IDを取り出す。
+                 * @param s 対象の長さ記号。
+                 * @return 長さ記号ID。
+                 */
+                s => s.id);
+            const crossB2 = [...candidate.ratioRightNum, ...candidate.ratioLeftDen].map(
+                /**
+                 * @brief 長さ記号IDを取り出す。
+                 * @param s 対象の長さ記号。
+                 * @return 長さ記号ID。
+                 */
+                s => s.id);
+            const sameCross = (sameIdMultiset(crossA1, crossA2) && sameIdMultiset(crossB1, crossB2))
+                || (sameIdMultiset(crossA1, crossB2) && sameIdMultiset(crossB1, crossA2));
+            if(sameCross){
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/**
  * @brief 種別と選択図形から疑似数式を生成する。
  * @param env 状態と表示を所有する作図環境。
  * @param kind 疑似数式の種類。
  * @param shapes 選択された作図要素。
- * @return 成立時は疑似数式、不成立時はundefined。
+ * @return 成立時は疑似数式、不成立または既存カードと重複時はundefined。
  */
 export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes : Shape[]) : PseudoEquation | undefined {
+    let candidate : PseudoEquation | undefined;
     switch(kind){
         case PseudoEquationKind.angle_sum_pi:
             if(!shapes.every(
@@ -1273,7 +1423,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => isAngle(x))){
                 return undefined;
             }
-            return makeAngleSumPiPseudoEquation(env, shapes as Angle[]);
+            candidate = makeAngleSumPiPseudoEquation(env, shapes as Angle[]);
+            break;
 
         case PseudoEquationKind.angle_sum_right:
             if(!shapes.every(
@@ -1285,7 +1436,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => isAngle(x))){
                 return undefined;
             }
-            return makeAngleSumRightPseudoEquation(env, shapes as Angle[]);
+            candidate = makeAngleSumRightPseudoEquation(env, shapes as Angle[]);
+            break;
 
         case PseudoEquationKind.angle_sum_2pi:
             if(!shapes.every(
@@ -1297,7 +1449,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => isAngle(x))){
                 return undefined;
             }
-            return makeAngleSum2PiPseudoEquation(env, shapes as Angle[]);
+            candidate = makeAngleSum2PiPseudoEquation(env, shapes as Angle[]);
+            break;
 
         case PseudoEquationKind.angle_sum_equal:
             if(!shapes.every(
@@ -1309,7 +1462,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => isAngle(x))){
                 return undefined;
             }
-            return makeAngleSumEqualPseudoEquation(env, shapes as Angle[]);
+            candidate = makeAngleSumEqualPseudoEquation(env, shapes as Angle[]);
+            break;
 
         case PseudoEquationKind.length_sum_equal:
             if(!shapes.every(
@@ -1321,7 +1475,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => isLengthSymbol(x))){
                 return undefined;
             }
-            return makeLengthSumEqualPseudoEquation(env, shapes as LengthSymbol[]);
+            candidate = makeLengthSumEqualPseudoEquation(env, shapes as LengthSymbol[]);
+            break;
 
         case PseudoEquationKind.area_sum_equal:
             if(!shapes.every(
@@ -1333,7 +1488,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => x instanceof Polygon)){
                 return undefined;
             }
-            return makeAreaSumEqualPseudoEquation(env, shapes as Polygon[]);
+            candidate = makeAreaSumEqualPseudoEquation(env, shapes as Polygon[]);
+            break;
 
         case PseudoEquationKind.area_half_equal:
             if(!shapes.every(
@@ -1345,7 +1501,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                 x => x instanceof Polygon)){
                 return undefined;
             }
-            return makeAreaHalfEqualPseudoEquation(env, shapes as Polygon[]);
+            candidate = makeAreaHalfEqualPseudoEquation(env, shapes as Polygon[]);
+            break;
 
         case PseudoEquationKind.length_ratio:
             if(shapes.length == 2 && shapes.every(
@@ -1355,7 +1512,8 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                  * @return PseudoEquationであればtrue。
                  */
                 x => x instanceof PseudoEquation)){
-                return deduceLengthRatioFromPseudoEquations(env, shapes[0] as PseudoEquation, shapes[1] as PseudoEquation);
+                candidate = deduceLengthRatioFromPseudoEquations(env, shapes[0] as PseudoEquation, shapes[1] as PseudoEquation);
+                break;
             }
             if(shapes.length == 4 && shapes.every(
                 /**
@@ -1364,11 +1522,17 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
                  * @return 長さ記号であればtrue。
                  */
                 x => isLengthSymbol(x))){
-                return makeLengthRatioPseudoEquation(env, shapes as LengthSymbol[]);
+                candidate = makeLengthRatioPseudoEquation(env, shapes as LengthSymbol[]);
+                break;
             }
             return undefined;
 
         default:
             throw new MyError();
     }
+
+    if(candidate != undefined && hasEquivalentPseudoEquation(env, candidate)){
+        return undefined;
+    }
+    return candidate;
 }

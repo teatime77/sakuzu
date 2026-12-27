@@ -1639,20 +1639,26 @@ function drawPseudoEquationCards(
         return [];
     }
 
-    const cardW = 48;
-    const cardH = 30;
+    const baseCardW = 48;
+    const baseCardH = 30;
     const gap = 6;
     const startX = areaRect.x + 6;
     const startY = areaRect.y + 6;
+    const availH = Math.max(baseCardH, areaRect.height - 12);
+    const maxRows = Math.max(1, Math.floor((availH + gap) / (baseCardH + gap)));
+    const cols = Math.max(1, Math.ceil(cards.length / maxRows));
+    const rows = Math.ceil(cards.length / cols);
+    const cardH = Math.min(baseCardH, Math.max(20, Math.floor((availH - gap * Math.max(0, rows - 1)) / rows)));
+    const cardW = Math.min(baseCardW, Math.max(32, Math.floor((areaRect.width * 0.45 - 6 - gap * Math.max(0, cols - 1)) / cols)));
     const layouts: AiPseudoEqCardLayout[] = [];
 
     for (let i = 0; i < cards.length; i++) {
-        const y = startY + i * (cardH + gap);
-        if (y + cardH > areaRect.y + areaRect.height - 4) {
-            break;
-        }
+        const col = Math.floor(i / rows);
+        const row = i % rows;
+        const x = startX + col * (cardW + gap);
+        const y = startY + row * (cardH + gap);
         const card = cards[i];
-        const rect: AiRect = { x: startX, y, width: cardW, height: cardH };
+        const rect: AiRect = { x, y, width: cardW, height: cardH };
         layouts.push({ shapeId: card.id, rect });
 
         const sel = selectedOrderMap.get(card.id);
@@ -1697,9 +1703,52 @@ function drawPseudoEquationCards(
             ctx.lineTo(cx + 16, cy + 4);
             ctx.stroke();
         }
-        else {
+        else if (card.kind === PseudoEquationKind.angle_sum_right) {
+            // 直角和（90°）：L字と直角マーク。
             ctx.beginPath();
-            ctx.arc(cx, cy + 5, 10, -Math.PI, 0, false);
+            ctx.moveTo(cx - 7, cy - 8);
+            ctx.lineTo(cx - 7, cy + 8);
+            ctx.lineTo(cx + 9, cy + 8);
+            ctx.moveTo(cx - 7, cy + 2);
+            ctx.lineTo(cx - 1, cy + 2);
+            ctx.lineTo(cx - 1, cy + 8);
+            ctx.stroke();
+        }
+        else if (card.kind === PseudoEquationKind.angle_sum_2pi) {
+            // 周角和（360°）：全周円弧と中心点。
+            ctx.beginPath();
+            ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        else if (card.kind === PseudoEquationKind.angle_sum_equal) {
+            // 角の分割和：扇形と分割線＋内外2重弧。
+            ctx.beginPath();
+            ctx.moveTo(cx - 8, cy + 8);
+            ctx.lineTo(cx + 10, cy + 8);
+            ctx.moveTo(cx - 8, cy + 8);
+            ctx.lineTo(cx + 2, cy - 8);
+            ctx.moveTo(cx - 8, cy + 8);
+            ctx.lineTo(cx + 8, cy - 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx - 8, cy + 8, 7, -Math.PI * 0.34, 0, false);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx - 8, cy + 8, 11, -Math.PI * 0.34, 0, false);
+            ctx.stroke();
+        }
+        else {
+            // 平角和（180°）：水平線と半円弧。
+            ctx.beginPath();
+            ctx.moveTo(cx - 12, cy + 5);
+            ctx.lineTo(cx + 12, cy + 5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx, cy + 5, 9, -Math.PI, 0, false);
             ctx.stroke();
         }
 

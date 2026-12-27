@@ -787,31 +787,56 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         if (!assignPt(initialState, angleA.intersectionId, angleB.intersectionId)) {
             return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
         }
+    }
+
+    /**
+     * @brief 指定した連結成分の向き符号（1: 正順、-1: 鏡像反転）で1組の角度ペアの2辺対応を状態へ適用する。
+     * @param state 更新対象の探索状態。
+     * @param angleA GA側の角度。
+     * @param angleB GB側の角度。
+     * @param compId 角度頂点の連結成分ID。
+     * @param orient 適用する向き符号（1または-1）。
+     * @return 矛盾なく適用できればtrue、矛盾すればfalse。
+     */
+    const applyAnglePairWithOrientation = (
+        state: MatchState,
+        angleA: MatchAngle,
+        angleB: MatchAngle,
+        compId: number,
+        orient: 1 | -1
+    ): boolean => {
+        const existingDir = state.compOrientation.get(compId);
+        if (existingDir !== undefined && existingDir !== orient) {
+            return false;
+        }
         const crossA = angleA.eA.cross(angleA.eB);
         const crossB = angleB.eA.cross(angleB.eB);
-        const sameOrientation = crossA * crossB >= 0;
+        const sameCross = crossA * crossB >= 0;
+        const sameOrder = orient === 1 ? sameCross : !sameCross;
 
-        if (sameOrientation) {
+        if (sameOrder) {
             const dirSignA: 1 | -1 = angleA.directionA * angleB.directionA >= 0 ? 1 : -1;
             const dirSignB: 1 | -1 = angleA.directionB * angleB.directionB >= 0 ? 1 : -1;
-            if (!assignLn(initialState, angleA.lineAId, angleB.lineAId, dirSignA)) {
-                return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            if (!assignLn(state, angleA.lineAId, angleB.lineAId, dirSignA)) {
+                return false;
             }
-            if (!assignLn(initialState, angleA.lineBId, angleB.lineBId, dirSignB)) {
-                return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            if (!assignLn(state, angleA.lineBId, angleB.lineBId, dirSignB)) {
+                return false;
             }
         }
         else {
             const dirSignA: 1 | -1 = angleA.directionA * angleB.directionB >= 0 ? 1 : -1;
             const dirSignB: 1 | -1 = angleA.directionB * angleB.directionA >= 0 ? 1 : -1;
-            if (!assignLn(initialState, angleA.lineAId, angleB.lineBId, dirSignA)) {
-                return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            if (!assignLn(state, angleA.lineAId, angleB.lineBId, dirSignA)) {
+                return false;
             }
-            if (!assignLn(initialState, angleA.lineBId, angleB.lineAId, dirSignB)) {
-                return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            if (!assignLn(state, angleA.lineBId, angleB.lineAId, dirSignB)) {
+                return false;
             }
         }
-    }
+        state.compOrientation.set(compId, orient);
+        return true;
+    };
 
     const solutions: TheoremMatchSolution[] = [];
 
@@ -870,6 +895,38 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 lineMap: new Map(state.lineMap),
             });
             return;
+        }
+
+        // 0. 2辺の対応が未確定の角度ペアがあれば、正順・鏡像反転の向きで分岐する。
+        for (const [angleA, angleB] of input.anglePairs) {
+            const compId = pointComponent.get(angleA.intersectionId) ?? 0;
+            const hasA = state.lineMap.has(angleA.lineAId);
+            const hasB = state.lineMap.has(angleA.lineBId);
+            const existingDir = state.compOrientation.get(compId);
+            const orientations: (1 | -1)[] = existingDir !== undefined ? [existingDir] : [1, -1];
+            if (!hasA || !hasB) {
+                for (const orient of orientations) {
+                    const branch = cloneState(state);
+                    if (applyAnglePairWithOrientation(branch, angleA, angleB, compId, orient)) {
+                        search(branch);
+                    }
+                    if (solutions.length >= maxSolutions) {
+                        return;
+                    }
+                }
+                return;
+            }
+            let matchedAny = false;
+            for (const orient of orientations) {
+                const check = cloneState(state);
+                if (applyAnglePairWithOrientation(check, angleA, angleB, compId, orient)) {
+                    matchedAny = true;
+                    break;
+                }
+            }
+            if (!matchedAny) {
+                return;
+            }
         }
 
         // 1. 端点が未確定の対応済み寸法記号があれば、2通りの端点対応で分岐する。

@@ -45,6 +45,18 @@ const CARD_MARGIN_Y = 14;
  */
 const CARD_GAP_Y = 12;
 /**
+ * @brief 縮小・多列配置時のカード上下余白。単位はpx。
+ */
+const COMPACT_MARGIN_Y = 10;
+/**
+ * @brief 縮小・多列配置時のカード縦間隔。単位はpx。
+ */
+const COMPACT_GAP_Y = 8;
+/**
+ * @brief 多列配置時のカード横間隔。単位はpx。
+ */
+const CARD_GAP_X = 8;
+/**
  * @brief カードの幅。単位はpx。
  */
 const CARD_WIDTH = 160;
@@ -52,6 +64,14 @@ const CARD_WIDTH = 160;
  * @brief カードの高さ。単位はpx。
  */
 const CARD_HEIGHT = 112;
+/**
+ * @brief 縮小配置時の最小カード幅。単位はpx。
+ */
+const MIN_CARD_WIDTH = 96;
+/**
+ * @brief 縮小配置時の最小カード高さ。単位はpx。
+ */
+const MIN_CARD_HEIGHT = 68;
 /**
  * @brief カード枠の線幅。単位はpx。
  */
@@ -92,11 +112,40 @@ export function getPseudoEquationCardRect(
         return undefined;
     }
 
+    const count = cards.length;
+    const canvasH = view.canvas.height > 0 ? view.canvas.height : 480;
+    const canvasW = view.canvas.width > 0 ? view.canvas.width : 960;
+
+    // 従来サイズで1列に収まる間は既定レイアウトをそのまま使用する。
+    const defaultTotalH = CARD_MARGIN_Y * 2 + count * CARD_HEIGHT + Math.max(0, count - 1) * CARD_GAP_Y;
+    if(defaultTotalH <= canvasH){
+        return {
+            x : CARD_MARGIN_X,
+            y : CARD_MARGIN_Y + idx * (CARD_HEIGHT + CARD_GAP_Y),
+            width : CARD_WIDTH,
+            height : CARD_HEIGHT,
+        };
+    }
+
+    // はみ出す場合はキャンバス内に収まるよう高さを縮小し、必要なら複数列へ折り返す。
+    const availH = Math.max(MIN_CARD_HEIGHT, canvasH - COMPACT_MARGIN_Y * 2);
+    const maxRows = Math.max(1, Math.floor((availH + COMPACT_GAP_Y) / (MIN_CARD_HEIGHT + COMPACT_GAP_Y)));
+    const cols = Math.max(1, Math.ceil(count / maxRows));
+    const rows = Math.ceil(count / cols);
+
+    const rawCardH = Math.floor((availH - COMPACT_GAP_Y * Math.max(0, rows - 1)) / rows);
+    const cardH = Math.max(36, Math.min(CARD_HEIGHT, rawCardH));
+    const aspectW = Math.round(cardH * (CARD_WIDTH / CARD_HEIGHT));
+    const maxColW = Math.floor((canvasW * 0.5 - CARD_MARGIN_X - CARD_GAP_X * Math.max(0, cols - 1)) / cols);
+    const cardW = Math.max(56, Math.min(CARD_WIDTH, Math.max(MIN_CARD_WIDTH, aspectW), maxColW));
+
+    const col = Math.floor(idx / rows);
+    const row = idx % rows;
     return {
-        x : CARD_MARGIN_X,
-        y : CARD_MARGIN_Y + idx * (CARD_HEIGHT + CARD_GAP_Y),
-        width : CARD_WIDTH,
-        height : CARD_HEIGHT,
+        x : CARD_MARGIN_X + col * (cardW + CARD_GAP_X),
+        y : COMPACT_MARGIN_Y + row * (cardH + COMPACT_GAP_Y),
+        width : cardW,
+        height : cardH,
     };
 }
 
@@ -159,7 +208,20 @@ export function drawPseudoEquationCard(
         || card.kind == PseudoEquationKind.angle_sum_right
         || card.kind == PseudoEquationKind.angle_sum_2pi
         || card.kind == PseudoEquationKind.angle_sum_equal){
-        drawSingleVertexAngles(card, ctx, rect);
+        const allAngles = card.total != undefined ? card.terms.concat([card.total]) : card.terms;
+        const vertexCount = unique(allAngles.map(
+            /**
+             * @brief 角の頂点を取り出す。
+             * @param a 対象の角。
+             * @return 頂点。
+             */
+            a => a.intersection)).length;
+        if(vertexCount > 1){
+            drawMultiVertexAngles(card, ctx, rect);
+        }
+        else{
+            drawSingleVertexAngles(card, ctx, rect);
+        }
     }
     else if(card.kind == PseudoEquationKind.length_sum_equal){
         drawLengthSum(card, ctx, rect);
@@ -562,6 +624,122 @@ function drawSingleVertexAngles(card : PseudoEquation, ctx : CanvasRenderingCont
     ctx.beginPath();
     ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
     ctx.fill();
+}
+
+/**
+ * @brief 異なる頂点に分散する角の和（三角形・四角形の内角和など）を実図形の頂点配置ミニチュアとして描画する。
+ * @param card 描画対象の疑似数式カード。
+ * @param ctx 描画対象の2Dコンテキスト。
+ * @param rect カードのピクセル矩形。
+ */
+function drawMultiVertexAngles(card : PseudoEquation, ctx : CanvasRenderingContext2D, rect : PseudoEquationCardRect) : void {
+    const allAngles = card.total != undefined ? card.terms.concat([card.total]) : card.terms;
+    if(allAngles.length == 0){
+        return;
+    }
+
+    const vertices = unique(allAngles.map(
+        /**
+         * @brief 角の頂点を取り出す。
+         * @param a 対象の角。
+         * @return 頂点。
+         */
+        a => a.intersection));
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for(const pt of vertices){
+        minX = Math.min(minX, pt.position.x);
+        maxX = Math.max(maxX, pt.position.x);
+        minY = Math.min(minY, pt.position.y);
+        maxY = Math.max(maxY, pt.position.y);
+    }
+
+    const spanX = Math.max(maxX - minX, 1e-4);
+    const spanY = Math.max(maxY - minY, 1e-4);
+    const innerW = rect.width - CARD_PADDING * 2;
+    const innerH = rect.height - CARD_PADDING * 2;
+    const scale = Math.min(innerW / spanX, innerH / spanY) * 0.78;
+    const midX = (minX + maxX) * 0.5;
+    const midY = (minY + maxY) * 0.5;
+    const cx = rect.x + rect.width * 0.5;
+    const cy = rect.y + rect.height * 0.5;
+
+    /**
+     * @brief ワールド座標をカード内のピクセル座標へ変換する。
+     * @param p ワールド座標。
+     * @return カード内のピクセル座標。
+     */
+    const toCardPix = (p : Vec2) : Vec2 => {
+        return new Vec2(cx + (p.x - midX) * scale, cy - (p.y - midY) * scale);
+    };
+
+    const rayLen = Math.min(rect.width, rect.height) * 0.22;
+    const baseRadius = Math.max(5, Math.min(rect.width, rect.height) * 0.11);
+
+    // 各角の辺を、他頂点と結ばれる共有辺は頂点間線分で、それ以外は短い半直線で描画する。
+    ctx.strokeStyle = fgColor;
+    ctx.lineWidth = Math.max(1.6, defaultLineWidth - 1.5);
+    const drawnSegments = new Set<string>();
+
+    for(const angle of allAngles){
+        const v = angle.intersection;
+        const vPix = toCardPix(v.position);
+        const rays : [typeof angle.lineA, Vec2][] = [
+            [angle.lineA, angle.lineA.e.mul(angle.directionA)],
+            [angle.lineB, angle.lineB.e.mul(angle.directionB)],
+        ];
+        for(const [line, dir] of rays){
+            // 同じ直線上の正方向にある他の関与頂点を探し、見つかれば辺として結ぶ。
+            let targetPt : Point | undefined;
+            let bestDist = Infinity;
+            for(const other of vertices){
+                if(other == v || !line.includesPoint(other)){
+                    continue;
+                }
+                const delta = other.position.sub(v.position);
+                const proj = delta.dot(dir);
+                if(proj > 1e-4 && proj < bestDist){
+                    bestDist = proj;
+                    targetPt = other;
+                }
+            }
+            if(targetPt != undefined){
+                const key = v.id < targetPt.id ? `${v.id}:${targetPt.id}` : `${targetPt.id}:${v.id}`;
+                if(!drawnSegments.has(key)){
+                    drawnSegments.add(key);
+                    const tPix = toCardPix(targetPt.position);
+                    ctx.beginPath();
+                    ctx.moveTo(vPix.x, vPix.y);
+                    ctx.lineTo(tPix.x, tPix.y);
+                    ctx.stroke();
+                }
+            }
+            else{
+                ctx.beginPath();
+                ctx.moveTo(vPix.x, vPix.y);
+                ctx.lineTo(vPix.x + dir.x * rayLen, vPix.y - dir.y * rayLen);
+                ctx.stroke();
+            }
+        }
+    }
+
+    // 各頂点に角弧または直角印を描画する。
+    for(const angle of allAngles){
+        const vPix = toCardPix(angle.intersection.position);
+        const isOuter = (card.total != undefined && angle == card.total) || angle.outerAngle;
+        drawAngleMarkInCard(ctx, vPix.x, vPix.y, baseRadius, angle, isOuter);
+    }
+
+    // 頂点を小さな円で描画する。
+    ctx.fillStyle = fgColor;
+    for(const pt of vertices){
+        const vPix = toCardPix(pt.position);
+        ctx.beginPath();
+        ctx.arc(vPix.x, vPix.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+    }
 }
 
 /**

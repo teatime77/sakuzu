@@ -6,6 +6,7 @@ import type { Reading } from "@i18n";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
 import { PseudoEquation } from "./deduction/pseudo_equation";
+import { hasEquivalentPseudoEquation } from "./deduction/pseudo_equation_deduction";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
 import { PseudoEquationKind } from "./enums";
@@ -1198,10 +1199,24 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
          * @return Angleならtrue。
          */
         (s): s is Angle => s instanceof Angle);
-    const resolveMappedAngleWithEquality = (angA: Angle): Angle | undefined => {
+    /**
+     * @brief GA側の角を直接または等角経由でGB側の角へ写像し、結論角由来かを併せて返す。
+     * @param angA GA側の角。
+     * @return 写像先の角と結論角由来フラグ。写像できなければundefined。
+     */
+    const resolveMappedAngleWithEquality = (angA: Angle): { readonly mapped: Angle; readonly touchesConclusion: boolean } | undefined => {
         const direct = findMappedAngle(angA, envA, envB, solution, userAngleMap, anglesB);
         if (direct !== undefined) {
-            return direct;
+            let touchesConclusion = conclusionSet.has(angA.id);
+            if (!touchesConclusion && filterByConclusion) {
+                for (const cand of anglesA) {
+                    if (conclusionSet.has(cand.id) && isEqualAngle(envA, angA, cand)) {
+                        touchesConclusion = true;
+                        break;
+                    }
+                }
+            }
+            return { mapped: direct, touchesConclusion };
         }
         // 補助線上の角は、envA内で等角な結論・仮定角を経由してGB側へ写像する。
         for (const cand of anglesA) {
@@ -1214,7 +1229,7 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
             if (isEqualAngle(envA, angA, cand)) {
                 const mapped = findMappedAngle(cand, envA, envB, solution, userAngleMap, anglesB);
                 if (mapped !== undefined) {
-                    return mapped;
+                    return { mapped, touchesConclusion: conclusionSet.has(cand.id) };
                 }
             }
         }
@@ -1224,7 +1239,7 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
             }
             const mapped = findMappedAngle(cand, envA, envB, solution, userAngleMap, anglesB);
             if (mapped !== undefined) {
-                return mapped;
+                return { mapped, touchesConclusion: conclusionSet.has(cand.id) };
             }
         }
         return undefined;
@@ -1234,23 +1249,34 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
     for (const rel of envA.relations.angleSums) {
         const mappedTerms: Angle[] = [];
         let ok = true;
+        let allConclusion = true;
         for (const t of rel.terms) {
-            const mt = resolveMappedAngleWithEquality(t);
-            if (mt === undefined) {
+            const resolved = resolveMappedAngleWithEquality(t);
+            if (resolved === undefined) {
                 ok = false;
                 break;
             }
-            mappedTerms.push(mt);
+            if (!resolved.touchesConclusion) {
+                allConclusion = false;
+            }
+            mappedTerms.push(resolved.mapped);
         }
         if (!ok || mappedTerms.length === 0) {
             continue;
         }
         let mappedTotal: Angle | undefined;
         if (rel.total !== undefined) {
-            mappedTotal = resolveMappedAngleWithEquality(rel.total);
-            if (mappedTotal === undefined) {
+            const resolvedTotal = resolveMappedAngleWithEquality(rel.total);
+            if (resolvedTotal === undefined) {
                 continue;
             }
+            if (!resolvedTotal.touchesConclusion) {
+                allConclusion = false;
+            }
+            mappedTotal = resolvedTotal.mapped;
+        }
+        if (filterByConclusion && !allConclusion) {
+            continue;
         }
         const termKey = mappedTerms.map(
             /**
@@ -1281,6 +1307,9 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
             total: mappedTotal,
             shapes: eqShapes,
         });
+        if (hasEquivalentPseudoEquation(envB, pseudoEq)) {
+            continue;
+        }
         pseudoEq.setRelations();
         for (const mt of mappedTerms) {
             mt.color = provedColor;
@@ -1386,6 +1415,9 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
             ratioRightDen: mRD,
             shapes: allMapped,
         });
+        if (hasEquivalentPseudoEquation(envB, pseudoEq)) {
+            continue;
+        }
         pseudoEq.setRelations();
         for (const ms of allMapped) {
             ms.color = provedColor;

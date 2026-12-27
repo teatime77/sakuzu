@@ -956,12 +956,50 @@ export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
 }
 
 /**
- * @brief 角の和の関係を所属Envへ登録する。
+ * @brief 同一参照の配列が順不同マルチセットとして一致するか調べる。
+ * @param a 一方の配列。
+ * @param b 他方の配列。
+ * @return 一致すればtrue、それ以外はfalse。
+ */
+function sameEntityMultiset<T>(a : T[], b : T[]) : boolean {
+    if(a.length != b.length){
+        return false;
+    }
+    const used = new Array<boolean>(b.length).fill(false);
+    for(const item of a){
+        let found = false;
+        for(let j = 0; j < b.length; j++){
+            if(!used[j] && b[j] == item){
+                used[j] = true;
+                found = true;
+                break;
+            }
+        }
+        if(!found){
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief 角の和の関係を所属Envへ登録する。同一関係が既に登録済みの場合は重複登録しない。
  * @param env 状態と表示を所有する作図環境。
  * @param relation 登録する角の和の関係。
  */
 export function addAngleSum(env: Env, relation : AngleSumRelation) : void {
-    env.relations.angleSums.push(relation);
+    const exists = env.relations.angleSums.some(
+        /**
+         * @brief 同一の角の和関係か調べる。
+         * @param r 既存の角の和関係。
+         * @return 一致すればtrue。
+         */
+        r => r.kind == relation.kind
+            && r.total == relation.total
+            && sameEntityMultiset(r.terms, relation.terms));
+    if(!exists){
+        env.relations.angleSums.push(relation);
+    }
 }
 
 /**
@@ -1068,21 +1106,42 @@ export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSy
 }
 
 /**
- * @brief 長さの和の関係を所属Envへ登録する。
+ * @brief 長さの和の関係を所属Envへ登録する。同一関係が既に登録済みの場合は重複登録しない。
  * @param env 状態と表示を所有する作図環境。
  * @param relation 登録する長さの和の関係。
  */
 export function addLengthSum(env: Env, relation : LengthSumRelation) : void {
-    env.relations.lengthSums.push(relation);
+    const exists = env.relations.lengthSums.some(
+        /**
+         * @brief 同一の長さの和関係か調べる。
+         * @param r 既存の長さの和関係。
+         * @return 一致すればtrue。
+         */
+        r => r.total == relation.total && sameEntityMultiset(r.terms, relation.terms));
+    if(!exists){
+        env.relations.lengthSums.push(relation);
+    }
 }
 
 /**
- * @brief 比例関係（a : b = c : d）を所属Envへ登録する。
+ * @brief 比例関係（a : b = c : d）を所属Envへ登録する。同一関係が既に登録済みの場合は重複登録しない。
  * @param env 状態と表示を所有する作図環境。
  * @param relation 登録する比例関係。
  */
 export function addLengthRatio(env: Env, relation : LengthRatioRelation) : void {
-    env.relations.proportionalLengths.push(relation);
+    const exists = env.relations.proportionalLengths.some(
+        /**
+         * @brief 同一の比例関係か調べる。
+         * @param r 既存の比例関係。
+         * @return 一致すればtrue。
+         */
+        r => sameEntityMultiset(r.leftNum, relation.leftNum)
+            && sameEntityMultiset(r.leftDen, relation.leftDen)
+            && sameEntityMultiset(r.rightNum, relation.rightNum)
+            && sameEntityMultiset(r.rightDen, relation.rightDen));
+    if(!exists){
+        env.relations.proportionalLengths.push(relation);
+    }
 }
 
 /**
@@ -1152,12 +1211,21 @@ export function isEqualArea(env: Env, polyA : Polygon, polyB : Polygon) : boolea
 }
 
 /**
- * @brief 面積の和の関係を所属Envへ登録する。
+ * @brief 面積の和の関係を所属Envへ登録する。同一関係が既に登録済みの場合は重複登録しない。
  * @param env 状態と表示を所有する作図環境。
  * @param relation 登録する面積の和の関係。
  */
 export function addAreaSum(env: Env, relation : AreaSumRelation) : void {
-    env.relations.areaSums.push(relation);
+    const exists = env.relations.areaSums.some(
+        /**
+         * @brief 同一の面積の和関係か調べる。
+         * @param r 既存の面積の和関係。
+         * @return 一致すればtrue。
+         */
+        r => r.total == relation.total && sameEntityMultiset(r.terms, relation.terms));
+    if(!exists){
+        env.relations.areaSums.push(relation);
+    }
 }
 
 /**
