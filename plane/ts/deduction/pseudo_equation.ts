@@ -1033,27 +1033,86 @@ export function makeAngleSum2PiPseudoEquation(env: Env, angles_arg : Angle[]) : 
          * @return 頂点。
          */
         x => x.intersection));
-    if(intersections.length != 1){
-        return undefined;
+    if(intersections.length == 1){
+        for(const angles of permutation(angles_arg)){
+            if(range(angles.length - 1).every(
+                /**
+                 * @brief 隣接する角同士が連結するか調べる。
+                 * @param i 対象の添字。
+                 * @return 連結する場合はtrue。
+                 */
+                i => angles[i].commonLineBA(angles[i + 1]))){
+                const first_angle = angles[0];
+                const last_angle = lastItem(angles);
+                if(first_angle.lineA == last_angle.lineB && first_angle.directionA == last_angle.directionB){
+                    return new PseudoEquation(env, {
+                        kind : PseudoEquationKind.angle_sum_2pi,
+                        terms : angles,
+                        shapes : angles,
+                        auxiliaryShapes : angles,
+                    });
+                }
+            }
+        }
     }
 
-    for(const angles of permutation(angles_arg)){
-        if(range(angles.length - 1).every(
+    // 2つの既知平角和（π）と分割和（angle_sum_equal）の組み合わせから和が2π（例：四角形の内角の和）になるか検証する。
+    const piSums = env.relations.angleSums.filter(
+        /**
+         * @brief 平角和（π）の角関係のみを残す。
+         * @param r 検査対象の角の和関係。
+         * @return pi種別ならtrue。
+         */
+        r => r.kind == "pi" && r.terms.length >= 2);
+    if(piSums.length >= 2){
+        const equalSplits = env.relations.angleSums.filter(
             /**
-             * @brief 隣接する角同士が連結するか調べる。
-             * @param i 対象の添字。
-             * @return 連結する場合はtrue。
+             * @brief 分割和の角関係のみを残す。
+             * @param r 検査対象の角の和関係。
+             * @return equal種別かつtotalがあればtrue。
              */
-            i => angles[i].commonLineBA(angles[i + 1]))){
-            const first_angle = angles[0];
-            const last_angle = lastItem(angles);
-            if(first_angle.lineA == last_angle.lineB && first_angle.directionA == last_angle.directionB){
-                return new PseudoEquation(env, {
-                    kind : PseudoEquationKind.angle_sum_2pi,
-                    terms : angles,
-                    shapes : angles,
-                    auxiliaryShapes : angles,
-                });
+            r => r.kind == "equal" && r.total != undefined && r.terms.length >= 2);
+
+        const expanded : Angle[] = [];
+        for(const ang of angles_arg){
+            const exactSplit = equalSplits.find(
+                /**
+                 * @brief 対象角自身をtotalに持つ分割和を探す。
+                 * @param r 分割和関係。
+                 * @return 一致すればtrue。
+                 */
+                r => r.total == ang);
+            const split = exactSplit ?? equalSplits.find(
+                /**
+                 * @brief 対象角と等角なtotalを持つ分割和を探す。
+                 * @param r 分割和関係。
+                 * @return 一致すればtrue。
+                 */
+                r => r.total != undefined && isEqualAngle(env, r.total, ang));
+            if(split != undefined){
+                expanded.push(...split.terms);
+            }
+            else{
+                expanded.push(ang);
+            }
+        }
+
+        const eqAngle = (a : Angle, b : Angle) : boolean => isEqualAngle(env, a, b);
+        for(let i = 0; i < piSums.length; i++){
+            for(let j = i + 1; j < piSums.length; j++){
+                const combinedPi = [...piSums[i].terms, ...piSums[j].terms];
+                if(combinedPi.length != expanded.length){
+                    continue;
+                }
+                const [remA, remB] = cancelEqualItems(expanded, combinedPi, eqAngle, false);
+                if(remA.length == 0 && remB.length == 0){
+                    return new PseudoEquation(env, {
+                        kind : PseudoEquationKind.angle_sum_2pi,
+                        terms : angles_arg.slice(),
+                        shapes : angles_arg.slice(),
+                        auxiliaryShapes : angles_arg.slice(),
+                    });
+                }
             }
         }
     }

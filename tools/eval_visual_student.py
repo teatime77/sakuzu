@@ -37,7 +37,7 @@ import time
 from typing import Any
 
 from train_theorem_detector import build_detector_model_class, decode_theorem_detections
-from train_visual_student import build_model_class
+from train_visual_student import build_model_class, load_pure_click_checkpoint
 
 
 def decode_data_url_png(data_url: str) -> bytes:
@@ -397,17 +397,18 @@ def score_beam_node(
     theorem_applied_count: int,
     miss_count: int,
     value_pred: float | None = None,
+    value_weight: float = 2.0,
 ) -> float:
     """
-    Phase 5B-1 ビーム探索用のノード総合スコアを計算する。
-    Phase 5B-2 で Value Head の予測値 value_pred ∈ [0, 1] を渡せる拡張口を備える。
+    Phase 5B-1 / 5B-2 ビーム探索用のノード総合スコアを計算する。
+    Value Head の予測値 value_pred ∈ [0, 1] がある場合は value_weight 倍で加算する。
     """
     goal_ratio = (goal_satisfied / goal_total) if goal_total > 0 else 0.0
     avg_log_prob = cum_log_prob / max(1, step_count)
     rel_bonus = min(6, max(0, new_relations)) * 0.25
     shape_bonus = min(8, max(0, new_shapes)) * 0.08
     th_bonus = min(4, max(0, theorem_applied_count)) * 0.60
-    val_bonus = (2.0 * float(value_pred)) if value_pred is not None else 0.0
+    val_bonus = (float(value_weight) * float(value_pred)) if (value_pred is not None and value_weight > 0.0) else 0.0
     return (
         6.0 * goal_ratio
         + 1.0 * avg_log_prob
@@ -421,7 +422,7 @@ def score_beam_node(
 
 @dataclass
 class BeamNode:
-    """Top-K NMS ピーク分岐ビーム探索（Phase 5B-1）の探索状態ノードを表す。"""
+    """Top-K NMS ピーク分岐ビーム探索（Phase 5B-1 / 5B-2）の探索状態ノードを表す。"""
 
     actions: list[dict[str, Any]]
     trace: list[dict[str, Any]]
@@ -437,9 +438,39 @@ class BeamNode:
     cum_log_prob: float = 0.0
     miss_count: int = 0
     theorem_applied_count: int = 0
+    value_pred: float | None = None
     score: float = 0.0
     last_action_kind: str | None = None
     exhausted_auto_detect_boards: set[str] = field(default_factory=set)
+
+
+@dataclass
+class MctsNode:
+    """Policy + Value Head を用いた MCTS（PUCT, Phase 5B-2）の探索木ノードを表す。"""
+
+    actions: list[dict[str, Any]]
+    trace: list[dict[str, Any]]
+    curr_bytes: bytes
+    goal_bytes: bytes
+    curr_hash: str
+    mode: str
+    cap_meta: dict[str, Any]
+    goal_evaluation: dict[str, Any] | None
+    shape_count: int
+    relation_count: int
+    statement_count: int
+    depth: int = 0
+    parent: MctsNode | None = None
+    prior: float = 1.0
+    visits: int = 0
+    value_sum: float = 0.0
+    value_pred: float | None = None
+    leaf_value: float = 0.0
+    last_action_kind: str | None = None
+    exhausted_auto_detect_boards: set[str] = field(default_factory=set)
+    pending_actions: list[dict[str, Any]] | None = None
+    children: list[MctsNode] = field(default_factory=list)
+    terminal: bool = False
 
 
 def collect_drawing_files(target_path: Path, theorem_filter: str | None = None) -> tuple[Path, list[Path]]:
@@ -478,8 +509,16 @@ def run_eval(args: argparse.Namespace) -> None:
 
     PureClickGeometryNet = build_model_class()
     model = PureClickGeometryNet(base_ch=base_ch).to(device)
-    model.load_state_dict(ckpt["model_state"])
+    load_info = load_pure_click_checkpoint(model, ckpt, strict_policy=True)
+    has_trained_value_head = bool(load_info["has_value_head"])
+    use_value_head = bool(has_trained_value_head and float(args.value_weight) > 0.0)
     model.eval()
+    print(
+        f"Loaded PureClickGeometryNet ({args.checkpoint}): "
+        f"value_head={'enabled' if use_value_head else ('disabled_by_weight' if has_trained_value_head else 'legacy_policy_only')} "
+        f"(weight={float(args.value_weight):.2f})",
+        flush=True,
+    )
 
     # Phase 4: 定理適用モードAI（TheoremDetectorNet）の読み込み
     detector_model: Any = None
@@ -509,6 +548,30 @@ def run_eval(args: argparse.Namespace) -> None:
             img = img.resize((target_size, target_size), Image.BILINEAR)
         data = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
         return data.view(target_size, target_size, 3).permute(2, 0, 1).float() / 255.0
+
+    def evaluate_values_batch(
+        pairs_bytes: list[tuple[bytes, bytes]],
+        batch_limit: int = 16,
+    ) -> list[float]:
+        """複数の (curr_png, goal_png) ペアに対して Value Head 予測値 V ∈ [0, 1] をバッチ推論する。"""
+        if not pairs_bytes:
+            return []
+        vals: list[float] = []
+        for start in range(0, len(pairs_bytes), batch_limit):
+            chunk = pairs_bytes[start : start + batch_limit]
+            tensors = [
+                torch.cat(
+                    [png_to_tensor(cb, img_size), png_to_tensor(gb, img_size)],
+                    dim=0,
+                )
+                for cb, gb in chunk
+            ]
+            batch_t = torch.stack(tensors, dim=0).to(device)
+            with torch.no_grad():
+                v_logits = model.forward_value(batch_t)
+                v_probs = torch.sigmoid(v_logits).cpu().tolist()
+            vals.extend(float(v) for v in v_probs)
+        return vals
 
     drawings_root = Path(args.drawings_root)
     out_root = Path(args.output)
@@ -674,8 +737,13 @@ def run_eval(args: argparse.Namespace) -> None:
                     # 閾値以上の未適用・未却下候補がないため、この盤面では通常モードAIへ委ねる
                     exhausted_auto_detect_boards.add(board_key)
 
+            step_value_pred: float | None = None
             with torch.no_grad():
-                logits = model(img_pair)  # (1, hm_size, hm_size)
+                if use_value_head:
+                    logits, val_logit = model(img_pair, return_value=True)
+                    step_value_pred = float(torch.sigmoid(val_logit).item())
+                else:
+                    logits = model(img_pair)  # (1, hm_size, hm_size)
                 hm_probs = torch.softmax(logits.flatten(1), dim=1).view(hm_size, hm_size)
 
             peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=16)
@@ -720,13 +788,14 @@ def run_eval(args: argparse.Namespace) -> None:
 
             goal_sat = goal_eval.get("satisfiedCount", 0) if isinstance(goal_eval, dict) else 0
             goal_tot = goal_eval.get("totalCount", 0) if isinstance(goal_eval, dict) else 0
+            val_hud = f" | V={step_value_pred:.2f}" if step_value_pred is not None else ""
             if args.headed and heatmap_bytes is not None:
                 update_headed_monitor(
                     page,
                     left_data_url=encode_png_data_url(heatmap_bytes),
                     right_data_url=cap["goalDataUrl"],
-                    left_caption=f"AI Vision — Step {step_i + 1}/{args.max_steps} (NMS peak #{pick_rank}, p={peak_prob:.3f})",
-                    status_text=f"Step {step_i + 1}/{args.max_steps} | mode={cap['mode']} | goal={goal_sat}/{goal_tot} | clicking ({u:.3f}, {v:.3f})",
+                    left_caption=f"AI Vision — Step {step_i + 1}/{args.max_steps} (NMS peak #{pick_rank}, p={peak_prob:.3f}{val_hud})",
+                    status_text=f"Step {step_i + 1}/{args.max_steps} | mode={cap['mode']} | goal={goal_sat}/{goal_tot}{val_hud} | clicking ({u:.3f}, {v:.3f})",
                     log_lines=monitor_logs,
                 )
                 if step_delay_ms > 0:
@@ -820,6 +889,7 @@ def run_eval(args: argparse.Namespace) -> None:
                 "v": round(v, 4),
                 "rank_used": pick_rank,
                 "peak_prob": round(peak_prob, 5),
+                "value_pred": round(step_value_pred, 4) if step_value_pred is not None else None,
                 "ok": bool(click_res["ok"]),
                 "action_kind": click_res["actionKind"],
                 "mode": click_res["mode"],
@@ -883,6 +953,9 @@ def run_eval(args: argparse.Namespace) -> None:
             "auto_theorem_detect": bool(args.auto_theorem_detect),
             "auto_detect_threshold": float(args.auto_detect_threshold),
             "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "search_mode": "greedy",
+            "use_value_head": use_value_head,
+            "value_weight": float(args.value_weight),
             "beam_width": 1,
             "branch_k": 1,
             "expansions": len(trace),
@@ -938,6 +1011,12 @@ def run_eval(args: argparse.Namespace) -> None:
         init_sat = int(init_goal_eval.get("satisfiedCount", 0)) if isinstance(init_goal_eval, dict) else 0
         init_tot = int(init_goal_eval.get("totalCount", 0)) if isinstance(init_goal_eval, dict) else 0
 
+        value_cache: dict[str, float] = {}
+        root_value_pred: float | None = None
+        if use_value_head:
+            root_value_pred = evaluate_values_batch([(init_curr_bytes, init_goal_bytes)])[0]
+            value_cache[init_hash] = root_value_pred
+
         root_node = BeamNode(
             actions=[],
             trace=[],
@@ -954,7 +1033,19 @@ def run_eval(args: argparse.Namespace) -> None:
             shape_count=int(initial_state["shapeCount"]),
             relation_count=int(initial_state["relationCount"]),
             statement_count=int(initial_state["statementCount"]),
-            score=score_beam_node(init_sat, init_tot, 0.0, 1, 0, 0, 0, 0),
+            value_pred=root_value_pred,
+            score=score_beam_node(
+                init_sat,
+                init_tot,
+                0.0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                value_pred=root_value_pred,
+                value_weight=float(args.value_weight),
+            ),
         )
 
         # ブラウザ側の theoremJsonCache へ登録済みの定理ファイルを記録し、2回目以降のIPC送信を軽量化する
@@ -1038,6 +1129,9 @@ def run_eval(args: argparse.Namespace) -> None:
             cum_lp = parent.cum_log_prob + step_log_prob
             misses = parent.miss_count + miss_delta
             th_applied = parent.theorem_applied_count + th_applied_delta
+            node_value_pred = value_cache.get(c_hash) if use_value_head else None
+            if node_value_pred is not None:
+                trace_entry["value_pred"] = round(node_value_pred, 4)
             node_score = score_beam_node(
                 goal_satisfied=g_sat,
                 goal_total=g_tot,
@@ -1047,6 +1141,8 @@ def run_eval(args: argparse.Namespace) -> None:
                 new_shapes=sh_cnt - int(initial_state["shapeCount"]),
                 theorem_applied_count=th_applied,
                 miss_count=misses,
+                value_pred=node_value_pred,
+                value_weight=float(args.value_weight),
             )
             return BeamNode(
                 actions=child_actions,
@@ -1067,6 +1163,7 @@ def run_eval(args: argparse.Namespace) -> None:
                 cum_log_prob=cum_lp,
                 miss_count=misses,
                 theorem_applied_count=th_applied,
+                value_pred=node_value_pred,
                 score=node_score,
                 last_action_kind=last_action_kind,
                 exhausted_auto_detect_boards=set(exhausted_boards),
@@ -1106,10 +1203,16 @@ def run_eval(args: argparse.Namespace) -> None:
             ]
             batch_pair = torch.stack(batch_tensors, dim=0).to(device)
             with torch.no_grad():
-                batch_logits = model(batch_pair)  # (B, hm_size, hm_size)
+                if use_value_head:
+                    batch_logits, batch_val_logits = model(batch_pair, return_value=True)
+                    batch_vals = torch.sigmoid(batch_val_logits).cpu().tolist()
+                    for n_i, v_i in zip(beam, batch_vals):
+                        value_cache[n_i.curr_hash] = float(v_i)
+                else:
+                    batch_logits = model(batch_pair)  # (B, hm_size, hm_size)
                 batch_probs = torch.softmax(batch_logits.flatten(1), dim=1).view(-1, hm_size, hm_size)
 
-            next_candidates: list[BeamNode] = []
+            raw_next_candidates: list[BeamNode] = []
 
             for b_idx, node in enumerate(beam):
                 if expansions >= args.max_expansions or proved_node is not None:
@@ -1176,11 +1279,7 @@ def run_eval(args: argparse.Namespace) -> None:
                                 th_applied_delta=0,
                                 exhausted_boards=parent_exhausted,
                             )
-                            if is_better_node(child_node, best_overall):
-                                best_overall = child_node
-                            if child_node.curr_hash not in visited_best_score or child_node.score > visited_best_score[child_node.curr_hash] + 1e-6:
-                                visited_best_score[child_node.curr_hash] = child_node.score
-                                next_candidates.append(child_node)
+                            raw_next_candidates.append(child_node)
 
                 # 2. 通常モード / 対応付けモードの Top-K NMS ピーク展開
                 hm_probs = batch_probs[b_idx]
@@ -1278,19 +1377,61 @@ def run_eval(args: argparse.Namespace) -> None:
                     if no_change:
                         continue
 
-                    if is_better_node(child_node, best_overall):
-                        best_overall = child_node
-
-                    if (
-                        child_node.curr_hash in visited_best_score
-                        and child_node.score <= visited_best_score[child_node.curr_hash] + 1e-6
-                    ):
-                        continue
-                    visited_best_score[child_node.curr_hash] = child_node.score
-                    next_candidates.append(child_node)
+                    raw_next_candidates.append(child_node)
 
             if proved_node is not None:
                 break
+            if not raw_next_candidates:
+                stop_reason = "beam_exhausted"
+                break
+
+            # Phase 5B-2: 未評価の候補ノード群に対して Value Head V(curr, goal) をバッチ推論してスコアへ反映する
+            if use_value_head:
+                unseen_hashes: list[str] = []
+                unseen_pairs: list[tuple[bytes, bytes]] = []
+                unseen_seen: set[str] = set()
+                for cand_n in raw_next_candidates:
+                    if cand_n.curr_hash not in value_cache and cand_n.curr_hash not in unseen_seen:
+                        unseen_seen.add(cand_n.curr_hash)
+                        unseen_hashes.append(cand_n.curr_hash)
+                        unseen_pairs.append((cand_n.curr_bytes, cand_n.goal_bytes))
+                if unseen_pairs:
+                    pred_vals = evaluate_values_batch(unseen_pairs)
+                    for h_key, v_val in zip(unseen_hashes, pred_vals):
+                        value_cache[h_key] = float(v_val)
+                for cand_n in raw_next_candidates:
+                    v_pred = value_cache.get(cand_n.curr_hash)
+                    cand_n.value_pred = v_pred
+                    if v_pred is not None and cand_n.trace:
+                        cand_n.trace[-1]["value_pred"] = round(v_pred, 4)
+                    g_ev = cand_n.goal_evaluation or {}
+                    g_s = int(g_ev.get("satisfiedCount", 0)) if isinstance(g_ev, dict) else 0
+                    g_t = int(g_ev.get("totalCount", 0)) if isinstance(g_ev, dict) else 0
+                    cand_n.score = score_beam_node(
+                        goal_satisfied=g_s,
+                        goal_total=g_t,
+                        cum_log_prob=cand_n.cum_log_prob,
+                        step_count=len(cand_n.trace),
+                        new_relations=cand_n.relation_count - int(initial_state["relationCount"]),
+                        new_shapes=cand_n.shape_count - int(initial_state["shapeCount"]),
+                        theorem_applied_count=cand_n.theorem_applied_count,
+                        miss_count=cand_n.miss_count,
+                        value_pred=v_pred,
+                        value_weight=float(args.value_weight),
+                    )
+
+            next_candidates: list[BeamNode] = []
+            for cand_n in raw_next_candidates:
+                if is_better_node(cand_n, best_overall):
+                    best_overall = cand_n
+                if (
+                    cand_n.curr_hash in visited_best_score
+                    and cand_n.score <= visited_best_score[cand_n.curr_hash] + 1e-6
+                ):
+                    continue
+                visited_best_score[cand_n.curr_hash] = cand_n.score
+                next_candidates.append(cand_n)
+
             if not next_candidates:
                 stop_reason = "beam_exhausted"
                 break
@@ -1310,17 +1451,18 @@ def run_eval(args: argparse.Namespace) -> None:
             top_n = beam[0]
             top_sat = int((top_n.goal_evaluation or {}).get("satisfiedCount", 0))
             top_tot = int((top_n.goal_evaluation or {}).get("totalCount", 0))
+            top_v_str = f" V={top_n.value_pred:.2f}" if top_n.value_pred is not None else ""
             monitor_logs.append(
                 f"Depth {depth:02d} | beam={len(beam)} exp={expansions}/{args.max_expansions} | "
-                f"top score={top_n.score:.2f} goal={top_sat}/{top_tot} ({top_n.last_action_kind})"
+                f"top score={top_n.score:.2f}{top_v_str} goal={top_sat}/{top_tot} ({top_n.last_action_kind})"
             )
             if args.headed:
                 update_headed_monitor(
                     page,
                     left_data_url=encode_png_data_url(top_n.curr_bytes),
                     right_data_url=encode_png_data_url(top_n.goal_bytes),
-                    left_caption=f"Beam Top-1 — Depth {depth + 1}/{args.max_steps} (score={top_n.score:.2f}, exp={expansions})",
-                    status_text=f"Depth {depth + 1}/{args.max_steps} | beam={len(beam)} | goal={top_sat}/{top_tot}",
+                    left_caption=f"Beam Top-1 — Depth {depth + 1}/{args.max_steps} (score={top_n.score:.2f}{top_v_str}, exp={expansions})",
+                    status_text=f"Depth {depth + 1}/{args.max_steps} | beam={len(beam)} | goal={top_sat}/{top_tot}{top_v_str}",
                     log_lines=monitor_logs,
                 )
                 if step_delay_ms > 0:
@@ -1362,7 +1504,533 @@ def run_eval(args: argparse.Namespace) -> None:
             "auto_theorem_detect": bool(args.auto_theorem_detect),
             "auto_detect_threshold": float(args.auto_detect_threshold),
             "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "search_mode": "beam",
+            "use_value_head": use_value_head,
+            "value_weight": float(args.value_weight),
+            "root_value_pred": round(root_value_pred, 4) if root_value_pred is not None else None,
+            "final_value_pred": round(chosen.value_pred, 4) if chosen.value_pred is not None else None,
             "beam_width": int(args.beam_width),
+            "branch_k": int(args.branch_k),
+            "expansions": expansions,
+            "stop_reason": stop_reason,
+            "proved": stop_reason == "proved",
+            "steps": len(chosen.trace),
+            "elapsed_sec": round(elapsed, 3),
+            "goal_evaluation": chosen.goal_evaluation,
+            "new_shapes": chosen.shape_count - int(initial_state["shapeCount"]),
+            "new_relations": chosen.relation_count - int(initial_state["relationCount"]),
+            "new_statements": chosen.statement_count - int(initial_state["statementCount"]),
+            "error": None,
+            "replay_actions": saved_replay_actions,
+            "trace": chosen.trace,
+        }
+        (out_dir / "eval_result.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return summary
+
+    def eval_one_mcts(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
+        """Phase 5B-2: Policy + Value Head を用いた MCTS（PUCT）による自律証明探索を実行する。"""
+        drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        try:
+            target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
+        except ValueError:
+            target_rel_from_drawings = drawing_path.relative_to(input_root).as_posix()
+        oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
+        out_dir = out_root / drawing_path.stem
+        out_dir.mkdir(parents=True, exist_ok=True)
+        images_dir = out_dir / "images"
+        if save_images:
+            images_dir.mkdir(parents=True, exist_ok=True)
+
+        if args.headed:
+            install_headed_monitor(
+                page,
+                f"[{idx + 1}/{total}] {drawing_path.stem} (MCTS K={args.branch_k}, c={args.mcts_c_puct})",
+                detector_mode,
+            )
+
+        page.evaluate("() => window.__sakuzuAutomation.reset()")
+        init_res = page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+            drawing_data,
+        )
+        initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+        init_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+        init_curr_bytes = decode_data_url_png(init_cap["currDataUrl"])
+        init_goal_bytes = decode_data_url_png(init_cap["goalDataUrl"])
+        init_hash = hashlib.sha256(init_curr_bytes).hexdigest()
+        init_goal_eval = init_res["goalEvaluation"]
+
+        root_node = MctsNode(
+            actions=[],
+            trace=[],
+            curr_bytes=init_curr_bytes,
+            goal_bytes=init_goal_bytes,
+            curr_hash=init_hash,
+            mode=str(init_cap["mode"]),
+            cap_meta={
+                "layout": (init_cap.get("render") or {}).get("layout") or {},
+                "progress": (init_cap.get("render") or {}).get("progress") or {},
+                "theoremDetectDisabled": bool(init_cap.get("theoremDetectDisabled", False)),
+            },
+            goal_evaluation=init_goal_eval,
+            shape_count=int(initial_state["shapeCount"]),
+            relation_count=int(initial_state["relationCount"]),
+            statement_count=int(initial_state["statementCount"]),
+            depth=0,
+        )
+
+        browser_cached_theorems: set[str] = set()
+
+        def prepare_candidates_for_ipc(raw_cands: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            out_cands: list[dict[str, Any]] = []
+            for c in raw_cands:
+                th_file = str(c.get("theoremFile", ""))
+                if th_file in browser_cached_theorems:
+                    out_cands.append({k: v for k, v in c.items() if k != "theoremJson"})
+                else:
+                    out_cands.append(c)
+                    if c.get("theoremJson") is not None and th_file:
+                        browser_cached_theorems.add(th_file)
+            return out_cands
+
+        def run_detector_for_node(
+            node: MctsNode,
+            threshold: float,
+        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+            if detector_model is None:
+                return [], []
+            det_pair = torch.cat(
+                [png_to_tensor(node.curr_bytes, det_img_size), png_to_tensor(node.goal_bytes, det_img_size)],
+                dim=0,
+            ).unsqueeze(0).to(device)
+            with torch.no_grad():
+                det_out = detector_model(det_pair)
+            raw_dets = [
+                d for d in decode_theorem_detections(
+                    det_out,
+                    det_theorem_files,
+                    score_threshold=threshold,
+                    top_k=args.detector_top_k,
+                )
+                if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
+            ]
+            if not raw_dets:
+                return [], []
+            layout = node.cap_meta.get("layout") or {}
+            main_vp = layout.get("mainViewport")
+            if not isinstance(main_vp, dict):
+                return raw_dets, []
+            frame_size = float(layout.get("frameSize", 512))
+            cands = [
+                convert_detection_to_candidate(
+                    d,
+                    main_vp,
+                    drawings_root,
+                    frame_size=frame_size,
+                    theorem_json_cache=theorem_json_cache,
+                )
+                for d in raw_dets
+            ]
+            return raw_dets, cands
+
+        def evaluate_mcts_node(node: MctsNode) -> float:
+            """葉ノードで Policy（Top-K NMS ピーク）と Value Head 予測値 V(curr, goal) を評価する。"""
+            img_pair = torch.cat(
+                [png_to_tensor(node.curr_bytes, img_size), png_to_tensor(node.goal_bytes, img_size)],
+                dim=0,
+            ).unsqueeze(0).to(device)
+            val_pred: float | None = None
+            with torch.no_grad():
+                if use_value_head:
+                    logits, v_logit = model(img_pair, return_value=True)
+                    val_pred = float(torch.sigmoid(v_logit).item())
+                else:
+                    logits = model(img_pair)
+                hm_probs = torch.softmax(logits.flatten(1), dim=1).view(hm_size, hm_size)
+
+            peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=args.branch_k)
+            pending: list[dict[str, Any]] = []
+
+            board_key = f"{node.shape_count}:{node.relation_count}"
+            completed_slots = int((node.cap_meta.get("progress") or {}).get("completedSlots", 0))
+            if (
+                args.auto_theorem_detect
+                and detector_model is not None
+                and node.mode == "normal"
+                and node.last_action_kind not in ("tool_select", "enter_enum_select", "enum_select")
+                and completed_slots == 0
+                and not node.cap_meta.get("theoremDetectDisabled", False)
+                and board_key not in node.exhausted_auto_detect_boards
+            ):
+                node.exhausted_auto_detect_boards.add(board_key)
+                auto_dets, auto_cands = run_detector_for_node(node, args.auto_detect_threshold)
+                if auto_cands:
+                    top_s = float(auto_dets[0]["score"]) if auto_dets else 0.5
+                    pending.append({
+                        "kind": "auto_detect",
+                        "raw_weight": max(0.25, top_s),
+                        "auto_dets": auto_dets,
+                        "auto_cands": auto_cands,
+                    })
+
+            for rank, (u, v, prob) in enumerate(peaks):
+                if rank > 0 and prob < 1e-4:
+                    break
+                pending.append({
+                    "kind": "click",
+                    "rank": rank,
+                    "u": u,
+                    "v": v,
+                    "peak_prob": prob,
+                    "raw_weight": max(prob, 1e-4),
+                })
+
+            w_sum = sum(float(a["raw_weight"]) for a in pending)
+            if w_sum > 0.0:
+                for a in pending:
+                    a["prior"] = float(a["raw_weight"]) / w_sum
+            pending.sort(key=lambda a: float(a.get("prior", 0.0)), reverse=True)
+
+            g_eval = node.goal_evaluation or {}
+            g_sat = int(g_eval.get("satisfiedCount", 0)) if isinstance(g_eval, dict) else 0
+            g_tot = int(g_eval.get("totalCount", 0)) if isinstance(g_eval, dict) else 0
+            goal_ratio = (g_sat / g_tot) if g_tot > 0 else 0.0
+            if use_value_head and val_pred is not None:
+                leaf_val = val_pred if g_tot == 0 else (0.75 * val_pred + 0.25 * goal_ratio)
+            else:
+                new_rel = max(0, node.relation_count - int(initial_state["relationCount"]))
+                new_sh = max(0, node.shape_count - int(initial_state["shapeCount"]))
+                top_p = peaks[0][2] if peaks else 0.0
+                leaf_val = min(
+                    0.95,
+                    0.60 * goal_ratio
+                    + 0.15 * min(1.0, new_rel / 4.0)
+                    + 0.10 * min(1.0, new_sh / 6.0)
+                    + 0.10 * top_p,
+                )
+
+            node.value_pred = val_pred
+            node.leaf_value = float(leaf_val)
+            node.pending_actions = pending
+            if node.trace and val_pred is not None:
+                node.trace[-1]["value_pred"] = round(val_pred, 4)
+            if not pending or node.depth >= args.max_steps:
+                node.terminal = True
+            return float(leaf_val)
+
+        def backpropagate(path: list[MctsNode], val: float) -> None:
+            for n in path:
+                n.visits += 1
+                n.value_sum += val
+
+        def refresh_terminal(start_node: MctsNode) -> None:
+            cur: MctsNode | None = start_node
+            while cur is not None:
+                has_pending = bool(cur.pending_actions) and cur.depth < args.max_steps
+                has_live_child = any(not c.terminal for c in cur.children)
+                if not has_pending and not has_live_child:
+                    cur.terminal = True
+                else:
+                    break
+                cur = cur.parent
+
+        def is_better_mcts(a: MctsNode, b: MctsNode) -> bool:
+            a_sat = int((a.goal_evaluation or {}).get("satisfiedCount", 0))
+            b_sat = int((b.goal_evaluation or {}).get("satisfiedCount", 0))
+            if a_sat != b_sat:
+                return a_sat > b_sat
+            return a.leaf_value > b.leaf_value
+
+        t0 = time.perf_counter()
+        root_val = evaluate_mcts_node(root_node)
+        backpropagate([root_node], root_val)
+        best_overall: MctsNode = root_node
+        proved_node: MctsNode | None = None
+        expansions = 0
+        stop_reason = "max_expansions"
+        monitor_logs: list[str] = []
+        c_puct = float(args.mcts_c_puct)
+        max_simulations = max(1, int(args.max_expansions) * 4)
+
+        for _sim in range(max_simulations):
+            if proved_node is not None:
+                break
+            if expansions >= args.max_expansions:
+                stop_reason = "max_expansions"
+                break
+            if root_node.terminal:
+                stop_reason = "mcts_exhausted"
+                break
+
+            node = root_node
+            path: list[MctsNode] = [root_node]
+            ancestor_hashes: set[str] = {root_node.curr_hash}
+
+            while True:
+                if node.depth >= args.max_steps:
+                    node.terminal = True
+                    backpropagate(path, node.leaf_value)
+                    refresh_terminal(node)
+                    break
+
+                sqrt_n = math.sqrt(max(1, node.visits))
+                q_parent = node.value_sum / max(1, node.visits)
+                q_fpu = max(0.0, q_parent - 0.15)
+
+                best_child: MctsNode | None = None
+                best_child_puct = -math.inf
+                for ch in node.children:
+                    if ch.terminal:
+                        continue
+                    q_c = ch.value_sum / max(1, ch.visits)
+                    u_c = q_c + c_puct * ch.prior * sqrt_n / (1.0 + ch.visits)
+                    if u_c > best_child_puct:
+                        best_child_puct = u_c
+                        best_child = ch
+
+                pending_puct = -math.inf
+                if node.pending_actions:
+                    pending_puct = q_fpu + c_puct * float(node.pending_actions[0]["prior"]) * sqrt_n
+
+                if best_child is None and not node.pending_actions:
+                    node.terminal = True
+                    refresh_terminal(node)
+                    break
+
+                if best_child is not None and best_child_puct >= pending_puct:
+                    node = best_child
+                    path.append(node)
+                    ancestor_hashes.add(node.curr_hash)
+                    continue
+
+                assert node.pending_actions
+                act_spec = node.pending_actions.pop(0)
+                expansions += 1
+
+                if act_spec["kind"] == "auto_detect":
+                    ipc_cands = prepare_candidates_for_ipc(act_spec["auto_cands"])
+                    auto_action = {
+                        "kind": "submit_candidates",
+                        "candidates": ipc_cands,
+                        "options": {"disableOnEmpty": False},
+                    }
+                    child_actions = list(node.actions) + [auto_action]
+                    rep = page.evaluate(
+                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                        child_actions,
+                    )
+                    sub_res = rep.get("lastSubmitResult") or {}
+                    if not sub_res.get("accepted"):
+                        backpropagate(path, 0.05)
+                        refresh_terminal(node)
+                        break
+                    auto_dets = act_spec["auto_dets"]
+                    top_score = float(auto_dets[0]["score"]) if auto_dets else 0.5
+                    sel_name = Path(str(sub_res.get("selectedTheoremFile", ""))).stem
+                    g_eval = rep.get("goalEvaluation") or {}
+                    tr_entry = {
+                        "step": node.depth,
+                        "u": None,
+                        "v": None,
+                        "rank_used": None,
+                        "peak_prob": round(top_score, 5),
+                        "ok": True,
+                        "action_kind": "auto_theorem_detect",
+                        "mode": sub_res.get("mode", "theorem_matching"),
+                        "theorem_applied": False,
+                        "detected_candidates": auto_dets,
+                        "theorem_detect": sub_res,
+                        "message": f"auto-detected: {sel_name}",
+                        "goal_satisfied": int(g_eval.get("satisfiedCount", 0)) if isinstance(g_eval, dict) else 0,
+                        "goal_total": int(g_eval.get("totalCount", 0)) if isinstance(g_eval, dict) else 0,
+                    }
+                    last_kind = "auto_theorem_detect"
+                else:
+                    u = float(act_spec["u"])
+                    v = float(act_spec["v"])
+                    rank = int(act_spec["rank"])
+                    peak_prob = float(act_spec["peak_prob"])
+                    click_action = {"kind": "click", "u": round(u, 5), "v": round(v, 5)}
+                    child_actions = list(node.actions) + [click_action]
+                    rep = page.evaluate(
+                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                        child_actions,
+                    )
+                    click_res = rep.get("lastClickResult") or {}
+                    raw_dets: list[dict[str, Any]] | None = None
+                    th_detect_res: dict[str, Any] | None = None
+                    if click_res.get("requestTheoremDetect"):
+                        if detector_model is not None:
+                            raw_dets, raw_cands = run_detector_for_node(node, args.detector_threshold)
+                        elif args.oracle_theorem_detect:
+                            raw_cands = oracle_candidates
+                        else:
+                            raw_cands = []
+                        ipc_cands = prepare_candidates_for_ipc(raw_cands)
+                        submit_action = {"kind": "submit_candidates", "candidates": ipc_cands}
+                        sub_bundle = page.evaluate(
+                            """async (cands) => {
+                                const sub = await window.__sakuzuAutomation.submitTheoremCandidates(cands);
+                                const cap = window.__sakuzuAutomation.captureAiWorkspace();
+                                const st = window.__sakuzuAutomation.getStateSummary();
+                                return { sub, cap, st };
+                            }""",
+                            ipc_cands,
+                        )
+                        th_detect_res = sub_bundle["sub"]
+                        child_actions.append(submit_action)
+                        rep = {
+                            "replayedCount": len(child_actions),
+                            "lastClickResult": click_res,
+                            "lastSubmitResult": th_detect_res,
+                            "capture": sub_bundle["cap"],
+                            "goalEvaluation": sub_bundle["cap"].get("goalEvaluation"),
+                            "stateSummary": sub_bundle["st"],
+                        }
+
+                    g_eval = rep.get("goalEvaluation") or {}
+                    tr_entry = {
+                        "step": node.depth,
+                        "u": round(u, 4),
+                        "v": round(v, 4),
+                        "rank_used": rank,
+                        "peak_prob": round(peak_prob, 5),
+                        "ok": bool(click_res.get("ok", False)),
+                        "action_kind": str(click_res.get("actionKind", "miss")),
+                        "mode": str(rep["capture"]["mode"]),
+                        "theorem_applied": bool(click_res.get("theoremApplied", False)),
+                        "detected_candidates": raw_dets,
+                        "theorem_detect": th_detect_res,
+                        "message": click_res.get("message"),
+                        "goal_satisfied": int(g_eval.get("satisfiedCount", 0)) if isinstance(g_eval, dict) else 0,
+                        "goal_total": int(g_eval.get("totalCount", 0)) if isinstance(g_eval, dict) else 0,
+                    }
+                    last_kind = str(click_res.get("actionKind", "miss"))
+
+                cap = rep["capture"]
+                c_bytes = decode_data_url_png(cap["currDataUrl"])
+                g_bytes = decode_data_url_png(cap["goalDataUrl"])
+                c_hash = hashlib.sha256(c_bytes).hexdigest()
+                g_eval = rep.get("goalEvaluation") or cap.get("goalEvaluation") or node.goal_evaluation
+                st = rep.get("stateSummary") or {}
+                sh_cnt = int(st.get("shapeCount", node.shape_count))
+                rel_cnt = int(st.get("relationCount", node.relation_count))
+                stmt_cnt = int(st.get("statementCount", node.statement_count))
+
+                child = MctsNode(
+                    actions=child_actions,
+                    trace=node.trace + [tr_entry],
+                    curr_bytes=c_bytes,
+                    goal_bytes=g_bytes,
+                    curr_hash=c_hash,
+                    mode=str(cap["mode"]),
+                    cap_meta={
+                        "layout": (cap.get("render") or {}).get("layout") or {},
+                        "progress": (cap.get("render") or {}).get("progress") or {},
+                        "theoremDetectDisabled": bool(cap.get("theoremDetectDisabled", False)),
+                    },
+                    goal_evaluation=g_eval,
+                    shape_count=sh_cnt,
+                    relation_count=rel_cnt,
+                    statement_count=stmt_cnt,
+                    depth=node.depth + 1,
+                    parent=node,
+                    prior=float(act_spec["prior"]),
+                    last_action_kind=last_kind,
+                    exhausted_auto_detect_boards=set(node.exhausted_auto_detect_boards),
+                )
+
+                if isinstance(g_eval, dict) and g_eval.get("completed"):
+                    child.leaf_value = 1.0
+                    proved_node = child
+                    best_overall = child
+                    stop_reason = "proved"
+                    backpropagate(path + [child], 1.0)
+                    break
+
+                no_change = (
+                    child.curr_hash == node.curr_hash
+                    and child.mode == node.mode
+                    and child.shape_count == node.shape_count
+                    and child.relation_count == node.relation_count
+                )
+                if no_change or child.curr_hash in ancestor_hashes:
+                    backpropagate(path, 0.05)
+                    refresh_terminal(node)
+                    break
+
+                node.children.append(child)
+                child_val = evaluate_mcts_node(child)
+                backpropagate(path + [child], child_val)
+                if is_better_mcts(child, best_overall):
+                    best_overall = child
+                refresh_terminal(child)
+
+                if args.headed and (expansions % 5 == 0 or expansions == 1):
+                    c_sat = int((child.goal_evaluation or {}).get("satisfiedCount", 0))
+                    c_tot = int((child.goal_evaluation or {}).get("totalCount", 0))
+                    v_str = f" V={child.value_pred:.2f}" if child.value_pred is not None else ""
+                    monitor_logs.append(
+                        f"Exp {expansions:03d}/{args.max_expansions} d={child.depth:02d} | "
+                        f"leaf={child.leaf_value:.2f}{v_str} goal={c_sat}/{c_tot} ({last_kind})"
+                    )
+                    update_headed_monitor(
+                        page,
+                        left_data_url=encode_png_data_url(child.curr_bytes),
+                        right_data_url=encode_png_data_url(child.goal_bytes),
+                        left_caption=f"MCTS Leaf — exp={expansions}, depth={child.depth} (leaf={child.leaf_value:.2f}{v_str})",
+                        status_text=f"MCTS | exp={expansions}/{args.max_expansions} | depth={child.depth} | goal={c_sat}/{c_tot}{v_str}",
+                        log_lines=monitor_logs,
+                    )
+                    if step_delay_ms > 0:
+                        page.wait_for_timeout(step_delay_ms * 0.35)
+                break
+
+        chosen = proved_node if proved_node is not None else best_overall
+        if save_images:
+            (images_dir / "goal_0000.png").write_bytes(chosen.goal_bytes)
+            (images_dir / "final_mcts.png").write_bytes(chosen.curr_bytes)
+
+        if args.headed:
+            update_headed_monitor(
+                page,
+                left_data_url=encode_png_data_url(chosen.curr_bytes),
+                right_data_url=encode_png_data_url(chosen.goal_bytes),
+                left_caption=f"MCTS Finished ({stop_reason}, exp={expansions})",
+                status_text=f"DONE | proved={stop_reason == 'proved'} | steps={len(chosen.trace)} | exp={expansions}",
+                log_lines=monitor_logs + [f"=== Finished: stop={stop_reason}, proved={stop_reason == 'proved'}, exp={expansions} ==="],
+            )
+            page.wait_for_timeout(1200 if not is_batch else 600)
+
+        saved_replay_actions: list[dict[str, Any]] = []
+        for act in chosen.actions:
+            if act.get("kind") == "submit_candidates":
+                slim_act = dict(act)
+                slim_act["candidates"] = strip_theorem_json(list(act.get("candidates", [])))
+                saved_replay_actions.append(slim_act)
+            else:
+                saved_replay_actions.append(act)
+
+        elapsed = time.perf_counter() - t0
+        rel_posix = drawing_path.relative_to(input_root).as_posix()
+        summary = {
+            "theorem": drawing_path.stem,
+            "relative_path": rel_posix,
+            "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
+            "detector_mode": detector_mode,
+            "auto_theorem_detect": bool(args.auto_theorem_detect),
+            "auto_detect_threshold": float(args.auto_detect_threshold),
+            "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "search_mode": "mcts",
+            "use_value_head": use_value_head,
+            "value_weight": float(args.value_weight),
+            "mcts_c_puct": c_puct,
+            "root_value_pred": round(root_node.value_pred, 4) if root_node.value_pred is not None else None,
+            "final_value_pred": round(chosen.value_pred, 4) if chosen.value_pred is not None else None,
+            "beam_width": 1,
             "branch_k": int(args.branch_k),
             "expansions": expansions,
             "stop_reason": stop_reason,
@@ -1394,10 +2062,20 @@ def run_eval(args: argparse.Namespace) -> None:
         page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
 
         total_n = len(drawing_files)
-        use_beam = int(args.beam_width) > 1
+        raw_search_mode = str(getattr(args, "search_mode", "auto"))
+        if raw_search_mode == "auto":
+            resolved_search_mode = "beam" if int(args.beam_width) > 1 else "greedy"
+        else:
+            resolved_search_mode = raw_search_mode
+        use_search = resolved_search_mode in ("beam", "mcts")
         for idx, jf in enumerate(drawing_files):
             try:
-                res = eval_one_beam(page, jf, idx, total_n) if use_beam else eval_one(page, jf, idx, total_n)
+                if resolved_search_mode == "mcts":
+                    res = eval_one_mcts(page, jf, idx, total_n)
+                elif resolved_search_mode == "beam":
+                    res = eval_one_beam(page, jf, idx, total_n)
+                else:
+                    res = eval_one(page, jf, idx, total_n)
             except Exception as exc:
                 res = {
                     "theorem": jf.stem,
@@ -1414,7 +2092,7 @@ def run_eval(args: argparse.Namespace) -> None:
                     "error": str(exc),
                 }
             mark = "OK" if res["proved"] else ("ER" if res.get("error") else "--")
-            exp_suffix = f" exp={res.get('expansions', 0):3d}" if use_beam else ""
+            exp_suffix = f" exp={res.get('expansions', 0):3d}" if use_search else ""
             if is_batch:
                 print(
                     f"[{idx + 1:02d}/{total_n:02d}] [{mark}] {res['theorem']} | "
@@ -1424,8 +2102,8 @@ def run_eval(args: argparse.Namespace) -> None:
                 )
             else:
                 print(
-                    f"Done: theorem={res['theorem']} mode={detector_mode} stop={res['stop_reason']} "
-                    f"proved={res['proved']} steps={res['steps']}{exp_suffix} "
+                    f"Done: theorem={res['theorem']} mode={detector_mode} search={resolved_search_mode} "
+                    f"stop={res['stop_reason']} proved={res['proved']} steps={res['steps']}{exp_suffix} "
                     f"new_shapes=+{res['new_shapes']} new_relations=+{res['new_relations']}",
                     flush=True,
                 )
@@ -1442,6 +2120,7 @@ def run_eval(args: argparse.Namespace) -> None:
                 "new_relations": int(res["new_relations"]),
                 "goal_satisfied": ge.get("satisfiedCount") if isinstance(ge, dict) else None,
                 "goal_total": ge.get("totalCount") if isinstance(ge, dict) else None,
+                "final_value_pred": res.get("final_value_pred"),
                 "error": res.get("error"),
             })
 
@@ -1458,6 +2137,10 @@ def run_eval(args: argparse.Namespace) -> None:
             "detector_mode": detector_mode,
             "auto_theorem_detect": bool(args.auto_theorem_detect),
             "auto_detect_threshold": float(args.auto_detect_threshold),
+            "search_mode": resolved_search_mode,
+            "use_value_head": use_value_head,
+            "value_weight": float(args.value_weight),
+            "mcts_c_puct": float(args.mcts_c_puct),
             "beam_width": int(args.beam_width),
             "branch_k": int(args.branch_k),
             "max_expansions": int(args.max_expansions),
@@ -1502,6 +2185,12 @@ def main() -> None:
     parser.add_argument("--drawings-root", default="public/drawings", help="定理ファイル参照ルート")
     parser.add_argument("--max-steps", type=int, default=60, help="最大クリックステップ数")
     parser.add_argument(
+        "--search-mode",
+        choices=("auto", "greedy", "beam", "mcts"),
+        default="auto",
+        help="探索アルゴリズム（既定: auto = --beam-width>=2 で beam、それ以外は greedy。mcts で PUCT 木探索を有効化）",
+    )
+    parser.add_argument(
         "--beam-width",
         type=int,
         default=1,
@@ -1511,13 +2200,25 @@ def main() -> None:
         "--branch-k",
         type=int,
         default=4,
-        help="--beam-width >= 2 時に各ノードから展開する上位 NMS ピーク数 K（既定: 4）",
+        help="beam / mcts 時に各ノードから展開する上位 NMS ピーク数 K（既定: 4）",
     )
     parser.add_argument(
         "--max-expansions",
         type=int,
         default=120,
-        help="--beam-width >= 2 時の1問題あたり最大ノード展開回数上限（既定: 120）",
+        help="beam / mcts 時の1問題あたり最大ノード展開回数上限（既定: 120）",
+    )
+    parser.add_argument(
+        "--value-weight",
+        type=float,
+        default=2.0,
+        help="Phase 5B-2 Value Head 予測値 V(curr, goal) のビーム探索スコア重み（0で Value Head 評価を無効化、既定: 2.0）",
+    )
+    parser.add_argument(
+        "--mcts-c-puct",
+        type=float,
+        default=1.5,
+        help="Phase 5B-2 MCTS（PUCT）の探索係数 c_puct（既定: 1.5）",
     )
     parser.add_argument(
         "--oracle-theorem-detect",

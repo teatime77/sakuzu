@@ -720,6 +720,12 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
                 gaPointSet.add(pt);
             }
         }
+        // 可視円弧の中心点が可視直線（半径・直径など）に乗っている場合は、半径と接線を区別するため構造点へ含める
+        for (const ent of targetEnv.view.allRealShapes()) {
+            if (ent.visible && ent instanceof CircleArc && (lineDeg.get(ent.center.id) ?? 0) >= 1) {
+                gaPointSet.add(ent.center);
+            }
+        }
 
         const pointsB = [];
         const linesB = [];
@@ -932,6 +938,18 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
             throw new Error(`apply_theorem(${theoremFile}): hypotheses satisfied, but appliedCount === 0 (conclusion shapes missing or already known)`);
         }
 
+        if (verboseMode) {
+            origLog(
+                `[verbose] apply_theorem(${theoremFile}):`,
+                {
+                    pointMap: Object.fromEntries(chosen.sol.pointMap),
+                    lineMap: Object.fromEntries(chosen.sol.lineMap),
+                    anglePairs: chosen.anglePairs.map(([a, b]) => [a.id, b.id]),
+                    lengthPairs: chosen.lengthPairs.map(([a, b]) => [a.id, b.id]),
+                }
+            );
+        }
+
         const theoremOpJson = {
             op: "theorem",
             theoremFile,
@@ -1114,12 +1132,27 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
                 : null;
             const p1 = nearPos ?? clickPosForShape(s1);
             const p2 = nearPos ?? clickPosForShape(s2);
+            const existingPts = view.allRealShapes().filter((s) => s instanceof Point);
             await runOps(env, view, recordedOps, [
                 { op: "tool", name: "IntersectionBuilder" },
                 { op: "click", x: round4(p1.x), y: round4(p1.y), shapeId: s1.id },
                 { op: "click", x: round4(p2.x), y: round4(p2.y), shapeId: s2.id },
             ]);
-            const addedPts = view.shapes.slice(shapesBefore).filter((s) => s instanceof Point);
+            const addedPts = [];
+            for (const s of view.shapes.slice(shapesBefore)) {
+                if (s instanceof Point) {
+                    addedPts.push(s);
+                }
+                else {
+                    // LineArcIntersection / ArcArcIntersection は pointA / pointB を子点として保持する
+                    if (s.pointA instanceof Point) {
+                        addedPts.push(s.pointA);
+                    }
+                    if (s.pointB instanceof Point) {
+                        addedPts.push(s.pointB);
+                    }
+                }
+            }
             if (addedPts.length === 0) {
                 throw new Error(`${phaseLabel} [intersection ${step.id}]: no intersection between "${step.s1}" and "${step.s2}"`);
             }
@@ -1128,6 +1161,14 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
                 chosenPt = addedPts.slice().sort(
                     (a, b) => a.position.distance(nearPos) - b.position.distance(nearPos)
                 )[0];
+            }
+            else if (addedPts.length > 1) {
+                const novel = addedPts.find(
+                    (cand) => !existingPts.some((ep) => ep.position.distance(cand.position) < 1e-3)
+                );
+                if (novel) {
+                    chosenPt = novel;
+                }
             }
             dslMap.set(step.id, chosenPt);
             return;

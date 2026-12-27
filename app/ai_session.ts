@@ -524,6 +524,11 @@ function collectStructuralPointIds(env: Env, visibleShapes: Shape[]): Set<string
             ids.add(ptId);
         }
     }
+    for (const s of visibleShapes) {
+        if (s instanceof CircleArc && (lineDegree.get(s.center.id) ?? 0) >= 1) {
+            ids.add(s.center.id);
+        }
+    }
     if (!hasStructuredShapes) {
         for (const s of visibleShapes) {
             if (s instanceof Point) {
@@ -1689,6 +1694,11 @@ export class AiProofSession {
         for (const pt of visiblePoints) {
             if ((lineDegree.get(pt.id) ?? 0) >= 2) {
                 gaPointSet.add(pt);
+            }
+        }
+        for (const entity of targetEnv.view.allRealShapes()) {
+            if (entity.visible && entity instanceof CircleArc && (lineDegree.get(entity.center.id) ?? 0) >= 1) {
+                gaPointSet.add(entity.center);
             }
         }
         for (const [angleA] of tm.anglePairs) {
