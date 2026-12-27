@@ -5,9 +5,11 @@
  *
  * Usage:
  *   node tools/compile_exercise_dsl.mjs tmp/exercises_dsl/batch01.json --output-dir public/exercises
- *   node tools/compile_exercise_dsl.mjs tmp/exercises_dsl --output-dir public/exercises --dry-run
+ *   node tools/compile_exercise_dsl.mjs tmp/exercises_dsl --output-dir public/exercises --dry-run --jobs 6
  */
+import { fork } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,6 +17,212 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
+
+function collectInputFiles(inputPath) {
+    const abs = path.resolve(inputPath);
+    if (!fs.existsSync(abs)) {
+        throw new Error(`Input path not found: ${abs}`);
+    }
+    const stat = fs.statSync(abs);
+    if (stat.isFile()) {
+        return [abs];
+    }
+    const files = [];
+    const walk = (dir) => {
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, ent.name);
+            if (ent.isDirectory()) {
+                walk(p);
+            }
+            else if (ent.isFile() && ent.name.endsWith(".json")) {
+                files.push(p);
+            }
+        }
+    };
+    walk(abs);
+    return files.sort();
+}
+
+function sanitizeFileName(name) {
+    return String(name || "exercise")
+        .replace(/[/\\:*?"<>|]/g, "_")
+        .trim();
+}
+
+function parseCliArgs(args) {
+    let inputPath = null;
+    let outputDir = path.join(ROOT, "public/exercises");
+    let dryRun = false;
+    let verbose = false;
+    let worker = false;
+    let jobs = null;
+    let help = args.length === 0 || args.includes("--help") || args.includes("-h");
+
+    for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (a === "--output-dir" && args[i + 1]) {
+            outputDir = path.resolve(args[++i]);
+        }
+        else if ((a === "--jobs" || a === "-j") && args[i + 1]) {
+            const parsed = Number.parseInt(args[++i], 10);
+            if (!Number.isFinite(parsed) || parsed < 1) {
+                throw new Error(`Invalid --jobs value: ${args[i]}`);
+            }
+            jobs = parsed;
+        }
+        else if (a === "--dry-run") {
+            dryRun = true;
+        }
+        else if (a === "--verbose") {
+            verbose = true;
+        }
+        else if (a === "--worker") {
+            worker = true;
+        }
+        else if (!a.startsWith("-") && inputPath === null) {
+            inputPath = a;
+        }
+    }
+    return { inputPath, outputDir, dryRun, verbose, worker, jobs, help };
+}
+
+function collectExerciseTasks(inputPath) {
+    const inputFiles = collectInputFiles(inputPath);
+    const tasks = [];
+    for (const file of inputFiles) {
+        const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+        const exercises = Array.isArray(raw) ? raw : [raw];
+        for (const ex of exercises) {
+            const idx = tasks.length;
+            const exId = sanitizeFileName(ex.id || ex.title || `ex_${idx + 1}`);
+            const category = sanitizeFileName(ex.category || "08_演習問題");
+            tasks.push({ index: idx, ex, exId, category });
+        }
+    }
+    return tasks;
+}
+
+async function runParallelCoordinator(tasks, cli, jobCount) {
+    const workerCount = Math.min(jobCount, tasks.length);
+    const workerArgs = ["--worker"];
+    if (cli.verbose) {
+        workerArgs.push("--verbose");
+    }
+
+    let nextTaskIdx = 0;
+    let completed = 0;
+    let passed = 0;
+    let failed = 0;
+    const results = new Array(tasks.length);
+
+    await new Promise((resolve) => {
+        let aliveWorkers = workerCount;
+        const workers = [];
+        const assignedTask = new Map();
+
+        const finishIfDone = () => {
+            if (completed === tasks.length) {
+                for (const w of workers) {
+                    if (w.connected) {
+                        w.send({ type: "exit" });
+                    }
+                }
+            }
+            if (aliveWorkers === 0) {
+                resolve();
+            }
+        };
+
+        const dispatchNext = (child) => {
+            if (nextTaskIdx < tasks.length) {
+                const t = tasks[nextTaskIdx++];
+                assignedTask.set(child, t);
+                child.send({
+                    type: "task",
+                    index: t.index,
+                    ex: t.ex,
+                    exId: t.exId,
+                    category: t.category,
+                    outputDir: cli.outputDir,
+                    dryRun: cli.dryRun,
+                });
+            }
+            else if (child.connected) {
+                assignedTask.delete(child);
+                child.send({ type: "exit" });
+            }
+        };
+
+        for (let i = 0; i < workerCount; i++) {
+            const child = fork(__filename, workerArgs, { stdio: "inherit" });
+            workers.push(child);
+
+            child.on("message", (msg) => {
+                if (!msg || typeof msg !== "object") {
+                    return;
+                }
+                if (msg.type === "ready") {
+                    dispatchNext(child);
+                }
+                else if (msg.type === "result") {
+                    assignedTask.delete(child);
+                    completed++;
+                    if (msg.ok) {
+                        passed++;
+                    }
+                    else {
+                        failed++;
+                    }
+                    results[msg.index] = msg.message;
+                    console.log(msg.message);
+                    if (completed < tasks.length) {
+                        dispatchNext(child);
+                    }
+                    finishIfDone();
+                }
+            });
+
+            child.on("exit", (code) => {
+                aliveWorkers--;
+                const inflight = assignedTask.get(child);
+                if (inflight) {
+                    assignedTask.delete(child);
+                    completed++;
+                    failed++;
+                    const errMsg = `[FAIL] ${inflight.exId} (${inflight.ex.title || ""}): worker exited unexpectedly (code=${code})`;
+                    results[inflight.index] = errMsg;
+                    console.log(errMsg);
+                }
+                finishIfDone();
+            });
+        }
+    });
+
+    console.log(
+        `\nSummary: ${passed}/${tasks.length} passed, ${failed} failed`
+        + ` (jobs=${workerCount}`
+        + (cli.dryRun ? ", dry-run)" : `, output: ${cli.outputDir})`)
+    );
+    process.exit(failed > 0 ? 1 : 0);
+}
+
+const CLI = parseCliArgs(process.argv.slice(2));
+if (!CLI.worker) {
+    if (CLI.help) {
+        console.log("Usage: node tools/compile_exercise_dsl.mjs <input.json|dir> [--output-dir public/exercises] [--jobs N] [--dry-run] [--verbose]");
+        process.exit(0);
+    }
+    if (!CLI.inputPath) {
+        console.error("Error: missing input JSON file or directory.");
+        process.exit(1);
+    }
+    const earlyTasks = collectExerciseTasks(CLI.inputPath);
+    const defaultJobs = Math.min(6, Math.max(1, os.cpus().length - 1));
+    const effectiveJobs = CLI.jobs !== null ? CLI.jobs : defaultJobs;
+    if (earlyTasks.length > 1 && effectiveJobs > 1) {
+        await runParallelCoordinator(earlyTasks, CLI, effectiveJobs);
+    }
+}
 
 const ts = createRequire(path.join(ROOT, "package.json"))("typescript");
 const aliases = {
@@ -361,12 +569,17 @@ async function createHeadlessEnv() {
 /**
  * Load a canonical theorem JSON from public/drawings into an offscreen Env.
  */
+const theoremJsonCache = new Map();
 async function loadTheoremOffscreenEnv(theoremRelPath) {
-    const fullPath = path.join(DRAWINGS_ROOT, theoremRelPath);
-    if (!fs.existsSync(fullPath)) {
-        throw new Error(`Theorem file not found: public/drawings/${theoremRelPath}`);
+    let data = theoremJsonCache.get(theoremRelPath);
+    if (!data) {
+        const fullPath = path.join(DRAWINGS_ROOT, theoremRelPath);
+        if (!fs.existsSync(fullPath)) {
+            throw new Error(`Theorem file not found: public/drawings/${theoremRelPath}`);
+        }
+        data = JSON.parse(fs.readFileSync(fullPath, "utf8"));
+        theoremJsonCache.set(theoremRelPath, data);
     }
-    const data = JSON.parse(fs.readFileSync(fullPath, "utf8"));
     const handle = await createHeadlessEnv();
     const startIndex = typeof data.theoremStartIndex === "number" ? data.theoremStartIndex : 0;
     const conclusionIds = Array.isArray(data.theoremConclusionShapeIds)
@@ -798,11 +1011,10 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
             }
         }
 
-        // Build candidate angle & length pairings for each graph solution
-        const scoredCandidates = [];
-        const failedReasonSet = new Set();
-        for (const sol of matchRes.solutions) {
-            // Pair lengths deterministically from pointMap
+        // Pre-score & sort graph embeddings by anchor coverage so best embeddings are verified first.
+        const hasAnchors = anchorPtSet.size > 0 || anchorLnSet.size > 0 || anchorAngleSet.size > 0 || anchorLenSet.size > 0;
+        const maxPossibleAnglePts = anchorAngleSet.size * 10 + visibleAnglesA.length * 0.5;
+        const preparedSolutions = matchRes.solutions.map((sol) => {
             const lengthPairs = [];
             for (const symA of visibleLengthsA) {
                 const pA = sol.pointMap.get(symA.pointA.id);
@@ -818,43 +1030,6 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
                 }
             }
 
-            // For angles, there may be multiple angles at the same intersection & line pair (e.g. supplementary / vertical).
-            // Enumerate valid angle assignments prioritizing angles in anchorAngleSet.
-            const angleOptionsPerA = visibleAnglesA.map((angA) => {
-                const cands = anglesB.filter((angB) => angleMatchesUnderSolution(angA, angB, sol.pointMap, sol.lineMap));
-                // Put anchored angles first
-                cands.sort((x, y) => Number(anchorAngleSet.has(y.id)) - Number(anchorAngleSet.has(x.id)));
-                return cands;
-            });
-
-            // Cartesian search allowing unpaired auxiliary angles, pruning with orientation consistency
-            const angleCombos = [];
-            const dfs = (idx, usedB, cur) => {
-                if (angleCombos.length >= 128) {
-                    return;
-                }
-                if (idx === visibleAnglesA.length) {
-                    angleCombos.push(cur.slice());
-                    return;
-                }
-                const opts = angleOptionsPerA[idx];
-                for (const b of opts) {
-                    if (usedB.has(b.id)) {
-                        continue;
-                    }
-                    cur.push([visibleAnglesA[idx], b]);
-                    if (areAnglePairsOrientationConsistent(targetEnv, env, sol.pointMap, sol.lineMap, cur)) {
-                        usedB.add(b.id);
-                        dfs(idx + 1, usedB, cur);
-                        usedB.delete(b.id);
-                    }
-                    cur.pop();
-                }
-                // Always allow skipping an auxiliary/unmatched theorem angle
-                dfs(idx + 1, usedB, cur);
-            };
-            dfs(0, new Set(), []);
-
             const mappedPts = new Set(sol.pointMap.values());
             const mappedLns = new Set(sol.lineMap.values());
             let baseScore = 0;
@@ -869,7 +1044,105 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
                 }
             }
 
+            let lenAnchorScore = lengthPairs.length * 0.5;
+            const pairedLenBIds = new Set(lengthPairs.map(([, b]) => b.id));
+            for (const lid of anchorLenSet) {
+                if (pairedLenBIds.has(lid)) {
+                    lenAnchorScore += 10;
+                }
+            }
+
+            const angleOptionsPerA = visibleAnglesA.map((angA) => {
+                const cands = anglesB.filter((angB) => angleMatchesUnderSolution(angA, angB, sol.pointMap, sol.lineMap));
+                cands.sort((x, y) => Number(anchorAngleSet.has(y.id)) - Number(anchorAngleSet.has(x.id)));
+                return cands;
+            });
+
+            const reachableAnchorAngles = new Set();
+            let matchableAnglesCount = 0;
+            for (const cands of angleOptionsPerA) {
+                if (cands.length > 0) {
+                    matchableAnglesCount++;
+                    for (const c of cands) {
+                        if (anchorAngleSet.has(c.id)) {
+                            reachableAnchorAngles.add(c.id);
+                        }
+                    }
+                }
+            }
+            const upperBound = baseScore + lenAnchorScore + reachableAnchorAngles.size * 10 + matchableAnglesCount * 0.5;
+            return { sol, lengthPairs, angleOptionsPerA, baseScore, lenAnchorScore, upperBound };
+        });
+
+        preparedSolutions.sort((a, b) => b.upperBound - a.upperBound);
+        const idealFullScore = anchorPtSet.size + anchorLnSet.size
+            + anchorAngleSet.size * 10 + anchorLenSet.size * 10
+            + Math.min(visibleAnglesA.length, anglesB.length) * 0.5
+            + Math.min(visibleLengthsA.length, lengthsB.length) * 0.5;
+
+        // Build candidate angle & length pairings for each graph solution with upper-bound pruning.
+        const scoredCandidates = [];
+        const failedReasonSet = new Set();
+        let bestVerifiedScore = -1;
+        let topScoreMatches = 0;
+
+        for (const prep of preparedSolutions) {
+            if (hasAnchors && bestVerifiedScore >= 0 && prep.upperBound < bestVerifiedScore) {
+                break;
+            }
+            if (hasAnchors && bestVerifiedScore >= idealFullScore - 1e-6 && topScoreMatches >= 4) {
+                break;
+            }
+
+            const { sol, lengthPairs, angleOptionsPerA, baseScore, lenAnchorScore } = prep;
+            const maxCombos = hasAnchors ? 32 : 64;
+            const angleCombos = [];
+            const dfs = (idx, usedB, cur, curAnchorHits) => {
+                if (angleCombos.length >= maxCombos) {
+                    return;
+                }
+                if (idx === visibleAnglesA.length) {
+                    angleCombos.push(cur.slice());
+                    return;
+                }
+                const remSlots = visibleAnglesA.length - idx;
+                if (
+                    hasAnchors
+                    && bestVerifiedScore >= 0
+                    && baseScore + lenAnchorScore + Math.min(anchorAngleSet.size, curAnchorHits + remSlots) * 10 + (cur.length + remSlots) * 0.5 < bestVerifiedScore
+                ) {
+                    return;
+                }
+                const opts = angleOptionsPerA[idx];
+                for (const b of opts) {
+                    if (usedB.has(b.id)) {
+                        continue;
+                    }
+                    cur.push([visibleAnglesA[idx], b]);
+                    if (areAnglePairsOrientationConsistent(targetEnv, env, sol.pointMap, sol.lineMap, cur)) {
+                        usedB.add(b.id);
+                        dfs(idx + 1, usedB, cur, curAnchorHits + (anchorAngleSet.has(b.id) ? 1 : 0));
+                        usedB.delete(b.id);
+                    }
+                    cur.pop();
+                }
+                // Always allow skipping an auxiliary/unmatched theorem angle
+                dfs(idx + 1, usedB, cur, curAnchorHits);
+            };
+            dfs(0, new Set(), [], 0);
+
             for (const anglePairs of angleCombos) {
+                let score = baseScore + lenAnchorScore + anglePairs.length * 0.5;
+                const pairedAngleBIds = new Set(anglePairs.map(([, b]) => b.id));
+                for (const aid of anchorAngleSet) {
+                    if (pairedAngleBIds.has(aid)) {
+                        score += 10;
+                    }
+                }
+                if (hasAnchors && bestVerifiedScore >= 0 && score < bestVerifiedScore) {
+                    continue;
+                }
+
                 const ver = verifyTheoremHypotheses({
                     envA: targetEnv,
                     envB: env,
@@ -886,24 +1159,20 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
                     continue;
                 }
 
-                let score = baseScore;
-                const pairedAngleBIds = new Set(anglePairs.map(([, b]) => b.id));
-                const pairedLenBIds = new Set(lengthPairs.map(([, b]) => b.id));
-                for (const aid of anchorAngleSet) {
-                    if (pairedAngleBIds.has(aid)) {
-                        score += 10;
-                    }
-                }
-                for (const lid of anchorLenSet) {
-                    if (pairedLenBIds.has(lid)) {
-                        score += 10;
-                    }
-                }
-                // Check orientation agreement for angle pairs using 2D affine/congruence consistency
-                score += anglePairs.length * 0.5 + lengthPairs.length * 0.5;
                 scoredCandidates.push({ sol, anglePairs, lengthPairs, score });
+                if (score > bestVerifiedScore) {
+                    bestVerifiedScore = score;
+                    topScoreMatches = 1;
+                }
+                else if (Math.abs(score - bestVerifiedScore) < 1e-6) {
+                    topScoreMatches++;
+                }
+                if (hasAnchors && score >= idealFullScore - 1e-6 && topScoreMatches >= 4) {
+                    break;
+                }
             }
         }
+        void maxPossibleAnglePts;
 
         if (scoredCandidates.length === 0) {
             const sampleReasons = Array.from(failedReasonSet).slice(0, 3).join("; ");
@@ -1596,109 +1865,79 @@ async function compileExercise(ex) {
     }
 }
 
-function collectInputFiles(inputPath) {
-    const abs = path.resolve(inputPath);
-    if (!fs.existsSync(abs)) {
-        throw new Error(`Input path not found: ${abs}`);
-    }
-    const stat = fs.statSync(abs);
-    if (stat.isFile()) {
-        return [abs];
-    }
-    const files = [];
-    const walk = (dir) => {
-        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-            const p = path.join(dir, ent.name);
-            if (ent.isDirectory()) {
-                walk(p);
-            }
-            else if (ent.isFile() && ent.name.endsWith(".json")) {
-                files.push(p);
-            }
+async function runSingleExerciseTask(ex, exId, category, outputDir, dryRun) {
+    try {
+        const { drawingJson, verification } = await compileExercise(ex);
+        const relOut = path.join(category, `${exId}.json`);
+        if (!dryRun) {
+            const outPath = path.join(outputDir, relOut);
+            fs.mkdirSync(path.dirname(outPath), { recursive: true });
+            fs.writeFileSync(outPath, JSON.stringify(drawingJson, null, 2) + "\n", "utf8");
         }
-    };
-    walk(abs);
-    return files.sort();
+        const proveOps = drawingJson.operations.length - drawingJson.theoremStartIndex;
+        const thCount = drawingJson.operations
+            .slice(drawingJson.theoremStartIndex)
+            .filter((o) => o.op === "theorem").length;
+        const message = `[PASS] ${exId} (${ex.title || ""}) | ops=${drawingJson.operations.length} `
+            + `(start=${drawingJson.theoremStartIndex}, prove=${proveOps}, theoremOps=${thCount}) `
+            + `| goals=${verification.endSatisfied}/${verification.goals}`
+            + (dryRun ? " [dry-run]" : ` -> ${relOut}`);
+        return { ok: true, message };
+    }
+    catch (err) {
+        const message = `[FAIL] ${exId} (${ex.title || ""}): ${err instanceof Error ? err.message : String(err)}`;
+        return { ok: false, message };
+    }
 }
 
-function sanitizeFileName(name) {
-    return String(name || "exercise")
-        .replace(/[/\\:*?"<>|]/g, "_")
-        .trim();
+async function runWorkerLoop() {
+    verboseMode = CLI.verbose;
+    if (typeof process.send !== "function") {
+        throw new Error("--worker mode requires IPC channel from parent coordinator");
+    }
+    process.on("message", async (msg) => {
+        if (!msg || typeof msg !== "object") {
+            return;
+        }
+        if (msg.type === "exit") {
+            process.exit(0);
+        }
+        if (msg.type === "task") {
+            const res = await runSingleExerciseTask(msg.ex, msg.exId, msg.category, msg.outputDir, msg.dryRun);
+            process.send({
+                type: "result",
+                index: msg.index,
+                ok: res.ok,
+                message: res.message,
+            });
+        }
+    });
+    process.send({ type: "ready" });
 }
 
 async function main() {
-    const args = process.argv.slice(2);
-    if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
-        origLog("Usage: node tools/compile_exercise_dsl.mjs <input.json|dir> [--output-dir public/exercises] [--dry-run] [--verbose]");
-        process.exit(0);
+    if (CLI.worker) {
+        await runWorkerLoop();
+        return;
     }
 
-    let inputPath = null;
-    let outputDir = path.join(ROOT, "public/exercises");
-    let dryRun = false;
-
-    for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        if (a === "--output-dir" && args[i + 1]) {
-            outputDir = path.resolve(args[++i]);
-        }
-        else if (a === "--dry-run") {
-            dryRun = true;
-        }
-        else if (a === "--verbose") {
-            verboseMode = true;
-        }
-        else if (!a.startsWith("--") && inputPath === null) {
-            inputPath = a;
-        }
-    }
-
-    if (!inputPath) {
-        console.error("Error: missing input JSON file or directory.");
-        process.exit(1);
-    }
-
-    const inputFiles = collectInputFiles(inputPath);
-    let total = 0;
+    verboseMode = CLI.verbose;
+    const tasks = collectExerciseTasks(CLI.inputPath);
     let passed = 0;
     let failed = 0;
 
-    for (const file of inputFiles) {
-        const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-        const exercises = Array.isArray(raw) ? raw : [raw];
-        for (const ex of exercises) {
-            total++;
-            const exId = sanitizeFileName(ex.id || ex.title || `ex_${total}`);
-            const category = sanitizeFileName(ex.category || "08_演習問題");
-            try {
-                const { drawingJson, verification } = await compileExercise(ex);
-                passed++;
-                const relOut = path.join(category, `${exId}.json`);
-                if (!dryRun) {
-                    const outPath = path.join(outputDir, relOut);
-                    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-                    fs.writeFileSync(outPath, JSON.stringify(drawingJson, null, 2) + "\n", "utf8");
-                }
-                const proveOps = drawingJson.operations.length - drawingJson.theoremStartIndex;
-                const thCount = drawingJson.operations
-                    .slice(drawingJson.theoremStartIndex)
-                    .filter((o) => o.op === "theorem").length;
-                origLog(
-                    `[PASS] ${exId} (${ex.title || ""}) | ops=${drawingJson.operations.length} `
-                    + `(start=${drawingJson.theoremStartIndex}, prove=${proveOps}, theoremOps=${thCount}) `
-                    + `| goals=${verification.endSatisfied}/${verification.goals}`
-                    + (dryRun ? " [dry-run]" : ` -> ${relOut}`)
-                );
-            }
-            catch (err) {
-                failed++;
-                origLog(`[FAIL] ${exId} (${ex.title || ""}): ${err instanceof Error ? err.message : String(err)}`);
-            }
+    for (const t of tasks) {
+        const res = await runSingleExerciseTask(t.ex, t.exId, t.category, CLI.outputDir, CLI.dryRun);
+        if (res.ok) {
+            passed++;
         }
+        else {
+            failed++;
+        }
+        origLog(res.message);
     }
 
-    origLog(`\nSummary: ${passed}/${total} passed, ${failed} failed` + (dryRun ? " (dry-run)" : ` (output: ${outputDir})`));
+    origLog(`\nSummary: ${passed}/${tasks.length} passed, ${failed} failed` + (CLI.dryRun ? " (dry-run)" : ` (output: ${CLI.outputDir})`));
     if (failed > 0) {
         process.exitCode = 1;
     }

@@ -17,6 +17,7 @@
 #   ./tools/colab_prepare.sh --distilled-dir <dir>      # Phase 5B-3 蒸留データセット同梱先を指定（既定: dataset_distilled）
 #   ./tools/colab_prepare.sh --no-distilled             # dataset_distilled が存在しても同梱しない
 #   ./tools/colab_prepare.sh --skip-generate            # 既存データ＋最新スクリプト（＋蒸留データ）だけ再梱包
+#   ./tools/colab_prepare.sh --workers 6                # 3/4 のデータ生成ワーカー数を指定（既定: CPU数から自動算出）
 #   ./tools/colab_prepare.sh --rclone-remote gdrive:sakuzu
 # ==============================================================================
 set -euo pipefail
@@ -30,6 +31,12 @@ BUNDLE_PATH="${BUNDLE_PATH:-tmp/colab_bundle.tar}"
 VARIANTS="${AUG_VARIANTS:-5}"
 EXERCISES_DIR="${EXERCISES_DIR:-public/exercises}"
 DISTILLED_DIR="${DISTILLED_DIR:-dataset_distilled}"
+DEFAULT_CPU_COUNT="$(nproc 2>/dev/null || echo 4)"
+DEFAULT_WORKERS=$(( DEFAULT_CPU_COUNT > 2 ? DEFAULT_CPU_COUNT - 2 : 1 ))
+if [[ "$DEFAULT_WORKERS" -gt 6 ]]; then
+    DEFAULT_WORKERS=6
+fi
+WORKERS="${GEN_WORKERS:-$DEFAULT_WORKERS}"
 INCLUDE_EXERCISES=1
 INCLUDE_DISTILLED=1
 SKIP_GENERATE=0
@@ -67,6 +74,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --bundle)
             BUNDLE_PATH="${2:?--bundle requires a file path}"
+            shift 2
+            ;;
+        --workers)
+            WORKERS="${2:?--workers requires a positive integer}"
             shift 2
             ;;
         -h|--help)
@@ -163,11 +174,12 @@ if [[ "$SKIP_GENERATE" -eq 0 ]]; then
         fi
     fi
 
-    echo "[colab_prepare] 3/4 Generating AI workspace dataset (+ real OBB + pairing order aug) -> dataset_workspace/"
+    echo "[colab_prepare] 3/4 Generating AI workspace dataset (+ real OBB + pairing order aug, workers=$WORKERS) -> dataset_workspace/"
     rm -rf dataset_workspace
     python tools/generate_dataset.py --ai-workspace \
         --url "$URL" \
         --drawings-root public/drawings \
+        --workers "$WORKERS" \
         "${DATASET_INPUT_ARGS[@]}" \
         --output dataset_workspace
 else

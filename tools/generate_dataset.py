@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -1116,6 +1118,12 @@ def main() -> None:
         default=10.0,
         help="--ai-workspace 時の距離場ガウス標準偏差px（既定: 10.0）",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="並列実行する Playwright ワーカープロセス数（ヘッドレス時のみ有効、8論理CPU推奨: 4〜6、既定: 1）",
+    )
     args = parser.parse_args()
 
     speed = args.speed if args.speed is not None else (1.0 if args.headed else 0.0)
@@ -1143,91 +1151,143 @@ def main() -> None:
     summary_items: list[dict[str, Any]] = []
     counts = {"total": len(entries), "ok": 0, "warning": 0, "error": 0}
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not args.headed)
-        context = browser.new_context(
-            viewport={"width": 1440, "height": 960},
-            device_scale_factor=1,
+    effective_workers = 1 if args.headed else max(1, min(int(args.workers), len(entries)))
+    if effective_workers > 1:
+        print(
+            f"[generate_dataset] Running {len(entries)} drawings across {effective_workers} parallel workers...",
+            flush=True,
         )
-        page = context.new_page()
-        diag = RunDiagnostics()
-        attach_listeners(page, diag)
-
-        page.goto(args.url, wait_until="networkidle")
-        page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
-
-        catalog = page.evaluate("() => window.__sakuzuAutomation.getToolCatalog()")
-        (out_dir / "tool_catalog.json").write_text(
-            json.dumps(catalog, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-
+        chunks: list[list[tuple[int, str, str, str]]] = [[] for _ in range(effective_workers)]
         for idx, (json_file, input_root, out_rel) in enumerate(entries):
-            rel_posix = out_rel.as_posix()
-            print(f"Processing: {rel_posix}")
-            if args.ai_workspace:
-                outcome = process_drawing_ai_workspace(
-                    page,
-                    json_file,
-                    input_root,
-                    out_dir,
-                    diag,
-                    grid_size=args.grid_size,
-                    sigma_px=args.sigma_px,
-                    drawings_root=drawings_root,
-                    rel_path_override=out_rel,
-                )
-            else:
-                outcome = process_drawing(
-                    page,
-                    json_file,
-                    input_root,
-                    out_dir,
-                    diag,
-                    step_delay_ms=step_delay_ms,
-                    ai_view=args.ai_view,
-                    ai_size=args.ai_size,
-                    ai_labels=args.ai_labels,
-                    rel_path_override=out_rel,
-                )
-            meta = outcome["meta"]
-            theorem_dir: Path = outcome["theorem_dir"]
-            status = meta["status"]
-            counts[status] += 1
-
-            rel_theorem_dir = theorem_dir.relative_to(out_dir).as_posix()
-            step_cnt = meta.get("workspace_sample_count", len(meta["steps"]))
-            summary_items.append({
-                "theorem_name": meta["theorem_name"],
-                "relative_path": rel_posix,
-                "status": status,
-                "goal_check": meta.get("goal_check"),
-                "step_count": step_cnt,
-                "warning_count": len(meta["warnings"]),
-                "error_count": meta["page_error_count"] + (1 if meta["error_message"] else 0),
-                "duration_sec": meta["duration_sec"],
-                "result_md": f"{rel_theorem_dir}/result.md",
-                "error_md": f"{rel_theorem_dir}/error.md" if meta["error_file"] else None,
-            })
-            gc = meta.get("goal_check")
-            gc_log = (
-                f" goals={'OK' if gc['completed'] else 'NG'}({gc['final_satisfied']}/{gc['total_count']})"
-                if isinstance(gc, dict)
-                else ""
-            )
-            print(
-                f"  -> [{status}] {step_cnt} steps{gc_log} "
-                f"({meta['duration_sec']:.2f}s) -> {theorem_dir}"
+            chunks[idx % effective_workers].append(
+                (idx, str(json_file), str(input_root), out_rel.as_posix())
             )
 
-            # エラー発生時はページを再読み込みしてクリーンな状態で次の定理へ進む。
-            if status == "error":
-                page.goto(args.url, wait_until="networkidle")
-                page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
-            elif theorem_delay_ms > 0 and idx + 1 < len(entries):
-                page.wait_for_timeout(theorem_delay_ms)
+        worker_payloads = [
+            {
+                "worker_id": w_id,
+                "url": args.url,
+                "out_dir": str(out_dir),
+                "drawings_root": str(drawings_root),
+                "ai_workspace": bool(args.ai_workspace),
+                "grid_size": int(args.grid_size),
+                "sigma_px": float(args.sigma_px),
+                "step_delay_ms": float(step_delay_ms),
+                "ai_view": bool(args.ai_view),
+                "ai_size": int(args.ai_size),
+                "ai_labels": bool(args.ai_labels),
+                "entries": chunk,
+            }
+            for w_id, chunk in enumerate(chunks)
+            if chunk
+        ]
 
-        browser.close()
+        catalog: Any = None
+        indexed_items: list[tuple[int, dict[str, Any]]] = []
+        with ProcessPoolExecutor(max_workers=len(worker_payloads)) as pool:
+            futures = [pool.submit(_run_dataset_worker, payload) for payload in worker_payloads]
+            for fut in as_completed(futures):
+                res = fut.result()
+                if catalog is None and res.get("catalog") is not None:
+                    catalog = res["catalog"]
+                for orig_idx, item, status in res["results"]:
+                    counts[status] += 1
+                    indexed_items.append((orig_idx, item))
+
+        if catalog is not None:
+            (out_dir / "tool_catalog.json").write_text(
+                json.dumps(catalog, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        indexed_items.sort(key=lambda pair: pair[0])
+        summary_items = [item for _, item in indexed_items]
+    else:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=not args.headed)
+            context = browser.new_context(
+                viewport={"width": 1440, "height": 960},
+                device_scale_factor=1,
+            )
+            page = context.new_page()
+            diag = RunDiagnostics()
+            attach_listeners(page, diag)
+
+            page.goto(args.url, wait_until="networkidle")
+            page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+
+            catalog = page.evaluate("() => window.__sakuzuAutomation.getToolCatalog()")
+            (out_dir / "tool_catalog.json").write_text(
+                json.dumps(catalog, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+            for idx, (json_file, input_root, out_rel) in enumerate(entries):
+                rel_posix = out_rel.as_posix()
+                print(f"Processing: {rel_posix}", flush=True)
+                if args.ai_workspace:
+                    outcome = process_drawing_ai_workspace(
+                        page,
+                        json_file,
+                        input_root,
+                        out_dir,
+                        diag,
+                        grid_size=args.grid_size,
+                        sigma_px=args.sigma_px,
+                        drawings_root=drawings_root,
+                        rel_path_override=out_rel,
+                    )
+                else:
+                    outcome = process_drawing(
+                        page,
+                        json_file,
+                        input_root,
+                        out_dir,
+                        diag,
+                        step_delay_ms=step_delay_ms,
+                        ai_view=args.ai_view,
+                        ai_size=args.ai_size,
+                        ai_labels=args.ai_labels,
+                        rel_path_override=out_rel,
+                    )
+                meta = outcome["meta"]
+                theorem_dir: Path = outcome["theorem_dir"]
+                status = meta["status"]
+                counts[status] += 1
+
+                rel_theorem_dir = theorem_dir.relative_to(out_dir).as_posix()
+                step_cnt = meta.get("workspace_sample_count", len(meta["steps"]))
+                summary_items.append({
+                    "theorem_name": meta["theorem_name"],
+                    "relative_path": rel_posix,
+                    "status": status,
+                    "goal_check": meta.get("goal_check"),
+                    "step_count": step_cnt,
+                    "warning_count": len(meta["warnings"]),
+                    "error_count": meta["page_error_count"] + (1 if meta["error_message"] else 0),
+                    "duration_sec": meta["duration_sec"],
+                    "result_md": f"{rel_theorem_dir}/result.md",
+                    "error_md": f"{rel_theorem_dir}/error.md" if meta["error_file"] else None,
+                })
+                gc = meta.get("goal_check")
+                gc_log = (
+                    f" goals={'OK' if gc['completed'] else 'NG'}({gc['final_satisfied']}/{gc['total_count']})"
+                    if isinstance(gc, dict)
+                    else ""
+                )
+                print(
+                    f"  -> [{status}] {step_cnt} steps{gc_log} "
+                    f"({meta['duration_sec']:.2f}s) -> {theorem_dir}",
+                    flush=True,
+                )
+
+                # エラー発生時はページを再読み込みしてクリーンな状態で次の定理へ進む。
+                if status == "error":
+                    page.goto(args.url, wait_until="networkidle")
+                    page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+                elif theorem_delay_ms > 0 and idx + 1 < len(entries):
+                    page.wait_for_timeout(theorem_delay_ms)
+
+            browser.close()
 
     summary = {
         "generated_at": iso_now(),
@@ -1248,8 +1308,112 @@ def main() -> None:
     )
     print(
         f"Done: total={counts['total']} ok={counts['ok']} "
-        f"warning={counts['warning']} error={counts['error']}"
+        f"warning={counts['warning']} error={counts['error']} "
+        f"({summary['total_duration_sec']:.1f}s)"
     )
+
+
+def _run_dataset_worker(payload: dict[str, Any]) -> dict[str, Any]:
+    """並列データ生成用ワーカープロセス。専用ヘッドレスブラウザで担当JSON群を処理する。"""
+    worker_id = int(payload["worker_id"])
+    url = str(payload["url"])
+    out_dir = Path(payload["out_dir"])
+    drawings_root = Path(payload["drawings_root"])
+    ai_workspace = bool(payload["ai_workspace"])
+    grid_size = int(payload["grid_size"])
+    sigma_px = float(payload["sigma_px"])
+    step_delay_ms = float(payload["step_delay_ms"])
+    ai_view = bool(payload["ai_view"])
+    ai_size = int(payload["ai_size"])
+    ai_labels = bool(payload["ai_labels"])
+    chunk: list[tuple[int, str, str, str]] = payload["entries"]
+
+    results: list[tuple[int, dict[str, Any], str]] = []
+    catalog: Any = None
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 960},
+            device_scale_factor=1,
+        )
+        page = context.new_page()
+        diag = RunDiagnostics()
+        attach_listeners(page, diag)
+
+        page.goto(url, wait_until="networkidle")
+        page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+
+        if worker_id == 0:
+            catalog = page.evaluate("() => window.__sakuzuAutomation.getToolCatalog()")
+
+        for orig_idx, json_file_str, input_root_str, out_rel_str in chunk:
+            json_file = Path(json_file_str)
+            input_root = Path(input_root_str)
+            out_rel = Path(out_rel_str)
+            if ai_workspace:
+                outcome = process_drawing_ai_workspace(
+                    page,
+                    json_file,
+                    input_root,
+                    out_dir,
+                    diag,
+                    grid_size=grid_size,
+                    sigma_px=sigma_px,
+                    drawings_root=drawings_root,
+                    rel_path_override=out_rel,
+                )
+            else:
+                outcome = process_drawing(
+                    page,
+                    json_file,
+                    input_root,
+                    out_dir,
+                    diag,
+                    step_delay_ms=step_delay_ms,
+                    ai_view=ai_view,
+                    ai_size=ai_size,
+                    ai_labels=ai_labels,
+                    rel_path_override=out_rel,
+                )
+            meta = outcome["meta"]
+            theorem_dir: Path = outcome["theorem_dir"]
+            status = meta["status"]
+
+            rel_theorem_dir = theorem_dir.relative_to(out_dir).as_posix()
+            step_cnt = meta.get("workspace_sample_count", len(meta["steps"]))
+            item = {
+                "theorem_name": meta["theorem_name"],
+                "relative_path": out_rel_str,
+                "status": status,
+                "goal_check": meta.get("goal_check"),
+                "step_count": step_cnt,
+                "warning_count": len(meta["warnings"]),
+                "error_count": meta["page_error_count"] + (1 if meta["error_message"] else 0),
+                "duration_sec": meta["duration_sec"],
+                "result_md": f"{rel_theorem_dir}/result.md",
+                "error_md": f"{rel_theorem_dir}/error.md" if meta["error_file"] else None,
+            }
+            results.append((orig_idx, item, status))
+            gc = meta.get("goal_check")
+            gc_log = (
+                f" goals={'OK' if gc['completed'] else 'NG'}({gc['final_satisfied']}/{gc['total_count']})"
+                if isinstance(gc, dict)
+                else ""
+            )
+            print(
+                f"[W{worker_id}] [{status}] {out_rel_str} | {step_cnt} steps{gc_log} "
+                f"({meta['duration_sec']:.2f}s)",
+                flush=True,
+            )
+
+            if status == "error":
+                page.goto(url, wait_until="networkidle")
+                page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
+
+        browser.close()
+
+    return {"catalog": catalog, "results": results}
 
 
 if __name__ == "__main__":
