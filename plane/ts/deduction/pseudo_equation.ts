@@ -1057,7 +1057,7 @@ export function makeAngleSum2PiPseudoEquation(env: Env, angles_arg : Angle[]) : 
     }
 
     // 2つの既知平角和（π）と分割和（angle_sum_equal）の組み合わせから和が2π（例：四角形の内角の和）になるか検証する。
-    const piSums = env.relations.angleSums.filter(
+    const piSums = env.relations.angleSums.toArray().filter(
         /**
          * @brief 平角和（π）の角関係のみを残す。
          * @param r 検査対象の角の和関係。
@@ -1065,7 +1065,7 @@ export function makeAngleSum2PiPseudoEquation(env: Env, angles_arg : Angle[]) : 
          */
         r => r.kind == "pi" && r.terms.length >= 2);
     if(piSums.length >= 2){
-        const equalSplits = env.relations.angleSums.filter(
+        const equalSplits = env.relations.angleSums.toArray().filter(
             /**
              * @brief 分割和の角関係のみを残す。
              * @param r 検査対象の角の和関係。

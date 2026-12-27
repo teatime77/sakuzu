@@ -214,6 +214,10 @@ interface MatchState {
      * @brief 対応済み直線におけるGAの方向ベクトルに対するGB側の向き符号（1または-1）。
      */
     lineDirSign: Map<string, 1 | -1>;
+    /**
+     * @brief 連結成分ごとの平面向き符号（1: 正順、-1: 鏡像反転）。
+     */
+    compOrientation: Map<number, 1 | -1>;
 }
 
 /**
@@ -304,6 +308,7 @@ function cloneState(state: MatchState): MatchState {
         lineMap: new Map(state.lineMap),
         reverseLineMap: new Map(state.reverseLineMap),
         lineDirSign: new Map(state.lineDirSign),
+        compOrientation: new Map(state.compOrientation),
     };
 }
 
@@ -505,13 +510,19 @@ function lineAngleModPi(v: Vec2): number {
 }
 
 /**
- * @brief 対応済みの点を通る対応済み直線の巡回順（mod π）がGA側とGB側で一致しているか検査する。
+ * @brief 対応済みの点を通る対応済み直線の巡回順（mod π）がGA側とGB側で一致（正順または鏡像反転）し、連結成分内で向きが一貫しているか検査する。
  * @param state 現在の探索状態。
  * @param linesThroughPA GA側で点pAを通る直線の配列。
  * @param graphB GB側の索引付き図形グラフ。
- * @return 巡回順に矛盾がなければtrue。
+ * @param compId 点pAの連結成分ID。
+ * @return 巡回順および連結成分内の向きに矛盾がなければtrue。
  */
-function checkCyclicLineOrder(state: MatchState, linesThroughPA: MatchLine[], graphB: IndexedGraph): boolean {
+function checkCyclicLineOrder(
+    state: MatchState,
+    linesThroughPA: MatchLine[],
+    graphB: IndexedGraph,
+    compId: number
+): boolean {
     const matchedA: MatchLine[] = [];
     for (const lA of linesThroughPA) {
         if (state.lineMap.has(lA.id)) {
@@ -544,15 +555,40 @@ function checkCyclicLineOrder(state: MatchState, linesThroughPA: MatchLine[], gr
             return lineAngleModPi(lB1.e) - lineAngleModPi(lB2.e);
         });
 
+    const n = orderA.length;
     const first = orderA[0];
     const shift = orderB.indexOf(first);
     if (shift < 0) {
         return false;
     }
-    for (let i = 0; i < orderA.length; i++) {
-        if (orderA[i] !== orderB[(shift + i) % orderB.length]) {
-            return false;
+
+    let forwardOk = true;
+    for (let i = 0; i < n; i++) {
+        if (orderA[i] !== orderB[(shift + i) % n]) {
+            forwardOk = false;
+            break;
         }
+    }
+
+    let reverseOk = true;
+    for (let i = 0; i < n; i++) {
+        if (orderA[i] !== orderB[(shift - i + n) % n]) {
+            reverseOk = false;
+            break;
+        }
+    }
+
+    if (!forwardOk && !reverseOk) {
+        return false;
+    }
+
+    const dir: 1 | -1 = forwardOk ? 1 : -1;
+    const existingDir = state.compOrientation.get(compId);
+    if (existingDir !== undefined && existingDir !== dir) {
+        return false;
+    }
+    if (existingDir === undefined) {
+        state.compOrientation.set(compId, dir);
     }
     return true;
 }
@@ -611,7 +647,8 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         }
         for (const pAId of state.pointMap.keys()) {
             const lsA = graphA.linesOnPoint.get(pAId) ?? [];
-            if (!checkCyclicLineOrder(state, lsA, graphB)) {
+            const compId = pointComponent.get(pAId) ?? 0;
+            if (!checkCyclicLineOrder(state, lsA, graphB, compId)) {
                 return false;
             }
         }
@@ -725,6 +762,7 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         lineMap: new Map(),
         reverseLineMap: new Map(),
         lineDirSign: new Map(),
+        compOrientation: new Map(),
     };
 
     for (const [pAId, pBId] of input.pointPairs) {
@@ -914,7 +952,8 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                         continue;
                     }
                     const testState = cloneState(state);
-                    if (assignLn(testState, unmatchedLA.id, lB.id) && checkCyclicLineOrder(testState, lsA, graphB)) {
+                    const compId = pointComponent.get(pAId) ?? 0;
+                    if (assignLn(testState, unmatchedLA.id, lB.id) && checkCyclicLineOrder(testState, lsA, graphB, compId)) {
                         candidates.push(lB);
                     }
                 }

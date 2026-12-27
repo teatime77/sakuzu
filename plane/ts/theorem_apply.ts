@@ -480,6 +480,7 @@ function findMappedCircleArc(
     solution: TheoremMatchSolution,
     circlesB: CircleArc[]
 ): CircleArc | undefined {
+    let searchCircles = circlesB;
     const centerBId = solution.pointMap.get(circleA.center.id);
     if (centerBId !== undefined) {
         const candidates = circlesB.filter(
@@ -492,9 +493,13 @@ function findMappedCircleArc(
         if (candidates.length === 1) {
             return candidates[0];
         }
+        if (candidates.length === 0) {
+            return undefined;
+        }
+        searchCircles = candidates;
     }
 
-    // 中心点が結合グラフ外の定理では、円周上の対応点が最も多く所属する円を選択する。
+    // 中心点が結合グラフ外の定理、または同心円が複数ある場合は、円周上の対応点が最も多く所属する円を選択する。
     const mappedCircumIds: string[] = [];
     if (envA.view !== undefined) {
         for (const s of envA.view.allRealShapes()) {
@@ -510,7 +515,7 @@ function findMappedCircleArc(
         let best: CircleArc | undefined;
         let bestHits = 1;
         let tie = false;
-        for (const cB of circlesB) {
+        for (const cB of searchCircles) {
             let hits = 0;
             for (const bId of mappedCircumIds) {
                 const ptB = cB.env.idMap.get(bId);
@@ -531,8 +536,8 @@ function findMappedCircleArc(
             return best;
         }
     }
-    if (circlesB.length === 1) {
-        return circlesB[0];
+    if (centerBId === undefined && searchCircles.length === 1) {
+        return searchCircles[0];
     }
     return undefined;
 }
