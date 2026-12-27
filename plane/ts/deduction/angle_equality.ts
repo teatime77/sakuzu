@@ -13,7 +13,7 @@ import type { MathEntity } from "../json";
 import { addEqualAngles, findTrianglePairByAngles, isEqualAngle } from "../relations";
 import { Statement } from "../statement";
 import type { PseudoEquation } from "./pseudo_equation";
-import { deduceAngleEqualityFromPseudoEquations } from "./pseudo_equation";
+import { deduceAngleEqualityFromPseudoEquations } from "./pseudo_equation_deduction";
 import { reasonMsg } from "./reasons";
 
 /**

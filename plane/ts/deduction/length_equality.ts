@@ -14,7 +14,7 @@ import { addEqualLengths, areEqualCircleArcs, findTrianglePairByLengthSymbols, g
 import type { Circle, CircleArc } from "../shape";
 import { Statement } from "../statement";
 import type { PseudoEquation } from "./pseudo_equation";
-import { deduceLengthEqualityFromPseudoEquations } from "./pseudo_equation";
+import { deduceLengthEqualityFromPseudoEquations } from "./pseudo_equation_deduction";
 import { reasonMsg } from "./reasons";
 
 /**

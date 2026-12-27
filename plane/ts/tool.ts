@@ -11,7 +11,8 @@ import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, 
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByEquivalenceClass, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
 import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByEquivalenceClass, makeAreaEqualityByPseudoEquations, makeAreaEqualityByRatio, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByPseudoEquations, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
-import { makePseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
+import { PseudoEquation } from "./deduction/pseudo_equation";
+import { makePseudoEquation } from "./deduction/pseudo_equation_deduction";
 import { isTriangleCongruence, makeTriangleCongruence, TriangleCongruence } from "./deduction/triangle_congruence";
 import { makeTriangleSimilarity, TriangleSimilarity } from "./deduction/triangle_similarity";
 import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "./dimension_symbol";
