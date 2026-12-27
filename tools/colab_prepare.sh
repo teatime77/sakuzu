@@ -16,7 +16,9 @@
 #   ./tools/colab_prepare.sh --exercises-dir <dir>      # 演習問題ディレクトリを明示指定
 #   ./tools/colab_prepare.sh --distilled-dir <dir>      # Phase 5B-3 蒸留データセット同梱先を指定（既定: dataset_distilled）
 #   ./tools/colab_prepare.sh --no-distilled             # dataset_distilled が存在しても同梱しない
-#   ./tools/colab_prepare.sh --skip-generate            # 既存データ＋最新スクリプト（＋蒸留データ）だけ再梱包
+#   ./tools/colab_prepare.sh --rollouts-dir <dir>       # Phase 5C GRPO ロールアウト同梱先を指定（既定: eval_runs/5c_rollouts）
+#   ./tools/colab_prepare.sh --no-rollouts              # ロールアウト出力が存在しても同梱しない
+#   ./tools/colab_prepare.sh --skip-generate            # 既存データ＋最新スクリプト（＋蒸留/ロールアウト）だけ再梱包
 #   ./tools/colab_prepare.sh --workers 6                # 3/4 のデータ生成ワーカー数を指定（既定: CPU数から自動算出）
 #   ./tools/colab_prepare.sh --rclone-remote gdrive:sakuzu
 # ==============================================================================
@@ -31,6 +33,7 @@ BUNDLE_PATH="${BUNDLE_PATH:-tmp/colab_bundle.tar}"
 VARIANTS="${AUG_VARIANTS:-5}"
 EXERCISES_DIR="${EXERCISES_DIR:-public/exercises}"
 DISTILLED_DIR="${DISTILLED_DIR:-dataset_distilled}"
+ROLLOUTS_DIR="${ROLLOUTS_DIR:-eval_runs/5c_rollouts}"
 DEFAULT_CPU_COUNT="$(nproc 2>/dev/null || echo 4)"
 DEFAULT_WORKERS=$(( DEFAULT_CPU_COUNT > 2 ? DEFAULT_CPU_COUNT - 2 : 1 ))
 if [[ "$DEFAULT_WORKERS" -gt 6 ]]; then
@@ -39,6 +42,7 @@ fi
 WORKERS="${GEN_WORKERS:-$DEFAULT_WORKERS}"
 INCLUDE_EXERCISES=1
 INCLUDE_DISTILLED=1
+INCLUDE_ROLLOUTS=1
 SKIP_GENERATE=0
 RCLONE_REMOTE=""
 
@@ -68,6 +72,14 @@ while [[ $# -gt 0 ]]; do
             INCLUDE_DISTILLED=0
             shift
             ;;
+        --rollouts-dir)
+            ROLLOUTS_DIR="${2:?--rollouts-dir requires a directory path}"
+            shift 2
+            ;;
+        --no-rollouts)
+            INCLUDE_ROLLOUTS=0
+            shift
+            ;;
         --rclone-remote)
             RCLONE_REMOTE="${2:?--rclone-remote requires a remote path (e.g. gdrive:sakuzu)}"
             shift 2
@@ -81,7 +93,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,20p' "$0"
+            sed -n '2,23p' "$0"
             exit 0
             ;;
         *)
@@ -200,11 +212,23 @@ TAR_ITEMS=(
     dataset_workspace
 )
 
+if [[ -f "tools/train_grpo.py" ]]; then
+    TAR_ITEMS+=(tools/train_grpo.py)
+fi
+
 if [[ "$INCLUDE_DISTILLED" -eq 1 ]] && [[ -d "$DISTILLED_DIR" ]]; then
     DIST_COUNT="$(find "$DISTILLED_DIR" -type f -name 'workspace_samples.json' | wc -l | tr -d ' ')"
     if [[ "$DIST_COUNT" -gt 0 ]]; then
         echo "[colab_prepare] Including Phase 5B-3 distilled dataset: $DISTILLED_DIR ($DIST_COUNT episodes)"
         TAR_ITEMS+=("$DISTILLED_DIR")
+    fi
+fi
+
+if [[ "$INCLUDE_ROLLOUTS" -eq 1 ]] && [[ -d "$ROLLOUTS_DIR" ]]; then
+    ROLLOUT_COUNT="$(find "$ROLLOUTS_DIR" -type f -name 'rollout_group.json' | wc -l | tr -d ' ')"
+    if [[ "$ROLLOUT_COUNT" -gt 0 ]]; then
+        echo "[colab_prepare] Including Phase 5C rollout groups: $ROLLOUTS_DIR ($ROLLOUT_COUNT groups)"
+        TAR_ITEMS+=("$ROLLOUTS_DIR")
     fi
 fi
 
