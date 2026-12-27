@@ -27,12 +27,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 import hashlib
 import io
 import json
 import math
 from pathlib import Path
+import random
 import time
 from typing import Any
 
@@ -491,14 +493,184 @@ def collect_drawing_files(target_path: Path, theorem_filter: str | None = None) 
     return target_path, files
 
 
-def run_eval(args: argparse.Namespace) -> None:
-    """学習済み PureClickGeometryNet（＋任意で TheoremDetectorNet）を読み込み、単一定理または全定理一括のライブ証明テストを実行する。"""
+def compute_rollout_reward(
+    *,
+    proved: bool,
+    steps: int,
+    max_steps: int,
+    initial_goal_ratio: float,
+    final_goal_ratio: float,
+    bad_event_count: int,
+    step_penalty: float = 0.08,
+) -> dict[str, float]:
+    """
+    Phase 5C-2 報酬設計（報酬ハック防止型）に基づき1ロールアウトの報酬内訳と合計を算出する。
+    - 主報酬（証明完了）: +10.0
+    - 最短化ボーナス（完了時のみ）: +2.0 * (1 - steps / max_steps)
+    - ポテンシャル型中間報酬: +3.0 * Δ(satisfied / total)（テレスコーピング和のため往復ループで稼げない）
+    - ペナルティ: -step_penalty * bad_event_count（miss / 無変化 / キャンセル）
+    """
+    main_r = 10.0 if proved else 0.0
+    speed_bonus = (2.0 * max(0.0, 1.0 - float(steps) / float(max(1, max_steps)))) if proved else 0.0
+    potential_r = 3.0 * (float(final_goal_ratio) - float(initial_goal_ratio))
+    penalty_r = -abs(float(step_penalty)) * float(bad_event_count)
+    total_r = main_r + speed_bonus + potential_r + penalty_r
+    return {
+        "total": round(total_r, 5),
+        "main": round(main_r, 5),
+        "speed_bonus": round(speed_bonus, 5),
+        "potential": round(potential_r, 5),
+        "penalty": round(penalty_r, 5),
+    }
+
+
+def _run_eval_worker(payload: dict[str, Any]) -> dict[str, Any]:
+    """並列評価・並列ロールアウト用ワーカープロセス。"""
+    args_dict: dict[str, Any] = payload["args"]
+    worker_id = int(payload["worker_id"])
+    input_root = Path(payload["input_root"])
+    indexed_files: list[tuple[int, str]] = payload["indexed_files"]
+    worker_args = argparse.Namespace(**args_dict)
+    worker_args.workers = 1
+    worker_args.headed = False
+    res = run_eval(
+        worker_args,
+        _worker_input_root=input_root,
+        _worker_indexed_files=[(idx, Path(p)) for idx, p in indexed_files],
+        _worker_id=worker_id,
+    )
+    return res or {"rows": [], "rollout_groups": [], "meta": {}}
+
+
+def run_eval(
+    args: argparse.Namespace,
+    *,
+    _worker_input_root: Path | None = None,
+    _worker_indexed_files: list[tuple[int, Path]] | None = None,
+    _worker_id: int | None = None,
+) -> dict[str, Any] | None:
+    """学習済み PureClickGeometryNet（＋任意で TheoremDetectorNet）を読み込み、単一定理または全定理一括のライブ証明テスト／GRPOロールアウト収集を実行する。"""
+    is_worker = _worker_indexed_files is not None
+
+    if not is_worker:
+        input_root, drawing_files = collect_drawing_files(Path(args.drawing), args.theorem)
+        is_batch = len(drawing_files) > 1 or Path(args.drawing).is_dir()
+        req_workers = max(1, int(getattr(args, "workers", 1)))
+        effective_workers = 1 if args.headed else min(req_workers, len(drawing_files))
+
+        if effective_workers > 1:
+            batch_t0 = time.perf_counter()
+            raw_search_mode = str(getattr(args, "search_mode", "auto"))
+            if raw_search_mode == "auto":
+                resolved_search_mode = "beam" if int(args.beam_width) > 1 else "greedy"
+            else:
+                resolved_search_mode = raw_search_mode
+
+            print(
+                f"[eval_visual_student] Parallel {resolved_search_mode}: "
+                f"{len(drawing_files)} drawings across {effective_workers} workers...",
+                flush=True,
+            )
+            chunks: list[list[tuple[int, str]]] = [[] for _ in range(effective_workers)]
+            for idx, jf in enumerate(drawing_files):
+                chunks[idx % effective_workers].append((idx, str(jf)))
+
+            out_root = Path(args.output)
+            out_root.mkdir(parents=True, exist_ok=True)
+            args_dict = dict(vars(args))
+            payloads = [
+                {
+                    "worker_id": w_id,
+                    "args": args_dict,
+                    "input_root": str(input_root),
+                    "indexed_files": chunk,
+                }
+                for w_id, chunk in enumerate(chunks)
+                if chunk
+            ]
+
+            indexed_rows: list[tuple[int, dict[str, Any]]] = []
+            indexed_rollouts: list[tuple[int, dict[str, Any]]] = []
+            worker_meta: dict[str, Any] = {}
+            with ProcessPoolExecutor(max_workers=len(payloads)) as pool:
+                futures = [pool.submit(_run_eval_worker, pl) for pl in payloads]
+                for fut in as_completed(futures):
+                    w_res = fut.result()
+                    if not worker_meta and w_res.get("meta"):
+                        worker_meta = dict(w_res["meta"])
+                    indexed_rows.extend(w_res.get("rows", []))
+                    indexed_rollouts.extend(w_res.get("rollout_groups", []))
+
+            indexed_rows.sort(key=lambda pair: pair[0])
+            batch_rows = [r for _, r in indexed_rows]
+            batch_elapsed = time.perf_counter() - batch_t0
+            proved_cnt = sum(1 for r in batch_rows if r["proved"])
+            batch_summary = {
+                "total": len(batch_rows),
+                "proved_count": proved_cnt,
+                "proved_rate": round(proved_cnt / max(1, len(batch_rows)), 4),
+                "elapsed_sec": round(batch_elapsed, 2),
+                "workers": effective_workers,
+                "detector_mode": worker_meta.get("detector_mode", "none"),
+                "auto_theorem_detect": bool(args.auto_theorem_detect),
+                "auto_detect_threshold": float(args.auto_detect_threshold),
+                "search_mode": resolved_search_mode,
+                "use_value_head": bool(worker_meta.get("use_value_head", False)),
+                "value_weight": float(args.value_weight),
+                "mcts_c_puct": float(args.mcts_c_puct),
+                "beam_width": int(args.beam_width),
+                "branch_k": int(args.branch_k),
+                "max_expansions": int(args.max_expansions),
+                "checkpoint": str(args.checkpoint),
+                "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+                "results": batch_rows,
+            }
+            summary_path = out_root / "summary.json"
+            summary_path.write_text(
+                json.dumps(batch_summary, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            if indexed_rollouts:
+                indexed_rollouts.sort(key=lambda pair: pair[0])
+                groups = [g for _, g in indexed_rollouts]
+                total_rollouts = sum(int(g.get("group_size", 0)) for g in groups)
+                proved_rollouts = sum(int(g.get("proved_rollouts", 0)) for g in groups)
+                rollout_index = {
+                    "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "checkpoint": str(args.checkpoint),
+                    "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+                    "group_count": len(groups),
+                    "total_rollouts": total_rollouts,
+                    "proved_rollouts": proved_rollouts,
+                    "rollout_group_size": int(args.rollout_group_size),
+                    "rollout_temperature": float(args.rollout_temperature),
+                    "rollout_top_k": int(args.rollout_top_k),
+                    "elapsed_sec": round(batch_elapsed, 2),
+                    "groups": groups,
+                }
+                (out_root / "rollouts_index.json").write_text(
+                    json.dumps(rollout_index, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+            print(
+                f"\nBatch complete ({effective_workers} workers): Proved {proved_cnt} / {len(batch_rows)} "
+                f"({batch_summary['proved_rate'] * 100:.1f}%) in {batch_elapsed:.1f}s -> {summary_path}",
+                flush=True,
+            )
+            return None
+        indexed_files = [(i, jf) for i, jf in enumerate(drawing_files)]
+    else:
+        assert _worker_input_root is not None
+        assert _worker_indexed_files is not None
+        input_root = _worker_input_root
+        indexed_files = _worker_indexed_files
+        drawing_files = [jf for _, jf in indexed_files]
+        is_batch = True
+
     import torch
     from PIL import Image
     from playwright.sync_api import sync_playwright
 
-    input_root, drawing_files = collect_drawing_files(Path(args.drawing), args.theorem)
-    is_batch = len(drawing_files) > 1 or Path(args.drawing).is_dir()
     save_images = not bool(args.no_save_images)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -2066,8 +2238,326 @@ def run_eval(args: argparse.Namespace) -> None:
         )
         return summary
 
+    def eval_one_rollout(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
+        """
+        Phase 5C-3: 1問題に対して温度付き Top-K NMS ピークサンプリングで G 本のロールアウトを実行し、
+        GRPO 学習用の rollout_group.json（行動セル・old_log_prob・報酬・curr/goal PNG）を保存する。
+        """
+        t0 = time.perf_counter()
+        out_dir = _resolve_out_dir(drawing_path)
+        rollout_img_dir = out_dir / "rollout_images"
+        rollout_img_dir.mkdir(parents=True, exist_ok=True)
+
+        drawing_json = json.loads(drawing_path.read_text(encoding="utf-8"))
+        oracle_theorems = extract_oracle_theorems(drawing_json)
+        group_size = max(1, int(getattr(args, "rollout_group_size", 8)))
+        temperature = max(0.05, float(getattr(args, "rollout_temperature", 0.8)))
+        top_k = max(1, int(getattr(args, "rollout_top_k", 6)))
+        step_penalty = float(getattr(args, "rollout_step_penalty", 0.08))
+        base_seed = int(getattr(args, "seed", 42))
+        rng = random.Random(base_seed + idx * 1009)
+
+        goal_png_saved = False
+        goal_rel_path = "rollout_images/goal.png"
+        rollouts: list[dict[str, Any]] = []
+        best_rollout: dict[str, Any] | None = None
+        total_expansions = 0
+
+        for r_idx in range(group_size):
+            r_t0 = time.perf_counter()
+            init_res = page.evaluate(
+                "async (arg) => await window.__sakuzuAutomation.startAiSession(arg.data, arg.opts)",
+                {
+                    "data": drawing_json,
+                    "opts": {
+                        "drawingsRoot": args.drawings_root,
+                        "oracleTheoremFiles": oracle_theorems if detector_model is None and args.oracle_theorem_detect else [],
+                    },
+                },
+            )
+            initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+            init_ge = init_res.get("goalEvaluation") or {}
+            init_sat = int(init_ge.get("satisfiedCount", 0)) if isinstance(init_ge, dict) else 0
+            init_tot = int(init_ge.get("totalCount", 0)) if isinstance(init_ge, dict) else 0
+            init_ratio = (init_sat / init_tot) if init_tot > 0 else 0.0
+
+            goal_eval = init_ge
+            stop_reason = "max_steps"
+            bad_events = 0
+            steps_data: list[dict[str, Any]] = []
+            applied_theorem_keys: set[str] = set()
+            rejected_theorem_keys: set[str] = set()
+            exhausted_auto_detect_boards: set[str] = set()
+            last_action_kind = ""
+            prev_curr_hash: str | None = None
+            same_state_streak = 0
+
+            for step_i in range(args.max_steps):
+                cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+                curr_bytes = decode_data_url_png(cap["currDataUrl"])
+                goal_bytes = decode_data_url_png(cap["goalDataUrl"])
+                if not goal_png_saved:
+                    (out_dir / goal_rel_path).write_bytes(goal_bytes)
+                    goal_png_saved = True
+
+                curr_hash = hashlib.md5(curr_bytes).hexdigest()
+                if prev_curr_hash is not None and curr_hash == prev_curr_hash:
+                    same_state_streak += 1
+                    if same_state_streak >= 6:
+                        stop_reason = "stalled"
+                        break
+                else:
+                    same_state_streak = 0
+                prev_curr_hash = curr_hash
+
+                # --auto-theorem-detect 処理（Greedy と同一条件）
+                if (
+                    args.auto_theorem_detect
+                    and detector_model is not None
+                    and cap["mode"] == "normal"
+                    and int(cap.get("selectedCount", 0)) == 0
+                    and last_action_kind != "auto_theorem_detect"
+                ):
+                    board_key = f"{curr_hash}:{len(applied_theorem_keys)}:{len(rejected_theorem_keys)}"
+                    if board_key not in exhausted_auto_detect_boards:
+                        auto_dets, _ = run_theorem_detector(curr_bytes, goal_bytes)
+                        auto_cands = [
+                            d for d in auto_dets
+                            if float(d["score"]) >= float(args.auto_detect_threshold)
+                            and _det_key(d) not in applied_theorem_keys
+                            and _det_key(d) not in rejected_theorem_keys
+                        ]
+                        if auto_cands:
+                            auto_res = page.evaluate(
+                                "async (cands) => await window.__sakuzuAutomation.enterAiTheoremMatching(cands)",
+                                auto_cands,
+                            )
+                            if auto_res.get("accepted"):
+                                last_action_kind = "auto_theorem_detect"
+                                continue
+                            rejected_theorem_keys.add(_det_key(auto_cands[0]))
+                        exhausted_auto_detect_boards.add(board_key)
+
+                curr_t = png_to_tensor(curr_bytes, img_size)
+                goal_t = png_to_tensor(goal_bytes, img_size)
+                img_pair = torch.cat([curr_t, goal_t], dim=0).unsqueeze(0).to(device)
+
+                with torch.no_grad():
+                    if use_value_head:
+                        logits, val_logit = model(img_pair, return_value=True)
+                        val_pred = float(torch.sigmoid(val_logit).item())
+                    else:
+                        logits = model(img_pair)
+                        val_pred = None
+                    flat_logits = logits.flatten(1)[0]
+                    log_probs = torch.log_softmax(flat_logits, dim=0)
+                    hm_probs = torch.exp(log_probs).view(hm_size, hm_size)
+
+                peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=max(12, top_k))
+                if not peaks:
+                    stop_reason = "stalled"
+                    break
+
+                # r_idx == 0 は温度低いグリーディ寄り（ベースライン確保）、r_idx >= 1 は温度付き Top-K サンプリング
+                cand_peaks = peaks[:top_k]
+                if r_idx == 0 and same_state_streak == 0:
+                    chosen_idx = 0
+                else:
+                    peak_logits = []
+                    for pu, pv, _ in cand_peaks:
+                        gx_c = min(hm_size - 1, max(0, int(round(pu * hm_size - 0.5))))
+                        gy_c = min(hm_size - 1, max(0, int(round(pv * hm_size - 0.5))))
+                        peak_logits.append(float(flat_logits[gy_c * hm_size + gx_c].item()) / temperature)
+                    max_l = max(peak_logits)
+                    weights = [math.exp(v - max_l) for v in peak_logits]
+                    total_w = sum(weights)
+                    pick = rng.random() * total_w
+                    acc = 0.0
+                    chosen_idx = len(cand_peaks) - 1
+                    for ci, w in enumerate(weights):
+                        acc += w
+                        if pick <= acc:
+                            chosen_idx = ci
+                            break
+
+                u, v, peak_prob = cand_peaks[chosen_idx]
+                gx = min(hm_size - 1, max(0, int(round(u * hm_size - 0.5))))
+                gy = min(hm_size - 1, max(0, int(round(v * hm_size - 0.5))))
+                action_cell = gy * hm_size + gx
+                old_log_prob = float(log_probs[action_cell].item())
+
+                curr_rel = f"rollout_images/r{r_idx:02d}_s{step_i:03d}_curr.png"
+                (out_dir / curr_rel).write_bytes(curr_bytes)
+
+                click_res = page.evaluate(
+                    "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                    {"u": u, "v": v},
+                )
+                total_expansions += 1
+                last_action_kind = str(click_res.get("actionKind", ""))
+                ok_flag = bool(click_res.get("ok", False))
+
+                if click_res.get("requestTheoremDetection"):
+                    if detector_model is not None:
+                        raw_dets, _ = run_theorem_detector(curr_bytes, goal_bytes)
+                        filtered_dets = [
+                            d for d in raw_dets
+                            if _det_key(d) not in applied_theorem_keys
+                            and _det_key(d) not in rejected_theorem_keys
+                        ]
+                        cands = filtered_dets or raw_dets
+                        td_res = page.evaluate(
+                            "async (cs) => await window.__sakuzuAutomation.enterAiTheoremMatching(cs)",
+                            cands,
+                        )
+                        if not td_res.get("accepted") and cands:
+                            rejected_theorem_keys.add(_det_key(cands[0]))
+                    elif args.oracle_theorem_detect:
+                        page.evaluate(
+                            "async (files) => await window.__sakuzuAutomation.enterAiTheoremMatching("
+                            "files.map((f, i) => ({ theorem_file: f, score: 1.0 - i * 0.05 })))",
+                            oracle_theorems,
+                        )
+                elif click_res.get("theoremApplied") and click_res.get("activeTheoremFile"):
+                    applied_theorem_keys.add(str(click_res["activeTheoremFile"]))
+
+                goal_eval = click_res.get("goalEvaluation") or goal_eval
+                goal_sat = int(goal_eval.get("satisfiedCount", 0)) if isinstance(goal_eval, dict) else 0
+                goal_tot = int(goal_eval.get("totalCount", 0)) if isinstance(goal_eval, dict) else 0
+
+                if (not ok_flag) or last_action_kind in ("miss", "cancel"):
+                    bad_events += 1
+
+                steps_data.append({
+                    "step": step_i,
+                    "curr_image": curr_rel,
+                    "goal_image": goal_rel_path,
+                    "u": round(u, 5),
+                    "v": round(v, 5),
+                    "gx": gx,
+                    "gy": gy,
+                    "action_cell": action_cell,
+                    "old_log_prob": round(old_log_prob, 6),
+                    "peak_rank": chosen_idx,
+                    "peak_prob": round(peak_prob, 5),
+                    "value_pred": round(val_pred, 4) if val_pred is not None else None,
+                    "ok": ok_flag,
+                    "action_kind": last_action_kind,
+                    "mode": str(click_res.get("mode", "")),
+                    "theorem_applied": bool(click_res.get("theoremApplied", False)),
+                    "goal_satisfied": goal_sat,
+                    "goal_total": goal_tot,
+                })
+
+                if isinstance(goal_eval, dict) and goal_eval.get("completed"):
+                    stop_reason = "proved"
+                    break
+
+            final_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+            final_sat = int(goal_eval.get("satisfiedCount", 0)) if isinstance(goal_eval, dict) else 0
+            final_tot = int(goal_eval.get("totalCount", 0)) if isinstance(goal_eval, dict) else 0
+            final_ratio = (final_sat / final_tot) if final_tot > 0 else (1.0 if stop_reason == "proved" else 0.0)
+            proved_flag = stop_reason == "proved"
+            reward_info = compute_rollout_reward(
+                proved=proved_flag,
+                steps=len(steps_data),
+                max_steps=args.max_steps,
+                initial_goal_ratio=init_ratio,
+                final_goal_ratio=final_ratio,
+                bad_event_count=bad_events,
+                step_penalty=step_penalty,
+            )
+
+            r_entry = {
+                "rollout_index": r_idx,
+                "proved": proved_flag,
+                "stop_reason": stop_reason,
+                "steps": len(steps_data),
+                "bad_events": bad_events,
+                "reward": reward_info["total"],
+                "reward_breakdown": reward_info,
+                "elapsed_sec": round(time.perf_counter() - r_t0, 3),
+                "new_shapes": int(final_state["shapeCount"]) - int(initial_state["shapeCount"]),
+                "new_relations": int(final_state["relationCount"]) - int(initial_state["relationCount"]),
+                "new_statements": int(final_state["statementCount"]) - int(initial_state["statementCount"]),
+                "goal_evaluation": goal_eval,
+                "trajectory": steps_data,
+            }
+            rollouts.append(r_entry)
+            if best_rollout is None or (r_entry["proved"], r_entry["reward"]) > (best_rollout["proved"], best_rollout["reward"]):
+                best_rollout = r_entry
+
+        assert best_rollout is not None
+        elapsed = time.perf_counter() - t0
+        rel_posix = drawing_path.relative_to(input_root).as_posix()
+        rewards = [float(r["reward"]) for r in rollouts]
+        proved_cnt_grp = sum(1 for r in rollouts if r["proved"])
+        mean_r = sum(rewards) / max(1, len(rewards))
+        std_r = math.sqrt(sum((x - mean_r) ** 2 for x in rewards) / max(1, len(rewards)))
+
+        group_data = {
+            "theorem": drawing_path.stem,
+            "relative_path": rel_posix,
+            "source_drawing_path": str(drawing_path),
+            "checkpoint": str(args.checkpoint),
+            "img_size": img_size,
+            "hm_size": hm_size,
+            "group_size": len(rollouts),
+            "proved_rollouts": proved_cnt_grp,
+            "mean_reward": round(mean_r, 5),
+            "std_reward": round(std_r, 5),
+            "temperature": temperature,
+            "top_k": top_k,
+            "max_steps": int(args.max_steps),
+            "elapsed_sec": round(elapsed, 3),
+            "rollouts": rollouts,
+        }
+        (out_dir / "rollout_group.json").write_text(
+            json.dumps(group_data, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        summary = {
+            "theorem": drawing_path.stem,
+            "relative_path": rel_posix,
+            "source_drawing_path": str(drawing_path),
+            "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
+            "detector_mode": detector_mode,
+            "auto_theorem_detect": bool(args.auto_theorem_detect),
+            "auto_detect_threshold": float(args.auto_detect_threshold),
+            "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "search_mode": "rollout",
+            "use_value_head": use_value_head,
+            "value_weight": float(args.value_weight),
+            "beam_width": 1,
+            "branch_k": top_k,
+            "expansions": total_expansions,
+            "rollout_group_size": len(rollouts),
+            "proved_rollouts": proved_cnt_grp,
+            "mean_reward": round(mean_r, 5),
+            "std_reward": round(std_r, 5),
+            "stop_reason": best_rollout["stop_reason"],
+            "proved": bool(best_rollout["proved"]),
+            "steps": int(best_rollout["steps"]),
+            "elapsed_sec": round(elapsed, 3),
+            "goal_evaluation": best_rollout["goal_evaluation"],
+            "new_shapes": int(best_rollout["new_shapes"]),
+            "new_relations": int(best_rollout["new_relations"]),
+            "new_statements": int(best_rollout["new_statements"]),
+            "error": None,
+            "rollout_group_file": str((out_dir / "rollout_group.json").relative_to(Path(args.output)).as_posix()),
+            "trace": [],
+        }
+        (out_dir / "eval_result.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return summary
+
     batch_t0 = time.perf_counter()
     batch_rows: list[dict[str, Any]] = []
+    worker_indexed_rows: list[tuple[int, dict[str, Any]]] = []
+    worker_indexed_rollouts: list[tuple[int, dict[str, Any]]] = []
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not args.headed)
@@ -2076,21 +2566,24 @@ def run_eval(args: argparse.Namespace) -> None:
         page.goto(args.url, wait_until="networkidle")
         page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
 
-        total_n = len(drawing_files)
+        total_n = len(indexed_files)
         raw_search_mode = str(getattr(args, "search_mode", "auto"))
         if raw_search_mode == "auto":
             resolved_search_mode = "beam" if int(args.beam_width) > 1 else "greedy"
         else:
             resolved_search_mode = raw_search_mode
-        use_search = resolved_search_mode in ("beam", "mcts")
-        for idx, jf in enumerate(drawing_files):
+        use_search = resolved_search_mode in ("beam", "mcts", "rollout")
+        w_prefix = f"[W{_worker_id}] " if _worker_id is not None else ""
+        for local_idx, (orig_idx, jf) in enumerate(indexed_files):
             try:
-                if resolved_search_mode == "mcts":
-                    res = eval_one_mcts(page, jf, idx, total_n)
+                if resolved_search_mode == "rollout":
+                    res = eval_one_rollout(page, jf, orig_idx, total_n)
+                elif resolved_search_mode == "mcts":
+                    res = eval_one_mcts(page, jf, local_idx, total_n)
                 elif resolved_search_mode == "beam":
-                    res = eval_one_beam(page, jf, idx, total_n)
+                    res = eval_one_beam(page, jf, local_idx, total_n)
                 else:
-                    res = eval_one(page, jf, idx, total_n)
+                    res = eval_one(page, jf, local_idx, total_n)
             except Exception as exc:
                 res = {
                     "theorem": jf.stem,
@@ -2108,22 +2601,27 @@ def run_eval(args: argparse.Namespace) -> None:
                 }
             mark = "OK" if res["proved"] else ("ER" if res.get("error") else "--")
             exp_suffix = f" exp={res.get('expansions', 0):3d}" if use_search else ""
+            rollout_suffix = (
+                f" grp={res.get('proved_rollouts', 0)}/{res.get('rollout_group_size', 0)} R={res.get('mean_reward', 0.0):.2f}"
+                if resolved_search_mode == "rollout"
+                else ""
+            )
             if is_batch:
                 print(
-                    f"[{idx + 1:02d}/{total_n:02d}] [{mark}] {res['theorem']} | "
-                    f"steps={res['steps']:2d}{exp_suffix} stop={res['stop_reason']} "
+                    f"{w_prefix}[{local_idx + 1:02d}/{total_n:02d}] [{mark}] {res['theorem']} | "
+                    f"steps={res['steps']:2d}{exp_suffix}{rollout_suffix} stop={res['stop_reason']} "
                     f"+{res['new_shapes']}s +{res['new_relations']}r ({res['elapsed_sec']:.1f}s)",
                     flush=True,
                 )
             else:
                 print(
                     f"Done: theorem={res['theorem']} mode={detector_mode} search={resolved_search_mode} "
-                    f"stop={res['stop_reason']} proved={res['proved']} steps={res['steps']}{exp_suffix} "
+                    f"stop={res['stop_reason']} proved={res['proved']} steps={res['steps']}{exp_suffix}{rollout_suffix} "
                     f"new_shapes=+{res['new_shapes']} new_relations=+{res['new_relations']}",
                     flush=True,
                 )
             ge = res.get("goal_evaluation") or {}
-            batch_rows.append({
+            row_entry = {
                 "theorem": res["theorem"],
                 "relative_path": res["relative_path"],
                 "proved": bool(res["proved"]),
@@ -2137,9 +2635,31 @@ def run_eval(args: argparse.Namespace) -> None:
                 "goal_total": ge.get("totalCount") if isinstance(ge, dict) else None,
                 "final_value_pred": res.get("final_value_pred"),
                 "error": res.get("error"),
-            })
+            }
+            batch_rows.append(row_entry)
+            worker_indexed_rows.append((orig_idx, row_entry))
+            if resolved_search_mode == "rollout" and res.get("rollout_group_file"):
+                worker_indexed_rollouts.append((orig_idx, {
+                    "theorem": res["theorem"],
+                    "relative_path": res["relative_path"],
+                    "rollout_group_file": res["rollout_group_file"],
+                    "group_size": int(res.get("rollout_group_size", 0)),
+                    "proved_rollouts": int(res.get("proved_rollouts", 0)),
+                    "mean_reward": float(res.get("mean_reward", 0.0)),
+                    "std_reward": float(res.get("std_reward", 0.0)),
+                }))
 
         browser.close()
+
+    if is_worker:
+        return {
+            "rows": worker_indexed_rows,
+            "rollout_groups": worker_indexed_rollouts,
+            "meta": {
+                "detector_mode": detector_mode,
+                "use_value_head": use_value_head,
+            },
+        }
 
     if is_batch:
         batch_elapsed = time.perf_counter() - batch_t0
@@ -2149,6 +2669,7 @@ def run_eval(args: argparse.Namespace) -> None:
             "proved_count": proved_cnt,
             "proved_rate": round(proved_cnt / max(1, len(batch_rows)), 4),
             "elapsed_sec": round(batch_elapsed, 2),
+            "workers": 1,
             "detector_mode": detector_mode,
             "auto_theorem_detect": bool(args.auto_theorem_detect),
             "auto_detect_threshold": float(args.auto_detect_threshold),
@@ -2168,11 +2689,31 @@ def run_eval(args: argparse.Namespace) -> None:
             json.dumps(batch_summary, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+        if worker_indexed_rollouts:
+            groups = [g for _, g in worker_indexed_rollouts]
+            rollout_index = {
+                "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "checkpoint": str(args.checkpoint),
+                "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+                "group_count": len(groups),
+                "total_rollouts": sum(int(g["group_size"]) for g in groups),
+                "proved_rollouts": sum(int(g["proved_rollouts"]) for g in groups),
+                "rollout_group_size": int(args.rollout_group_size),
+                "rollout_temperature": float(args.rollout_temperature),
+                "rollout_top_k": int(args.rollout_top_k),
+                "elapsed_sec": round(batch_elapsed, 2),
+                "groups": groups,
+            }
+            (out_root / "rollouts_index.json").write_text(
+                json.dumps(rollout_index, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
         print(
             f"\nBatch complete: Proved {proved_cnt} / {len(batch_rows)} "
             f"({batch_summary['proved_rate'] * 100:.1f}%) in {batch_elapsed:.1f}s -> {summary_path}",
             flush=True,
         )
+    return None
 
 
 def main() -> None:
@@ -2201,9 +2742,45 @@ def main() -> None:
     parser.add_argument("--max-steps", type=int, default=60, help="最大クリックステップ数")
     parser.add_argument(
         "--search-mode",
-        choices=("auto", "greedy", "beam", "mcts"),
+        choices=("auto", "greedy", "beam", "mcts", "rollout"),
         default="auto",
-        help="探索アルゴリズム（既定: auto = --beam-width>=2 で beam、それ以外は greedy。mcts で PUCT 木探索を有効化）",
+        help="探索アルゴリズム（既定: auto = --beam-width>=2 で beam、それ以外は greedy。mcts で PUCT 木探索、rollout で Phase 5C GRPO ロールアウト収集）",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Phase 5C-3 並列ワーカープロセス数（ヘッドレスバッチ実行時のみ有効、8論理CPU推奨: 4、既定: 1）",
+    )
+    parser.add_argument(
+        "--rollout-group-size",
+        type=int,
+        default=8,
+        help="Phase 5C-3 rollout モード時の1問題あたりロールアウト本数 G（既定: 8）",
+    )
+    parser.add_argument(
+        "--rollout-temperature",
+        type=float,
+        default=0.8,
+        help="Phase 5C-3 rollout モード時の Top-K ピークサンプリング温度（既定: 0.8）",
+    )
+    parser.add_argument(
+        "--rollout-top-k",
+        type=int,
+        default=6,
+        help="Phase 5C-3 rollout モード時にサンプリング候補とする上位 NMS ピーク数 K（既定: 6）",
+    )
+    parser.add_argument(
+        "--rollout-step-penalty",
+        type=float,
+        default=0.08,
+        help="Phase 5C-2 報酬計算における miss/無変化/キャンセル1回あたりペナルティ（既定: 0.08）",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="rollout サンプリング用乱数シード（既定: 42）",
     )
     parser.add_argument(
         "--beam-width",

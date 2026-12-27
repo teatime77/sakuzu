@@ -979,7 +979,7 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
         const graphA = buildGraph(targetEnv, Array.from(gaPointSet), Array.from(gaLineSet));
         const graphB = buildGraph(env, pointsB, linesB);
 
-        // Search all topological embeddings (up to 1024 to cover multi-component 2-triangle theorems)
+        // Search all topological embeddings (up to 4096 to cover multi-component 2-triangle theorems on dense drawings)
         const matchRes = matchTheoremShapes({
             graphA,
             graphB,
@@ -987,7 +987,7 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
             lengthSymbolPairs: [],
             pointPairs: [],
             linePairs: [],
-            maxSolutions: 1024,
+            maxSolutions: 4096,
         });
 
         if (matchRes.solutions.length === 0) {
@@ -1750,6 +1750,12 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
         }
         case "apply_theorem": {
             await resolveAndApplyTheorem(env, view, recordedOps, dslMap, step);
+            if (step.id) {
+                const added = view.shapes.slice(shapesBefore).filter((s) => s instanceof PseudoEquation);
+                if (added.length > 0) {
+                    dslMap.set(step.id, added[added.length - 1]);
+                }
+            }
             return;
         }
         default: {
