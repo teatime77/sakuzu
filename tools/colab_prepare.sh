@@ -14,7 +14,9 @@
 #   ./tools/colab_prepare.sh --variants 0               # 幾何拡張なし（元JSONのみ）
 #   ./tools/colab_prepare.sh --no-exercises             # public/exercises を含めず39定理のみで生成
 #   ./tools/colab_prepare.sh --exercises-dir <dir>      # 演習問題ディレクトリを明示指定
-#   ./tools/colab_prepare.sh --skip-generate            # 既存データ＋最新スクリプトだけ再梱包
+#   ./tools/colab_prepare.sh --distilled-dir <dir>      # Phase 5B-3 蒸留データセット同梱先を指定（既定: dataset_distilled）
+#   ./tools/colab_prepare.sh --no-distilled             # dataset_distilled が存在しても同梱しない
+#   ./tools/colab_prepare.sh --skip-generate            # 既存データ＋最新スクリプト（＋蒸留データ）だけ再梱包
 #   ./tools/colab_prepare.sh --rclone-remote gdrive:sakuzu
 # ==============================================================================
 set -euo pipefail
@@ -27,7 +29,9 @@ URL="${SAKUZU_URL:-http://127.0.0.1:5173/plane/}"
 BUNDLE_PATH="${BUNDLE_PATH:-tmp/colab_bundle.tar}"
 VARIANTS="${AUG_VARIANTS:-5}"
 EXERCISES_DIR="${EXERCISES_DIR:-public/exercises}"
+DISTILLED_DIR="${DISTILLED_DIR:-dataset_distilled}"
 INCLUDE_EXERCISES=1
+INCLUDE_DISTILLED=1
 SKIP_GENERATE=0
 RCLONE_REMOTE=""
 
@@ -47,6 +51,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --no-exercises)
             INCLUDE_EXERCISES=0
+            shift
+            ;;
+        --distilled-dir)
+            DISTILLED_DIR="${2:?--distilled-dir requires a directory path}"
+            shift 2
+            ;;
+        --no-distilled)
+            INCLUDE_DISTILLED=0
             shift
             ;;
         --rclone-remote)
@@ -169,14 +181,25 @@ for req in tools/train_visual_student.py tools/train_theorem_detector.py theorem
     fi
 done
 
+TAR_ITEMS=(
+    tools/train_visual_student.py
+    tools/train_theorem_detector.py
+    theorem_templates
+    dataset_workspace
+)
+
+if [[ "$INCLUDE_DISTILLED" -eq 1 ]] && [[ -d "$DISTILLED_DIR" ]]; then
+    DIST_COUNT="$(find "$DISTILLED_DIR" -type f -name 'workspace_samples.json' | wc -l | tr -d ' ')"
+    if [[ "$DIST_COUNT" -gt 0 ]]; then
+        echo "[colab_prepare] Including Phase 5B-3 distilled dataset: $DISTILLED_DIR ($DIST_COUNT episodes)"
+        TAR_ITEMS+=("$DISTILLED_DIR")
+    fi
+fi
+
 echo "[colab_prepare] 4/4 Creating Colab bundle -> $BUNDLE_PATH"
 mkdir -p "$(dirname "$BUNDLE_PATH")"
 # PNG と .f16z は既に圧縮済みのため無圧縮 tar の方が作成・Colab展開ともに高速
-tar -cf "$BUNDLE_PATH" \
-    tools/train_visual_student.py \
-    tools/train_theorem_detector.py \
-    theorem_templates \
-    dataset_workspace
+tar -cf "$BUNDLE_PATH" "${TAR_ITEMS[@]}"
 
 SIZE_H="$(du -h "$BUNDLE_PATH" | cut -f1)"
 echo "[colab_prepare] Bundle ready: $BUNDLE_PATH ($SIZE_H)"

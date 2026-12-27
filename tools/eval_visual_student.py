@@ -603,6 +603,7 @@ def run_eval(args: argparse.Namespace) -> None:
         initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
         goal_eval = init_res["goalEvaluation"]
         trace: list[dict[str, Any]] = []
+        greedy_actions: list[dict[str, Any]] = []
         monitor_logs: list[str] = []
         stop_reason = "max_steps"
         # 同一画面ハッシュごとに試行済みNMSピーク順位を保持し、無変化ループ・2手振動を自動で脱出する
@@ -684,6 +685,11 @@ def run_eval(args: argparse.Namespace) -> None:
                             {"cands": auto_candidates, "opts": {"disableOnEmpty": False}},
                         )
                         if auto_sub_res.get("accepted"):
+                            greedy_actions.append({
+                                "kind": "submit_candidates",
+                                "candidates": strip_theorem_json(auto_candidates),
+                                "options": {"disableOnEmpty": False},
+                            })
                             auto_detect_bytes: bytes | None = None
                             if save_images or args.headed:
                                 target_path = (
@@ -805,6 +811,7 @@ def run_eval(args: argparse.Namespace) -> None:
                 "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
                 {"u": u, "v": v},
             )
+            greedy_actions.append({"kind": "click", "u": round(u, 5), "v": round(v, 5)})
             last_action_kind = str(click_res.get("actionKind", ""))
 
             # 定理適用モード要求が返ったら、定理検出AI（またはオラクル）で候補を取得して投入する
@@ -860,6 +867,10 @@ def run_eval(args: argparse.Namespace) -> None:
                     "async (cands) => await window.__sakuzuAutomation.submitTheoremCandidates(cands)",
                     candidates,
                 )
+                greedy_actions.append({
+                    "kind": "submit_candidates",
+                    "candidates": strip_theorem_json(candidates),
+                })
 
             goal_eval = click_res.get("goalEvaluation") or goal_eval
             goal_sat = goal_eval.get("satisfiedCount", 0) if isinstance(goal_eval, dict) else 0
@@ -948,6 +959,7 @@ def run_eval(args: argparse.Namespace) -> None:
         summary = {
             "theorem": drawing_path.stem,
             "relative_path": rel_posix,
+            "source_drawing_path": str(drawing_path),
             "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
             "detector_mode": detector_mode,
             "auto_theorem_detect": bool(args.auto_theorem_detect),
@@ -968,6 +980,7 @@ def run_eval(args: argparse.Namespace) -> None:
             "new_relations": final_state["relationCount"] - initial_state["relationCount"],
             "new_statements": final_state["statementCount"] - initial_state["statementCount"],
             "error": None,
+            "replay_actions": greedy_actions,
             "trace": trace,
         }
         (out_dir / "eval_result.json").write_text(
@@ -1499,6 +1512,7 @@ def run_eval(args: argparse.Namespace) -> None:
         summary = {
             "theorem": drawing_path.stem,
             "relative_path": rel_posix,
+            "source_drawing_path": str(drawing_path),
             "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
             "detector_mode": detector_mode,
             "auto_theorem_detect": bool(args.auto_theorem_detect),
@@ -2019,6 +2033,7 @@ def run_eval(args: argparse.Namespace) -> None:
         summary = {
             "theorem": drawing_path.stem,
             "relative_path": rel_posix,
+            "source_drawing_path": str(drawing_path),
             "arch": "PureClickGeometryNet+TheoremDetectorNet" if detector_model is not None else "PureClickGeometryNet",
             "detector_mode": detector_mode,
             "auto_theorem_detect": bool(args.auto_theorem_detect),

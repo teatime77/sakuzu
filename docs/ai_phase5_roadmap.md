@@ -167,7 +167,7 @@ Phase 5B で探索・価値予測・ロールアウト基盤が安定した段�
 | **5A-3** | **5A** | `PureClickGeometryNet` 視覚拡張強化・新 `best.pt` 再学習・39定理再評価 | `tools/train_visual_student.py`, `tools/colab_train.ipynb`, `tools/colab_prepare.sh`, `tools/colab_eval.sh` | 実装完了・Colab再学習＆評価待ち |
 | **5B-1** | **5B** | Top-$K$ NMS ピーク分岐探索（Beam Search / 状態巻き戻しAPI）実装 | `app/ai_session.ts`, `app/automation_bridge.ts`, `tools/eval_visual_student.py` | 実装完了・ビルド＆評価待ち |
 | **5B-2** | **5B** | Value Head 追加（Policy + Value 2ヘッド構造・互換ロード・Beam/MCTS 評価統合） | `tools/train_visual_student.py`, `tools/eval_visual_student.py`, `tools/colab_train.ipynb` | 実装完了・Colab再学習＆評価待ち |
-| **5B-3** | **5B** | 成功軌跡の自動剪定・蒸留・DAgger 的リカバリ学習（Expert Iteration） | 新規探索/蒸留スクリプト, `tools/train_visual_student.py` | 未着手 |
+| **5B-3** | **5B** | 成功軌跡の自動剪定・蒸留・DAgger 的リカバリ学習（Expert Iteration） | `tools/distill_trajectories.py`, `tools/train_visual_student.py`, `tools/eval_visual_student.py`, `tools/colab_prepare.sh`, `tools/colab_train.ipynb` | 実装完了・蒸留＆Expert Iteration 再学習待ち |
 | **5C-1 〜 5C-3** | **5C** | 並列ロールアウト基盤 ＋ KL 正則化付き GRPO / PPO 学習実装 | 新規 RL ロールアウト・学習スクリプト、`tools/colab_train.ipynb` | 未着手 |
 | **5D-1 / 5D-2** | **5D** | ランダム作図 ＋ `discoverInvariantProperties` 自動出題＆自己成長ループ | `plane/ts/property_discovery.ts`, `app/automation_bridge.ts`, 新規問題生成スクリプト | 未着手 |
 

@@ -47,10 +47,20 @@ from typing import Any
 import zlib
 
 
+def normalize_theorem_group(raw_group: str) -> str:
+    """拡張・蒸留サフィックスやソース接頭辞を除いた正規化元定理グループキーを返す。"""
+    rel = raw_group.replace("\\", "/").strip("/")
+    for prefix in ("clean/", "recovery/", "failed_value/", "drawings/"):
+        if rel.startswith(prefix):
+            rel = rel[len(prefix):]
+    rel = re.sub(r"__(?:aug\d+|distill[^/]*|recovery[^/]*|fail[^/]*)$", "", rel)
+    return rel
+
+
 def base_theorem_group(theorem_dir: Path, dataset_root: Path) -> str:
-    """拡張サフィックス（__aug01 等）を除いた元定理グループキーを返す。"""
+    """拡張・蒸留サフィックスを除いた元定理グループキーを返す。"""
     rel = theorem_dir.relative_to(dataset_root).as_posix()
-    return re.sub(r"__aug\d+$", "", rel)
+    return normalize_theorem_group(rel)
 
 
 def compute_hint_curriculum(progress: float) -> tuple[float, float, float]:
@@ -256,9 +266,18 @@ def collect_workspace_samples(
             continue
         frame_size = int(payload.get("frame_size", 512))
         grid_size = int(payload.get("grid_size", 128))
-        group_key = base_theorem_group(tdir, dataset_root)
+        raw_tg = payload.get("theorem_group")
+        group_key = (
+            normalize_theorem_group(str(raw_tg))
+            if isinstance(raw_tg, str) and raw_tg.strip()
+            else base_theorem_group(tdir, dataset_root)
+        )
         rel_parts = tdir.relative_to(dataset_root).parts
-        source_group = rel_parts[0] if rel_parts else dataset_root.name
+        distill_kind = payload.get("distill_kind")
+        if isinstance(distill_kind, str) and distill_kind:
+            source_group = f"distill_{distill_kind}"
+        else:
+            source_group = rel_parts[0] if rel_parts else dataset_root.name
 
         goal_check = payload.get("goal_check")
         if "episode_completed" in payload:
@@ -348,6 +367,42 @@ def split_by_group(
     train = [s for s in samples if s["group"] not in val_groups]
     val = [s for s in samples if s["group"] in val_groups]
     return train, val
+
+
+def collect_and_split_datasets(
+    base_dir: Path,
+    extra_dirs: list[Path],
+    val_ratio: float,
+    seed: int,
+    value_gamma: float,
+    extra_repeat: int = 1,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """
+    基本データセットと追加蒸留データセット（Phase 5B-3）を収集し、
+    基本データセットの val_groups とリークしないよう元定理グループ単位で train / val へ分割する。
+    """
+    base_samples, meta = collect_workspace_samples(base_dir, value_gamma=value_gamma)
+    train_samples, val_samples = split_by_group(base_samples, val_ratio, seed)
+    val_groups = {str(s["group"]) for s in val_samples}
+    repeat_n = max(1, int(extra_repeat))
+
+    for ed in extra_dirs:
+        if not ed.exists():
+            print(f"Warning: --extra-dataset-dir not found, skipping: {ed}")
+            continue
+        extra_rows, _ = collect_workspace_samples(ed, value_gamma=value_gamma)
+        for s in extra_rows:
+            is_policy = bool(s.get("train_policy", True))
+            if str(s["group"]) in val_groups:
+                # 検証グループの蒸留方策サンプルは train へ漏らさず、価値専用負例のみ val の価値評価へ加える
+                if not is_policy:
+                    val_samples.append(s)
+                continue
+            copies = repeat_n if is_policy else 1
+            for _ in range(copies):
+                train_samples.append(s)
+
+    return train_samples, val_samples, meta
 
 
 def build_model_class() -> Any:
@@ -559,7 +614,17 @@ def train(args: argparse.Namespace) -> None:
     if freeze_policy and value_loss_weight <= 0.0:
         value_loss_weight = 1.0
 
-    samples, meta = collect_workspace_samples(Path(args.dataset_dir), value_gamma=value_gamma)
+    extra_dirs = [Path(p) for p in (getattr(args, "extra_dataset_dir", None) or [])]
+    extra_repeat = max(1, int(getattr(args, "extra_dataset_repeat", 1)))
+    train_samples, val_samples, meta = collect_and_split_datasets(
+        base_dir=Path(args.dataset_dir),
+        extra_dirs=extra_dirs,
+        val_ratio=args.val_ratio,
+        seed=args.seed,
+        value_gamma=value_gamma,
+        extra_repeat=extra_repeat,
+    )
+    samples = train_samples + val_samples
     if not samples:
         raise SystemExit(
             f"学習可能な workspace_samples.json が見つかりません: {args.dataset_dir}\n"
@@ -570,7 +635,6 @@ def train(args: argparse.Namespace) -> None:
     if visual_aug_prob < 0.0 or visual_aug_prob > 1.0:
         raise SystemExit("--visual-aug-prob は 0.0〜1.0 の範囲で指定してください。")
 
-    train_samples, val_samples = split_by_group(samples, args.val_ratio, args.seed)
     # 検証ミニバッチ内でも別定理グループ同士の goal 不一致負例を構成できるよう決定論的にシャッフルする
     if val_samples:
         random.Random(args.seed + 1).shuffle(val_samples)
@@ -1101,6 +1165,18 @@ def main() -> None:
     """CLI引数を解析して PureClickGeometryNet の確認または学習を実行する。"""
     parser = argparse.ArgumentParser(description="Train PureClickGeometryNet with 3-axis hint curriculum")
     parser.add_argument("--dataset-dir", default="dataset_workspace", help="generate_dataset.py --ai-workspace の出力ディレクトリ")
+    parser.add_argument(
+        "--extra-dataset-dir",
+        action="append",
+        default=None,
+        help="Phase 5B-3 追加蒸留データセット（例: dataset_distilled、複数指定可）",
+    )
+    parser.add_argument(
+        "--extra-dataset-repeat",
+        type=int,
+        default=1,
+        help="追加蒸留データセットの方策サンプルを学習エポック内で繰り返す倍率（既定: 1）",
+    )
     parser.add_argument("--output-dir", default="checkpoints/pure_click", help="チェックポイント出力先")
     parser.add_argument("--img-size", type=int, default=512, help="入力画像サイズ（既定: 512、hm_size = img_size // 4）")
     parser.add_argument("--base-ch", type=int, default=32, help="ネットワーク基準チャネル数（既定: 32）")
@@ -1149,8 +1225,16 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.dry_run:
-        samples, meta = collect_workspace_samples(Path(args.dataset_dir), value_gamma=args.value_gamma)
-        train_s, val_s = split_by_group(samples, args.val_ratio, args.seed)
+        extra_dirs = [Path(p) for p in (args.extra_dataset_dir or [])]
+        train_s, val_s, meta = collect_and_split_datasets(
+            base_dir=Path(args.dataset_dir),
+            extra_dirs=extra_dirs,
+            val_ratio=args.val_ratio,
+            seed=args.seed,
+            value_gamma=args.value_gamma,
+            extra_repeat=max(1, int(args.extra_dataset_repeat)),
+        )
+        samples = train_s + val_s
         op_counts: dict[str, int] = {}
         mode_counts: dict[str, int] = {}
         val_targets: list[float] = []
