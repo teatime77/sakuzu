@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import base64
 from concurrent.futures import ProcessPoolExecutor, as_completed
+import contextlib
 from dataclasses import dataclass, field
 import hashlib
 import io
@@ -400,10 +401,12 @@ def score_beam_node(
     miss_count: int,
     value_pred: float | None = None,
     value_weight: float = 2.0,
+    matching_bonus: float = 0.0,
 ) -> float:
     """
     Phase 5B-1 / 5B-2 ビーム探索用のノード総合スコアを計算する。
     Value Head の予測値 value_pred ∈ [0, 1] がある場合は value_weight 倍で加算する。
+    theorem_matching 進行中の枝には matching_bonus を加えて途中脱落を防ぐ。
     """
     goal_ratio = (goal_satisfied / goal_total) if goal_total > 0 else 0.0
     avg_log_prob = cum_log_prob / max(1, step_count)
@@ -418,8 +421,32 @@ def score_beam_node(
         + shape_bonus
         + th_bonus
         + val_bonus
+        + float(matching_bonus)
         - 0.35 * miss_count
     )
+
+
+def compute_matching_progress_bonus(mode: str, trace: list[dict[str, Any]]) -> float:
+    """
+    theorem_matching モード進行中の対応付けステップに進行ボーナスを与える。
+    結合矛盾・仮定未成立で停滞している枝にはボーナスを与えない。
+    """
+    if mode != "theorem_matching" or not trace:
+        return 0.0
+    bonus = 0.22
+    for entry in reversed(trace):
+        ak = str(entry.get("action_kind") or "")
+        if ak in ("theorem_match_none", "theorem_hypothesis_failed"):
+            return -0.25
+        if ak == "theorem_pair_added":
+            bonus += 0.22
+        elif ak == "theorem_select_source":
+            bonus += 0.10
+        elif ak in ("auto_theorem_detect", "enter_theorem_detect", "theorem_icon"):
+            break
+        elif str(entry.get("mode") or "") != "theorem_matching":
+            break
+    return min(0.85, bonus)
 
 
 @dataclass
@@ -721,11 +748,17 @@ def run_eval(
         data = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
         return data.view(target_size, target_size, 3).permute(2, 0, 1).float() / 255.0
 
+    def infer_ctx() -> Any:
+        """CUDA 利用時は FP16 autocast を有効化して推論時の VRAM 消費を抑える。"""
+        if device.type == "cuda":
+            return torch.amp.autocast("cuda", dtype=torch.float16)
+        return contextlib.nullcontext()
+
     def evaluate_values_batch(
         pairs_bytes: list[tuple[bytes, bytes]],
-        batch_limit: int = 16,
+        batch_limit: int = 4,
     ) -> list[float]:
-        """複数の (curr_png, goal_png) ペアに対して Value Head 予測値 V ∈ [0, 1] をバッチ推論する。"""
+        """複数の (curr_png, goal_png) ペアに対して Value Head 予測値 V ∈ [0, 1] を省メモリバッチ推論する。"""
         if not pairs_bytes:
             return []
         vals: list[float] = []
@@ -739,9 +772,10 @@ def run_eval(
                 for cb, gb in chunk
             ]
             batch_t = torch.stack(tensors, dim=0).to(device)
-            with torch.no_grad():
-                v_logits = model.forward_value(batch_t)
+            with torch.inference_mode(), infer_ctx():
+                v_logits = model.forward_value(batch_t).float()
                 v_probs = torch.sigmoid(v_logits).cpu().tolist()
+            del batch_t, v_logits
             vals.extend(float(v) for v in v_probs)
         return vals
 
@@ -828,8 +862,8 @@ def run_eval(
                             dim=0,
                         ).unsqueeze(0).to(device)
                     )
-                    with torch.no_grad():
-                        det_out = detector_model(det_pair)
+                    with torch.inference_mode(), infer_ctx():
+                        det_out = {k: v.float() for k, v in detector_model(det_pair).items()}
                     auto_detections = [
                         d for d in decode_theorem_detections(
                             det_out,
@@ -839,6 +873,7 @@ def run_eval(
                         )
                         if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
                     ]
+                    del det_out
                     if auto_detections:
                         main_vp = cap["render"]["layout"]["mainViewport"]
                         frame_size = float(cap["render"]["layout"].get("frameSize", 512))
@@ -916,13 +951,14 @@ def run_eval(
                     exhausted_auto_detect_boards.add(board_key)
 
             step_value_pred: float | None = None
-            with torch.no_grad():
+            with torch.inference_mode(), infer_ctx():
                 if use_value_head:
                     logits, val_logit = model(img_pair, return_value=True)
-                    step_value_pred = float(torch.sigmoid(val_logit).item())
+                    step_value_pred = float(torch.sigmoid(val_logit.float()).item())
                 else:
                     logits = model(img_pair)  # (1, hm_size, hm_size)
-                hm_probs = torch.softmax(logits.flatten(1), dim=1).view(hm_size, hm_size)
+                hm_probs = torch.softmax(logits.float().flatten(1), dim=1).view(hm_size, hm_size)
+            del logits
 
             peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=16)
             pick_rank = tried_rank_by_state.get(curr_hash, 0)
@@ -1000,8 +1036,8 @@ def run_eval(
                             dim=0,
                         ).unsqueeze(0).to(device)
                     )
-                    with torch.no_grad():
-                        det_out = detector_model(det_pair)
+                    with torch.inference_mode(), infer_ctx():
+                        det_out = {k: v.float() for k, v in detector_model(det_pair).items()}
                     raw_detections = [
                         d for d in decode_theorem_detections(
                             det_out,
@@ -1011,6 +1047,7 @@ def run_eval(
                         )
                         if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
                     ]
+                    del det_out
                     if save_images or args.headed:
                         det_path = images_dir / f"detect_{step_i:04d}.png" if save_images else None
                         detect_bytes = render_or_save_detection_overlay(
@@ -1258,8 +1295,8 @@ def run_eval(
                 [png_to_tensor(node.curr_bytes, det_img_size), png_to_tensor(node.goal_bytes, det_img_size)],
                 dim=0,
             ).unsqueeze(0).to(device)
-            with torch.no_grad():
-                det_out = detector_model(det_pair)
+            with torch.inference_mode(), infer_ctx():
+                det_out = {k: v.float() for k, v in detector_model(det_pair).items()}
             raw_dets = [
                 d for d in decode_theorem_detections(
                     det_out,
@@ -1269,6 +1306,7 @@ def run_eval(
                 )
                 if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
             ]
+            del det_pair, det_out
             if not raw_dets:
                 return [], []
             layout = node.cap_meta.get("layout") or {}
@@ -1328,6 +1366,7 @@ def run_eval(
                 miss_count=misses,
                 value_pred=node_value_pred,
                 value_weight=float(args.value_weight),
+                matching_bonus=compute_matching_progress_bonus(str(cap["mode"]), new_trace),
             )
             return BeamNode(
                 actions=child_actions,
@@ -1356,18 +1395,25 @@ def run_eval(
 
         t0 = time.perf_counter()
         beam: list[BeamNode] = [root_node]
-        best_overall: BeamNode = root_node
+        best_overall: BeamNode | None = None
         proved_node: BeamNode | None = None
-        visited_best_score: dict[str, float] = {init_hash: root_node.score}
+        visited_best_score: dict[str, float] = {}
         expansions = 0
         stop_reason = "max_steps"
         monitor_logs: list[str] = []
+
+        init_sh_cnt = int(initial_state["shapeCount"])
+        init_rel_cnt = int(initial_state["relationCount"])
 
         def is_better_node(a: BeamNode, b: BeamNode) -> bool:
             a_sat = int((a.goal_evaluation or {}).get("satisfiedCount", 0))
             b_sat = int((b.goal_evaluation or {}).get("satisfiedCount", 0))
             if a_sat != b_sat:
                 return a_sat > b_sat
+            a_prog = (a.relation_count > init_rel_cnt) or (a.shape_count > init_sh_cnt) or (a.theorem_applied_count > 0)
+            b_prog = (b.relation_count > init_rel_cnt) or (b.shape_count > init_sh_cnt) or (b.theorem_applied_count > 0)
+            if a_prog != b_prog:
+                return a_prog
             return a.score > b.score
 
         for depth in range(args.max_steps):
@@ -1378,24 +1424,31 @@ def run_eval(
                 stop_reason = "max_expansions"
                 break
 
-            # ビーム内の全ノードを 1 バッチで GPU 推論する
-            batch_tensors = [
-                torch.cat(
-                    [png_to_tensor(n.curr_bytes, img_size), png_to_tensor(n.goal_bytes, img_size)],
-                    dim=0,
-                )
-                for n in beam
-            ]
-            batch_pair = torch.stack(batch_tensors, dim=0).to(device)
-            with torch.no_grad():
-                if use_value_head:
-                    batch_logits, batch_val_logits = model(batch_pair, return_value=True)
-                    batch_vals = torch.sigmoid(batch_val_logits).cpu().tolist()
-                    for n_i, v_i in zip(beam, batch_vals):
-                        value_cache[n_i.curr_hash] = float(v_i)
-                else:
-                    batch_logits = model(batch_pair)  # (B, hm_size, hm_size)
-                batch_probs = torch.softmax(batch_logits.flatten(1), dim=1).view(-1, hm_size, hm_size)
+            # ビーム内の全ノードを省メモリチャンク（最大4）で FP16 GPU 推論する
+            beam_probs_list: list[Any] = []
+            for b_start in range(0, len(beam), 4):
+                b_chunk = beam[b_start : b_start + 4]
+                batch_tensors = [
+                    torch.cat(
+                        [png_to_tensor(n.curr_bytes, img_size), png_to_tensor(n.goal_bytes, img_size)],
+                        dim=0,
+                    )
+                    for n in b_chunk
+                ]
+                batch_pair = torch.stack(batch_tensors, dim=0).to(device)
+                with torch.inference_mode(), infer_ctx():
+                    if use_value_head:
+                        batch_logits, batch_val_logits = model(batch_pair, return_value=True)
+                        batch_vals = torch.sigmoid(batch_val_logits.float()).cpu().tolist()
+                        for n_i, v_i in zip(b_chunk, batch_vals):
+                            value_cache[n_i.curr_hash] = float(v_i)
+                    else:
+                        batch_logits = model(batch_pair)  # (B, hm_size, hm_size)
+                    chunk_probs = torch.softmax(batch_logits.float().flatten(1), dim=1).view(-1, hm_size, hm_size)
+                for p_i in range(chunk_probs.shape[0]):
+                    beam_probs_list.append(chunk_probs[p_i])
+                del batch_pair, batch_logits, chunk_probs
+            batch_probs = beam_probs_list
 
             raw_next_candidates: list[BeamNode] = []
 
@@ -1534,14 +1587,20 @@ def run_eval(
                         "goal_satisfied": g_sat,
                         "goal_total": g_tot,
                     }
+                    click_ak = str(click_res.get("actionKind", "miss"))
+                    is_bad_step = (not click_res.get("ok")) or click_ak in (
+                        "miss",
+                        "theorem_match_none",
+                        "theorem_hypothesis_failed",
+                    )
                     child_node = build_child_from_replay(
                         parent=node,
                         child_actions=child_actions,
                         rep=rep,
                         trace_entry=tr_entry,
                         step_log_prob=math.log(max(peak_prob, 1e-6)),
-                        last_action_kind=str(click_res.get("actionKind", "miss")),
-                        miss_delta=0 if click_res.get("ok") else 1,
+                        last_action_kind=click_ak,
+                        miss_delta=1 if is_bad_step else 0,
                         th_applied_delta=1 if click_res.get("theoremApplied") else 0,
                         exhausted_boards=parent_exhausted,
                     )
@@ -1603,12 +1662,15 @@ def run_eval(
                         miss_count=cand_n.miss_count,
                         value_pred=v_pred,
                         value_weight=float(args.value_weight),
+                        matching_bonus=compute_matching_progress_bonus(cand_n.mode, cand_n.trace),
                     )
 
             next_candidates: list[BeamNode] = []
             for cand_n in raw_next_candidates:
-                if is_better_node(cand_n, best_overall):
+                if best_overall is None or is_better_node(cand_n, best_overall):
                     best_overall = cand_n
+                if cand_n.curr_hash == init_hash and cand_n.mode == "normal":
+                    continue
                 if (
                     cand_n.curr_hash in visited_best_score
                     and cand_n.score <= visited_best_score[cand_n.curr_hash] + 1e-6
@@ -1631,6 +1693,23 @@ def run_eval(
                 dedup_beam.append(cand_n)
                 if len(dedup_beam) >= args.beam_width:
                     break
+
+            # theorem_matching 進行中の健全な枝が通常モード枝に押し出されないよう最大1枠を保護する
+            if args.beam_width >= 2 and not any(n.mode == "theorem_matching" for n in dedup_beam):
+                best_tm = next(
+                    (
+                        n for n in next_candidates
+                        if n.mode == "theorem_matching"
+                        and n.curr_hash not in seen_hashes
+                        and n.last_action_kind not in ("theorem_match_none", "theorem_hypothesis_failed", "miss")
+                    ),
+                    None,
+                )
+                if best_tm is not None:
+                    if len(dedup_beam) >= args.beam_width:
+                        dedup_beam[-1] = best_tm
+                    else:
+                        dedup_beam.append(best_tm)
             beam = dedup_beam
 
             top_n = beam[0]
@@ -1653,7 +1732,7 @@ def run_eval(
                 if step_delay_ms > 0:
                     page.wait_for_timeout(step_delay_ms * 0.5)
 
-        chosen = proved_node if proved_node is not None else best_overall
+        chosen = proved_node if proved_node is not None else (best_overall if best_overall is not None else root_node)
         if save_images:
             (images_dir / "goal_0000.png").write_bytes(chosen.goal_bytes)
             (images_dir / "final_beam.png").write_bytes(chosen.curr_bytes)
@@ -1792,8 +1871,8 @@ def run_eval(
                 [png_to_tensor(node.curr_bytes, det_img_size), png_to_tensor(node.goal_bytes, det_img_size)],
                 dim=0,
             ).unsqueeze(0).to(device)
-            with torch.no_grad():
-                det_out = detector_model(det_pair)
+            with torch.inference_mode(), infer_ctx():
+                det_out = {k: v.float() for k, v in detector_model(det_pair).items()}
             raw_dets = [
                 d for d in decode_theorem_detections(
                     det_out,
@@ -1803,6 +1882,7 @@ def run_eval(
                 )
                 if is_allowed_theorem_candidate(str(d["theorem_file"]), target_rel_from_drawings)
             ]
+            del det_pair, det_out
             if not raw_dets:
                 return [], []
             layout = node.cap_meta.get("layout") or {}
@@ -1829,13 +1909,14 @@ def run_eval(
                 dim=0,
             ).unsqueeze(0).to(device)
             val_pred: float | None = None
-            with torch.no_grad():
+            with torch.inference_mode(), infer_ctx():
                 if use_value_head:
                     logits, v_logit = model(img_pair, return_value=True)
-                    val_pred = float(torch.sigmoid(v_logit).item())
+                    val_pred = float(torch.sigmoid(v_logit.float()).item())
                 else:
                     logits = model(img_pair)
-                hm_probs = torch.softmax(logits.flatten(1), dim=1).view(hm_size, hm_size)
+                hm_probs = torch.softmax(logits.float().flatten(1), dim=1).view(hm_size, hm_size)
+            del img_pair, logits
 
             peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=args.branch_k)
             pending: list[dict[str, Any]] = []
@@ -1933,7 +2014,7 @@ def run_eval(
         t0 = time.perf_counter()
         root_val = evaluate_mcts_node(root_node)
         backpropagate([root_node], root_val)
-        best_overall: MctsNode = root_node
+        best_overall: MctsNode | None = None
         proved_node: MctsNode | None = None
         expansions = 0
         stop_reason = "max_expansions"
@@ -2151,7 +2232,7 @@ def run_eval(
                 node.children.append(child)
                 child_val = evaluate_mcts_node(child)
                 backpropagate(path + [child], child_val)
-                if is_better_mcts(child, best_overall):
+                if best_overall is None or is_better_mcts(child, best_overall):
                     best_overall = child
                 refresh_terminal(child)
 
@@ -2175,7 +2256,7 @@ def run_eval(
                         page.wait_for_timeout(step_delay_ms * 0.35)
                 break
 
-        chosen = proved_node if proved_node is not None else best_overall
+        chosen = proved_node if proved_node is not None else (best_overall if best_overall is not None else root_node)
         if save_images:
             (images_dir / "goal_0000.png").write_bytes(chosen.goal_bytes)
             (images_dir / "final_mcts.png").write_bytes(chosen.curr_bytes)
@@ -2342,16 +2423,17 @@ def run_eval(
                 goal_t = png_to_tensor(goal_bytes, img_size)
                 img_pair = torch.cat([curr_t, goal_t], dim=0).unsqueeze(0).to(device)
 
-                with torch.no_grad():
+                with torch.inference_mode(), infer_ctx():
                     if use_value_head:
                         logits, val_logit = model(img_pair, return_value=True)
-                        val_pred = float(torch.sigmoid(val_logit).item())
+                        val_pred = float(torch.sigmoid(val_logit.float()).item())
                     else:
                         logits = model(img_pair)
                         val_pred = None
-                    flat_logits = logits.flatten(1)[0]
+                    flat_logits = logits.float().flatten(1)[0]
                     log_probs = torch.log_softmax(flat_logits, dim=0)
                     hm_probs = torch.exp(log_probs).view(hm_size, hm_size)
+                del img_pair, logits
 
                 peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=max(12, top_k))
                 if not peaks:
@@ -2607,10 +2689,11 @@ def run_eval(
                 else ""
             )
             if is_batch:
+                err_suffix = f" | err={str(res.get('error', ''))[:140]}" if res.get("error") else ""
                 print(
                     f"{w_prefix}[{local_idx + 1:02d}/{total_n:02d}] [{mark}] {res['theorem']} | "
                     f"steps={res['steps']:2d}{exp_suffix}{rollout_suffix} stop={res['stop_reason']} "
-                    f"+{res['new_shapes']}s +{res['new_relations']}r ({res['elapsed_sec']:.1f}s)",
+                    f"+{res['new_shapes']}s +{res['new_relations']}r ({res['elapsed_sec']:.1f}s){err_suffix}",
                     flush=True,
                 )
             else:
@@ -2638,6 +2721,8 @@ def run_eval(
             }
             batch_rows.append(row_entry)
             worker_indexed_rows.append((orig_idx, row_entry))
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
             if resolved_search_mode == "rollout" and res.get("rollout_group_file"):
                 worker_indexed_rollouts.append((orig_idx, {
                     "theorem": res["theorem"],

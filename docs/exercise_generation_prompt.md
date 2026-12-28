@@ -146,7 +146,7 @@
 - **`01_直線と角/四角形の内角の和は360度.json` の仕様**：
   仮定は凸四角形の4辺と4つの内角のみ（対角線は不要）。適用すると4つの内角の和 $= 360^\circ$（`angle_sum_2pi`）の疑似数式が直接転記されるため、大小2つの四角形に適用して `equal_angle(reason: "pseudo_equation")` で残りの角の等角を導く構成がそのまま成立する。
 - **`06_円の性質/接弦定理.json` の仕様**：
-  円と接点・中心を結ぶ半径・接線（`assume_perpendicular` または `perpendicular_line`）・内接三角形の3辺・接弦角と円周角を準備すれば、接線が左右どちら向き（鏡像配置）であっても適用可能。
+  円と接点・中心を結ぶ半径・接線（`assume_perpendicular` または `perpendicular_line`）・内接三角形の3辺・接弦角と円周角を準備すれば、接線が左右どちら向き（鏡像配置）であっても適用可能。**ただし接点を通る2本の弦は、直径（中心と接点を結ぶ半径の直線）を挟んで反対側に配置すること**（中心が内接三角形の内部に入る配置）。2本の弦が直径の同じ側にあると、接点周りの4直線の巡回順（`checkCyclicLineOrder`）が定理元図と一致せず候補から除外される。
 - **`06_円の性質/円に内接する四角形の性質.json` の仕様**：
   この定理は「対角和 = 180° の `pseudo_equation`」ではなく、**「内角＋外角 = 180°」と「内対角 ＝ 外角」を直接結論として導く**。適用時は外角・内角・内対角を `anchors` に指定し、既に成立した内対角＝外角を末尾の `pseudo_equation` / `equal_angle` で二重証明しないこと。
 - **`02_三角形・四角形/直角三角形の合同条件.json` の仕様**：
@@ -248,7 +248,7 @@ Codex にワークスペース上で直接 JSON 作成 → `compile_exercise_dsl
      - `06_円の性質/円に内接する四角形の性質.json`
 3. 作成後、以下のコマンドでコンパイルと自動目標達成検証を実行する：
    `node tools/compile_exercise_dsl.mjs tmp/exercises_dsl/batch04.json --output-dir public/exercises --jobs 6`
-4. `[FAIL]` になった問題があれば原因を調べ、`tmp/exercises_dsl/batch04.json` を修正して再実行し、**15問すべて `[PASS]` かつ `public/exercises/` へ出力された状態**にする（単問デバッグ時は `--jobs 1 --verbose --dry-run` が有用）。
+4. `[FAIL]` になった問題があれば、下の「`[FAIL]` エラーの原因追求・デバッグ手順」に従って原因を特定し、`tmp/exercises_dsl/batch04.json` を修正して再実行し、**15問すべて `[PASS]` かつ `public/exercises/` へ出力された状態**にする。
 
 ## 制約（厳守）
 - `plane/ts/`・`public/drawings/`・`tools/` の既存コードや定理ファイルは変更しないこと（問題DSLの修正のみで完結させること）。
@@ -256,6 +256,49 @@ Codex にワークスペース上で直接 JSON 作成 → `compile_exercise_dsl
 - ビルド（`npm run build`）や重い全体テストは実行しないこと。
 - 最後に、作成した15問の ID・タイトル・使用定理一覧と、コンパイル結果（`Summary: 15/15 passed`）を簡潔に報告すること。
 ````
+
+---
+
+## `[FAIL]` エラーの原因追求・デバッグ手順
+
+`compile_exercise_dsl.mjs` で `[FAIL]` が出たときは、当てずっぽうに座標やステップを書き換えず、以下の手順で原因を機械的に切り分けること。
+
+### 1. まず失敗した 1 問だけ抜き出して `--verbose` 実行する
+バッチ全体を再実行せず、失敗した 1 問だけを `/tmp/debug_ex.json`（長さ 1 の JSON 配列）に書き出して単問デバッグする：
+
+```bash
+node tools/compile_exercise_dsl.mjs /tmp/debug_ex.json --jobs 1 --verbose --dry-run
+```
+
+`--verbose` を付けると、各 `apply_theorem` が実際に採用した `pointMap`・`lineMap`・`anglePairs`・`lengthPairs` が出力される。
+
+### 2. 「後ろのステップで失敗」でも、まず直前の `apply_theorem` の実マッチを疑う
+`proof[k] [equal_angle / equal_length / equal_area]: relation not established with reason "equivalence_class"` や `"pseudo_equation"` が出た場合、**エラー箇所ではなく直前の `apply_theorem` が別の三角形・別の角に誤マッチして通過しているケース**が多い。
+- `--verbose` の `pointMap` / `anglePairs` / `lengthPairs` を見て、狙った点・角・長さ ID が本当に結び付いているか確認する。
+- 図中に別の成立可能な部分図形が存在すると、本命が弾かれて別解側で `appliedCount > 0` になり、`apply_theorem` 自体はエラーを出さずに通過してしまう。
+
+### 3. 本命の対応が候補から弾かれるときの主な原因
+狙った対応が選ばれない／`no graph match found` になる場合は、次の 2 点を優先確認する。
+
+- **1 点周りの直線巡回順（`checkCyclicLineOrder`）と共線順（`checkCollinearOrder`）**：
+  `plane/ts/theorem_matching.ts` は、1 点を通る 3 本以上の直線の角度巡回順（mod π、正順または鏡像反転）および 1 直線上の 3 点以上の並び順が、定理元図（`public/drawings/<定理>.json`）と一致することを要求する。
+  - 例：`接弦定理.json` では接点周りが `接線 — 弦1 — 半径 — 弦2`（接線と半径が交互＝2本の弦が直径の両側）であり、2本の弦が直径の同じ側にあると本命の三角形は `matchTheoremShapes` の段階で完全に除外される。
+  - 迷ったときは該当する `public/drawings/<定理>.json` を確認し、点配置の相対関係（中心が三角形の内部にあるか、点の内分・外分の順序など）を揃える。
+- **仮定検証（`verifyTheoremHypotheses`）の不成立**：
+  `graph matched (... embeddings), but none satisfied theorem hypotheses (...)` が出たら、括弧内の失敗理由をそのまま読む。
+  - 座標上は等長・垂直・平行・共円でも、`assume_equal` / `assume_perpendicular` / `assume_parallel` や `point_on`（円周上拘束）、あるいは定理が参照する `length` / `angle` 記号が未作成だと不成立になる。
+
+### 4. その他の頻出エラーとチェックポイント
+- **`appliedCount === 0`**：
+  結論側の角・長さ記号が未作成、または結論がすでに仮定・前ステップで成立済み。
+- **`Verification failed: conclusion goals were ALREADY satisfied at theoremStartIndex`**：
+  `assumptions` の段階だけで自動推論により結論が成立してしまっている（仮定の入れすぎ、同心円・共通半径による自動等長など）。
+- **`Verification failed: after full replay only X/Y goals satisfied`**：
+  `conclusions` に指定した図形ペアの関係が `proof` の最後まで明示的に登録されていない（最後の `equal_angle(equivalence_class)` などの抜け、または `conclusions` の ID 指定ミス）。
+- **`congruent_triangles` / `similar_triangles` が受理されない**：
+  共通辺・共通角も含め、合同/相似条件に使うすべての辺・角の `length` / `angle` 記号が事前に作図されているか、`tri1` と `tri2` の頂点対応順が一致しているかを確認する。
+- **座標の幾何整合性（`assume_equal` 等による図形破綻）**：
+  数値座標が仮定（等長・垂直・等角）と大きくズレていると、制約ソルバで図形が歪んだり交点が反転して巡回順が崩れる。計算で厳密な座標（小数第 4 位以上）を置いてから検証する。
 
 ---
 

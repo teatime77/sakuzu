@@ -224,28 +224,48 @@ def render_uniform_hints_pil(
     return Image.alpha_composite(base_rgb.convert("RGBA"), yellow_layer).convert("RGB")
 
 
-def apply_visual_perturbation_pil(img_rgb: Any, rng: random.Random) -> Any:
+def apply_visual_perturbation_pil(
+    img_rgb: Any,
+    rng: random.Random,
+    *,
+    preserve_top_px: int = 0,
+    allow_stroke_filter: bool = True,
+) -> Any:
     """
     座標位置や色相（青=仮定 / 赤=主張 / 等角等長色分け）を一切変えずに、
     線幅（軽微な膨張/軟化）とコントラスト・明度のみをランダム摂動する（5A-3 視覚拡張）。
+    preserve_top_px > 0 のときは上部ツールバー領域（小さなアイコン群）をぼかし・膨張から保護する。
     """
     from PIL import Image, ImageEnhance, ImageFilter
 
     out = img_rgb
-    # 1. 軽微な線幅・アンチエイリアス変動（白背景上の暗い線画を太らせたりわずかに軟化）
-    stroke_roll = rng.random()
-    if stroke_roll < 0.30:
-        thick = out.filter(ImageFilter.MinFilter(3))
-        out = Image.blend(out, thick, rng.uniform(0.15, 0.45))
-    elif stroke_roll < 0.45:
-        soft = out.filter(ImageFilter.GaussianBlur(radius=rng.uniform(0.35, 0.65)))
-        out = Image.blend(out, soft, rng.uniform(0.25, 0.55))
+    w, h = out.size
+    top_h = max(0, min(h, int(preserve_top_px)))
+
+    # 1. 軽微な線幅・アンチエイリアス変動（作図領域のみ。ツールバー・理由アイコン選択画面は保護）
+    if allow_stroke_filter and top_h < h:
+        stroke_roll = rng.random()
+        if stroke_roll < 0.25:
+            filtered = out.filter(ImageFilter.MinFilter(3))
+            blended = Image.blend(out, filtered, rng.uniform(0.12, 0.35))
+        elif stroke_roll < 0.40:
+            filtered = out.filter(ImageFilter.GaussianBlur(radius=rng.uniform(0.30, 0.55)))
+            blended = Image.blend(out, filtered, rng.uniform(0.20, 0.45))
+        else:
+            blended = None
+        if blended is not None:
+            if top_h > 0:
+                canvas_crop = blended.crop((0, top_h, w, h))
+                out = out.copy()
+                out.paste(canvas_crop, (0, top_h))
+            else:
+                out = blended
 
     # 2. 軽微なコントラスト・明度変動（色相は不変）
     if rng.random() < 0.70:
-        out = ImageEnhance.Contrast(out).enhance(rng.uniform(0.85, 1.15))
+        out = ImageEnhance.Contrast(out).enhance(rng.uniform(0.88, 1.12))
     if rng.random() < 0.60:
-        out = ImageEnhance.Brightness(out).enhance(rng.uniform(0.94, 1.06))
+        out = ImageEnhance.Brightness(out).enhance(rng.uniform(0.95, 1.05))
     return out
 
 
@@ -695,14 +715,31 @@ def train(args: argparse.Namespace) -> None:
                     hint_applied = True
 
             do_visual_aug = self.apply_visual_aug and visual_aug_prob > 0.0 and (random.random() < visual_aug_prob)
+            toolbar_px = int(round(img_size * (68.0 / 512.0)))
+            is_enum_screen = (str(r.get("mode", "")) == "enum_select") or (str(r.get("op_kind", "")) == "enum")
             if do_visual_aug:
-                curr_img = apply_visual_perturbation_pil(curr_img, random)
-                goal_img = apply_visual_perturbation_pil(goal_img, random)
+                curr_img = apply_visual_perturbation_pil(
+                    curr_img,
+                    random,
+                    preserve_top_px=toolbar_px,
+                    allow_stroke_filter=not is_enum_screen,
+                )
+                goal_img = apply_visual_perturbation_pil(
+                    goal_img,
+                    random,
+                    preserve_top_px=toolbar_px,
+                    allow_stroke_filter=True,
+                )
 
             img_pair = torch.cat([self._pil_to_tensor(curr_img), self._pil_to_tensor(goal_img)], dim=0)
-            if do_visual_aug and random.random() < 0.60:
-                noise_std = random.uniform(0.005, 0.020)
-                img_pair = (img_pair + torch.randn_like(img_pair) * noise_std).clamp(0.0, 1.0)
+            if do_visual_aug and random.random() < 0.50:
+                noise_std = random.uniform(0.004, 0.015)
+                noise = torch.randn_like(img_pair) * noise_std
+                if toolbar_px > 0:
+                    noise[:, :toolbar_px, :] = 0.0
+                if is_enum_screen:
+                    noise[:3, :, :] = 0.0
+                img_pair = (img_pair + noise).clamp(0.0, 1.0)
 
             train_policy = bool(r.get("train_policy", True))
             if train_policy and r.get("target_map"):

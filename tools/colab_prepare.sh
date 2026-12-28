@@ -10,8 +10,11 @@
 #   5. （任意）rclone 指定時は Google Drive へそのままアップロード
 #
 # 使い方:
-#   ./tools/colab_prepare.sh                            # 既定: 39定理＋public/exercises 各5パターン拡張（計6倍）
-#   ./tools/colab_prepare.sh --variants 0               # 幾何拡張なし（元JSONのみ）
+#   ./tools/colab_prepare.sh --colab-generate           # 【推奨・超軽量】dist/＋JSON＋スクリプトのみ梱包（約15MB、データ生成はColab側で実行）
+#   ./tools/colab_prepare.sh --colab-generate --skip-build  # 既存 dist/ を使って軽量バンドルを再梱包
+#   ./tools/colab_prepare.sh                            # ローカル生成: 39定理＋public/exercises 各5パターン拡張（計6倍）
+#   ./tools/colab_prepare.sh --variants 2 --workers 4   # ローカル生成: 幾何拡張2パターン（計3倍）・4並列
+#   ./tools/colab_prepare.sh --variants 0               # ローカル生成: 幾何拡張なし（元JSONのみ）
 #   ./tools/colab_prepare.sh --no-exercises             # public/exercises を含めず39定理のみで生成
 #   ./tools/colab_prepare.sh --exercises-dir <dir>      # 演習問題ディレクトリを明示指定
 #   ./tools/colab_prepare.sh --distilled-dir <dir>      # Phase 5B-3 蒸留データセット同梱先を指定（既定: dataset_distilled）
@@ -44,10 +47,20 @@ INCLUDE_EXERCISES=1
 INCLUDE_DISTILLED=1
 INCLUDE_ROLLOUTS=1
 SKIP_GENERATE=0
+COLAB_GENERATE=0
+SKIP_BUILD=0
 RCLONE_REMOTE=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --colab-generate)
+            COLAB_GENERATE=1
+            shift
+            ;;
+        --skip-build)
+            SKIP_BUILD=1
+            shift
+            ;;
         --skip-generate)
             SKIP_GENERATE=1
             shift
@@ -93,7 +106,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,23p' "$0"
+            sed -n '2,26p' "$0"
             exit 0
             ;;
         *)
@@ -103,13 +116,15 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ ! -f "$VENV_DIR/bin/activate" ]]; then
-    echo "ERROR: Python virtualenv not found at: $VENV_DIR" >&2
-    echo "Set VENV_DIR=/path/to/venv and retry." >&2
-    exit 1
+if [[ "$COLAB_GENERATE" -eq 0 ]]; then
+    if [[ ! -f "$VENV_DIR/bin/activate" ]]; then
+        echo "ERROR: Python virtualenv not found at: $VENV_DIR" >&2
+        echo "Set VENV_DIR=/path/to/venv and retry." >&2
+        exit 1
+    fi
+    # shellcheck disable=SC1090
+    source "$VENV_DIR/bin/activate"
 fi
-# shellcheck disable=SC1090
-source "$VENV_DIR/bin/activate"
 
 VITE_PID=""
 cleanup() {
@@ -142,75 +157,116 @@ ensure_vite() {
     exit 1
 }
 
-if [[ "$SKIP_GENERATE" -eq 0 ]]; then
-    ensure_vite
+if [[ "$COLAB_GENERATE" -eq 1 ]]; then
+    if [[ "$SKIP_BUILD" -eq 0 ]]; then
+        echo "[colab_prepare] 1/2 Building static frontend (npx vite build) -> dist/"
+        npx vite build
+    else
+        echo "[colab_prepare] 1/2 Skipping vite build (--skip-build)."
+    fi
 
-    USE_EXERCISES=0
+    for req in \
+        dist/plane/index.html \
+        public/drawings \
+        tools/serve_dist.py \
+        tools/augment_drawings.py \
+        tools/generate_dataset.py \
+        tools/train_visual_student.py \
+        tools/train_theorem_detector.py; do
+        if [[ ! -e "$req" ]]; then
+            echo "ERROR: Required path missing: $req" >&2
+            exit 1
+        fi
+    done
+
+    TAR_ITEMS=(
+        dist
+        public/drawings
+        tools/serve_dist.py
+        tools/augment_drawings.py
+        tools/generate_dataset.py
+        tools/train_visual_student.py
+        tools/train_theorem_detector.py
+    )
+
     if [[ "$INCLUDE_EXERCISES" -eq 1 ]] && [[ -d "$EXERCISES_DIR" ]]; then
         EX_COUNT="$(find "$EXERCISES_DIR" -type f -name '*.json' | wc -l | tr -d ' ')"
         if [[ "$EX_COUNT" -gt 0 ]]; then
-            USE_EXERCISES=1
-            echo "[colab_prepare] Exercises enabled: $EXERCISES_DIR ($EX_COUNT JSON files)"
-        else
-            echo "[colab_prepare] No exercise JSON files found in $EXERCISES_DIR (using public/drawings only)."
-        fi
-    elif [[ "$INCLUDE_EXERCISES" -eq 0 ]]; then
-        echo "[colab_prepare] Exercises disabled (--no-exercises)."
-    else
-        echo "[colab_prepare] Exercises directory not found: $EXERCISES_DIR (using public/drawings only)."
-    fi
-
-    echo "[colab_prepare] 1/4 Exporting theorem templates (39 fixed classes from public/drawings) -> theorem_templates/"
-    python tools/train_theorem_detector.py --export-templates \
-        --url "$URL" \
-        --drawings-dir public/drawings \
-        --template-dir theorem_templates
-
-    DATASET_INPUT_ARGS=(--input public/drawings)
-    if [[ "$VARIANTS" -gt 0 ]]; then
-        AUG_INPUT_ARGS=(--input public/drawings)
-        if [[ "$USE_EXERCISES" -eq 1 ]]; then
-            AUG_INPUT_ARGS+=(--input "$EXERCISES_DIR")
-        fi
-        echo "[colab_prepare] 2/4 Augmenting drawings (variants=$VARIANTS) -> drawings_augmented/"
-        rm -rf drawings_augmented
-        python tools/augment_drawings.py \
-            "${AUG_INPUT_ARGS[@]}" \
-            --output drawings_augmented \
-            --variants "$VARIANTS"
-        DATASET_INPUT_ARGS=(--input drawings_augmented)
-    else
-        echo "[colab_prepare] 2/4 Skipping geometric augmentation (--variants 0)."
-        if [[ "$USE_EXERCISES" -eq 1 ]]; then
-            DATASET_INPUT_ARGS+=(--input "$EXERCISES_DIR")
+            echo "[colab_prepare] Including exercises for Colab generation: $EXERCISES_DIR ($EX_COUNT JSON files)"
+            TAR_ITEMS+=("$EXERCISES_DIR")
         fi
     fi
-
-    echo "[colab_prepare] 3/4 Generating AI workspace dataset (+ real OBB + pairing order aug, workers=$WORKERS) -> dataset_workspace/"
-    rm -rf dataset_workspace
-    python tools/generate_dataset.py --ai-workspace \
-        --url "$URL" \
-        --drawings-root public/drawings \
-        --workers "$WORKERS" \
-        "${DATASET_INPUT_ARGS[@]}" \
-        --output dataset_workspace
 else
-    echo "[colab_prepare] Skipping data generation (--skip-generate)."
-fi
+    if [[ "$SKIP_GENERATE" -eq 0 ]]; then
+        ensure_vite
 
-for req in tools/train_visual_student.py tools/train_theorem_detector.py theorem_templates/catalog.json dataset_workspace; do
-    if [[ ! -e "$req" ]]; then
-        echo "ERROR: Required path missing: $req" >&2
-        exit 1
+        USE_EXERCISES=0
+        if [[ "$INCLUDE_EXERCISES" -eq 1 ]] && [[ -d "$EXERCISES_DIR" ]]; then
+            EX_COUNT="$(find "$EXERCISES_DIR" -type f -name '*.json' | wc -l | tr -d ' ')"
+            if [[ "$EX_COUNT" -gt 0 ]]; then
+                USE_EXERCISES=1
+                echo "[colab_prepare] Exercises enabled: $EXERCISES_DIR ($EX_COUNT JSON files)"
+            else
+                echo "[colab_prepare] No exercise JSON files found in $EXERCISES_DIR (using public/drawings only)."
+            fi
+        elif [[ "$INCLUDE_EXERCISES" -eq 0 ]]; then
+            echo "[colab_prepare] Exercises disabled (--no-exercises)."
+        else
+            echo "[colab_prepare] Exercises directory not found: $EXERCISES_DIR (using public/drawings only)."
+        fi
+
+        echo "[colab_prepare] 1/4 Exporting theorem templates (39 fixed classes from public/drawings) -> theorem_templates/"
+        python tools/train_theorem_detector.py --export-templates \
+            --url "$URL" \
+            --drawings-dir public/drawings \
+            --template-dir theorem_templates
+
+        DATASET_INPUT_ARGS=(--input public/drawings)
+        if [[ "$VARIANTS" -gt 0 ]]; then
+            AUG_INPUT_ARGS=(--input public/drawings)
+            if [[ "$USE_EXERCISES" -eq 1 ]]; then
+                AUG_INPUT_ARGS+=(--input "$EXERCISES_DIR")
+            fi
+            echo "[colab_prepare] 2/4 Augmenting drawings (variants=$VARIANTS) -> drawings_augmented/"
+            rm -rf drawings_augmented
+            python tools/augment_drawings.py \
+                "${AUG_INPUT_ARGS[@]}" \
+                --output drawings_augmented \
+                --variants "$VARIANTS"
+            DATASET_INPUT_ARGS=(--input drawings_augmented)
+        else
+            echo "[colab_prepare] 2/4 Skipping geometric augmentation (--variants 0)."
+            if [[ "$USE_EXERCISES" -eq 1 ]]; then
+                DATASET_INPUT_ARGS+=(--input "$EXERCISES_DIR")
+            fi
+        fi
+
+        echo "[colab_prepare] 3/4 Generating AI workspace dataset (+ real OBB + pairing order aug, workers=$WORKERS) -> dataset_workspace/"
+        rm -rf dataset_workspace
+        python tools/generate_dataset.py --ai-workspace \
+            --url "$URL" \
+            --drawings-root public/drawings \
+            --workers "$WORKERS" \
+            "${DATASET_INPUT_ARGS[@]}" \
+            --output dataset_workspace
+    else
+        echo "[colab_prepare] Skipping data generation (--skip-generate)."
     fi
-done
 
-TAR_ITEMS=(
-    tools/train_visual_student.py
-    tools/train_theorem_detector.py
-    theorem_templates
-    dataset_workspace
-)
+    for req in tools/train_visual_student.py tools/train_theorem_detector.py theorem_templates/catalog.json dataset_workspace; do
+        if [[ ! -e "$req" ]]; then
+            echo "ERROR: Required path missing: $req" >&2
+            exit 1
+        fi
+    done
+
+    TAR_ITEMS=(
+        tools/train_visual_student.py
+        tools/train_theorem_detector.py
+        theorem_templates
+        dataset_workspace
+    )
+fi
 
 if [[ -f "tools/train_grpo.py" ]]; then
     TAR_ITEMS+=(tools/train_grpo.py)
