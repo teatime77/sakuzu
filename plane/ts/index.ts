@@ -14,7 +14,7 @@ export { CaseNode, CaseTree } from "./case_tree";
 export { PseudoEquation } from "./deduction/pseudo_equation";
 export { Angle, LengthSymbol } from "./dimension_symbol";
 export { Env, Sys } from "./env";
-export { ShapeMode } from "./enums";
+export { PseudoEquationKind, ShapeMode } from "./enums";
 export { MathEntity, Widget } from "./json";
 export { ClickShape, EnumSelection, getOperationsText, loadOperationsJSON, PropertySetting, TheoremApply, ToolFinish, ToolSelection } from "./operation";
 export { Plane } from "./plane_ui";

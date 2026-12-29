@@ -552,11 +552,18 @@ def distill_all(args: argparse.Namespace) -> None:
     if missing_sources:
         print(f"Warning: {len(missing_sources)} entries could not resolve source JSON (first 5): {missing_sources[:5]}")
 
+    mcts_trace_entries = sum(1 for _p, _t, pl in entries if isinstance(pl.get("mcts_policy_trace"), list) and pl["mcts_policy_trace"])
+    th_event_entries = sum(1 for _p, _t, pl in entries if isinstance(pl.get("theorem_search_events"), list) and pl["theorem_search_events"])
+    th_event_total = sum(len(pl.get("theorem_search_events") or []) for _p, _t, pl in entries)
+
     if args.dry_run:
         print(
             f"[dry-run] output={args.output}, grid_size={args.grid_size}, sigma_px={args.sigma_px}, "
             f"value_gamma={args.value_gamma}, semantic_prune={not args.no_semantic_prune}, "
-            f"include_recovery={not args.no_recovery}, include_failed_value={not args.no_failed_value}"
+            f"include_recovery={not args.no_recovery}, include_failed_value={not args.no_failed_value}, "
+            f"use_mcts_policy={bool(args.use_mcts_policy)} (entries_with_mcts_trace={mcts_trace_entries}), "
+            f"export_theorem_feedback={args.export_theorem_feedback} "
+            f"(entries_with_events={th_event_entries}, total_events={th_event_total})"
         )
         return
 
@@ -567,9 +574,18 @@ def distill_all(args: argparse.Namespace) -> None:
         shutil.rmtree(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
 
+    feedback_root = Path(args.export_theorem_feedback) if args.export_theorem_feedback else None
+    if feedback_root is not None:
+        if args.overwrite and feedback_root.exists():
+            shutil.rmtree(feedback_root)
+        feedback_root.mkdir(parents=True, exist_ok=True)
+
     theorem_json_cache: dict[str, Any] = {}
     seen_clean_sigs: set[tuple[str, str]] = set()
     seen_failed_sigs: set[tuple[str, str]] = set()
+    seen_mcts_sigs: set[tuple[str, str]] = set()
+    seen_th_pos_keys: set[tuple[str, str, str]] = set()
+    seen_th_hn_keys: set[tuple[str, str]] = set()
 
     stats: dict[str, Any] = {
         "eval_dirs": [str(p) for p in eval_dirs],
@@ -580,10 +596,15 @@ def distill_all(args: argparse.Namespace) -> None:
         "clean_samples": 0,
         "clean_raw_actions_total": 0,
         "clean_pruned_actions_total": 0,
+        "mcts_policy_episodes": 0,
+        "mcts_policy_samples": 0,
+        "mcts_policy_multimodal_samples": 0,
         "recovery_episodes": 0,
         "recovery_samples": 0,
         "failed_value_episodes": 0,
         "failed_value_samples": 0,
+        "theorem_feedback_positives": 0,
+        "theorem_feedback_hard_negatives": 0,
         "skipped_no_replay": 0,
         "skipped_no_source": 0,
         "skipped_duplicate": 0,
@@ -826,10 +847,13 @@ def distill_all(args: argparse.Namespace) -> None:
         distill_kind: str,
         record_click_predicate: Any,
         extra_meta: dict[str, Any],
+        skip_prefix_actions: int = 0,
     ) -> int:
         """
         行動列を sakuzu 上でステップ実行しながら、条件を満たすクリックステップの
         curr/goal PNG・128x128距離場ターゲットマップ・価値割引ラベルを workspace_samples.json へ書き出す。
+        skip_prefix_actions > 0 のときは先頭 prefix を 1 回の replayAiSessionActions で高速スキップし、
+        AI 探索区間（skip_prefix_actions 以降）のみを記録する。
         """
         images_dir = out_dir / "images"
         maps_dir = out_dir / "target_maps"
@@ -842,11 +866,21 @@ def distill_all(args: argparse.Namespace) -> None:
             drawing_data,
         )
         goal_eval = init_res.get("goalEvaluation")
+        start_idx = max(0, min(len(actions), int(skip_prefix_actions)))
+        if start_idx > 0:
+            prefix_ipc = prepare_actions_for_ipc(actions[:start_idx], prepare_cands)
+            rep_pref = page.evaluate(
+                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                prefix_ipc,
+            )
+            goal_eval = rep_pref.get("goalEvaluation") or goal_eval
+
         goal_cache: dict[str, str] = {}
         samples: list[dict[str, Any]] = []
         sample_idx = 0
 
-        for act_i, act in enumerate(actions):
+        for act_i in range(start_idx, len(actions)):
+            act = actions[act_i]
             kind = str(act.get("kind", ""))
             if kind == "click":
                 u = float(act["u"])
@@ -966,6 +1000,390 @@ def distill_all(args: argparse.Namespace) -> None:
         )
         return len(samples)
 
+    def write_mcts_policy_episode(
+        page: Any,
+        drawing_data: dict[str, Any],
+        raw_actions: list[dict[str, Any]],
+        mcts_policy_trace: list[dict[str, Any]],
+        prepare_cands: Any,
+        out_dir: Path,
+        theorem_name: str,
+        rel_posix: str,
+        theorem_group: str,
+        extra_meta: dict[str, Any],
+    ) -> tuple[int, int]:
+        """
+        Step AZ-3: MCTS 訪問分布 π_MCTS（mcts_policy_trace）に基づき、各親盤面の複数候補クリックを
+        訪問確率で重み付き線形合成した多峰性 128x128 ターゲットマップを workspace_samples.json へ書き出す。
+        戻り値: (保存サンプル数, 複数ピーク合成サンプル数)
+        """
+        if not mcts_policy_trace:
+            return 0, 0
+
+        images_dir = out_dir / "images"
+        maps_dir = out_dir / "target_maps"
+        images_dir.mkdir(parents=True, exist_ok=True)
+        maps_dir.mkdir(parents=True, exist_ok=True)
+
+        page.evaluate("() => window.__sakuzuAutomation.reset()")
+        page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+            drawing_data,
+        )
+
+        grid_size = int(args.grid_size)
+        sigma_px = float(args.sigma_px)
+        min_prob = float(args.mcts_min_visit_prob)
+        goal_cache: dict[str, str] = {}
+        samples: list[dict[str, Any]] = []
+        multimodal_count = 0
+        sample_idx = 0
+
+        for step_rec in mcts_policy_trace:
+            prefix_cnt = int(step_rec.get("prefix_action_count", 0))
+            cands_raw = list(step_rec.get("candidates") or [])
+            click_cands = [
+                c for c in cands_raw
+                if c.get("u") is not None
+                and c.get("v") is not None
+                and str(c.get("action_kind", "")) != "miss"
+                and (bool(c.get("is_chosen")) or float(c.get("visit_prob", 0.0)) >= min_prob)
+            ]
+            if not click_cands:
+                continue
+
+            prefix_ipc = prepare_actions_for_ipc(raw_actions[:prefix_cnt], prepare_cands)
+            rep = page.evaluate(
+                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                prefix_ipc,
+            )
+            base_cap = rep.get("capture") or page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+
+            merged_vals: list[float] | None = None
+            collected_targets: list[dict[str, Any]] = []
+            used_cands: list[dict[str, Any]] = []
+            weight_sum = 0.0
+
+            for cand in click_cands:
+                u = float(cand["u"])
+                v = float(cand["v"])
+                w = max(1e-6, float(cand.get("visit_prob", 0.0)))
+                t_dict = build_click_target_from_layout(u, v, base_cap)
+                cap_single = page.evaluate(
+                    "(opts) => window.__sakuzuAutomation.captureAiWorkspace(opts)",
+                    {
+                        "hintTargets": [t_dict],
+                        "hintOptions": {"enabled": False},
+                        "targetMapOptions": {
+                            "frameSize": 512,
+                            "gridSize": grid_size,
+                            "sigmaPx": sigma_px,
+                            "includePng": False,
+                        },
+                    },
+                )
+                tmap = cap_single.get("targetMap")
+                vals = tmap.get("values") if isinstance(tmap, dict) else None
+                if not vals:
+                    continue
+                if merged_vals is None:
+                    merged_vals = [float(val) * w for val in vals]
+                else:
+                    for i, val in enumerate(vals):
+                        merged_vals[i] += float(val) * w
+                weight_sum += w
+                collected_targets.append(t_dict)
+                used_cands.append({
+                    "u": round(u, 5),
+                    "v": round(v, 5),
+                    "visits": int(cand.get("visits", 0)),
+                    "visit_prob": round(w, 6),
+                    "q_value": float(cand.get("q_value", 0.0)),
+                    "action_kind": str(cand.get("action_kind", "")),
+                    "is_chosen": bool(cand.get("is_chosen", False)),
+                })
+
+            if merged_vals is None or weight_sum <= 0.0:
+                continue
+            tot_mass = sum(merged_vals)
+            if tot_mass <= 0.0:
+                continue
+            norm_vals = [val / tot_mass for val in merged_vals]
+
+            best_idx = max(range(len(norm_vals)), key=lambda i: norm_vals[i])
+            peak_gx = best_idx % grid_size
+            peak_gy = best_idx // grid_size
+            peak_x = (peak_gx + 0.5) / grid_size
+            peak_y = (peak_gy + 0.5) / grid_size
+
+            curr_rel = f"images/curr_{sample_idx:04d}.png"
+            (out_dir / curr_rel).write_bytes(decode_data_url_png(base_cap["currDataUrl"]))
+
+            goal_raw = decode_data_url_png(base_cap["goalDataUrl"])
+            goal_hash = hashlib.sha256(goal_raw).hexdigest()
+            if goal_hash in goal_cache:
+                goal_rel = goal_cache[goal_hash]
+            else:
+                goal_rel = f"images/goal_{len(goal_cache):04d}.png"
+                (out_dir / goal_rel).write_bytes(goal_raw)
+                goal_cache[goal_hash] = goal_rel
+
+            map_rel = f"target_maps/step_{sample_idx:04d}.f16z"
+            save_target_map_f16z(norm_vals, out_dir / map_rel)
+
+            chosen_c = next((c for c in used_cands if c["is_chosen"]), used_cands[0])
+            if len(used_cands) >= 2:
+                multimodal_count += 1
+
+            samples.append({
+                "step": sample_idx,
+                "mcts_step": int(step_rec.get("step", sample_idx)),
+                "op_kind": classify_op_kind(str(chosen_c.get("action_kind", "canvas_click"))),
+                "mode": str(base_cap.get("mode", step_rec.get("mode", "normal"))),
+                "curr_image": curr_rel,
+                "goal_image": goal_rel,
+                "target_map": map_rel,
+                "targets": collected_targets,
+                "peak_x": float(peak_x),
+                "peak_y": float(peak_y),
+                "train_policy": True,
+                "distill_kind": "mcts_policy",
+                "mcts_candidates": used_cands,
+            })
+            sample_idx += 1
+
+        if not samples:
+            shutil.rmtree(out_dir, ignore_errors=True)
+            return 0, 0
+
+        total_steps = len(samples)
+        gamma = float(args.value_gamma)
+        for i, item in enumerate(samples):
+            remaining = max(0, (total_steps - 1) - i)
+            item["value_target"] = round(float(gamma ** remaining), 6)
+
+        payload_out = {
+            "theorem_name": theorem_name,
+            "relative_path": rel_posix,
+            "theorem_group": theorem_group,
+            "distill_kind": "mcts_policy",
+            "status": "ok",
+            "episode_completed": True,
+            "frame_size": 512,
+            "grid_size": grid_size,
+            "sigma_px": sigma_px,
+            "goal_check": {
+                "completed": True,
+                "total_count": 1,
+                "final_satisfied": 1,
+            },
+            "meta": extra_meta,
+            "samples": samples,
+        }
+        (out_dir / "workspace_samples.json").write_text(
+            json.dumps(payload_out, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return len(samples), multimodal_count
+
+    def export_theorem_feedback_for_episode(
+        page: Any,
+        drawing_data: dict[str, Any],
+        theorem_events: list[dict[str, Any]],
+        prepare_cands: Any,
+        fb_root: Path,
+        out_rel_no_ext: Path,
+        ep_suffix: str,
+        theorem_name: str,
+        rel_posix: str,
+        theorem_group: str,
+        episode_proved: bool,
+    ) -> tuple[int, int]:
+        """
+        Step AZ-3: MCTS の theorem_search_events から定理適用 AI 向け協調データを抽出する。
+          - positives/      : 最終証明に寄与した定理検出（theorem_detections.json 互換）
+          - hard_negatives/ : 却下・未適用・低 Q 値の不要発火盤面（theorem_hard_negatives.json）
+        戻り値: (正例件数, 探索ハードネガティブ件数)
+        """
+        if not theorem_events:
+            return 0, 0
+
+        pos_events: list[dict[str, Any]] = []
+        pos_hashes: set[str] = set()
+        for ev in theorem_events:
+            det = ev.get("detection")
+            th_file = str(ev.get("theorem_file") or "")
+            is_pos = (
+                bool(ev.get("accepted"))
+                and (bool(ev.get("led_to_proof")) or (episode_proved and bool(ev.get("theorem_applied"))))
+                and isinstance(det, dict)
+                and th_file != ""
+                and all(k in det for k in ("cx_norm", "cy_norm", "w_norm", "h_norm", "angle_deg"))
+            )
+            if is_pos:
+                c_hash = str(ev.get("curr_hash", ""))
+                pos_hashes.add(c_hash)
+                dedup_key = (theorem_group, c_hash, th_file)
+                if dedup_key not in seen_th_pos_keys:
+                    seen_th_pos_keys.add(dedup_key)
+                    pos_events.append(ev)
+
+        hn_max_q = float(args.hn_max_q_value)
+        hn_events: list[dict[str, Any]] = []
+        for ev in theorem_events:
+            c_hash = str(ev.get("curr_hash", ""))
+            if c_hash in pos_hashes:
+                continue
+            is_neg = (
+                (not bool(ev.get("accepted")))
+                or (not bool(ev.get("theorem_applied")))
+                or ((not bool(ev.get("led_to_proof"))) and float(ev.get("q_value", 0.0)) <= hn_max_q)
+            )
+            if is_neg:
+                dedup_key = (theorem_group, c_hash)
+                if dedup_key not in seen_th_hn_keys:
+                    seen_th_hn_keys.add(dedup_key)
+                    hn_events.append(ev)
+
+        if not pos_events and not hn_events:
+            return 0, 0
+
+        page.evaluate("() => window.__sakuzuAutomation.reset()")
+        page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+            drawing_data,
+        )
+
+        pos_written = 0
+        if pos_events:
+            pos_dir = fb_root / "positives" / out_rel_no_ext.parent / f"{out_rel_no_ext.name}__thpos_{ep_suffix}"
+            pos_img_dir = pos_dir / "images"
+            pos_img_dir.mkdir(parents=True, exist_ok=True)
+            goal_cache: dict[str, str] = {}
+            detections_out: list[dict[str, Any]] = []
+
+            for i, ev in enumerate(pos_events):
+                prefix_ipc = prepare_actions_for_ipc(list(ev.get("prefix_actions") or []), prepare_cands)
+                rep = page.evaluate(
+                    "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                    prefix_ipc,
+                )
+                cap = rep.get("capture") or page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+                curr_rel = f"images/curr_{i:04d}.png"
+                (pos_dir / curr_rel).write_bytes(decode_data_url_png(cap["currDataUrl"]))
+
+                goal_raw = decode_data_url_png(cap["goalDataUrl"])
+                g_hash = hashlib.sha256(goal_raw).hexdigest()
+                if g_hash in goal_cache:
+                    goal_rel = goal_cache[g_hash]
+                else:
+                    goal_rel = f"images/goal_{len(goal_cache):04d}.png"
+                    (pos_dir / goal_rel).write_bytes(goal_raw)
+                    goal_cache[g_hash] = goal_rel
+
+                det = ev["detection"]
+                detections_out.append({
+                    "step": i,
+                    "curr_image": curr_rel,
+                    "goal_image": goal_rel,
+                    "theorem_file": str(ev["theorem_file"]),
+                    "cx_norm": float(det["cx_norm"]),
+                    "cy_norm": float(det["cy_norm"]),
+                    "w_norm": float(det["w_norm"]),
+                    "h_norm": float(det["h_norm"]),
+                    "angle_deg": float(det["angle_deg"]),
+                    "flip_h": bool(det.get("flip_h", False)),
+                    "flip_v": bool(det.get("flip_v", False)),
+                    "search_visits": int(ev.get("visits", 0)),
+                    "search_q_value": float(ev.get("q_value", 0.0)),
+                    "trigger": str(ev.get("trigger", "")),
+                })
+
+            if detections_out:
+                (pos_dir / "theorem_detections.json").write_text(
+                    json.dumps(
+                        {
+                            "theorem_name": theorem_name,
+                            "relative_path": rel_posix,
+                            "theorem_group": theorem_group,
+                            "source_kind": "mcts_positive_feedback",
+                            "frame_size": 512,
+                            "detections": detections_out,
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+                pos_written = len(detections_out)
+            else:
+                shutil.rmtree(pos_dir, ignore_errors=True)
+
+        hn_written = 0
+        if hn_events:
+            hn_dir = fb_root / "hard_negatives" / out_rel_no_ext.parent / f"{out_rel_no_ext.name}__thhn_{ep_suffix}"
+            hn_img_dir = hn_dir / "images"
+            hn_img_dir.mkdir(parents=True, exist_ok=True)
+            goal_cache_hn: dict[str, str] = {}
+            hn_out: list[dict[str, Any]] = []
+
+            for i, ev in enumerate(hn_events):
+                prefix_ipc = prepare_actions_for_ipc(list(ev.get("prefix_actions") or []), prepare_cands)
+                rep = page.evaluate(
+                    "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                    prefix_ipc,
+                )
+                cap = rep.get("capture") or page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+                if str(cap.get("mode", "normal")) != "normal":
+                    continue
+                curr_rel = f"images/curr_{i:04d}.png"
+                (hn_dir / curr_rel).write_bytes(decode_data_url_png(cap["currDataUrl"]))
+
+                goal_raw = decode_data_url_png(cap["goalDataUrl"])
+                g_hash = hashlib.sha256(goal_raw).hexdigest()
+                if g_hash in goal_cache_hn:
+                    goal_rel = goal_cache_hn[g_hash]
+                else:
+                    goal_rel = f"images/goal_{len(goal_cache_hn):04d}.png"
+                    (hn_dir / goal_rel).write_bytes(goal_raw)
+                    goal_cache_hn[g_hash] = goal_rel
+
+                hn_out.append({
+                    "step": i,
+                    "curr_image": curr_rel,
+                    "goal_image": goal_rel,
+                    "mode": "normal",
+                    "op_kind": "search_fp",
+                    "false_theorem_file": str(ev.get("theorem_file", "")),
+                    "false_score": float(ev.get("score", 0.0)),
+                    "accepted": bool(ev.get("accepted", False)),
+                    "theorem_applied": bool(ev.get("theorem_applied", False)),
+                    "q_value": float(ev.get("q_value", 0.0)),
+                    "trigger": str(ev.get("trigger", "")),
+                })
+
+            if hn_out:
+                (hn_dir / "theorem_hard_negatives.json").write_text(
+                    json.dumps(
+                        {
+                            "theorem_name": theorem_name,
+                            "relative_path": rel_posix,
+                            "theorem_group": theorem_group,
+                            "source_kind": "mcts_hard_negative_feedback",
+                            "frame_size": 512,
+                            "samples": hn_out,
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+                hn_written = len(hn_out)
+            else:
+                shutil.rmtree(hn_dir, ignore_errors=True)
+
+        return pos_written, hn_written
+
     def write_failed_value_episode(
         page: Any,
         drawing_data: dict[str, Any],
@@ -976,9 +1394,10 @@ def distill_all(args: argparse.Namespace) -> None:
         rel_posix: str,
         theorem_group: str,
         extra_meta: dict[str, Any],
+        skip_prefix_actions: int = 0,
     ) -> int:
         """
-        失敗エピソードの途中盤面（初期仮定 step=0 を除外・同一盤面重複除外）を
+        失敗エピソードの途中盤面（初期仮定および Backplay 教師 prefix 盤面を除外・重複除外）を
         train_policy=False, value_target=0.0 の価値学習専用サンプルとして書き出す。
         """
         page.evaluate("() => window.__sakuzuAutomation.reset()")
@@ -986,12 +1405,21 @@ def distill_all(args: argparse.Namespace) -> None:
             "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
             drawing_data,
         )
-        init_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+        start_idx = max(0, min(len(actions), int(skip_prefix_actions)))
+        if start_idx > 0:
+            prefix_ipc = prepare_actions_for_ipc(actions[:start_idx], prepare_cands)
+            rep_pref = page.evaluate(
+                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                prefix_ipc,
+            )
+            init_cap = rep_pref.get("capture") or page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+        else:
+            init_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
         init_hash = hashlib.sha256(decode_data_url_png(init_cap["currDataUrl"])).hexdigest()
         seen_hashes: set[str] = {init_hash}
         captured_states: list[tuple[bytes, bytes, str, str]] = []
 
-        for act in actions:
+        for act in actions[start_idx:]:
             kind = str(act.get("kind", ""))
             action_kind = kind
             if kind == "click":
@@ -1121,22 +1549,70 @@ def distill_all(args: argparse.Namespace) -> None:
 
             drawing_data = json.loads(src_path.read_text(encoding="utf-8"))
             prepare_cands = make_ipc_preparer()
+            raw_sig = canonical_actions_signature(raw_actions)
+            raw_ep_suffix = f"{run_tag}_{raw_sig[:6]}"
+
+            # Step AZ-3: 定理探索イベントからの協調フィードバック抽出（成功・失敗両方）
+            th_pos_cnt = 0
+            th_hn_cnt = 0
+            if feedback_root is not None:
+                th_events = payload.get("theorem_search_events")
+                if isinstance(th_events, list) and th_events:
+                    th_pos_cnt, th_hn_cnt = export_theorem_feedback_for_episode(
+                        page=page,
+                        drawing_data=drawing_data,
+                        theorem_events=th_events,
+                        prepare_cands=make_ipc_preparer(),
+                        fb_root=feedback_root,
+                        out_rel_no_ext=out_rel_no_ext,
+                        ep_suffix=raw_ep_suffix,
+                        theorem_name=theorem_name,
+                        rel_posix=rel_posix,
+                        theorem_group=theorem_group,
+                        episode_proved=proved,
+                    )
+                    stats["theorem_feedback_positives"] += th_pos_cnt
+                    stats["theorem_feedback_hard_negatives"] += th_hn_cnt
+
+            bp_meta = payload.get("backplay") if isinstance(payload.get("backplay"), dict) else None
+            bp_prefix_cnt = int(bp_meta.get("prefix_action_count", 0)) if bp_meta is not None else 0
+            tail_only_active = bool(args.backplay_tail_only) and bp_prefix_cnt > 0 and bp_prefix_cnt < len(raw_actions)
 
             if proved:
-                pruned_actions, kept_orig_indices, effective_raw, replays_used, verified = prune_proved_trajectory(
-                    page,
-                    drawing_data,
-                    raw_actions,
-                    prepare_cands,
-                )
+                if tail_only_active:
+                    # Backplay 後半のみ高速モード: 教師 prefix の再剪定を省き、全体完了の 1 回検証のみ行う
+                    page.evaluate("() => window.__sakuzuAutomation.reset()")
+                    page.evaluate(
+                        "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+                        drawing_data,
+                    )
+                    rep_v = page.evaluate(
+                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                        prepare_actions_for_ipc(raw_actions, prepare_cands),
+                    )
+                    v_ge = rep_v.get("goalEvaluation") or {}
+                    verified = bool(isinstance(v_ge, dict) and v_ge.get("completed", False))
+                    pruned_actions = list(raw_actions)
+                    kept_orig_indices = set(range(len(raw_actions)))
+                    effective_raw = []
+                    replays_used = 1
+                else:
+                    pruned_actions, kept_orig_indices, effective_raw, replays_used, verified = prune_proved_trajectory(
+                        page,
+                        drawing_data,
+                        raw_actions,
+                        prepare_cands,
+                    )
                 if not verified or not pruned_actions:
                     stats["skipped_unverified"] += 1
                     print(f"[{idx + 1:02d}/{len(entries):02d}] [SKIP] {theorem_name} (replay did not re-prove)", flush=True)
                     continue
 
-                sig = canonical_actions_signature(pruned_actions)
+                sig = canonical_actions_signature(pruned_actions[bp_prefix_cnt:] if tail_only_active else pruned_actions)
                 ep_suffix = f"{run_tag}_{sig[:6]}"
                 clean_cnt = 0
+                mcts_cnt = 0
+                mcts_mm_cnt = 0
                 rec_cnt = 0
 
                 if (theorem_group, sig) in seen_clean_sigs:
@@ -1144,6 +1620,8 @@ def distill_all(args: argparse.Namespace) -> None:
                 else:
                     seen_clean_sigs.add((theorem_group, sig))
                     clean_dir = out_root / "clean" / out_rel_no_ext.parent / f"{out_rel_no_ext.name}__distill_{ep_suffix}"
+                    raw_cnt_for_stats = (len(raw_actions) - bp_prefix_cnt) if tail_only_active else len(effective_raw)
+                    pruned_cnt_for_stats = (len(pruned_actions) - bp_prefix_cnt) if tail_only_active else len(pruned_actions)
                     clean_cnt = write_distilled_episode(
                         page=page,
                         drawing_data=drawing_data,
@@ -1157,16 +1635,52 @@ def distill_all(args: argparse.Namespace) -> None:
                         record_click_predicate=lambda _i, _a: True,
                         extra_meta={
                             "source_eval_json": str(eval_json_path),
-                            "raw_action_count": len(effective_raw),
-                            "pruned_action_count": len(pruned_actions),
+                            "raw_action_count": raw_cnt_for_stats,
+                            "pruned_action_count": pruned_cnt_for_stats,
                             "prune_replays_used": replays_used,
+                            "backplay": bp_meta,
+                            "backplay_tail_only": tail_only_active,
                         },
+                        skip_prefix_actions=(bp_prefix_cnt if tail_only_active else 0),
                     )
                     if clean_cnt > 0:
                         stats["clean_episodes"] += 1
                         stats["clean_samples"] += clean_cnt
-                        stats["clean_raw_actions_total"] += len(effective_raw)
-                        stats["clean_pruned_actions_total"] += len(pruned_actions)
+                        stats["clean_raw_actions_total"] += raw_cnt_for_stats
+                        stats["clean_pruned_actions_total"] += pruned_cnt_for_stats
+
+                # Step AZ-3: MCTS 訪問分布 π_MCTS による多峰性ターゲットマップ蒸留
+                if args.use_mcts_policy:
+                    mcts_trace = payload.get("mcts_policy_trace")
+                    if isinstance(mcts_trace, list) and mcts_trace and (theorem_group, raw_sig) not in seen_mcts_sigs:
+                        seen_mcts_sigs.add((theorem_group, raw_sig))
+                        mcts_dir = (
+                            out_root
+                            / "mcts_policy"
+                            / out_rel_no_ext.parent
+                            / f"{out_rel_no_ext.name}__mcts_{raw_ep_suffix}"
+                        )
+                        mcts_cnt, mcts_mm_cnt = write_mcts_policy_episode(
+                            page=page,
+                            drawing_data=drawing_data,
+                            raw_actions=raw_actions,
+                            mcts_policy_trace=mcts_trace,
+                            prepare_cands=make_ipc_preparer(),
+                            out_dir=mcts_dir,
+                            theorem_name=theorem_name,
+                            rel_posix=rel_posix,
+                            theorem_group=theorem_group,
+                            extra_meta={
+                                "source_eval_json": str(eval_json_path),
+                                "mcts_policy_temperature": payload.get("mcts_policy_temperature"),
+                                "mcts_min_visit_prob": float(args.mcts_min_visit_prob),
+                                "backplay": payload.get("backplay"),
+                            },
+                        )
+                        if mcts_cnt > 0:
+                            stats["mcts_policy_episodes"] += 1
+                            stats["mcts_policy_samples"] += mcts_cnt
+                            stats["mcts_policy_multimodal_samples"] += mcts_mm_cnt
 
                 # DAgger リカバリ蒸留: 剪定前の軌跡に寄り道（除去された行動）があり、そこから証明復帰できたステップを抽出
                 effective_raw_actions = [s.action for s in effective_raw]
@@ -1204,10 +1718,12 @@ def distill_all(args: argparse.Namespace) -> None:
                             stats["recovery_episodes"] += 1
                             stats["recovery_samples"] += rec_cnt
 
+                mcts_suffix = f" mcts={mcts_cnt}(mm={mcts_mm_cnt})" if args.use_mcts_policy else ""
+                th_suffix = f" th_fb=+{th_pos_cnt}/-{th_hn_cnt}" if feedback_root is not None else ""
                 print(
                     f"[{idx + 1:02d}/{len(entries):02d}] [PROVED] {theorem_name} | "
                     f"prune {len(effective_raw)}->{len(pruned_actions)} (replays={replays_used}) | "
-                    f"clean={clean_cnt} recovery={rec_cnt}",
+                    f"clean={clean_cnt}{mcts_suffix} recovery={rec_cnt}{th_suffix}",
                     flush=True,
                 )
                 stats["items"].append({
@@ -1217,8 +1733,12 @@ def distill_all(args: argparse.Namespace) -> None:
                     "raw_actions": len(effective_raw),
                     "pruned_actions": len(pruned_actions),
                     "clean_samples": clean_cnt,
+                    "mcts_policy_samples": mcts_cnt,
+                    "mcts_multimodal_samples": mcts_mm_cnt,
                     "recovery_samples": rec_cnt,
                     "failed_value_samples": 0,
+                    "theorem_feedback_positives": th_pos_cnt,
+                    "theorem_feedback_hard_negatives": th_hn_cnt,
                 })
             elif not args.no_failed_value:
                 sig = canonical_actions_signature(raw_actions)
@@ -1245,7 +1765,9 @@ def distill_all(args: argparse.Namespace) -> None:
                         "source_eval_json": str(eval_json_path),
                         "stop_reason": payload.get("stop_reason"),
                         "raw_action_count": len(raw_actions),
+                        "backplay": bp_meta,
                     },
+                    skip_prefix_actions=bp_prefix_cnt,
                 )
                 if fail_cnt > 0:
                     stats["failed_value_episodes"] += 1
@@ -1281,8 +1803,12 @@ def distill_all(args: argparse.Namespace) -> None:
         f"  clean        : {stats['clean_episodes']} episodes / {stats['clean_samples']} samples "
         f"(actions {stats['clean_raw_actions_total']} -> {stats['clean_pruned_actions_total']}, "
         f"reduced {stats['prune_reduction_rate'] * 100:.1f}%)\n"
+        f"  mcts_policy  : {stats['mcts_policy_episodes']} episodes / {stats['mcts_policy_samples']} samples "
+        f"(multimodal={stats['mcts_policy_multimodal_samples']})\n"
         f"  recovery     : {stats['recovery_episodes']} episodes / {stats['recovery_samples']} samples\n"
-        f"  failed_value : {stats['failed_value_episodes']} episodes / {stats['failed_value_samples']} samples"
+        f"  failed_value : {stats['failed_value_episodes']} episodes / {stats['failed_value_samples']} samples\n"
+        f"  theorem_fb   : +{stats['theorem_feedback_positives']} positives / "
+        f"-{stats['theorem_feedback_hard_negatives']} hard_negatives"
     )
 
 
@@ -1329,6 +1855,33 @@ def main() -> None:
         type=int,
         default=20,
         help="1失敗エピソードあたり抽出する最大価値学習ステップ数（既定: 20）",
+    )
+    parser.add_argument(
+        "--use-mcts-policy",
+        action="store_true",
+        help="Step AZ-3: MCTS 訪問分布 π_MCTS から多峰性 128x128 ターゲットマップ（mcts_policy/）を蒸留出力する",
+    )
+    parser.add_argument(
+        "--mcts-min-visit-prob",
+        type=float,
+        default=0.05,
+        help="Step AZ-3: 多峰性ターゲットマップ合成に含める候補の最小訪問確率（既定: 0.05）",
+    )
+    parser.add_argument(
+        "--export-theorem-feedback",
+        default=None,
+        help="Step AZ-3: theorem_search_events から定理 AI 向け正例（positives/）＋探索ハードネガティブ（hard_negatives/）を出力する先ディレクトリ",
+    )
+    parser.add_argument(
+        "--hn-max-q-value",
+        type=float,
+        default=0.35,
+        help="Step AZ-3: 証明に寄与しなかった定理発火イベントを探索ハードネガティブ扱いとする最大 Q 値上限（既定: 0.35）",
+    )
+    parser.add_argument(
+        "--backplay-tail-only",
+        action="store_true",
+        help="Backplay 成功軌跡で教師 prefix の再剪定・画像再保存を省き、AI 探索区間（prefix_action_count 以降）のみ高速蒸留する",
     )
     parser.add_argument("--theorem", default=None, help="対象を定理名で絞り込む部分一致キーワード（任意）")
     parser.add_argument("--overwrite", action="store_true", help="出力先ディレクトリを初期化してから書き出す")

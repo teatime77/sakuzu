@@ -38,6 +38,7 @@ from pathlib import Path
 import random
 import time
 from typing import Any
+import unicodedata
 
 from train_theorem_detector import build_detector_model_class, decode_theorem_detections
 from train_visual_student import build_model_class, load_pure_click_checkpoint
@@ -500,6 +501,8 @@ class MctsNode:
     pending_actions: list[dict[str, Any]] | None = None
     children: list[MctsNode] = field(default_factory=list)
     terminal: bool = False
+    action_meta: dict[str, Any] = field(default_factory=dict)
+    theorem_event_index: int | None = None
 
 
 def collect_drawing_files(target_path: Path, theorem_filter: str | None = None) -> tuple[Path, list[Path]]:
@@ -518,6 +521,259 @@ def collect_drawing_files(target_path: Path, theorem_filter: str | None = None) 
     if not files:
         raise SystemExit(f"評価対象の定理JSONが見つかりません: {target_path}")
     return target_path, files
+
+
+def _norm_nfc(text: str) -> str:
+    """パスやファイル名の比較用に Unicode NFC 正規化＋スラッシュ統一を行う。"""
+    return unicodedata.normalize("NFC", text.replace("\\", "/").strip("/"))
+
+
+def load_backplay_plan(plan_path: Path | None) -> dict[str, dict[str, Any]]:
+    """
+    問題別の Backplay 設定（remaining_clicks / 任意の max_steps）を記述した JSON を読み込む。
+    以下の 2 形式に対応する:
+      1. {"relative/path.json": 3, "外心の存在": {"remaining_clicks": 2, "max_steps": 8}}
+      2. {"entries": [{"relative_path": "...", "remaining_clicks": 3, "max_steps": 8}, ...]}
+    """
+    if plan_path is None:
+        return {}
+    if not plan_path.exists():
+        raise SystemExit(f"Backplay 計画ファイルが見つかりません: {plan_path}")
+    raw = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan: dict[str, dict[str, Any]] = {}
+
+    def register_item(key: str, val: Any) -> None:
+        norm_key = _norm_nfc(key)
+        if isinstance(val, int):
+            plan[norm_key] = {"remaining_clicks": int(val)}
+        elif isinstance(val, dict) and "remaining_clicks" in val:
+            entry: dict[str, Any] = {"remaining_clicks": int(val["remaining_clicks"])}
+            if val.get("max_steps") is not None:
+                entry["max_steps"] = int(val["max_steps"])
+            if val.get("max_expansions") is not None:
+                entry["max_expansions"] = int(val["max_expansions"])
+            plan[norm_key] = entry
+
+    if isinstance(raw, dict) and isinstance(raw.get("entries"), list):
+        for item in raw["entries"]:
+            if not isinstance(item, dict):
+                continue
+            key = str(item.get("relative_path") or item.get("theorem") or item.get("problem_id") or "")
+            if key:
+                register_item(key, item)
+    elif isinstance(raw, dict):
+        for k, v in raw.items():
+            register_item(str(k), v)
+    return plan
+
+
+def load_backplay_index(trace_dir: Path | None) -> dict[str, Any]:
+    """
+    trace_dir 配下の traces_index.json および実際の trace.json ファイル一覧を
+    Unicode NFC 正規化キーで索引化して返す（Google Drive 経由の NFD 濁点揺れ対策）。
+    """
+    if trace_dir is None or not trace_dir.exists():
+        return {}
+    data: dict[str, Any] = {}
+    idx_path = trace_dir / "traces_index.json"
+    if idx_path.exists():
+        try:
+            data = json.loads(idx_path.read_text(encoding="utf-8"))
+        except Exception:
+            data = {}
+
+    # 実ディスク上の trace.json をスキャンし、NFC 正規化した相対パス・stem から実パスを引けるようにする
+    fs_by_rel_no_ext: dict[str, Path] = {}
+    fs_by_stem: dict[str, Path] = {}
+    for tf in sorted(trace_dir.rglob("trace.json")):
+        rel_dir_nfc = _norm_nfc(tf.parent.relative_to(trace_dir).as_posix())
+        fs_by_rel_no_ext[rel_dir_nfc] = tf
+        stem_nfc = _norm_nfc(tf.parent.name)
+        if stem_nfc not in fs_by_stem:
+            fs_by_stem[stem_nfc] = tf
+
+    data["_fs_by_rel_no_ext"] = fs_by_rel_no_ext
+    data["_fs_by_stem"] = fs_by_stem
+    return data
+
+
+def find_backplay_trace_file(
+    drawing_path: Path,
+    input_root: Path,
+    trace_dir: Path,
+    trace_index: dict[str, Any],
+) -> Path | None:
+    """評価対象 drawing_path に対応する Backplay trace.json のパスを解決する（NFC/NFD 両対応）。"""
+    rel_posix = drawing_path.relative_to(input_root).as_posix()
+    direct_candidates = [
+        trace_dir / Path(rel_posix).parent / drawing_path.stem / "trace.json",
+        trace_dir / input_root.name / Path(rel_posix).parent / drawing_path.stem / "trace.json",
+    ]
+    for cand in direct_candidates:
+        if cand.exists():
+            return cand
+
+    # 実ファイルスキャン結果から NFC 正規化キーで照合（Google Drive の NFD 濁点パスを完全解決）
+    rel_no_ext_nfc = _norm_nfc((Path(rel_posix).parent / drawing_path.stem).as_posix())
+    ns_rel_no_ext_nfc = _norm_nfc((Path(input_root.name) / Path(rel_posix).parent / drawing_path.stem).as_posix())
+    stem_nfc = _norm_nfc(drawing_path.stem)
+
+    fs_by_rel = trace_index.get("_fs_by_rel_no_ext") or {}
+    for key in (rel_no_ext_nfc, ns_rel_no_ext_nfc):
+        cand = fs_by_rel.get(key)
+        if isinstance(cand, Path) and cand.exists():
+            return cand
+
+    fs_by_stem = trace_index.get("_fs_by_stem") or {}
+    cand = fs_by_stem.get(stem_nfc)
+    if isinstance(cand, Path) and cand.exists():
+        return cand
+
+    by_rel = trace_index.get("by_relative_path") or {}
+    by_rel_nfc = {_norm_nfc(str(k)): str(v) for k, v in by_rel.items()}
+    for key in (_norm_nfc(rel_posix), _norm_nfc(f"{input_root.name}/{rel_posix}")):
+        rel_trace = by_rel_nfc.get(key)
+        if rel_trace:
+            cand_p = trace_dir / rel_trace
+            if cand_p.exists():
+                return cand_p
+
+    by_stem = trace_index.get("by_stem") or {}
+    by_stem_nfc = {_norm_nfc(str(k)): str(v) for k, v in by_stem.items()}
+    rel_trace = by_stem_nfc.get(stem_nfc)
+    if rel_trace:
+        cand_p = trace_dir / rel_trace
+        if cand_p.exists():
+            return cand_p
+    return None
+
+
+def hydrate_backplay_actions(
+    actions: list[dict[str, Any]],
+    drawings_root: Path,
+    theorem_json_cache: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """submit_candidates に theoremJson を補完したリプレイ行動列を返す。"""
+    hydrated: list[dict[str, Any]] = []
+    for act in actions:
+        if act.get("kind") != "submit_candidates":
+            hydrated.append(act)
+            continue
+        new_cands: list[dict[str, Any]] = []
+        for cand in act.get("candidates") or []:
+            c_copy = dict(cand)
+            th_file = str(c_copy.get("theoremFile", ""))
+            if c_copy.get("theoremJson") is None and th_file:
+                if th_file not in theorem_json_cache:
+                    th_path = drawings_root / th_file
+                    theorem_json_cache[th_file] = (
+                        json.loads(th_path.read_text(encoding="utf-8"))
+                        if th_path.exists()
+                        else None
+                    )
+                c_copy["theoremJson"] = theorem_json_cache[th_file]
+            new_cands.append(c_copy)
+        new_act = dict(act)
+        new_act["candidates"] = new_cands
+        hydrated.append(new_act)
+    return hydrated
+
+
+def resolve_backplay_setup(
+    drawing_path: Path,
+    input_root: Path,
+    *,
+    trace_dir: Path | None,
+    trace_index: dict[str, Any],
+    default_remaining_clicks: int | None,
+    plan_map: dict[str, dict[str, Any]],
+    drawings_root: Path,
+    theorem_json_cache: dict[str, Any],
+    default_max_steps: int,
+    auto_max_steps: bool,
+    default_max_expansions: int = 120,
+) -> dict[str, Any] | None:
+    """
+    Step AZ-1: 対象問題に対する Backplay 開始局面設定（prefix 行動列・開始クリック位置・最大手数）を解決する。
+    Backplay 未指定または対象外の場合は None を返す。
+    """
+    if trace_dir is None:
+        return None
+    rel_posix = drawing_path.relative_to(input_root).as_posix()
+    plan_entry = (
+        plan_map.get(_norm_nfc(rel_posix))
+        or plan_map.get(_norm_nfc(f"{input_root.name}/{rel_posix}"))
+        or plan_map.get(_norm_nfc(drawing_path.stem))
+    )
+    req_remaining = (
+        int(plan_entry["remaining_clicks"])
+        if plan_entry is not None
+        else (int(default_remaining_clicks) if default_remaining_clicks is not None else None)
+    )
+    if req_remaining is None:
+        return None
+
+    trace_file = find_backplay_trace_file(drawing_path, input_root, trace_dir, trace_index)
+    if trace_file is None:
+        raise FileNotFoundError(
+            f"Backplay trace.json が見つかりません: drawing={rel_posix}, trace_dir={trace_dir}"
+        )
+
+    trace_data = json.loads(trace_file.read_text(encoding="utf-8"))
+    total_clicks = int(trace_data.get("total_clicks", 0))
+    replay_actions: list[dict[str, Any]] = list(trace_data.get("replay_actions") or [])
+    step_end_indices: list[int] = [int(x) for x in (trace_data.get("step_action_end_indices") or [])]
+    if total_clicks <= 0 or len(step_end_indices) < total_clicks:
+        raise ValueError(
+            f"Backplay trace.json が無効です (status={trace_data.get('status')}, total_clicks={total_clicks}): {trace_file}"
+        )
+
+    clamped_remaining = max(1, min(total_clicks, req_remaining))
+    start_click_idx = total_clicks - clamped_remaining
+    if start_click_idx <= 0:
+        prefix_actions_slim: list[dict[str, Any]] = []
+    else:
+        prefix_end = step_end_indices[start_click_idx - 1]
+        prefix_actions_slim = replay_actions[:prefix_end]
+    prefix_actions_ipc = hydrate_backplay_actions(prefix_actions_slim, drawings_root, theorem_json_cache)
+
+    if plan_entry is not None and plan_entry.get("max_steps") is not None:
+        effective_max_steps = max(1, int(plan_entry["max_steps"]))
+    elif auto_max_steps:
+        effective_max_steps = min(
+            int(default_max_steps),
+            max(clamped_remaining + 4, int(math.ceil(clamped_remaining * 1.5))),
+        )
+    else:
+        effective_max_steps = int(default_max_steps)
+
+    if plan_entry is not None and plan_entry.get("max_expansions") is not None:
+        effective_max_expansions = max(1, int(plan_entry["max_expansions"]))
+    elif auto_max_steps:
+        effective_max_expansions = min(
+            int(default_max_expansions),
+            max(24, clamped_remaining * 16),
+        )
+    else:
+        effective_max_expansions = int(default_max_expansions)
+
+    return {
+        "prefix_actions_slim": prefix_actions_slim,
+        "prefix_actions_ipc": prefix_actions_ipc,
+        "effective_max_steps": effective_max_steps,
+        "effective_max_expansions": effective_max_expansions,
+        "meta": {
+            "trace_file": str(trace_file),
+            "trace_valid": bool(trace_data.get("valid", False)),
+            "total_clicks": total_clicks,
+            "requested_remaining_clicks": req_remaining,
+            "remaining_clicks": clamped_remaining,
+            "start_click_idx": start_click_idx,
+            "prefix_action_count": len(prefix_actions_slim),
+            "effective_max_steps": effective_max_steps,
+            "effective_max_expansions": effective_max_expansions,
+        },
+    }
 
 
 def compute_rollout_reward(
@@ -581,6 +837,17 @@ def run_eval(
 
     if not is_worker:
         input_root, drawing_files = collect_drawing_files(Path(args.drawing), args.theorem)
+        if getattr(args, "backplay_plan", None):
+            top_plan = load_backplay_plan(Path(args.backplay_plan))
+            if top_plan:
+                filtered_files = [
+                    jf for jf in drawing_files
+                    if _norm_nfc(jf.relative_to(input_root).as_posix()) in top_plan
+                    or _norm_nfc(f"{input_root.name}/{jf.relative_to(input_root).as_posix()}") in top_plan
+                    or _norm_nfc(jf.stem) in top_plan
+                ]
+                if filtered_files:
+                    drawing_files = filtered_files
         is_batch = len(drawing_files) > 1 or Path(args.drawing).is_dir()
         req_workers = max(1, int(getattr(args, "workers", 1)))
         effective_workers = 1 if args.headed else min(req_workers, len(drawing_files))
@@ -645,11 +912,17 @@ def run_eval(
                 "use_value_head": bool(worker_meta.get("use_value_head", False)),
                 "value_weight": float(args.value_weight),
                 "mcts_c_puct": float(args.mcts_c_puct),
+                "mcts_theorem_top_m": int(getattr(args, "mcts_theorem_top_m", 3)),
+                "mcts_policy_temperature": float(getattr(args, "mcts_policy_temperature", 1.0)),
                 "beam_width": int(args.beam_width),
                 "branch_k": int(args.branch_k),
                 "max_expansions": int(args.max_expansions),
                 "checkpoint": str(args.checkpoint),
                 "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+                "backplay_trace_dir": str(args.backplay_trace_dir) if getattr(args, "backplay_trace_dir", None) else None,
+                "remaining_clicks": getattr(args, "remaining_clicks", None),
+                "backplay_plan": str(args.backplay_plan) if getattr(args, "backplay_plan", None) else None,
+                "backplay_auto_max_steps": bool(getattr(args, "backplay_auto_max_steps", False)),
                 "results": batch_rows,
             }
             summary_path = out_root / "summary.json"
@@ -783,10 +1056,34 @@ def run_eval(
     out_root = Path(args.output)
     out_root.mkdir(parents=True, exist_ok=True)
     theorem_json_cache: dict[str, Any] = {}
+    backplay_trace_dir = Path(args.backplay_trace_dir) if getattr(args, "backplay_trace_dir", None) else None
+    backplay_plan_map = (
+        load_backplay_plan(Path(args.backplay_plan))
+        if getattr(args, "backplay_plan", None)
+        else {}
+    )
+    backplay_index = load_backplay_index(backplay_trace_dir)
+    backplay_default_remaining = getattr(args, "remaining_clicks", None)
+    backplay_auto_max_steps = bool(getattr(args, "backplay_auto_max_steps", False))
     step_delay_ms = (600.0 / args.speed) if (args.headed and args.speed > 0) else 0.0
 
     def eval_one(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
         drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        backplay = resolve_backplay_setup(
+            drawing_path,
+            input_root,
+            trace_dir=backplay_trace_dir,
+            trace_index=backplay_index,
+            default_remaining_clicks=backplay_default_remaining,
+            plan_map=backplay_plan_map,
+            drawings_root=drawings_root,
+            theorem_json_cache=theorem_json_cache,
+            default_max_steps=int(args.max_steps),
+            auto_max_steps=backplay_auto_max_steps,
+            default_max_expansions=int(args.max_expansions),
+        )
+        effective_max_steps = backplay["effective_max_steps"] if backplay is not None else int(args.max_steps)
+        effective_max_expansions = backplay["effective_max_expansions"] if backplay is not None else int(args.max_expansions)
         try:
             target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
         except ValueError:
@@ -799,7 +1096,8 @@ def run_eval(
             images_dir.mkdir(parents=True, exist_ok=True)
 
         if args.headed:
-            install_headed_monitor(page, f"[{idx + 1}/{total}] {drawing_path.stem}", detector_mode)
+            bp_label = f" [BP n={backplay['meta']['remaining_clicks']}]" if backplay is not None else ""
+            install_headed_monitor(page, f"[{idx + 1}/{total}] {drawing_path.stem}{bp_label}", detector_mode)
 
         page.evaluate("() => window.__sakuzuAutomation.reset()")
         init_res = page.evaluate(
@@ -808,8 +1106,16 @@ def run_eval(
         )
         initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
         goal_eval = init_res["goalEvaluation"]
-        trace: list[dict[str, Any]] = []
         greedy_actions: list[dict[str, Any]] = []
+        if backplay is not None and backplay["prefix_actions_ipc"]:
+            bp_rep = page.evaluate(
+                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                backplay["prefix_actions_ipc"],
+            )
+            initial_state = bp_rep["stateSummary"]
+            goal_eval = bp_rep["goalEvaluation"]
+            greedy_actions = list(backplay["prefix_actions_slim"])
+        trace: list[dict[str, Any]] = []
         monitor_logs: list[str] = []
         stop_reason = "max_steps"
         # 同一画面ハッシュごとに試行済みNMSピーク順位を保持し、無変化ループ・2手振動を自動で脱出する
@@ -822,7 +1128,7 @@ def run_eval(
         t0 = time.perf_counter()
 
         # 2モード自律推論ループ（通常モード: PureClickGeometryNet / 定理適用モード: TheoremDetectorNet）
-        for step_i in range(args.max_steps):
+        for step_i in range(effective_max_steps):
             cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
             curr_bytes = decode_data_url_png(cap["currDataUrl"])
             goal_bytes = decode_data_url_png(cap["goalDataUrl"])
@@ -1189,6 +1495,7 @@ def run_eval(
             "new_relations": final_state["relationCount"] - initial_state["relationCount"],
             "new_statements": final_state["statementCount"] - initial_state["statementCount"],
             "error": None,
+            "backplay": backplay["meta"] if backplay is not None else None,
             "replay_actions": greedy_actions,
             "trace": trace,
         }
@@ -1201,6 +1508,21 @@ def run_eval(
     def eval_one_beam(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
         """Phase 5B-1: Top-K NMS ピーク分岐ビーム探索による自律証明評価を実行する。"""
         drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        backplay = resolve_backplay_setup(
+            drawing_path,
+            input_root,
+            trace_dir=backplay_trace_dir,
+            trace_index=backplay_index,
+            default_remaining_clicks=backplay_default_remaining,
+            plan_map=backplay_plan_map,
+            drawings_root=drawings_root,
+            theorem_json_cache=theorem_json_cache,
+            default_max_steps=int(args.max_steps),
+            auto_max_steps=backplay_auto_max_steps,
+            default_max_expansions=int(args.max_expansions),
+        )
+        effective_max_steps = backplay["effective_max_steps"] if backplay is not None else int(args.max_steps)
+        effective_max_expansions = backplay["effective_max_expansions"] if backplay is not None else int(args.max_expansions)
         try:
             target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
         except ValueError:
@@ -1213,9 +1535,10 @@ def run_eval(
             images_dir.mkdir(parents=True, exist_ok=True)
 
         if args.headed:
+            bp_label = f" [BP n={backplay['meta']['remaining_clicks']}]" if backplay is not None else ""
             install_headed_monitor(
                 page,
-                f"[{idx + 1}/{total}] {drawing_path.stem} (Beam B={args.beam_width}, K={args.branch_k})",
+                f"[{idx + 1}/{total}] {drawing_path.stem} (Beam B={args.beam_width}, K={args.branch_k}){bp_label}",
                 detector_mode,
             )
 
@@ -1226,10 +1549,28 @@ def run_eval(
         )
         initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
         init_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+        init_goal_eval = init_res["goalEvaluation"]
+        browser_cached_theorems: set[str] = set()
+        root_actions: list[dict[str, Any]] = []
+        if backplay is not None and backplay["prefix_actions_ipc"]:
+            bp_rep = page.evaluate(
+                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                backplay["prefix_actions_ipc"],
+            )
+            initial_state = bp_rep["stateSummary"]
+            init_cap = bp_rep["capture"]
+            init_goal_eval = bp_rep["goalEvaluation"]
+            for act in backplay["prefix_actions_ipc"]:
+                if act.get("kind") == "submit_candidates":
+                    for c in act.get("candidates") or []:
+                        th_file = str(c.get("theoremFile", ""))
+                        if th_file and c.get("theoremJson") is not None:
+                            browser_cached_theorems.add(th_file)
+            root_actions = list(backplay["prefix_actions_slim"])
+
         init_curr_bytes = decode_data_url_png(init_cap["currDataUrl"])
         init_goal_bytes = decode_data_url_png(init_cap["goalDataUrl"])
         init_hash = hashlib.sha256(init_curr_bytes).hexdigest()
-        init_goal_eval = init_res["goalEvaluation"]
         init_sat = int(init_goal_eval.get("satisfiedCount", 0)) if isinstance(init_goal_eval, dict) else 0
         init_tot = int(init_goal_eval.get("totalCount", 0)) if isinstance(init_goal_eval, dict) else 0
 
@@ -1240,7 +1581,7 @@ def run_eval(
             value_cache[init_hash] = root_value_pred
 
         root_node = BeamNode(
-            actions=[],
+            actions=root_actions,
             trace=[],
             curr_bytes=init_curr_bytes,
             goal_bytes=init_goal_bytes,
@@ -1271,8 +1612,6 @@ def run_eval(
         )
 
         # ブラウザ側の theoremJsonCache へ登録済みの定理ファイルを記録し、2回目以降のIPC送信を軽量化する
-        browser_cached_theorems: set[str] = set()
-
         def prepare_candidates_for_ipc(raw_cands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             out_cands: list[dict[str, Any]] = []
             for c in raw_cands:
@@ -1416,11 +1755,11 @@ def run_eval(
                 return a_prog
             return a.score > b.score
 
-        for depth in range(args.max_steps):
+        for depth in range(effective_max_steps):
             if not beam:
                 stop_reason = "beam_exhausted"
                 break
-            if expansions >= args.max_expansions:
+            if expansions >= effective_max_expansions:
                 stop_reason = "max_expansions"
                 break
 
@@ -1453,7 +1792,7 @@ def run_eval(
             raw_next_candidates: list[BeamNode] = []
 
             for b_idx, node in enumerate(beam):
-                if expansions >= args.max_expansions or proved_node is not None:
+                if expansions >= effective_max_expansions or proved_node is not None:
                     break
 
                 parent_exhausted = set(node.exhausted_auto_detect_boards)
@@ -1472,7 +1811,7 @@ def run_eval(
                 ):
                     parent_exhausted.add(board_key)
                     auto_dets, auto_cands = run_detector_for_node(node, args.auto_detect_threshold)
-                    if auto_cands and expansions < args.max_expansions:
+                    if auto_cands and expansions < effective_max_expansions:
                         expansions += 1
                         ipc_cands = prepare_candidates_for_ipc(auto_cands)
                         auto_action = {
@@ -1523,7 +1862,7 @@ def run_eval(
                 hm_probs = batch_probs[b_idx]
                 peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=args.branch_k)
                 for rank, (u, v, peak_prob) in enumerate(peaks):
-                    if expansions >= args.max_expansions or proved_node is not None:
+                    if expansions >= effective_max_expansions or proved_node is not None:
                         break
                     if rank > 0 and peak_prob < 1e-4:
                         break
@@ -1786,6 +2125,7 @@ def run_eval(
             "new_relations": chosen.relation_count - int(initial_state["relationCount"]),
             "new_statements": chosen.statement_count - int(initial_state["statementCount"]),
             "error": None,
+            "backplay": backplay["meta"] if backplay is not None else None,
             "replay_actions": saved_replay_actions,
             "trace": chosen.trace,
         }
@@ -1798,6 +2138,21 @@ def run_eval(
     def eval_one_mcts(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
         """Phase 5B-2: Policy + Value Head を用いた MCTS（PUCT）による自律証明探索を実行する。"""
         drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        backplay = resolve_backplay_setup(
+            drawing_path,
+            input_root,
+            trace_dir=backplay_trace_dir,
+            trace_index=backplay_index,
+            default_remaining_clicks=backplay_default_remaining,
+            plan_map=backplay_plan_map,
+            drawings_root=drawings_root,
+            theorem_json_cache=theorem_json_cache,
+            default_max_steps=int(args.max_steps),
+            auto_max_steps=backplay_auto_max_steps,
+            default_max_expansions=int(args.max_expansions),
+        )
+        effective_max_steps = backplay["effective_max_steps"] if backplay is not None else int(args.max_steps)
+        effective_max_expansions = backplay["effective_max_expansions"] if backplay is not None else int(args.max_expansions)
         try:
             target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
         except ValueError:
@@ -1810,9 +2165,10 @@ def run_eval(
             images_dir.mkdir(parents=True, exist_ok=True)
 
         if args.headed:
+            bp_label = f" [BP n={backplay['meta']['remaining_clicks']}]" if backplay is not None else ""
             install_headed_monitor(
                 page,
-                f"[{idx + 1}/{total}] {drawing_path.stem} (MCTS K={args.branch_k}, c={args.mcts_c_puct})",
+                f"[{idx + 1}/{total}] {drawing_path.stem} (MCTS K={args.branch_k}, c={args.mcts_c_puct}){bp_label}",
                 detector_mode,
             )
 
@@ -1823,13 +2179,31 @@ def run_eval(
         )
         initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
         init_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+        init_goal_eval = init_res["goalEvaluation"]
+        browser_cached_theorems: set[str] = set()
+        root_actions: list[dict[str, Any]] = []
+        if backplay is not None and backplay["prefix_actions_ipc"]:
+            bp_rep = page.evaluate(
+                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                backplay["prefix_actions_ipc"],
+            )
+            initial_state = bp_rep["stateSummary"]
+            init_cap = bp_rep["capture"]
+            init_goal_eval = bp_rep["goalEvaluation"]
+            for act in backplay["prefix_actions_ipc"]:
+                if act.get("kind") == "submit_candidates":
+                    for c in act.get("candidates") or []:
+                        th_file = str(c.get("theoremFile", ""))
+                        if th_file and c.get("theoremJson") is not None:
+                            browser_cached_theorems.add(th_file)
+            root_actions = list(backplay["prefix_actions_slim"])
+
         init_curr_bytes = decode_data_url_png(init_cap["currDataUrl"])
         init_goal_bytes = decode_data_url_png(init_cap["goalDataUrl"])
         init_hash = hashlib.sha256(init_curr_bytes).hexdigest()
-        init_goal_eval = init_res["goalEvaluation"]
 
         root_node = MctsNode(
-            actions=[],
+            actions=root_actions,
             trace=[],
             curr_bytes=init_curr_bytes,
             goal_bytes=init_goal_bytes,
@@ -1847,7 +2221,71 @@ def run_eval(
             depth=0,
         )
 
-        browser_cached_theorems: set[str] = set()
+        mcts_theorem_top_m = max(1, int(getattr(args, "mcts_theorem_top_m", 3)))
+        mcts_policy_temp = max(0.0, float(getattr(args, "mcts_policy_temperature", 1.0)))
+
+        # Step AZ-2: 置換表（状態ハッシュごとの Policy/Value・Detector 推論キャッシュ）
+        policy_tt: dict[str, tuple[list[tuple[float, float, float]], float | None]] = {}
+        detector_tt: dict[tuple[str, float], tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
+        tt_stats: dict[str, int] = {
+            "policy_hits": 0,
+            "policy_misses": 0,
+            "detector_hits": 0,
+            "detector_misses": 0,
+        }
+        # Step AZ-2: 探索中の定理試行イベント一覧（AZ-3 の定理 AI 協調還流用）
+        theorem_search_events: list[dict[str, Any]] = []
+        event_nodes: list[tuple[int, MctsNode]] = []
+
+        def slim_replay_actions(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            out_acts: list[dict[str, Any]] = []
+            for act in actions:
+                if act.get("kind") == "submit_candidates":
+                    s_act = dict(act)
+                    s_act["candidates"] = strip_theorem_json(list(act.get("candidates", [])))
+                    out_acts.append(s_act)
+                else:
+                    out_acts.append(act)
+            return out_acts
+
+        def record_theorem_event(
+            *,
+            parent_node: MctsNode,
+            trigger: str,
+            theorem_rank: int,
+            det: dict[str, Any] | None,
+            cand: dict[str, Any] | None,
+            accepted: bool,
+            selected_file: str | None = None,
+        ) -> int:
+            th_file = str(
+                selected_file
+                or (cand.get("theoremFile") if isinstance(cand, dict) else "")
+                or (det.get("theorem_file") if isinstance(det, dict) else "")
+            )
+            score_val = float(
+                det.get("score")
+                if isinstance(det, dict) and det.get("score") is not None
+                else (cand.get("score", 0.0) if isinstance(cand, dict) else 0.0)
+            )
+            ev_idx = len(theorem_search_events)
+            theorem_search_events.append({
+                "event_index": ev_idx,
+                "depth": int(parent_node.depth),
+                "trigger": trigger,
+                "theorem_rank": int(theorem_rank),
+                "curr_hash": parent_node.curr_hash,
+                "prefix_actions": slim_replay_actions(parent_node.actions),
+                "theorem_file": th_file,
+                "score": round(score_val, 5),
+                "detection": det,
+                "accepted": bool(accepted),
+                "theorem_applied": False,
+                "led_to_proof": False,
+                "visits": 0,
+                "q_value": 0.0,
+            })
+            return ev_idx
 
         def prepare_candidates_for_ipc(raw_cands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             out_cands: list[dict[str, Any]] = []
@@ -1867,6 +2305,12 @@ def run_eval(
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             if detector_model is None:
                 return [], []
+            cache_key = (node.curr_hash, round(float(threshold), 3))
+            if cache_key in detector_tt:
+                tt_stats["detector_hits"] += 1
+                cached_dets, cached_cands = detector_tt[cache_key]
+                return list(cached_dets), list(cached_cands)
+            tt_stats["detector_misses"] += 1
             det_pair = torch.cat(
                 [png_to_tensor(node.curr_bytes, det_img_size), png_to_tensor(node.goal_bytes, det_img_size)],
                 dim=0,
@@ -1884,10 +2328,12 @@ def run_eval(
             ]
             del det_pair, det_out
             if not raw_dets:
+                detector_tt[cache_key] = ([], [])
                 return [], []
             layout = node.cap_meta.get("layout") or {}
             main_vp = layout.get("mainViewport")
             if not isinstance(main_vp, dict):
+                detector_tt[cache_key] = (raw_dets, [])
                 return raw_dets, []
             frame_size = float(layout.get("frameSize", 512))
             cands = [
@@ -1900,25 +2346,32 @@ def run_eval(
                 )
                 for d in raw_dets
             ]
-            return raw_dets, cands
+            detector_tt[cache_key] = (raw_dets, cands)
+            return list(raw_dets), list(cands)
 
         def evaluate_mcts_node(node: MctsNode) -> float:
-            """葉ノードで Policy（Top-K NMS ピーク）と Value Head 予測値 V(curr, goal) を評価する。"""
-            img_pair = torch.cat(
-                [png_to_tensor(node.curr_bytes, img_size), png_to_tensor(node.goal_bytes, img_size)],
-                dim=0,
-            ).unsqueeze(0).to(device)
-            val_pred: float | None = None
-            with torch.inference_mode(), infer_ctx():
-                if use_value_head:
-                    logits, v_logit = model(img_pair, return_value=True)
-                    val_pred = float(torch.sigmoid(v_logit.float()).item())
-                else:
-                    logits = model(img_pair)
-                hm_probs = torch.softmax(logits.float().flatten(1), dim=1).view(hm_size, hm_size)
-            del img_pair, logits
-
-            peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=args.branch_k)
+            """葉ノードで Policy（Top-K NMS ピーク）と Value Head 予測値 V(curr, goal) を置換表付きで評価する。"""
+            if node.curr_hash in policy_tt:
+                tt_stats["policy_hits"] += 1
+                peaks, val_pred = policy_tt[node.curr_hash]
+                peaks = list(peaks)
+            else:
+                tt_stats["policy_misses"] += 1
+                img_pair = torch.cat(
+                    [png_to_tensor(node.curr_bytes, img_size), png_to_tensor(node.goal_bytes, img_size)],
+                    dim=0,
+                ).unsqueeze(0).to(device)
+                val_pred = None
+                with torch.inference_mode(), infer_ctx():
+                    if use_value_head:
+                        logits, v_logit = model(img_pair, return_value=True)
+                        val_pred = float(torch.sigmoid(v_logit.float()).item())
+                    else:
+                        logits = model(img_pair)
+                    hm_probs = torch.softmax(logits.float().flatten(1), dim=1).view(hm_size, hm_size)
+                del img_pair, logits
+                peaks = extract_nms_peaks(hm_probs, kernel_size=7, max_peaks=args.branch_k)
+                policy_tt[node.curr_hash] = (list(peaks), val_pred)
             pending: list[dict[str, Any]] = []
 
             board_key = f"{node.shape_count}:{node.relation_count}"
@@ -1935,13 +2388,18 @@ def run_eval(
                 node.exhausted_auto_detect_boards.add(board_key)
                 auto_dets, auto_cands = run_detector_for_node(node, args.auto_detect_threshold)
                 if auto_cands:
-                    top_s = float(auto_dets[0]["score"]) if auto_dets else 0.5
-                    pending.append({
-                        "kind": "auto_detect",
-                        "raw_weight": max(0.25, top_s),
-                        "auto_dets": auto_dets,
-                        "auto_cands": auto_cands,
-                    })
+                    branch_limit = min(mcts_theorem_top_m, len(auto_cands))
+                    for th_rank in range(branch_limit):
+                        det_j = auto_dets[th_rank] if th_rank < len(auto_dets) else None
+                        cand_j = auto_cands[th_rank]
+                        score_j = float(det_j["score"]) if isinstance(det_j, dict) else float(cand_j.get("score", 0.5))
+                        pending.append({
+                            "kind": "auto_detect",
+                            "theorem_rank": th_rank,
+                            "raw_weight": max(0.15, score_j),
+                            "auto_dets": [det_j] if det_j is not None else [],
+                            "auto_cands": [cand_j],
+                        })
 
             for rank, (u, v, prob) in enumerate(peaks):
                 if rank > 0 and prob < 1e-4:
@@ -1984,7 +2442,7 @@ def run_eval(
             node.pending_actions = pending
             if node.trace and val_pred is not None:
                 node.trace[-1]["value_pred"] = round(val_pred, 4)
-            if not pending or node.depth >= args.max_steps:
+            if not pending or node.depth >= effective_max_steps:
                 node.terminal = True
             return float(leaf_val)
 
@@ -1996,7 +2454,7 @@ def run_eval(
         def refresh_terminal(start_node: MctsNode) -> None:
             cur: MctsNode | None = start_node
             while cur is not None:
-                has_pending = bool(cur.pending_actions) and cur.depth < args.max_steps
+                has_pending = bool(cur.pending_actions) and cur.depth < effective_max_steps
                 has_live_child = any(not c.terminal for c in cur.children)
                 if not has_pending and not has_live_child:
                     cur.terminal = True
@@ -2020,12 +2478,12 @@ def run_eval(
         stop_reason = "max_expansions"
         monitor_logs: list[str] = []
         c_puct = float(args.mcts_c_puct)
-        max_simulations = max(1, int(args.max_expansions) * 4)
+        max_simulations = max(1, int(effective_max_expansions) * 4)
 
         for _sim in range(max_simulations):
             if proved_node is not None:
                 break
-            if expansions >= args.max_expansions:
+            if expansions >= effective_max_expansions:
                 stop_reason = "max_expansions"
                 break
             if root_node.terminal:
@@ -2037,7 +2495,7 @@ def run_eval(
             ancestor_hashes: set[str] = {root_node.curr_hash}
 
             while True:
-                if node.depth >= args.max_steps:
+                if node.depth >= effective_max_steps:
                     node.terminal = True
                     backpropagate(path, node.leaf_value)
                     refresh_terminal(node)
@@ -2077,8 +2535,17 @@ def run_eval(
                 act_spec = node.pending_actions.pop(0)
                 expansions += 1
 
+                child_event_idx: int | None = None
+                child_action_meta: dict[str, Any] = {}
+                click_res_applied = False
+
                 if act_spec["kind"] == "auto_detect":
-                    ipc_cands = prepare_candidates_for_ipc(act_spec["auto_cands"])
+                    th_rank = int(act_spec.get("theorem_rank", 0))
+                    auto_dets = list(act_spec.get("auto_dets") or [])
+                    auto_cands = list(act_spec.get("auto_cands") or [])
+                    det0 = auto_dets[0] if auto_dets else None
+                    cand0 = auto_cands[0] if auto_cands else None
+                    ipc_cands = prepare_candidates_for_ipc(auto_cands)
                     auto_action = {
                         "kind": "submit_candidates",
                         "candidates": ipc_cands,
@@ -2090,13 +2557,23 @@ def run_eval(
                         child_actions,
                     )
                     sub_res = rep.get("lastSubmitResult") or {}
-                    if not sub_res.get("accepted"):
+                    accepted_flag = bool(sub_res.get("accepted"))
+                    sel_file = str(sub_res.get("selectedTheoremFile") or (cand0.get("theoremFile") if isinstance(cand0, dict) else ""))
+                    child_event_idx = record_theorem_event(
+                        parent_node=node,
+                        trigger="auto_detect",
+                        theorem_rank=th_rank,
+                        det=det0,
+                        cand=cand0,
+                        accepted=accepted_flag,
+                        selected_file=sel_file,
+                    )
+                    if not accepted_flag:
                         backpropagate(path, 0.05)
                         refresh_terminal(node)
                         break
-                    auto_dets = act_spec["auto_dets"]
-                    top_score = float(auto_dets[0]["score"]) if auto_dets else 0.5
-                    sel_name = Path(str(sub_res.get("selectedTheoremFile", ""))).stem
+                    top_score = float(det0["score"]) if isinstance(det0, dict) else 0.5
+                    sel_name = Path(sel_file).stem if sel_file else ""
                     g_eval = rep.get("goalEvaluation") or {}
                     tr_entry = {
                         "step": node.depth,
@@ -2108,13 +2585,86 @@ def run_eval(
                         "action_kind": "auto_theorem_detect",
                         "mode": sub_res.get("mode", "theorem_matching"),
                         "theorem_applied": False,
+                        "theorem_rank": th_rank,
                         "detected_candidates": auto_dets,
                         "theorem_detect": sub_res,
-                        "message": f"auto-detected: {sel_name}",
+                        "message": f"auto-detected#{th_rank + 1}: {sel_name}",
                         "goal_satisfied": int(g_eval.get("satisfiedCount", 0)) if isinstance(g_eval, dict) else 0,
                         "goal_total": int(g_eval.get("totalCount", 0)) if isinstance(g_eval, dict) else 0,
                     }
                     last_kind = "auto_theorem_detect"
+                    child_action_meta = {
+                        "kind": "auto_detect",
+                        "u": None,
+                        "v": None,
+                        "rank": None,
+                        "action_kind": last_kind,
+                        "theorem_file": sel_file or None,
+                        "theorem_rank": th_rank,
+                        "event_index": child_event_idx,
+                    }
+                elif act_spec["kind"] == "theorem_icon_branch":
+                    u = float(act_spec["u"])
+                    v = float(act_spec["v"])
+                    rank = int(act_spec["rank"])
+                    peak_prob = float(act_spec["peak_prob"])
+                    th_rank = int(act_spec.get("theorem_rank", 1))
+                    det_j = act_spec.get("det")
+                    cand_j = act_spec["cand"]
+                    click_action = {"kind": "click", "u": round(u, 5), "v": round(v, 5)}
+                    ipc_cands = prepare_candidates_for_ipc([cand_j])
+                    submit_action = {"kind": "submit_candidates", "candidates": ipc_cands}
+                    child_actions = list(node.actions) + [click_action, submit_action]
+                    rep = page.evaluate(
+                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                        child_actions,
+                    )
+                    click_res = rep.get("lastClickResult") or {}
+                    th_detect_res = rep.get("lastSubmitResult") or {}
+                    accepted_flag = bool(th_detect_res.get("accepted"))
+                    sel_file = str(th_detect_res.get("selectedTheoremFile") or cand_j.get("theoremFile", ""))
+                    child_event_idx = record_theorem_event(
+                        parent_node=node,
+                        trigger="theorem_icon",
+                        theorem_rank=th_rank,
+                        det=det_j,
+                        cand=cand_j,
+                        accepted=accepted_flag,
+                        selected_file=sel_file,
+                    )
+                    if not accepted_flag:
+                        backpropagate(path, 0.05)
+                        refresh_terminal(node)
+                        break
+                    g_eval = rep.get("goalEvaluation") or {}
+                    tr_entry = {
+                        "step": node.depth,
+                        "u": round(u, 4),
+                        "v": round(v, 4),
+                        "rank_used": rank,
+                        "peak_prob": round(peak_prob, 5),
+                        "ok": True,
+                        "action_kind": "theorem_icon_branch",
+                        "mode": str(rep["capture"]["mode"]),
+                        "theorem_applied": False,
+                        "theorem_rank": th_rank,
+                        "detected_candidates": [det_j] if det_j is not None else None,
+                        "theorem_detect": th_detect_res,
+                        "message": f"theorem-branch#{th_rank + 1}: {Path(sel_file).stem if sel_file else ''}",
+                        "goal_satisfied": int(g_eval.get("satisfiedCount", 0)) if isinstance(g_eval, dict) else 0,
+                        "goal_total": int(g_eval.get("totalCount", 0)) if isinstance(g_eval, dict) else 0,
+                    }
+                    last_kind = "theorem_icon_branch"
+                    child_action_meta = {
+                        "kind": "theorem_icon_branch",
+                        "u": round(u, 5),
+                        "v": round(v, 5),
+                        "rank": rank,
+                        "action_kind": last_kind,
+                        "theorem_file": sel_file or None,
+                        "theorem_rank": th_rank,
+                        "event_index": child_event_idx,
+                    }
                 else:
                     u = float(act_spec["u"])
                     v = float(act_spec["v"])
@@ -2127,8 +2677,11 @@ def run_eval(
                         child_actions,
                     )
                     click_res = rep.get("lastClickResult") or {}
+                    click_res_applied = bool(click_res.get("theoremApplied", False))
                     raw_dets: list[dict[str, Any]] | None = None
                     th_detect_res: dict[str, Any] | None = None
+                    sel_file_for_meta: str | None = None
+                    th_rank_for_meta: int | None = None
                     if click_res.get("requestTheoremDetect"):
                         if detector_model is not None:
                             raw_dets, raw_cands = run_detector_for_node(node, args.detector_threshold)
@@ -2136,7 +2689,10 @@ def run_eval(
                             raw_cands = oracle_candidates
                         else:
                             raw_cands = []
-                        ipc_cands = prepare_candidates_for_ipc(raw_cands)
+                        primary_cands = raw_cands[:1] if (mcts_theorem_top_m > 1 and raw_cands) else raw_cands
+                        det0 = raw_dets[0] if raw_dets else None
+                        cand0 = primary_cands[0] if primary_cands else None
+                        ipc_cands = prepare_candidates_for_ipc(primary_cands)
                         submit_action = {"kind": "submit_candidates", "candidates": ipc_cands}
                         sub_bundle = page.evaluate(
                             """async (cands) => {
@@ -2157,6 +2713,47 @@ def run_eval(
                             "goalEvaluation": sub_bundle["cap"].get("goalEvaluation"),
                             "stateSummary": sub_bundle["st"],
                         }
+                        sel_file_for_meta = str(
+                            (th_detect_res or {}).get("selectedTheoremFile")
+                            or (cand0.get("theoremFile") if isinstance(cand0, dict) else "")
+                        ) or None
+                        th_rank_for_meta = 0
+                        if cand0 is not None or det0 is not None:
+                            child_event_idx = record_theorem_event(
+                                parent_node=node,
+                                trigger="theorem_icon",
+                                theorem_rank=0,
+                                det=det0,
+                                cand=cand0,
+                                accepted=bool((th_detect_res or {}).get("accepted")),
+                                selected_file=sel_file_for_meta,
+                            )
+
+                        # Step AZ-2: 上位 2..M 件目の定理候補を独立した MCTS 分岐枝として親ノードへ追加
+                        if mcts_theorem_top_m > 1 and len(raw_cands) > 1 and node.pending_actions is not None:
+                            base_score = max(
+                                1e-4,
+                                float(det0["score"]) if isinstance(det0, dict) else float(cand0.get("score", 1.0) if isinstance(cand0, dict) else 1.0),
+                            )
+                            base_prior = float(act_spec.get("prior", 0.1))
+                            for th_rank in range(1, min(mcts_theorem_top_m, len(raw_cands))):
+                                det_j = raw_dets[th_rank] if (raw_dets and th_rank < len(raw_dets)) else None
+                                cand_j = raw_cands[th_rank]
+                                score_j = float(det_j["score"]) if isinstance(det_j, dict) else float(cand_j.get("score", 0.5))
+                                branch_prior = max(1e-4, base_prior * min(1.0, score_j / base_score))
+                                node.pending_actions.append({
+                                    "kind": "theorem_icon_branch",
+                                    "u": u,
+                                    "v": v,
+                                    "rank": rank,
+                                    "peak_prob": peak_prob,
+                                    "theorem_rank": th_rank,
+                                    "det": det_j,
+                                    "cand": cand_j,
+                                    "raw_weight": branch_prior,
+                                    "prior": branch_prior,
+                                })
+                            node.pending_actions.sort(key=lambda a: float(a.get("prior", 0.0)), reverse=True)
 
                     g_eval = rep.get("goalEvaluation") or {}
                     tr_entry = {
@@ -2168,7 +2765,7 @@ def run_eval(
                         "ok": bool(click_res.get("ok", False)),
                         "action_kind": str(click_res.get("actionKind", "miss")),
                         "mode": str(rep["capture"]["mode"]),
-                        "theorem_applied": bool(click_res.get("theoremApplied", False)),
+                        "theorem_applied": click_res_applied,
                         "detected_candidates": raw_dets,
                         "theorem_detect": th_detect_res,
                         "message": click_res.get("message"),
@@ -2176,6 +2773,16 @@ def run_eval(
                         "goal_total": int(g_eval.get("totalCount", 0)) if isinstance(g_eval, dict) else 0,
                     }
                     last_kind = str(click_res.get("actionKind", "miss"))
+                    child_action_meta = {
+                        "kind": "click",
+                        "u": round(u, 5),
+                        "v": round(v, 5),
+                        "rank": rank,
+                        "action_kind": last_kind,
+                        "theorem_file": sel_file_for_meta,
+                        "theorem_rank": th_rank_for_meta,
+                        "event_index": child_event_idx,
+                    }
 
                 cap = rep["capture"]
                 c_bytes = decode_data_url_png(cap["currDataUrl"])
@@ -2208,10 +2815,22 @@ def run_eval(
                     prior=float(act_spec["prior"]),
                     last_action_kind=last_kind,
                     exhausted_auto_detect_boards=set(node.exhausted_auto_detect_boards),
+                    action_meta=child_action_meta,
+                    theorem_event_index=child_event_idx,
                 )
+                if child_event_idx is not None:
+                    event_nodes.append((child_event_idx, child))
+                if click_res_applied:
+                    anc: MctsNode | None = node
+                    while anc is not None:
+                        if anc.theorem_event_index is not None:
+                            theorem_search_events[anc.theorem_event_index]["theorem_applied"] = True
+                            break
+                        anc = anc.parent
 
                 if isinstance(g_eval, dict) and g_eval.get("completed"):
                     child.leaf_value = 1.0
+                    node.children.append(child)
                     proved_node = child
                     best_overall = child
                     stop_reason = "proved"
@@ -2272,14 +2891,71 @@ def run_eval(
             )
             page.wait_for_timeout(1200 if not is_batch else 600)
 
-        saved_replay_actions: list[dict[str, Any]] = []
-        for act in chosen.actions:
-            if act.get("kind") == "submit_candidates":
-                slim_act = dict(act)
-                slim_act["candidates"] = strip_theorem_json(list(act.get("candidates", [])))
-                saved_replay_actions.append(slim_act)
+        saved_replay_actions = slim_replay_actions(chosen.actions)
+
+        # Step AZ-2: 選択経路上の各ノードから MCTS 訪問分布 π_MCTS と定理イベント統計を確定する
+        chosen_path: list[MctsNode] = []
+        cur_p: MctsNode | None = chosen
+        while cur_p is not None:
+            chosen_path.append(cur_p)
+            cur_p = cur_p.parent
+        chosen_path.reverse()
+        chosen_node_ids = {id(n) for n in chosen_path}
+
+        for ev_idx, ev_node in event_nodes:
+            ev = theorem_search_events[ev_idx]
+            ev["visits"] = int(ev_node.visits)
+            ev["q_value"] = round(ev_node.value_sum / max(1, ev_node.visits), 5)
+            if stop_reason == "proved" and id(ev_node) in chosen_node_ids:
+                ev["led_to_proof"] = True
+
+        mcts_policy_trace: list[dict[str, Any]] = []
+        for step_idx in range(max(0, len(chosen_path) - 1)):
+            p_node = chosen_path[step_idx]
+            c_node = chosen_path[step_idx + 1]
+            if not p_node.children:
+                continue
+            if mcts_policy_temp <= 1e-3:
+                max_v = max(ch.visits for ch in p_node.children)
+                raw_ws = [1.0 if ch.visits == max_v else 0.0 for ch in p_node.children]
             else:
-                saved_replay_actions.append(act)
+                inv_tau = 1.0 / mcts_policy_temp
+                raw_ws = [float(max(1, ch.visits)) ** inv_tau for ch in p_node.children]
+            w_tot = sum(raw_ws) or 1.0
+
+            cand_entries: list[dict[str, Any]] = []
+            chosen_child_idx = -1
+            for ch_i, (ch, w_val) in enumerate(zip(p_node.children, raw_ws)):
+                is_ch = ch is c_node
+                if is_ch:
+                    chosen_child_idx = ch_i
+                am = ch.action_meta or {}
+                cand_entries.append({
+                    "kind": str(am.get("kind", "click")),
+                    "u": am.get("u"),
+                    "v": am.get("v"),
+                    "rank": am.get("rank"),
+                    "visits": int(ch.visits),
+                    "visit_prob": round(w_val / w_tot, 6),
+                    "q_value": round(ch.value_sum / max(1, ch.visits), 5),
+                    "prior": round(float(ch.prior), 6),
+                    "action_kind": str(am.get("action_kind", ch.last_action_kind or "")),
+                    "theorem_file": am.get("theorem_file"),
+                    "theorem_rank": am.get("theorem_rank"),
+                    "is_chosen": is_ch,
+                })
+            mcts_policy_trace.append({
+                "step": step_idx,
+                "depth": int(p_node.depth),
+                "mode": p_node.mode,
+                "curr_hash": p_node.curr_hash,
+                "prefix_action_count": len(p_node.actions),
+                "parent_visits": int(p_node.visits),
+                "parent_q": round(p_node.value_sum / max(1, p_node.visits), 5),
+                "temperature": mcts_policy_temp,
+                "chosen_child_index": chosen_child_idx,
+                "candidates": cand_entries,
+            })
 
         elapsed = time.perf_counter() - t0
         rel_posix = drawing_path.relative_to(input_root).as_posix()
@@ -2296,6 +2972,9 @@ def run_eval(
             "use_value_head": use_value_head,
             "value_weight": float(args.value_weight),
             "mcts_c_puct": c_puct,
+            "mcts_theorem_top_m": mcts_theorem_top_m,
+            "mcts_policy_temperature": mcts_policy_temp,
+            "mcts_tt_stats": tt_stats,
             "root_value_pred": round(root_node.value_pred, 4) if root_node.value_pred is not None else None,
             "final_value_pred": round(chosen.value_pred, 4) if chosen.value_pred is not None else None,
             "beam_width": 1,
@@ -2310,7 +2989,10 @@ def run_eval(
             "new_relations": chosen.relation_count - int(initial_state["relationCount"]),
             "new_statements": chosen.statement_count - int(initial_state["statementCount"]),
             "error": None,
+            "backplay": backplay["meta"] if backplay is not None else None,
             "replay_actions": saved_replay_actions,
+            "mcts_policy_trace": mcts_policy_trace,
+            "theorem_search_events": theorem_search_events,
             "trace": chosen.trace,
         }
         (out_dir / "eval_result.json").write_text(
@@ -2330,6 +3012,21 @@ def run_eval(
         rollout_img_dir.mkdir(parents=True, exist_ok=True)
 
         drawing_json = json.loads(drawing_path.read_text(encoding="utf-8"))
+        backplay = resolve_backplay_setup(
+            drawing_path,
+            input_root,
+            trace_dir=backplay_trace_dir,
+            trace_index=backplay_index,
+            default_remaining_clicks=backplay_default_remaining,
+            plan_map=backplay_plan_map,
+            drawings_root=drawings_root,
+            theorem_json_cache=theorem_json_cache,
+            default_max_steps=int(args.max_steps),
+            auto_max_steps=backplay_auto_max_steps,
+            default_max_expansions=int(args.max_expansions),
+        )
+        effective_max_steps = backplay["effective_max_steps"] if backplay is not None else int(args.max_steps)
+        effective_max_expansions = backplay["effective_max_expansions"] if backplay is not None else int(args.max_expansions)
         oracle_theorems = extract_oracle_theorems(drawing_json)
         group_size = max(1, int(getattr(args, "rollout_group_size", 8)))
         temperature = max(0.05, float(getattr(args, "rollout_temperature", 0.8)))
@@ -2346,18 +3043,34 @@ def run_eval(
 
         for r_idx in range(group_size):
             r_t0 = time.perf_counter()
-            init_res = page.evaluate(
-                "async (arg) => await window.__sakuzuAutomation.startAiSession(arg.data, arg.opts)",
-                {
-                    "data": drawing_json,
-                    "opts": {
-                        "drawingsRoot": args.drawings_root,
-                        "oracleTheoremFiles": oracle_theorems if detector_model is None and args.oracle_theorem_detect else [],
+            if backplay is not None:
+                page.evaluate("() => window.__sakuzuAutomation.reset()")
+                init_res = page.evaluate(
+                    "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+                    drawing_json,
+                )
+                initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+                init_ge = init_res.get("goalEvaluation") or {}
+                if backplay["prefix_actions_ipc"]:
+                    bp_rep = page.evaluate(
+                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                        backplay["prefix_actions_ipc"],
+                    )
+                    initial_state = bp_rep["stateSummary"]
+                    init_ge = bp_rep.get("goalEvaluation") or {}
+            else:
+                init_res = page.evaluate(
+                    "async (arg) => await window.__sakuzuAutomation.startAiSession(arg.data, arg.opts)",
+                    {
+                        "data": drawing_json,
+                        "opts": {
+                            "drawingsRoot": args.drawings_root,
+                            "oracleTheoremFiles": oracle_theorems if detector_model is None and args.oracle_theorem_detect else [],
+                        },
                     },
-                },
-            )
-            initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
-            init_ge = init_res.get("goalEvaluation") or {}
+                )
+                initial_state = page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
+                init_ge = init_res.get("goalEvaluation") or {}
             init_sat = int(init_ge.get("satisfiedCount", 0)) if isinstance(init_ge, dict) else 0
             init_tot = int(init_ge.get("totalCount", 0)) if isinstance(init_ge, dict) else 0
             init_ratio = (init_sat / init_tot) if init_tot > 0 else 0.0
@@ -2373,7 +3086,7 @@ def run_eval(
             prev_curr_hash: str | None = None
             same_state_streak = 0
 
-            for step_i in range(args.max_steps):
+            for step_i in range(effective_max_steps):
                 cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
                 curr_bytes = decode_data_url_png(cap["currDataUrl"])
                 goal_bytes = decode_data_url_png(cap["goalDataUrl"])
@@ -2543,7 +3256,7 @@ def run_eval(
             reward_info = compute_rollout_reward(
                 proved=proved_flag,
                 steps=len(steps_data),
-                max_steps=args.max_steps,
+                max_steps=effective_max_steps,
                 initial_goal_ratio=init_ratio,
                 final_goal_ratio=final_ratio,
                 bad_event_count=bad_events,
@@ -2590,7 +3303,8 @@ def run_eval(
             "std_reward": round(std_r, 5),
             "temperature": temperature,
             "top_k": top_k,
-            "max_steps": int(args.max_steps),
+            "max_steps": effective_max_steps,
+            "backplay": backplay["meta"] if backplay is not None else None,
             "elapsed_sec": round(elapsed, 3),
             "rollouts": rollouts,
         }
@@ -2627,6 +3341,7 @@ def run_eval(
             "new_relations": int(best_rollout["new_relations"]),
             "new_statements": int(best_rollout["new_statements"]),
             "error": None,
+            "backplay": backplay["meta"] if backplay is not None else None,
             "rollout_group_file": str((out_dir / "rollout_group.json").relative_to(Path(args.output)).as_posix()),
             "trace": [],
         }
@@ -2717,6 +3432,7 @@ def run_eval(
                 "goal_satisfied": ge.get("satisfiedCount") if isinstance(ge, dict) else None,
                 "goal_total": ge.get("totalCount") if isinstance(ge, dict) else None,
                 "final_value_pred": res.get("final_value_pred"),
+                "backplay": res.get("backplay"),
                 "error": res.get("error"),
             }
             batch_rows.append(row_entry)
@@ -2762,11 +3478,17 @@ def run_eval(
             "use_value_head": use_value_head,
             "value_weight": float(args.value_weight),
             "mcts_c_puct": float(args.mcts_c_puct),
+            "mcts_theorem_top_m": int(getattr(args, "mcts_theorem_top_m", 3)),
+            "mcts_policy_temperature": float(getattr(args, "mcts_policy_temperature", 1.0)),
             "beam_width": int(args.beam_width),
             "branch_k": int(args.branch_k),
             "max_expansions": int(args.max_expansions),
             "checkpoint": str(args.checkpoint),
             "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
+            "backplay_trace_dir": str(args.backplay_trace_dir) if getattr(args, "backplay_trace_dir", None) else None,
+            "remaining_clicks": getattr(args, "remaining_clicks", None),
+            "backplay_plan": str(args.backplay_plan) if getattr(args, "backplay_plan", None) else None,
+            "backplay_auto_max_steps": bool(getattr(args, "backplay_auto_max_steps", False)),
             "results": batch_rows,
         }
         summary_path = out_root / "summary.json"
@@ -2898,9 +3620,42 @@ def main() -> None:
         help="Phase 5B-2 MCTS（PUCT）の探索係数 c_puct（既定: 1.5）",
     )
     parser.add_argument(
+        "--mcts-theorem-top-m",
+        type=int,
+        default=3,
+        help="Step AZ-2: MCTS 探索時に独立分岐させる定理検出候補の上位件数 M（既定: 3、1で従来互換）",
+    )
+    parser.add_argument(
+        "--mcts-policy-temperature",
+        type=float,
+        default=1.0,
+        help="Step AZ-2: mcts_policy_trace の訪問分布 π_MCTS 算出に用いる温度 τ（既定: 1.0）",
+    )
+    parser.add_argument(
         "--oracle-theorem-detect",
         action="store_true",
         help="detector未指定時に正解JSON内の定理を定理適用候補として返す（Phase 3互換）",
+    )
+    parser.add_argument(
+        "--backplay-trace-dir",
+        default=None,
+        help="Step AZ-1: build_backplay_traces.py が出力した Backplay トレースディレクトリ（任意）",
+    )
+    parser.add_argument(
+        "--remaining-clicks",
+        type=int,
+        default=None,
+        help="Step AZ-1: 全対象問題に一律で適用する残りクリック数 n（--backplay-trace-dir と併用）",
+    )
+    parser.add_argument(
+        "--backplay-plan",
+        default=None,
+        help="Step AZ-1: 問題別の remaining_clicks / max_steps を指定する計画 JSON ファイル（--backplay-trace-dir と併用）",
+    )
+    parser.add_argument(
+        "--backplay-auto-max-steps",
+        action="store_true",
+        help="Step AZ-1: 残り n クリックに応じて max_steps を min(max_steps, max(n+4, ceil(1.5*n))) へ自動調整する",
     )
     parser.add_argument("--no-save-images", action="store_true", help="各ステップPNGのディスク保存を省略してバッチ評価を高速化する")
     parser.add_argument("--headed", action="store_true", help="ブラウザ上にライブモニターを表示して観察する")

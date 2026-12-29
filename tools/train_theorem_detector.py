@@ -446,6 +446,86 @@ def collect_hard_negatives(real_dataset_dirs: Path | list[Path]) -> list[dict[st
     return rows
 
 
+def collect_search_hard_negatives(hard_neg_dirs: Path | list[Path]) -> list[dict[str, Any]]:
+    """
+    Step AZ-3: distill_trajectories.py --export-theorem-feedback が出力した
+    theorem_hard_negatives.json 群から、探索由来の誤発火ハードネガティブ負例を収集する。
+    """
+    dirs = [hard_neg_dirs] if isinstance(hard_neg_dirs, Path) else list(hard_neg_dirs)
+    rows: list[dict[str, Any]] = []
+    seen_files: set[Path] = set()
+
+    for hn_root in dirs:
+        if not hn_root.exists():
+            continue
+        for hf in sorted(hn_root.rglob("theorem_hard_negatives.json")):
+            resolved = hf.resolve()
+            if resolved in seen_files:
+                continue
+            seen_files.add(resolved)
+            tdir = hf.parent
+            payload = json.loads(hf.read_text(encoding="utf-8"))
+            rel_dir_posix = tdir.relative_to(hn_root).as_posix()
+            rel_parts = tdir.relative_to(hn_root).parts
+            source_group = rel_parts[0] if rel_parts else hn_root.name
+            problem_group = str(payload.get("theorem_group") or re.sub(r"__thhn[^/]*$", "", rel_dir_posix))
+
+            for item in payload.get("samples", []):
+                curr_rel = str(item.get("curr_image", ""))
+                goal_rel = str(item.get("goal_image", ""))
+                if not curr_rel or not goal_rel:
+                    continue
+                curr_p = tdir / curr_rel
+                goal_p = tdir / goal_rel
+                if not (curr_p.exists() and goal_p.exists()):
+                    continue
+                rows.append({
+                    "curr_image": str(curr_p),
+                    "goal_image": str(goal_p),
+                    "source_group": f"search_hn:{source_group}",
+                    "problem_group": problem_group,
+                    "op_kind": str(item.get("op_kind", "search_fp")),
+                })
+    return rows
+
+
+def resolve_detector_mix_ratios(
+    *,
+    real_mix_ratio: float,
+    hard_neg_ratio: float,
+    extra_real_ratio: float,
+    extra_hard_neg_ratio: float,
+    min_synth_ratio: float,
+    has_real: bool,
+    has_hard_neg: bool,
+    has_extra_real: bool,
+    has_extra_hard_neg: bool,
+) -> tuple[float, float, float, float, float]:
+    """
+    合成・実データ・探索フィードバックの混合比率を正規化し、
+    39 定理テンプレート合成データの最低サンプリング比率（min_synth_ratio）を必ず保証する。
+    戻り値: (synth, real, extra_real, hard_neg, extra_hard_neg)
+    """
+    r_real = max(0.0, float(real_mix_ratio)) if has_real else 0.0
+    r_ex_real = max(0.0, float(extra_real_ratio)) if has_extra_real else 0.0
+    r_hn = max(0.0, float(hard_neg_ratio)) if has_hard_neg else 0.0
+    r_ex_hn = max(0.0, float(extra_hard_neg_ratio)) if has_extra_hard_neg else 0.0
+
+    min_synth = max(0.0, min(0.95, float(min_synth_ratio)))
+    max_non_synth = max(0.0, 1.0 - min_synth)
+    non_synth = r_real + r_ex_real + r_hn + r_ex_hn
+    if non_synth > max_non_synth and non_synth > 0.0:
+        scale = max_non_synth / non_synth
+        r_real *= scale
+        r_ex_real *= scale
+        r_hn *= scale
+        r_ex_hn *= scale
+        non_synth = r_real + r_ex_real + r_hn + r_ex_hn
+
+    r_synth = max(0.0, 1.0 - non_synth)
+    return r_synth, r_real, r_ex_real, r_hn, r_ex_hn
+
+
 def summarize_hard_negatives(hard_neg_rows: list[dict[str, Any]]) -> str:
     """収集したハードネガティブ負例のソース別件数と元問題グループ数の要約文字列を返す。"""
     if not hard_neg_rows:
@@ -749,12 +829,13 @@ def train_detector(args: argparse.Namespace) -> None:
 
     real_mix_ratio = float(args.real_mix_ratio)
     hard_neg_ratio = float(args.hard_neg_ratio)
-    if real_mix_ratio < 0.0 or hard_neg_ratio < 0.0:
-        raise SystemExit("--real-mix-ratio と --hard-neg-ratio は 0.0 以上で指定してください。")
-    if real_mix_ratio + hard_neg_ratio >= 1.0:
-        raise SystemExit(
-            f"--real-mix-ratio ({real_mix_ratio}) + --hard-neg-ratio ({hard_neg_ratio}) は 1.0 未満にしてください。"
-        )
+    extra_real_ratio = float(getattr(args, "extra_real_ratio", 0.15))
+    extra_hard_neg_ratio = float(getattr(args, "extra_hard_neg_ratio", 0.15))
+    min_synth_ratio = float(getattr(args, "min_synth_ratio", 0.50))
+    if any(v < 0.0 for v in (real_mix_ratio, hard_neg_ratio, extra_real_ratio, extra_hard_neg_ratio, min_synth_ratio)):
+        raise SystemExit("混合比率オプションはすべて 0.0 以上で指定してください。")
+    if min_synth_ratio >= 1.0:
+        raise SystemExit("--min-synth-ratio は 1.0 未満で指定してください。")
 
     real_rows: list[dict[str, Any]] = []
     hard_neg_rows: list[dict[str, Any]] = []
@@ -764,27 +845,57 @@ def train_detector(args: argparse.Namespace) -> None:
         if hard_neg_ratio > 0.0:
             hard_neg_rows = collect_hard_negatives(real_dirs)
 
+    extra_real_rows: list[dict[str, Any]] = []
+    if getattr(args, "extra_real_dataset_dir", None):
+        extra_real_dirs = [Path(d) for d in args.extra_real_dataset_dir]
+        extra_real_rows = collect_real_detections(extra_real_dirs, file_to_id)
+
+    extra_hard_neg_rows: list[dict[str, Any]] = []
+    if getattr(args, "extra_hard_neg_dir", None) and extra_hard_neg_ratio > 0.0:
+        extra_hn_dirs = [Path(d) for d in args.extra_hard_neg_dir]
+        extra_hard_neg_rows = collect_search_hard_negatives(extra_hn_dirs)
+
     train_hard_negs, val_hard_negs = split_hard_negatives_by_group(
         hard_neg_rows,
         val_ratio=0.15,
         seed=args.seed,
     )
-    if len(val_hard_negs) > args.val_neg_samples > 0:
+    train_extra_hard_negs, val_extra_hard_negs = split_hard_negatives_by_group(
+        extra_hard_neg_rows,
+        val_ratio=0.15,
+        seed=args.seed + 31,
+    )
+    combined_val_hard_negs = list(val_hard_negs) + list(val_extra_hard_negs)
+    if len(combined_val_hard_negs) > args.val_neg_samples > 0:
         val_neg_rng = random.Random(args.seed + 777)
-        val_hard_negs = val_neg_rng.sample(val_hard_negs, k=args.val_neg_samples)
+        combined_val_hard_negs = val_neg_rng.sample(combined_val_hard_negs, k=args.val_neg_samples)
+    val_hard_negs = combined_val_hard_negs
 
     img_size = int(args.img_size)
     grid_size = img_size // 8
     real_summary = summarize_real_detections(real_rows, num_classes)
+    extra_real_summary = summarize_real_detections(extra_real_rows, num_classes)
     hn_summary = summarize_hard_negatives(hard_neg_rows)
-    eff_real_ratio = real_mix_ratio if real_rows else 0.0
-    eff_hn_ratio = hard_neg_ratio if train_hard_negs else 0.0
-    eff_synth_ratio = max(0.0, 1.0 - eff_real_ratio - eff_hn_ratio)
+    extra_hn_summary = summarize_hard_negatives(extra_hard_neg_rows)
+    eff_synth_ratio, eff_real_ratio, eff_extra_real_ratio, eff_hn_ratio, eff_extra_hn_ratio = resolve_detector_mix_ratios(
+        real_mix_ratio=real_mix_ratio,
+        hard_neg_ratio=hard_neg_ratio,
+        extra_real_ratio=extra_real_ratio,
+        extra_hard_neg_ratio=extra_hard_neg_ratio,
+        min_synth_ratio=min_synth_ratio,
+        has_real=bool(real_rows),
+        has_hard_neg=bool(train_hard_negs),
+        has_extra_real=bool(extra_real_rows),
+        has_extra_hard_neg=bool(train_extra_hard_negs),
+    )
     print(
-        f"TheoremDetector ready: num_classes={num_classes}, real_detections={len(real_rows)} "
-        f"({real_summary}), hard_negatives={len(hard_neg_rows)} ({hn_summary}, "
-        f"train={len(train_hard_negs)}/val={len(val_hard_negs)}), "
-        f"mix=(synth={eff_synth_ratio:.2f}, real={eff_real_ratio:.2f}, hard_neg={eff_hn_ratio:.2f}), "
+        f"TheoremDetector ready: num_classes={num_classes}, real_detections={len(real_rows)} ({real_summary}), "
+        f"extra_real={len(extra_real_rows)} ({extra_real_summary}), "
+        f"hard_negatives={len(hard_neg_rows)} ({hn_summary}, train={len(train_hard_negs)}), "
+        f"extra_hard_negatives={len(extra_hard_neg_rows)} ({extra_hn_summary}, train={len(train_extra_hard_negs)}), "
+        f"val_negs={len(val_hard_negs)}, "
+        f"mix=(synth={eff_synth_ratio:.2f}, real={eff_real_ratio:.2f}, extra_real={eff_extra_real_ratio:.2f}, "
+        f"hard_neg={eff_hn_ratio:.2f}, extra_hn={eff_extra_hn_ratio:.2f}, min_synth={min_synth_ratio:.2f}), "
         f"img_size={img_size}, grid_size={grid_size}"
     )
 
@@ -795,7 +906,7 @@ def train_detector(args: argparse.Namespace) -> None:
         return data.view(img_size, img_size, 3).permute(2, 0, 1).float() / 255.0
 
     class TheoremDetectorDataset(Dataset):
-        """合成正例・実データ正例・通常盤面ハードネガティブ負例を混合して OBB+反転ターゲットテンソルを返す。"""
+        """合成正例・実データ正例・探索由来正例・通常/探索ハードネガティブ負例を混合して OBB+反転ターゲットテンソルを返す。"""
 
         def __init__(
             self,
@@ -804,12 +915,18 @@ def train_detector(args: argparse.Namespace) -> None:
             real_ratio: float,
             neg_ratio: float,
             neg_pool: list[dict[str, Any]],
+            extra_real_ratio_ds: float = 0.0,
+            extra_neg_ratio_ds: float = 0.0,
+            extra_neg_pool: list[dict[str, Any]] | None = None,
         ) -> None:
             self.num_samples = num_samples
             self.seed_offset = seed_offset
             self.real_ratio = real_ratio if real_rows else 0.0
+            self.extra_real_ratio = extra_real_ratio_ds if extra_real_rows else 0.0
             self.neg_ratio = neg_ratio if neg_pool else 0.0
+            self.extra_neg_ratio = extra_neg_ratio_ds if (extra_neg_pool or []) else 0.0
             self.neg_pool = neg_pool
+            self.extra_neg_pool = extra_neg_pool or []
             # DataLoader(persistent_workers=True) でも全ワーカーへ即時反映されるよう共有メモリテンソルで保持する
             self._epoch = torch.zeros(1, dtype=torch.int64).share_memory_()
 
@@ -827,7 +944,12 @@ def train_detector(args: argparse.Namespace) -> None:
             rng = random.Random(args.seed + self.seed_offset + cur_epoch * 100003 + idx)
             roll = rng.random()
 
-            if self.neg_pool and roll < self.neg_ratio:
+            c1 = self.neg_ratio
+            c2 = c1 + self.extra_neg_ratio
+            c3 = c2 + self.real_ratio
+            c4 = c3 + self.extra_real_ratio
+
+            if self.neg_pool and roll < c1:
                 r = rng.choice(self.neg_pool)
                 curr_img = Image.open(r["curr_image"]).convert("RGB")
                 # 合成データと同様に 25% で Goal Dropout を適用し、目標非依存の誤発火も防ぐ
@@ -836,8 +958,21 @@ def train_detector(args: argparse.Namespace) -> None:
                 else:
                     goal_img = Image.open(r["goal_image"]).convert("RGB")
                 anns: list[dict[str, Any]] = []
-            elif real_rows and roll < self.neg_ratio + self.real_ratio:
+            elif self.extra_neg_pool and roll < c2:
+                r = rng.choice(self.extra_neg_pool)
+                curr_img = Image.open(r["curr_image"]).convert("RGB")
+                if rng.random() < 0.25:
+                    goal_img = Image.new("RGB", curr_img.size, (0, 0, 0))
+                else:
+                    goal_img = Image.open(r["goal_image"]).convert("RGB")
+                anns = []
+            elif real_rows and roll < c3:
                 r = rng.choice(real_rows)
+                curr_img = Image.open(r["curr_image"]).convert("RGB")
+                goal_img = Image.open(r["goal_image"]).convert("RGB")
+                anns = [r["annotation"]]
+            elif extra_real_rows and roll < c4:
+                r = rng.choice(extra_real_rows)
                 curr_img = Image.open(r["curr_image"]).convert("RGB")
                 goal_img = Image.open(r["goal_image"]).convert("RGB")
                 anns = [r["annotation"]]
@@ -944,9 +1079,12 @@ def train_detector(args: argparse.Namespace) -> None:
     train_ds = TheoremDetectorDataset(
         args.samples_per_epoch,
         seed_offset=0,
-        real_ratio=real_mix_ratio,
-        neg_ratio=hard_neg_ratio,
+        real_ratio=eff_real_ratio,
+        neg_ratio=eff_hn_ratio,
         neg_pool=train_hard_negs,
+        extra_real_ratio_ds=eff_extra_real_ratio,
+        extra_neg_ratio_ds=eff_extra_hn_ratio,
+        extra_neg_pool=train_extra_hard_negs,
     )
     val_ds = TheoremDetectorDataset(
         args.val_samples,
@@ -1012,6 +1150,13 @@ def train_detector(args: argparse.Namespace) -> None:
             if hist_path.exists():
                 history = json.loads(hist_path.read_text(encoding="utf-8"))
             print(f"Resumed from {resume_path} (next epoch={start_epoch}, best_val_loss={best_val_loss:.4f})")
+    elif getattr(args, "init_from", None):
+        init_path = Path(args.init_from)
+        if not init_path.exists():
+            raise SystemExit(f"--init-from チェックポイントが見つかりません: {init_path}")
+        i_ckpt = torch.load(init_path, map_location=device, weights_only=False)
+        model.load_state_dict(i_ckpt["model_state"])
+        print(f"Initialized detector weights from {init_path} (fine-tune from epoch 1)")
 
     def run_epoch(loader: DataLoader, is_train: bool) -> dict[str, float]:
         model.train(is_train)
@@ -1223,6 +1368,36 @@ def main() -> None:
         help="通常盤面ハードネガティブ負例の混合比率（0で無効化、既定: 0.25）",
     )
     parser.add_argument(
+        "--extra-real-dataset-dir",
+        action="append",
+        default=None,
+        help="Step AZ-3: distill_trajectories.py --export-theorem-feedback が出力した探索由来正例ディレクトリ（複数指定可）",
+    )
+    parser.add_argument(
+        "--extra-real-ratio",
+        type=float,
+        default=0.15,
+        help="Step AZ-3: 探索由来正例の混合比率（既定: 0.15）",
+    )
+    parser.add_argument(
+        "--extra-hard-neg-dir",
+        action="append",
+        default=None,
+        help="Step AZ-3: distill_trajectories.py --export-theorem-feedback が出力した探索由来ハードネガティブディレクトリ（複数指定可）",
+    )
+    parser.add_argument(
+        "--extra-hard-neg-ratio",
+        type=float,
+        default=0.15,
+        help="Step AZ-3: 探索由来ハードネガティブ負例の混合比率（既定: 0.15）",
+    )
+    parser.add_argument(
+        "--min-synth-ratio",
+        type=float,
+        default=0.50,
+        help="Step AZ-3: 39 定理テンプレート合成データの最低サンプリング比率（希少定理の忘却防止、既定: 0.50）",
+    )
+    parser.add_argument(
         "--val-neg-samples",
         type=int,
         default=120,
@@ -1252,6 +1427,7 @@ def main() -> None:
         help="混合精度学習モード（既定: auto=L4/A100でBF16, T4でFP16, Pascal/CPUでFP32）",
     )
     parser.add_argument("--resume", default=None, help="途中再開するチェックポイント（last.pt 等）")
+    parser.add_argument("--init-from", default=None, help="既存チェックポイントから重みだけ引き継いで epoch 1 から微調整する（best.pt 等）")
     parser.add_argument("--dry-run", action="store_true", help="PyTorchを使わずテンプレートと実データ件数のみ確認する")
     args = parser.parse_args()
 
@@ -1274,14 +1450,35 @@ def main() -> None:
         real_dirs = [Path(d) for d in args.real_dataset_dir] if args.real_dataset_dir else []
         real_rows = collect_real_detections(real_dirs, file_to_id) if real_dirs else []
         hard_neg_rows = collect_hard_negatives(real_dirs) if (real_dirs and args.hard_neg_ratio > 0.0) else []
+        extra_real_dirs = [Path(d) for d in args.extra_real_dataset_dir] if args.extra_real_dataset_dir else []
+        extra_real_rows = collect_real_detections(extra_real_dirs, file_to_id) if extra_real_dirs else []
+        extra_hn_dirs = [Path(d) for d in args.extra_hard_neg_dir] if args.extra_hard_neg_dir else []
+        extra_hn_rows = collect_search_hard_negatives(extra_hn_dirs) if (extra_hn_dirs and args.extra_hard_neg_ratio > 0.0) else []
         train_hn, val_hn = split_hard_negatives_by_group(hard_neg_rows, val_ratio=0.15, seed=args.seed)
+        train_ex_hn, val_ex_hn = split_hard_negatives_by_group(extra_hn_rows, val_ratio=0.15, seed=args.seed + 31)
+        eff_synth, eff_real, eff_ex_real, eff_hn, eff_ex_hn = resolve_detector_mix_ratios(
+            real_mix_ratio=float(args.real_mix_ratio),
+            hard_neg_ratio=float(args.hard_neg_ratio),
+            extra_real_ratio=float(args.extra_real_ratio),
+            extra_hard_neg_ratio=float(args.extra_hard_neg_ratio),
+            min_synth_ratio=float(args.min_synth_ratio),
+            has_real=bool(real_rows),
+            has_hard_neg=bool(train_hn),
+            has_extra_real=bool(extra_real_rows),
+            has_extra_hard_neg=bool(train_ex_hn),
+        )
         real_summary = summarize_real_detections(real_rows, len(theorems))
+        extra_real_summary = summarize_real_detections(extra_real_rows, len(theorems))
         hn_summary = summarize_hard_negatives(hard_neg_rows)
+        extra_hn_summary = summarize_hard_negatives(extra_hn_rows)
         print(
             f"[dry-run] arch=TheoremDetectorNet num_theorems={len(theorems)}, "
             f"real_detections={len(real_rows)} ({real_summary}), "
+            f"extra_real={len(extra_real_rows)} ({extra_real_summary}), "
             f"hard_negatives={len(hard_neg_rows)} ({hn_summary}, train={len(train_hn)}/val={len(val_hn)}), "
-            f"hard_neg_ratio={args.hard_neg_ratio}, "
+            f"extra_hard_negatives={len(extra_hn_rows)} ({extra_hn_summary}, train={len(train_ex_hn)}/val={len(val_ex_hn)}), "
+            f"mix=(synth={eff_synth:.2f}, real={eff_real:.2f}, extra_real={eff_ex_real:.2f}, "
+            f"hard_neg={eff_hn:.2f}, extra_hn={eff_ex_hn:.2f}, min_synth={args.min_synth_ratio:.2f}), "
             f"img_size={args.img_size}, grid_size={args.img_size // 8}"
         )
         return

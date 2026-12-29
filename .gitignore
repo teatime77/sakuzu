@@ -16,3 +16,4 @@ theorem_templates
 checkpoints
 eval_runs
 public/exercises
+backplay_traces

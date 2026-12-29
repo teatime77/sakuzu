@@ -50,10 +50,10 @@ import zlib
 def normalize_theorem_group(raw_group: str) -> str:
     """拡張・蒸留サフィックスやソース接頭辞を除いた正規化元定理グループキーを返す。"""
     rel = raw_group.replace("\\", "/").strip("/")
-    for prefix in ("clean/", "recovery/", "failed_value/", "drawings/"):
+    for prefix in ("clean/", "mcts_policy/", "recovery/", "failed_value/", "drawings/"):
         if rel.startswith(prefix):
             rel = rel[len(prefix):]
-    rel = re.sub(r"__(?:aug\d+|distill[^/]*|recovery[^/]*|fail[^/]*)$", "", rel)
+    rel = re.sub(r"__(?:aug\d+|distill[^/]*|mcts[^/]*|recovery[^/]*|fail[^/]*)$", "", rel)
     return rel
 
 

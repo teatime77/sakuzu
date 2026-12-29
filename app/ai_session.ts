@@ -30,6 +30,7 @@ import {
     PlayBack,
     Point,
     Polygon,
+    PseudoEquationKind,
     renderAiTheoremTemplate,
     renderAiWorkspace,
     Shape,
@@ -638,10 +639,10 @@ function findHitMatchableShape(
         return bestAngle.shape;
     }
 
-    // 3. 寸法記号の検索
+    // 3. 寸法記号の検索（共線に重なる全体/部分の記号を区別するため、線分距離18px以内で中点距離によるタイブレークを行う）
     if (requiredKind === undefined || requiredKind === "length") {
         let bestSym: LengthSymbol | undefined;
-        let bestDist = 18;
+        let bestScore = Infinity;
         for (const s of visibleShapes) {
             if (!(s instanceof LengthSymbol)) {
                 continue;
@@ -652,10 +653,12 @@ function findHitMatchableShape(
             const midY = (pA.y + pB.y) * 0.5;
             const dMid = Math.hypot(px - midX, py - midY);
             const dSeg = pixelLineDistance(px, py, pA.x, pA.y, pB.x, pB.y, false);
-            const d = Math.min(dMid, dSeg);
-            if (d < bestDist) {
-                bestDist = d;
-                bestSym = s;
+            if (Math.min(dMid, dSeg) < 18) {
+                const score = dSeg + 0.05 * dMid;
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestSym = s;
+                }
             }
         }
         if (bestSym !== undefined) {
@@ -1181,8 +1184,44 @@ function resolveNormalCanvasClick(
             const poly = findHitPolygonInViewport(env, vp, px, py);
             return { pos: drawPos, shapeId: poly?.id };
         }
-        case "EqualityConstraintBuilder":
         case "PseudoEquationBuilder": {
+            const builder = env.tool.Builder__tool as { kind?: number } | undefined;
+            const eqKind = typeof builder?.kind === "number" ? builder.kind : PseudoEquationKind.none;
+            if (
+                eqKind === PseudoEquationKind.angle_sum_pi
+                || eqKind === PseudoEquationKind.angle_sum_right
+                || eqKind === PseudoEquationKind.angle_sum_2pi
+                || eqKind === PseudoEquationKind.angle_sum_equal
+            ) {
+                const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
+                return { pos: drawPos, shapeId: hitAngle?.id };
+            }
+            if (
+                eqKind === PseudoEquationKind.length_sum_equal
+                || eqKind === PseudoEquationKind.length_ratio
+            ) {
+                const hitLen = findHitMatchableShape(env, vp, px, py, "length");
+                return { pos: drawPos, shapeId: hitLen?.id };
+            }
+            if (
+                eqKind === PseudoEquationKind.area_sum_equal
+                || eqKind === PseudoEquationKind.area_half_equal
+            ) {
+                const hitPoly = findHitPolygonInViewport(env, vp, px, py);
+                return { pos: drawPos, shapeId: hitPoly?.id };
+            }
+            const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
+            if (hitAngle !== undefined) {
+                return { pos: drawPos, shapeId: hitAngle.id };
+            }
+            const hitLen = findHitMatchableShape(env, vp, px, py, "length");
+            if (hitLen !== undefined) {
+                return { pos: drawPos, shapeId: hitLen.id };
+            }
+            const hitPoly = findHitPolygonInViewport(env, vp, px, py);
+            return { pos: drawPos, shapeId: hitPoly?.id };
+        }
+        case "EqualityConstraintBuilder": {
             const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
             if (hitAngle !== undefined) {
                 return { pos: drawPos, shapeId: hitAngle.id };
