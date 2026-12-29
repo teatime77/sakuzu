@@ -40,6 +40,14 @@ import re
 import time
 import traceback
 from typing import Any
+import unicodedata
+
+
+def _norm_path_nfc(path: Path) -> Path:
+    """相対パスの各セグメントを Unicode NFC に正規化する。"""
+    if not path.parts:
+        return path
+    return Path(*[unicodedata.normalize("NFC", part) for part in path.parts])
 
 
 def iso_now() -> str:
@@ -77,8 +85,8 @@ def collect_input_entries(
             used_namespaces.add(ns)
 
         for jf in raw_files:
-            rel = jf.relative_to(input_root)
-            out_rel = (Path(ns) / rel) if use_namespace else rel
+            rel = _norm_path_nfc(jf.relative_to(input_root))
+            out_rel = _norm_path_nfc((Path(ns) / rel) if use_namespace else rel)
             if keyword:
                 if (
                     keyword not in out_rel.as_posix()
@@ -1078,6 +1086,11 @@ def main() -> None:
         help="並列実行する Playwright ワーカープロセス数（既定: 1）",
     )
     parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="既存の trace.json がある問題は再生成せず再利用し、未生成分のみ増分ビルドする",
+    )
+    parser.add_argument(
         "--skip-verify",
         action="store_true",
         help="展開後の L-1 未成立 / L 成立リプレイ再検証を省略する",
@@ -1109,17 +1122,78 @@ def main() -> None:
     verify_replay = not bool(args.skip_verify)
 
     t0 = time.perf_counter()
-    effective_workers = max(1, min(int(args.workers), len(entries)))
     indexed_rows: list[tuple[int, dict[str, Any]]] = []
+    pending_entries: list[tuple[int, Path, Path]] = []
 
-    if effective_workers > 1:
+    if args.skip_existing:
+        existing_by_rel_nfc: dict[str, Path] = {}
+        for tf in sorted(out_dir.rglob("trace.json")):
+            rel_dir_nfc = unicodedata.normalize("NFC", tf.parent.relative_to(out_dir).as_posix())
+            existing_by_rel_nfc[rel_dir_nfc] = tf
+
+        reused_cnt = 0
+        for idx, (jf, _root, out_rel) in enumerate(entries):
+            rel_posix = out_rel.as_posix()
+            trace_dir_path = out_dir / out_rel.parent / unicodedata.normalize("NFC", jf.stem)
+            trace_path = trace_dir_path / "trace.json"
+            existing_src: Path | None = trace_path if trace_path.exists() else None
+            if existing_src is None:
+                cand_key = unicodedata.normalize("NFC", (out_rel.parent / jf.stem).as_posix())
+                existing_src = existing_by_rel_nfc.get(cand_key)
+            if existing_src is None and len(out_rel.parts) >= 2 and out_rel.parts[0] == "drawings":
+                legacy_key = unicodedata.normalize("NFC", (Path(*out_rel.parts[1:]).parent / jf.stem).as_posix())
+                existing_src = existing_by_rel_nfc.get(legacy_key)
+
+            if existing_src is not None and existing_src.exists():
+                try:
+                    t_data = json.loads(existing_src.read_text(encoding="utf-8"))
+                    if existing_src.resolve() != trace_path.resolve():
+                        trace_dir_path.mkdir(parents=True, exist_ok=True)
+                        t_data["relative_path"] = rel_posix
+                        t_data["source_drawing_path"] = str(jf)
+                        trace_path.write_text(json.dumps(t_data, ensure_ascii=False, indent=2), encoding="utf-8")
+                    warnings_list = t_data.get("warnings") or []
+                    indexed_rows.append((
+                        idx,
+                        {
+                            "theorem_name": jf.stem,
+                            "relative_path": rel_posix,
+                            "source_drawing_path": str(jf),
+                            "trace_file": trace_path.relative_to(out_dir).as_posix(),
+                            "status": str(t_data.get("status", "unknown")),
+                            "valid": bool(t_data.get("valid", False)),
+                            "total_clicks": int(t_data.get("total_clicks", 0)),
+                            "total_replay_actions": int(t_data.get("total_replay_actions", 0)),
+                            "verified_before_last": bool(t_data.get("verified_before_last", False)),
+                            "verified_full": bool(t_data.get("verified_full", False)),
+                            "warning_count": len(warnings_list),
+                            "first_warning": warnings_list[0] if warnings_list else None,
+                            "elapsed_sec": 0.0,
+                        },
+                    ))
+                    reused_cnt += 1
+                    continue
+                except Exception:
+                    pass
+            pending_entries.append((idx, jf, out_rel))
         print(
-            f"[build_backplay_traces] Building {len(entries)} traces across {effective_workers} workers...",
+            f"[build_backplay_traces] --skip-existing: reused {reused_cnt} / {len(entries)}, "
+            f"building {len(pending_entries)} new traces...",
+            flush=True,
+        )
+    else:
+        pending_entries = [(idx, jf, out_rel) for idx, (jf, _root, out_rel) in enumerate(entries)]
+
+    effective_workers = max(1, min(int(args.workers), max(1, len(pending_entries))))
+
+    if pending_entries and effective_workers > 1:
+        print(
+            f"[build_backplay_traces] Building {len(pending_entries)} traces across {effective_workers} workers...",
             flush=True,
         )
         chunks: list[list[tuple[int, str, str]]] = [[] for _ in range(effective_workers)]
-        for idx, (jf, _root, out_rel) in enumerate(entries):
-            chunks[idx % effective_workers].append((idx, str(jf), out_rel.as_posix()))
+        for c_i, (orig_idx, jf, out_rel) in enumerate(pending_entries):
+            chunks[c_i % effective_workers].append((orig_idx, str(jf), out_rel.as_posix()))
 
         payloads = [
             {
@@ -1139,7 +1213,7 @@ def main() -> None:
             futures = [pool.submit(_run_trace_worker, pl) for pl in payloads]
             for fut in as_completed(futures):
                 indexed_rows.extend(fut.result())
-    else:
+    elif pending_entries:
         from playwright.sync_api import sync_playwright
 
         theorem_json_cache: dict[str, Any] = {}
@@ -1150,8 +1224,8 @@ def main() -> None:
             page.goto(args.url, wait_until="networkidle")
             page.wait_for_function("() => document.documentElement.dataset.sakuzuReady === 'true'")
 
-            total_n = len(entries)
-            for idx, (jf, _root, out_rel) in enumerate(entries):
+            total_n = len(pending_entries)
+            for local_idx, (orig_idx, jf, out_rel) in enumerate(pending_entries):
                 row = build_trace_for_drawing(
                     page=page,
                     json_path=jf,
@@ -1165,11 +1239,11 @@ def main() -> None:
                 )
                 mark = "OK" if row["valid"] else "NG"
                 print(
-                    f"[{idx + 1:02d}/{total_n:02d}] [{mark}] {row['relative_path']} "
+                    f"[{local_idx + 1:02d}/{total_n:02d}] [{mark}] {row['relative_path']} "
                     f"| clicks={row['total_clicks']:2d} status={row['status']} ({row['elapsed_sec']:.1f}s)",
                     flush=True,
                 )
-                indexed_rows.append((idx, row))
+                indexed_rows.append((orig_idx, row))
 
             browser.close()
 

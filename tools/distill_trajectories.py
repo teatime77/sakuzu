@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 import hashlib
 import json
@@ -49,7 +50,15 @@ import shutil
 import struct
 import time
 from typing import Any
+import unicodedata
 import zlib
+
+
+def _norm_path_nfc(path: Path) -> Path:
+    """相対パスの各セグメントを Unicode NFC に正規化する。"""
+    if not path.parts:
+        return path
+    return Path(*[unicodedata.normalize("NFC", part) for part in path.parts])
 
 
 def decode_data_url_png(data_url: str) -> bytes:
@@ -221,7 +230,7 @@ def resolve_source_drawing(
         res_abs = resolved.resolve()
         dr_abs = drawings_root.resolve()
         try:
-            rel_from_dr = res_abs.relative_to(dr_abs).with_suffix("")
+            rel_from_dr = _norm_path_nfc(res_abs.relative_to(dr_abs).with_suffix(""))
             group_key = re.sub(r"__aug\d+$", "", rel_from_dr.as_posix())
             return resolved, group_key, rel_from_dr
         except ValueError:
@@ -229,17 +238,17 @@ def resolve_source_drawing(
         for ex_root in extra_roots:
             ex_abs = ex_root.resolve()
             try:
-                rel_from_ex = res_abs.relative_to(ex_abs).with_suffix("")
-                ns = ex_root.name or "exercises"
-                out_rel = Path(ns) / rel_from_ex
+                rel_from_ex = _norm_path_nfc(res_abs.relative_to(ex_abs).with_suffix(""))
+                ns = unicodedata.normalize("NFC", ex_root.name or "exercises")
+                out_rel = _norm_path_nfc(Path(ns) / rel_from_ex)
                 group_key = re.sub(r"__aug\d+$", "", out_rel.as_posix())
                 return resolved, group_key, out_rel
             except ValueError:
                 pass
-        fallback_rel = Path(resolved.stem)
-        return resolved, re.sub(r"__aug\d+$", "", resolved.stem), fallback_rel
+        fallback_rel = _norm_path_nfc(Path(resolved.stem))
+        return resolved, re.sub(r"__aug\d+$", "", fallback_rel.as_posix()), fallback_rel
 
-    fallback_rel = Path(rel_str).with_suffix("") if rel_str else Path(theorem_stem or "unknown")
+    fallback_rel = _norm_path_nfc(Path(rel_str).with_suffix("") if rel_str else Path(theorem_stem or "unknown"))
     return None, re.sub(r"__aug\d+$", "", fallback_rel.as_posix()), fallback_rel
 
 
@@ -518,67 +527,196 @@ def build_stem_index(roots: list[Path]) -> dict[str, Path]:
     return index
 
 
-def distill_all(args: argparse.Namespace) -> None:
+def _run_distill_worker(payload: dict[str, Any]) -> dict[str, Any]:
+    """並列蒸留用ワーカープロセス。"""
+    args_dict: dict[str, Any] = payload["args"]
+    worker_id = int(payload["worker_id"])
+    raw_items: list[tuple[str, str]] = payload["entries"]
+    worker_args = argparse.Namespace(**args_dict)
+    worker_args.workers = 1
+    worker_args.overwrite = False
+    worker_entries: list[tuple[Path, str, dict[str, Any]]] = []
+    for jf_str, run_tag in raw_items:
+        jf = Path(jf_str)
+        worker_entries.append((jf, run_tag, json.loads(jf.read_text(encoding="utf-8"))))
+    res = distill_all(worker_args, _worker_entries=worker_entries, _worker_id=worker_id)
+    return res or {}
+
+
+def distill_all(
+    args: argparse.Namespace,
+    *,
+    _worker_entries: list[tuple[Path, str, dict[str, Any]]] | None = None,
+    _worker_id: int | None = None,
+) -> dict[str, Any] | None:
     """探索評価ログ（eval_result.json 群）から自動剪定クリーン軌跡・リカバリ軌跡・失敗価値データを生成する。"""
+    is_worker = _worker_entries is not None
     eval_dirs = [Path(p) for p in args.eval_dir]
     drawings_root = Path(args.drawings_root)
     extra_roots = [Path(p) for p in (args.extra_drawings_root or [])]
     stem_index = build_stem_index([drawings_root] + extra_roots)
 
-    entries = collect_eval_results(eval_dirs, args.theorem)
-    if not entries:
-        raise SystemExit(f"対象の eval_result.json が見つかりません: {args.eval_dir}")
+    if is_worker:
+        assert _worker_entries is not None
+        entries = _worker_entries
+    else:
+        entries = collect_eval_results(eval_dirs, args.theorem)
+        if not entries:
+            raise SystemExit(f"対象の eval_result.json が見つかりません: {args.eval_dir}")
 
     proved_entries = [e for e in entries if bool(e[2].get("proved"))]
     failed_entries = [e for e in entries if not bool(e[2].get("proved"))]
     with_actions_proved = [e for e in proved_entries if e[2].get("replay_actions")]
     with_actions_failed = [e for e in failed_entries if e[2].get("replay_actions")]
 
-    resolved_ok = 0
-    missing_sources: list[str] = []
-    for _jf, _tag, pl in entries:
-        src, _grp, _rel = resolve_source_drawing(pl, drawings_root, extra_roots, stem_index)
-        if src is not None:
-            resolved_ok += 1
-        else:
-            missing_sources.append(str(pl.get("relative_path") or pl.get("theorem")))
+    if not is_worker:
+        resolved_ok = 0
+        missing_sources: list[str] = []
+        for _jf, _tag, pl in entries:
+            src, _grp, _rel = resolve_source_drawing(pl, drawings_root, extra_roots, stem_index)
+            if src is not None:
+                resolved_ok += 1
+            else:
+                missing_sources.append(str(pl.get("relative_path") or pl.get("theorem")))
 
-    print(
-        f"Eval results scanned: total={len(entries)} "
-        f"(proved={len(proved_entries)} [with_replay={len(with_actions_proved)}], "
-        f"failed={len(failed_entries)} [with_replay={len(with_actions_failed)}], "
-        f"source_resolved={resolved_ok}/{len(entries)})"
-    )
-    if missing_sources:
-        print(f"Warning: {len(missing_sources)} entries could not resolve source JSON (first 5): {missing_sources[:5]}")
-
-    mcts_trace_entries = sum(1 for _p, _t, pl in entries if isinstance(pl.get("mcts_policy_trace"), list) and pl["mcts_policy_trace"])
-    th_event_entries = sum(1 for _p, _t, pl in entries if isinstance(pl.get("theorem_search_events"), list) and pl["theorem_search_events"])
-    th_event_total = sum(len(pl.get("theorem_search_events") or []) for _p, _t, pl in entries)
-
-    if args.dry_run:
         print(
-            f"[dry-run] output={args.output}, grid_size={args.grid_size}, sigma_px={args.sigma_px}, "
-            f"value_gamma={args.value_gamma}, semantic_prune={not args.no_semantic_prune}, "
-            f"include_recovery={not args.no_recovery}, include_failed_value={not args.no_failed_value}, "
-            f"use_mcts_policy={bool(args.use_mcts_policy)} (entries_with_mcts_trace={mcts_trace_entries}), "
-            f"export_theorem_feedback={args.export_theorem_feedback} "
-            f"(entries_with_events={th_event_entries}, total_events={th_event_total})"
+            f"Eval results scanned: total={len(entries)} "
+            f"(proved={len(proved_entries)} [with_replay={len(with_actions_proved)}], "
+            f"failed={len(failed_entries)} [with_replay={len(with_actions_failed)}], "
+            f"source_resolved={resolved_ok}/{len(entries)})"
         )
-        return
+        if missing_sources:
+            print(f"Warning: {len(missing_sources)} entries could not resolve source JSON (first 5): {missing_sources[:5]}")
 
-    from playwright.sync_api import sync_playwright
+        mcts_trace_entries = sum(1 for _p, _t, pl in entries if isinstance(pl.get("mcts_policy_trace"), list) and pl["mcts_policy_trace"])
+        th_event_entries = sum(1 for _p, _t, pl in entries if isinstance(pl.get("theorem_search_events"), list) and pl["theorem_search_events"])
+        th_event_total = sum(len(pl.get("theorem_search_events") or []) for _p, _t, pl in entries)
+
+        if args.dry_run:
+            print(
+                f"[dry-run] output={args.output}, workers={getattr(args, 'workers', 1)}, "
+                f"grid_size={args.grid_size}, sigma_px={args.sigma_px}, "
+                f"value_gamma={args.value_gamma}, semantic_prune={not args.no_semantic_prune}, "
+                f"include_recovery={not args.no_recovery}, include_failed_value={not args.no_failed_value}, "
+                f"use_mcts_policy={bool(args.use_mcts_policy)} (entries_with_mcts_trace={mcts_trace_entries}), "
+                f"export_theorem_feedback={args.export_theorem_feedback} "
+                f"(entries_with_events={th_event_entries}, total_events={th_event_total})"
+            )
+            return None
 
     out_root = Path(args.output)
-    if args.overwrite and out_root.exists():
+    if (not is_worker) and args.overwrite and out_root.exists():
         shutil.rmtree(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
 
     feedback_root = Path(args.export_theorem_feedback) if args.export_theorem_feedback else None
     if feedback_root is not None:
-        if args.overwrite and feedback_root.exists():
+        if (not is_worker) and args.overwrite and feedback_root.exists():
             shutil.rmtree(feedback_root)
         feedback_root.mkdir(parents=True, exist_ok=True)
+
+    req_workers = max(1, int(getattr(args, "workers", 1)))
+    if (not is_worker) and req_workers > 1 and len(entries) > 1:
+        t0 = time.perf_counter()
+        # 同一 theorem_group を同一ワーカーへ割り当てて重複排除・出力ディレクトリの競合を完全防止する
+        grouped: dict[str, list[tuple[str, str]]] = {}
+        for jf, run_tag, pl in entries:
+            _src, grp, _rel = resolve_source_drawing(pl, drawings_root, extra_roots, stem_index)
+            grouped.setdefault(grp, []).append((str(jf), run_tag))
+        sorted_groups = sorted(grouped.values(), key=len, reverse=True)
+        effective_workers = min(req_workers, len(sorted_groups))
+        if effective_workers > 1:
+            chunks: list[list[tuple[str, str]]] = [[] for _ in range(effective_workers)]
+            for grp_items in sorted_groups:
+                min_idx = min(range(effective_workers), key=lambda i: len(chunks[i]))
+                chunks[min_idx].extend(grp_items)
+            print(
+                f"[distill_trajectories] Parallel distillation: {len(entries)} entries "
+                f"across {effective_workers} workers...",
+                flush=True,
+            )
+            args_dict = dict(vars(args))
+            payloads = [
+                {"worker_id": w_id, "args": args_dict, "entries": chunk}
+                for w_id, chunk in enumerate(chunks)
+                if chunk
+            ]
+            merged_stats: dict[str, Any] = {
+                "eval_dirs": [str(p) for p in eval_dirs],
+                "workers": effective_workers,
+                "scanned_total": len(entries),
+                "proved_scanned": len(proved_entries),
+                "failed_scanned": len(failed_entries),
+                "clean_episodes": 0,
+                "clean_samples": 0,
+                "clean_raw_actions_total": 0,
+                "clean_pruned_actions_total": 0,
+                "mcts_policy_episodes": 0,
+                "mcts_policy_samples": 0,
+                "mcts_policy_multimodal_samples": 0,
+                "recovery_episodes": 0,
+                "recovery_samples": 0,
+                "failed_value_episodes": 0,
+                "failed_value_samples": 0,
+                "theorem_feedback_positives": 0,
+                "theorem_feedback_hard_negatives": 0,
+                "skipped_no_replay": 0,
+                "skipped_no_source": 0,
+                "skipped_duplicate": 0,
+                "skipped_unverified": 0,
+                "items": [],
+            }
+            sum_keys = (
+                "clean_episodes",
+                "clean_samples",
+                "clean_raw_actions_total",
+                "clean_pruned_actions_total",
+                "mcts_policy_episodes",
+                "mcts_policy_samples",
+                "mcts_policy_multimodal_samples",
+                "recovery_episodes",
+                "recovery_samples",
+                "failed_value_episodes",
+                "failed_value_samples",
+                "theorem_feedback_positives",
+                "theorem_feedback_hard_negatives",
+                "skipped_no_replay",
+                "skipped_no_source",
+                "skipped_duplicate",
+                "skipped_unverified",
+            )
+            with ProcessPoolExecutor(max_workers=len(payloads)) as pool:
+                futures = [pool.submit(_run_distill_worker, pl) for pl in payloads]
+                for fut in as_completed(futures):
+                    w_st = fut.result()
+                    for k in sum_keys:
+                        merged_stats[k] += int(w_st.get(k, 0))
+                    merged_stats["items"].extend(w_st.get("items") or [])
+            elapsed = time.perf_counter() - t0
+            merged_stats["elapsed_sec"] = round(elapsed, 2)
+            raw_tot = max(1, int(merged_stats["clean_raw_actions_total"]))
+            pruned_tot = int(merged_stats["clean_pruned_actions_total"])
+            merged_stats["prune_reduction_rate"] = (
+                round(1.0 - (pruned_tot / raw_tot), 4) if merged_stats["clean_episodes"] > 0 else 0.0
+            )
+            summary_path = out_root / "distill_summary.json"
+            summary_path.write_text(json.dumps(merged_stats, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(
+                f"\nDistillation complete ({effective_workers} workers) in {elapsed:.1f}s -> {summary_path}\n"
+                f"  clean        : {merged_stats['clean_episodes']} episodes / {merged_stats['clean_samples']} samples "
+                f"(actions {merged_stats['clean_raw_actions_total']} -> {merged_stats['clean_pruned_actions_total']}, "
+                f"reduced {merged_stats['prune_reduction_rate'] * 100:.1f}%)\n"
+                f"  mcts_policy  : {merged_stats['mcts_policy_episodes']} episodes / {merged_stats['mcts_policy_samples']} samples "
+                f"(multimodal={merged_stats['mcts_policy_multimodal_samples']})\n"
+                f"  recovery     : {merged_stats['recovery_episodes']} episodes / {merged_stats['recovery_samples']} samples\n"
+                f"  failed_value : {merged_stats['failed_value_episodes']} episodes / {merged_stats['failed_value_samples']} samples\n"
+                f"  theorem_fb   : +{merged_stats['theorem_feedback_positives']} positives / "
+                f"-{merged_stats['theorem_feedback_hard_negatives']} hard_negatives"
+            )
+            return merged_stats
+
+    from playwright.sync_api import sync_playwright
+    w_prefix = f"[W{_worker_id}] " if _worker_id is not None else ""
 
     theorem_json_cache: dict[str, Any] = {}
     seen_clean_sigs: set[tuple[str, str]] = set()
@@ -1605,7 +1743,7 @@ def distill_all(args: argparse.Namespace) -> None:
                     )
                 if not verified or not pruned_actions:
                     stats["skipped_unverified"] += 1
-                    print(f"[{idx + 1:02d}/{len(entries):02d}] [SKIP] {theorem_name} (replay did not re-prove)", flush=True)
+                    print(f"{w_prefix}[{idx + 1:02d}/{len(entries):02d}] [SKIP] {theorem_name} (replay did not re-prove)", flush=True)
                     continue
 
                 sig = canonical_actions_signature(pruned_actions[bp_prefix_cnt:] if tail_only_active else pruned_actions)
@@ -1721,7 +1859,7 @@ def distill_all(args: argparse.Namespace) -> None:
                 mcts_suffix = f" mcts={mcts_cnt}(mm={mcts_mm_cnt})" if args.use_mcts_policy else ""
                 th_suffix = f" th_fb=+{th_pos_cnt}/-{th_hn_cnt}" if feedback_root is not None else ""
                 print(
-                    f"[{idx + 1:02d}/{len(entries):02d}] [PROVED] {theorem_name} | "
+                    f"{w_prefix}[{idx + 1:02d}/{len(entries):02d}] [PROVED] {theorem_name} | "
                     f"prune {len(effective_raw)}->{len(pruned_actions)} (replays={replays_used}) | "
                     f"clean={clean_cnt}{mcts_suffix} recovery={rec_cnt}{th_suffix}",
                     flush=True,
@@ -1773,7 +1911,7 @@ def distill_all(args: argparse.Namespace) -> None:
                     stats["failed_value_episodes"] += 1
                     stats["failed_value_samples"] += fail_cnt
                     print(
-                        f"[{idx + 1:02d}/{len(entries):02d}] [FAILED] {theorem_name} | "
+                        f"{w_prefix}[{idx + 1:02d}/{len(entries):02d}] [FAILED] {theorem_name} | "
                         f"failed_value_samples={fail_cnt} (stop={payload.get('stop_reason')})",
                         flush=True,
                     )
@@ -1789,6 +1927,9 @@ def distill_all(args: argparse.Namespace) -> None:
                     })
 
         browser.close()
+
+    if is_worker:
+        return stats
 
     elapsed = time.perf_counter() - t0
     stats["elapsed_sec"] = round(elapsed, 2)
@@ -1810,6 +1951,7 @@ def distill_all(args: argparse.Namespace) -> None:
         f"  theorem_fb   : +{stats['theorem_feedback_positives']} positives / "
         f"-{stats['theorem_feedback_hard_negatives']} hard_negatives"
     )
+    return stats
 
 
 def main() -> None:
@@ -1882,6 +2024,12 @@ def main() -> None:
         "--backplay-tail-only",
         action="store_true",
         help="Backplay 成功軌跡で教師 prefix の再剪定・画像再保存を省き、AI 探索区間（prefix_action_count 以降）のみ高速蒸留する",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="並列 Playwright ワーカー数（theorem_group 単位で分割、既定: 1）",
     )
     parser.add_argument("--theorem", default=None, help="対象を定理名で絞り込む部分一致キーワード（任意）")
     parser.add_argument("--overwrite", action="store_true", help="出力先ディレクトリを初期化してから書き出す")

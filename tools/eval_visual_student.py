@@ -505,22 +505,55 @@ class MctsNode:
     theorem_event_index: int | None = None
 
 
+def collect_drawing_entries(
+    target_paths: list[Path],
+    theorem_filter: str | None = None,
+) -> list[tuple[Path, Path, str]]:
+    """
+    1 つ以上の JSON ファイルまたはディレクトリから
+    (drawing_path, input_root, rel_posix) の一覧を収集する。
+    複数指定時は build_backplay_traces.py と同様に各入力ルート名を先頭ネームスペースとして付与する。
+    """
+    use_namespace = len(target_paths) >= 2
+    used_namespaces: set[str] = set()
+    entries: list[tuple[Path, Path, str]] = []
+    kw = theorem_filter.replace("\\", "/") if theorem_filter else None
+
+    for idx, target_path in enumerate(target_paths):
+        if target_path.is_file():
+            root = target_path.parent
+            raw_files = [target_path]
+            base_ns = target_path.parent.name or f"input_{idx}"
+        elif target_path.exists():
+            root = target_path
+            raw_files = sorted(target_path.rglob("*.json"))
+            base_ns = target_path.name or f"input_{idx}"
+        else:
+            raise SystemExit(f"対象のファイルまたはディレクトリが見つかりません: {target_path}")
+
+        ns = base_ns
+        if use_namespace:
+            while ns in used_namespaces:
+                ns = f"{base_ns}_{idx}"
+            used_namespaces.add(ns)
+
+        for jf in raw_files:
+            sub_rel = jf.relative_to(root).as_posix()
+            rel_posix = f"{ns}/{sub_rel}" if use_namespace else sub_rel
+            if kw and (kw not in rel_posix and kw not in sub_rel and kw not in jf.stem):
+                continue
+            entries.append((jf, root, rel_posix))
+
+    if not entries:
+        joined = ", ".join(str(p) for p in target_paths)
+        raise SystemExit(f"評価対象の定理JSONが見つかりません: {joined}")
+    return entries
+
+
 def collect_drawing_files(target_path: Path, theorem_filter: str | None = None) -> tuple[Path, list[Path]]:
     """単一JSONファイルまたはディレクトリから評価対象の定理JSON一覧を収集する。"""
-    if target_path.is_file():
-        return target_path.parent, [target_path]
-    if not target_path.exists():
-        raise SystemExit(f"対象のファイルまたはディレクトリが見つかりません: {target_path}")
-    files = sorted(target_path.rglob("*.json"))
-    if theorem_filter:
-        kw = theorem_filter.replace("\\", "/")
-        files = [
-            f for f in files
-            if kw in f.relative_to(target_path).as_posix() or kw in f.stem
-        ]
-    if not files:
-        raise SystemExit(f"評価対象の定理JSONが見つかりません: {target_path}")
-    return target_path, files
+    entries = collect_drawing_entries([target_path], theorem_filter)
+    return entries[0][1], [e[0] for e in entries]
 
 
 def _norm_nfc(text: str) -> str:
@@ -811,15 +844,13 @@ def _run_eval_worker(payload: dict[str, Any]) -> dict[str, Any]:
     """並列評価・並列ロールアウト用ワーカープロセス。"""
     args_dict: dict[str, Any] = payload["args"]
     worker_id = int(payload["worker_id"])
-    input_root = Path(payload["input_root"])
-    indexed_files: list[tuple[int, str]] = payload["indexed_files"]
+    indexed_entries: list[tuple[int, str, str, str]] = payload["indexed_entries"]
     worker_args = argparse.Namespace(**args_dict)
     worker_args.workers = 1
     worker_args.headed = False
     res = run_eval(
         worker_args,
-        _worker_input_root=input_root,
-        _worker_indexed_files=[(idx, Path(p)) for idx, p in indexed_files],
+        _worker_indexed_entries=[(idx, Path(p), Path(r), rel) for idx, p, r, rel in indexed_entries],
         _worker_id=worker_id,
     )
     return res or {"rows": [], "rollout_groups": [], "meta": {}}
@@ -828,29 +859,36 @@ def _run_eval_worker(payload: dict[str, Any]) -> dict[str, Any]:
 def run_eval(
     args: argparse.Namespace,
     *,
-    _worker_input_root: Path | None = None,
-    _worker_indexed_files: list[tuple[int, Path]] | None = None,
+    _worker_indexed_entries: list[tuple[int, Path, Path, str]] | None = None,
     _worker_id: int | None = None,
 ) -> dict[str, Any] | None:
     """学習済み PureClickGeometryNet（＋任意で TheoremDetectorNet）を読み込み、単一定理または全定理一括のライブ証明テスト／GRPOロールアウト収集を実行する。"""
-    is_worker = _worker_indexed_files is not None
+    is_worker = _worker_indexed_entries is not None
+    raw_drawing_arg = args.drawing
+    drawing_targets = (
+        [Path(p) for p in raw_drawing_arg]
+        if isinstance(raw_drawing_arg, list)
+        else [Path(raw_drawing_arg)]
+    )
+    multi_root = len(drawing_targets) >= 2
 
     if not is_worker:
-        input_root, drawing_files = collect_drawing_files(Path(args.drawing), args.theorem)
+        drawing_entries = collect_drawing_entries(drawing_targets, args.theorem)
         if getattr(args, "backplay_plan", None):
             top_plan = load_backplay_plan(Path(args.backplay_plan))
             if top_plan:
-                filtered_files = [
-                    jf for jf in drawing_files
-                    if _norm_nfc(jf.relative_to(input_root).as_posix()) in top_plan
-                    or _norm_nfc(f"{input_root.name}/{jf.relative_to(input_root).as_posix()}") in top_plan
+                filtered_entries = [
+                    (jf, root, rel_posix) for (jf, root, rel_posix) in drawing_entries
+                    if _norm_nfc(rel_posix) in top_plan
+                    or _norm_nfc(jf.relative_to(root).as_posix()) in top_plan
+                    or _norm_nfc(f"{root.name}/{jf.relative_to(root).as_posix()}") in top_plan
                     or _norm_nfc(jf.stem) in top_plan
                 ]
-                if filtered_files:
-                    drawing_files = filtered_files
-        is_batch = len(drawing_files) > 1 or Path(args.drawing).is_dir()
+                if filtered_entries:
+                    drawing_entries = filtered_entries
+        is_batch = len(drawing_entries) > 1 or any(tp.is_dir() for tp in drawing_targets)
         req_workers = max(1, int(getattr(args, "workers", 1)))
-        effective_workers = 1 if args.headed else min(req_workers, len(drawing_files))
+        effective_workers = 1 if args.headed else min(req_workers, len(drawing_entries))
 
         if effective_workers > 1:
             batch_t0 = time.perf_counter()
@@ -862,12 +900,12 @@ def run_eval(
 
             print(
                 f"[eval_visual_student] Parallel {resolved_search_mode}: "
-                f"{len(drawing_files)} drawings across {effective_workers} workers...",
+                f"{len(drawing_entries)} drawings across {effective_workers} workers...",
                 flush=True,
             )
-            chunks: list[list[tuple[int, str]]] = [[] for _ in range(effective_workers)]
-            for idx, jf in enumerate(drawing_files):
-                chunks[idx % effective_workers].append((idx, str(jf)))
+            chunks: list[list[tuple[int, str, str, str]]] = [[] for _ in range(effective_workers)]
+            for idx, (jf, root, rel_posix) in enumerate(drawing_entries):
+                chunks[idx % effective_workers].append((idx, str(jf), str(root), rel_posix))
 
             out_root = Path(args.output)
             out_root.mkdir(parents=True, exist_ok=True)
@@ -876,8 +914,7 @@ def run_eval(
                 {
                     "worker_id": w_id,
                     "args": args_dict,
-                    "input_root": str(input_root),
-                    "indexed_files": chunk,
+                    "indexed_entries": chunk,
                 }
                 for w_id, chunk in enumerate(chunks)
                 if chunk
@@ -914,6 +951,7 @@ def run_eval(
                 "mcts_c_puct": float(args.mcts_c_puct),
                 "mcts_theorem_top_m": int(getattr(args, "mcts_theorem_top_m", 3)),
                 "mcts_policy_temperature": float(getattr(args, "mcts_policy_temperature", 1.0)),
+                "mcts_time_limit_sec": float(getattr(args, "mcts_time_limit_sec", 0.0)),
                 "beam_width": int(args.beam_width),
                 "branch_k": int(args.branch_k),
                 "max_expansions": int(args.max_expansions),
@@ -958,14 +996,28 @@ def run_eval(
                 flush=True,
             )
             return None
-        indexed_files = [(i, jf) for i, jf in enumerate(drawing_files)]
+        indexed_entries = [(i, jf, root, rel_posix) for i, (jf, root, rel_posix) in enumerate(drawing_entries)]
     else:
-        assert _worker_input_root is not None
-        assert _worker_indexed_files is not None
-        input_root = _worker_input_root
-        indexed_files = _worker_indexed_files
-        drawing_files = [jf for _, jf in indexed_files]
+        assert _worker_indexed_entries is not None
+        indexed_entries = _worker_indexed_entries
         is_batch = True
+
+    drawing_meta_map: dict[Path, tuple[Path, str]] = {
+        jf: (root, rel_posix) for (_i, jf, root, rel_posix) in indexed_entries
+    }
+    indexed_files = [(orig_i, jf) for (orig_i, jf, _root, _rel) in indexed_entries]
+    drawing_files = [jf for _, jf in indexed_files]
+
+    def get_drawing_meta(dp: Path) -> tuple[Path, str]:
+        meta = drawing_meta_map.get(dp)
+        if meta is not None:
+            return meta
+        return dp.parent, dp.name
+
+    def resolve_problem_out_dir(dp: Path, rel_posix: str) -> Path:
+        if multi_root:
+            return out_root / Path(rel_posix).with_suffix("")
+        return out_root / dp.stem
 
     import torch
     from PIL import Image
@@ -1069,9 +1121,10 @@ def run_eval(
 
     def eval_one(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
         drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        cur_input_root, rel_posix = get_drawing_meta(drawing_path)
         backplay = resolve_backplay_setup(
             drawing_path,
-            input_root,
+            cur_input_root,
             trace_dir=backplay_trace_dir,
             trace_index=backplay_index,
             default_remaining_clicks=backplay_default_remaining,
@@ -1087,9 +1140,9 @@ def run_eval(
         try:
             target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
         except ValueError:
-            target_rel_from_drawings = drawing_path.relative_to(input_root).as_posix()
+            target_rel_from_drawings = rel_posix
         oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
-        out_dir = out_root / drawing_path.stem
+        out_dir = resolve_problem_out_dir(drawing_path, rel_posix)
         out_dir.mkdir(parents=True, exist_ok=True)
         images_dir = out_dir / "images"
         if save_images:
@@ -1470,7 +1523,6 @@ def run_eval(
             page.wait_for_timeout(1200 if not is_batch else 600)
 
         elapsed = time.perf_counter() - t0
-        rel_posix = drawing_path.relative_to(input_root).as_posix()
         summary = {
             "theorem": drawing_path.stem,
             "relative_path": rel_posix,
@@ -1508,9 +1560,10 @@ def run_eval(
     def eval_one_beam(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
         """Phase 5B-1: Top-K NMS ピーク分岐ビーム探索による自律証明評価を実行する。"""
         drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        cur_input_root, rel_posix = get_drawing_meta(drawing_path)
         backplay = resolve_backplay_setup(
             drawing_path,
-            input_root,
+            cur_input_root,
             trace_dir=backplay_trace_dir,
             trace_index=backplay_index,
             default_remaining_clicks=backplay_default_remaining,
@@ -1526,9 +1579,9 @@ def run_eval(
         try:
             target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
         except ValueError:
-            target_rel_from_drawings = drawing_path.relative_to(input_root).as_posix()
+            target_rel_from_drawings = rel_posix
         oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
-        out_dir = out_root / drawing_path.stem
+        out_dir = resolve_problem_out_dir(drawing_path, rel_posix)
         out_dir.mkdir(parents=True, exist_ok=True)
         images_dir = out_dir / "images"
         if save_images:
@@ -2098,7 +2151,6 @@ def run_eval(
                 saved_replay_actions.append(act)
 
         elapsed = time.perf_counter() - t0
-        rel_posix = drawing_path.relative_to(input_root).as_posix()
         summary = {
             "theorem": drawing_path.stem,
             "relative_path": rel_posix,
@@ -2138,9 +2190,10 @@ def run_eval(
     def eval_one_mcts(page: Any, drawing_path: Path, idx: int, total: int) -> dict[str, Any]:
         """Phase 5B-2: Policy + Value Head を用いた MCTS（PUCT）による自律証明探索を実行する。"""
         drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
+        cur_input_root, rel_posix = get_drawing_meta(drawing_path)
         backplay = resolve_backplay_setup(
             drawing_path,
-            input_root,
+            cur_input_root,
             trace_dir=backplay_trace_dir,
             trace_index=backplay_index,
             default_remaining_clicks=backplay_default_remaining,
@@ -2156,9 +2209,9 @@ def run_eval(
         try:
             target_rel_from_drawings = drawing_path.resolve().relative_to(drawings_root.resolve()).as_posix()
         except ValueError:
-            target_rel_from_drawings = drawing_path.relative_to(input_root).as_posix()
+            target_rel_from_drawings = rel_posix
         oracle_candidates = build_oracle_candidates(drawing_data, drawings_root) if args.oracle_theorem_detect else []
-        out_dir = out_root / drawing_path.stem
+        out_dir = resolve_problem_out_dir(drawing_path, rel_posix)
         out_dir.mkdir(parents=True, exist_ok=True)
         images_dir = out_dir / "images"
         if save_images:
@@ -2478,6 +2531,7 @@ def run_eval(
         stop_reason = "max_expansions"
         monitor_logs: list[str] = []
         c_puct = float(args.mcts_c_puct)
+        mcts_time_limit_sec = max(0.0, float(getattr(args, "mcts_time_limit_sec", 0.0)))
         max_simulations = max(1, int(effective_max_expansions) * 4)
 
         for _sim in range(max_simulations):
@@ -2485,6 +2539,9 @@ def run_eval(
                 break
             if expansions >= effective_max_expansions:
                 stop_reason = "max_expansions"
+                break
+            if mcts_time_limit_sec > 0.0 and expansions > 0 and (time.perf_counter() - t0) >= mcts_time_limit_sec:
+                stop_reason = "time_limit"
                 break
             if root_node.terminal:
                 stop_reason = "mcts_exhausted"
@@ -2958,7 +3015,6 @@ def run_eval(
             })
 
         elapsed = time.perf_counter() - t0
-        rel_posix = drawing_path.relative_to(input_root).as_posix()
         summary = {
             "theorem": drawing_path.stem,
             "relative_path": rel_posix,
@@ -2974,6 +3030,7 @@ def run_eval(
             "mcts_c_puct": c_puct,
             "mcts_theorem_top_m": mcts_theorem_top_m,
             "mcts_policy_temperature": mcts_policy_temp,
+            "mcts_time_limit_sec": mcts_time_limit_sec,
             "mcts_tt_stats": tt_stats,
             "root_value_pred": round(root_node.value_pred, 4) if root_node.value_pred is not None else None,
             "final_value_pred": round(chosen.value_pred, 4) if chosen.value_pred is not None else None,
@@ -3012,9 +3069,10 @@ def run_eval(
         rollout_img_dir.mkdir(parents=True, exist_ok=True)
 
         drawing_json = json.loads(drawing_path.read_text(encoding="utf-8"))
+        cur_input_root, rel_posix = get_drawing_meta(drawing_path)
         backplay = resolve_backplay_setup(
             drawing_path,
-            input_root,
+            cur_input_root,
             trace_dir=backplay_trace_dir,
             trace_index=backplay_index,
             default_remaining_clicks=backplay_default_remaining,
@@ -3284,7 +3342,6 @@ def run_eval(
 
         assert best_rollout is not None
         elapsed = time.perf_counter() - t0
-        rel_posix = drawing_path.relative_to(input_root).as_posix()
         rewards = [float(r["reward"]) for r in rollouts]
         proved_cnt_grp = sum(1 for r in rollouts if r["proved"])
         mean_r = sum(rewards) / max(1, len(rewards))
@@ -3382,9 +3439,10 @@ def run_eval(
                 else:
                     res = eval_one(page, jf, local_idx, total_n)
             except Exception as exc:
+                _err_root, err_rel_posix = get_drawing_meta(jf)
                 res = {
                     "theorem": jf.stem,
-                    "relative_path": jf.relative_to(input_root).as_posix(),
+                    "relative_path": err_rel_posix,
                     "proved": False,
                     "stop_reason": "error",
                     "steps": 0,
@@ -3480,6 +3538,7 @@ def run_eval(
             "mcts_c_puct": float(args.mcts_c_puct),
             "mcts_theorem_top_m": int(getattr(args, "mcts_theorem_top_m", 3)),
             "mcts_policy_temperature": float(getattr(args, "mcts_policy_temperature", 1.0)),
+            "mcts_time_limit_sec": float(getattr(args, "mcts_time_limit_sec", 0.0)),
             "beam_width": int(args.beam_width),
             "branch_k": int(args.branch_k),
             "max_expansions": int(args.max_expansions),
@@ -3527,7 +3586,12 @@ def main() -> None:
     """CLI引数を解析して2モード統合（または通常モード単体）のライブ証明テストを実行する。"""
     parser = argparse.ArgumentParser(description="Evaluate PureClickGeometryNet + TheoremDetectorNet live on sakuzu")
     parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="作図アプリのURL")
-    parser.add_argument("--drawing", required=True, help="テスト対象の定理JSONファイルまたはディレクトリ（例: public/drawings）")
+    parser.add_argument(
+        "--drawing",
+        action="append",
+        required=True,
+        help="テスト対象の定理JSONファイルまたはディレクトリ（複数指定可。例: --drawing public/drawings --drawing public/exercises）",
+    )
     parser.add_argument("--theorem", default=None, help="ディレクトリ指定時に定理名で絞り込む部分一致キーワード（任意）")
     parser.add_argument("--checkpoint", required=True, help="通常モードAIチェックポイント（best.pt）")
     parser.add_argument("--detector-checkpoint", default=None, help="定理適用モードAIチェックポイント（best.pt、Phase 4）")
@@ -3630,6 +3694,12 @@ def main() -> None:
         type=float,
         default=1.0,
         help="Step AZ-2: mcts_policy_trace の訪問分布 π_MCTS 算出に用いる温度 τ（既定: 1.0）",
+    )
+    parser.add_argument(
+        "--mcts-time-limit-sec",
+        type=float,
+        default=0.0,
+        help="MCTS 1問題あたりの探索時間上限（秒、0 で無制限、既定: 0.0）",
     )
     parser.add_argument(
         "--oracle-theorem-detect",

@@ -123,32 +123,105 @@ def load_or_init_state(
     initial_solved_keys: set[str],
     theorem_filter: str | None,
 ) -> dict[str, Any]:
-    """backplay_state.json を読み込むか、traces_index.json から新規初期化する。"""
+    """
+    backplay_state.json を読み込むか新規初期化する。
+    既存状態がある場合も traces_index.json と同期し、新しく追加された問題（exercises 等）の
+    自動登録と、単一入力→複数入力移行時のネームスペース付きキー移行（drawings/...）を行う。
+    """
+    index_path = trace_dir / "traces_index.json"
+    idx_rows: list[dict[str, Any]] = []
+    if index_path.exists():
+        idx_data = json.loads(index_path.read_text(encoding="utf-8"))
+        idx_rows = list(idx_data.get("traces") or [])
+    kw = theorem_filter.replace("\\", "/") if theorem_filter else None
+
     if state_path.exists():
         state = json.loads(state_path.read_text(encoding="utf-8"))
-        # 明示的な新チェックポイント指定があれば現在値を維持しつつ未設定時のみ補完
         if not state.get("current_checkpoint"):
             state["current_checkpoint"] = checkpoint
         if state.get("current_detector_checkpoint") is None and detector_checkpoint:
             state["current_detector_checkpoint"] = detector_checkpoint
+
+        if idx_rows:
+            problems: dict[str, dict[str, Any]] = state.setdefault("problems", {})
+            existing_by_nfc = {_norm_nfc(k): k for k in list(problems.keys())}
+            migrated = 0
+            added = 0
+            for row in idx_rows:
+                rel = _norm_nfc(str(row.get("relative_path") or ""))
+                stem = str(row.get("theorem_name") or Path(rel).stem)
+                total_clicks = int(row.get("total_clicks", 0))
+                is_valid = bool(row.get("valid", False))
+                if not rel or total_clicks <= 0:
+                    continue
+                if (not allow_invalid_traces) and (not is_valid):
+                    continue
+                if kw and (kw not in rel and kw not in stem):
+                    continue
+
+                if rel in existing_by_nfc:
+                    orig_key = existing_by_nfc[rel]
+                    problems[orig_key]["trace_file"] = str(row.get("trace_file") or problems[orig_key].get("trace_file") or "")
+                    problems[orig_key]["total_clicks"] = total_clicks
+                    continue
+
+                # 単一入力 (00_公理/...) から複数入力 (drawings/00_公理/...) へのキー移行を自動引き継ぎ
+                legacy_key: str | None = None
+                if rel.startswith("drawings/"):
+                    stripped = _norm_nfc(rel[len("drawings/"):])
+                    legacy_key = existing_by_nfc.get(stripped)
+                if legacy_key is not None and legacy_key in problems:
+                    rec = problems.pop(legacy_key)
+                    rec["problem_id"] = rel
+                    rec["trace_file"] = str(row.get("trace_file") or rec.get("trace_file") or "")
+                    rec["total_clicks"] = total_clicks
+                    rec["current_n"] = max(1, min(total_clicks, int(rec.get("current_n", 1))))
+                    problems[rel] = rec
+                    existing_by_nfc[rel] = rel
+                    migrated += 1
+                    continue
+
+                already_solved = (rel in initial_solved_keys) or (stem in initial_solved_keys)
+                start_n = total_clicks if already_solved else max(1, min(total_clicks, int(initial_n)))
+                problems[rel] = {
+                    "problem_id": rel,
+                    "theorem_name": stem,
+                    "trace_file": str(row.get("trace_file") or ""),
+                    "trace_valid": is_valid,
+                    "total_clicks": total_clicks,
+                    "current_n": start_n,
+                    "streak_fail": 0,
+                    "streak_pass_100": 0,
+                    "solved_full": already_solved,
+                    "history": [],
+                }
+                existing_by_nfc[rel] = rel
+                added += 1
+
+            if migrated > 0 or added > 0:
+                state["trace_dir"] = str(trace_dir)
+                state["updated_at"] = iso_now()
+                state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+                print(
+                    f"[AZ-4] Synced traces_index into state: migrated={migrated}, added={added} new problems "
+                    f"(total={len(problems)})",
+                    flush=True,
+                )
         return state
 
-    index_path = trace_dir / "traces_index.json"
     if not index_path.exists():
         raise SystemExit(
             f"traces_index.json が見つかりません: {index_path}\n"
             "先に tools/build_backplay_traces.py を実行してください。"
         )
-    idx_data = json.loads(index_path.read_text(encoding="utf-8"))
-    kw = theorem_filter.replace("\\", "/") if theorem_filter else None
 
-    problems: dict[str, dict[str, Any]] = {}
-    for row in idx_data.get("traces") or []:
-        rel = str(row.get("relative_path") or "").replace("\\", "/")
+    problems = {}
+    for row in idx_rows:
+        rel = _norm_nfc(str(row.get("relative_path") or ""))
         stem = str(row.get("theorem_name") or Path(rel).stem)
         total_clicks = int(row.get("total_clicks", 0))
         is_valid = bool(row.get("valid", False))
-        if total_clicks <= 0:
+        if not rel or total_clicks <= 0:
             continue
         if (not allow_invalid_traces) and (not is_valid):
             continue
@@ -240,7 +313,7 @@ def merge_directory_tree(src_dir: Path, dst_dir: Path) -> int:
 def build_eval_command(
     *,
     url: str,
-    drawing_path: str,
+    drawing_paths: list[str] | str,
     drawings_root: str,
     checkpoint: str,
     detector_checkpoint: str | None,
@@ -256,10 +329,14 @@ def build_eval_command(
     no_save_images: bool = True,
 ) -> list[str]:
     """eval_visual_student.py 実行コマンドを組み立てる。"""
+    d_list = [drawing_paths] if isinstance(drawing_paths, str) else list(drawing_paths)
     cmd = [
         sys.executable, "-u", "tools/eval_visual_student.py",
         "--url", url,
-        "--drawing", drawing_path,
+    ]
+    for dp in d_list:
+        cmd += ["--drawing", str(dp)]
+    cmd += [
         "--drawings-root", drawings_root,
         "--checkpoint", checkpoint,
         "--output", str(output_dir),
@@ -300,6 +377,8 @@ def build_eval_command(
             "--mcts-theorem-top-m", str(args.mcts_theorem_top_m),
             "--mcts-policy-temperature", str(args.mcts_policy_temperature),
         ]
+        if search_mode == "mcts" and float(getattr(args, "mcts_time_limit_sec", 0.0)) > 0.0:
+            cmd += ["--mcts-time-limit-sec", str(args.mcts_time_limit_sec)]
     elif search_mode == "rollout":
         cmd += [
             "--rollout-group-size", str(args.rollout_group_size),
@@ -466,23 +545,50 @@ def run_loop(args: argparse.Namespace) -> None:
         cur_det_ckpt = state.get("current_detector_checkpoint")
         rng = random.Random(int(args.seed) + round_idx * 9973)
 
-        # 1. フロンティア計画 ＆ 累積混合復習計画の作成
+        # 1. フロンティア計画 ＆ 累積混合復習計画の作成（大規模プール時は優先度付きミニバッチ抽出）
+        all_items = sorted(state["problems"].items())
+        batch_limit = int(getattr(args, "frontier_batch_size", 0))
+        if batch_limit > 0 and len(all_items) > batch_limit:
+            scored_items: list[tuple[int, int, float, str, dict[str, Any]]] = []
+            for pid, prec in all_items:
+                hist = prec.get("history") or []
+                last_r = int(hist[-1]["round"]) if hist else -1
+                is_full = 1 if bool(prec.get("solved_full", False)) else 0
+                scored_items.append((is_full, last_r, rng.random(), pid, prec))
+            scored_items.sort(key=lambda t: (t[0], t[1], t[2]))
+            selected_items = [(pid, prec) for (_, _, _, pid, prec) in scored_items[:batch_limit]]
+        else:
+            selected_items = all_items
+
         frontier_entries: list[dict[str, Any]] = []
-        review_entries: list[dict[str, Any]] = []
-        for pid, prec in sorted(state["problems"].items()):
-            cur_n = int(prec["current_n"])
+        for pid, prec in selected_items:
             frontier_entries.append({
                 "relative_path": pid,
                 "theorem": prec["theorem_name"],
-                "remaining_clicks": cur_n,
+                "remaining_clicks": int(prec["current_n"]),
             })
-            if cur_n >= 2 and float(args.review_ratio) > 0.0 and rng.random() < float(args.review_ratio):
-                rev_n = rng.randint(1, cur_n - 1)
-                review_entries.append({
-                    "relative_path": pid,
-                    "theorem": prec["theorem_name"],
-                    "remaining_clicks": rev_n,
-                })
+
+        review_entries: list[dict[str, Any]] = []
+        if float(args.review_ratio) > 0.0:
+            if batch_limit > 0 and len(all_items) > batch_limit:
+                rev_candidates = [(pid, prec) for pid, prec in all_items if int(prec["current_n"]) >= 2]
+                rev_k = min(len(rev_candidates), max(1, int(round(len(frontier_entries) * float(args.review_ratio))))) if rev_candidates else 0
+                for pid, prec in (rng.sample(rev_candidates, rev_k) if rev_k > 0 else []):
+                    cur_n = int(prec["current_n"])
+                    review_entries.append({
+                        "relative_path": pid,
+                        "theorem": prec["theorem_name"],
+                        "remaining_clicks": rng.randint(1, cur_n - 1),
+                    })
+            else:
+                for pid, prec in selected_items:
+                    cur_n = int(prec["current_n"])
+                    if cur_n >= 2 and rng.random() < float(args.review_ratio):
+                        review_entries.append({
+                            "relative_path": pid,
+                            "theorem": prec["theorem_name"],
+                            "remaining_clicks": rng.randint(1, cur_n - 1),
+                        })
 
         frontier_plan_path = round_dir / "backplay_plan.json"
         frontier_plan_path.write_text(
@@ -504,10 +610,11 @@ def run_loop(args: argparse.Namespace) -> None:
         )
 
         # 2. フロンティア（＋任意で復習）探索／ロールアウト実行
+        drawing_list = list(args.drawing) if args.drawing else ["public/drawings"]
         frontier_eval_dir = round_dir / "eval_frontier"
         frontier_cmd = build_eval_command(
             url=args.url,
-            drawing_path=args.drawing,
+            drawing_paths=drawing_list,
             drawings_root=args.drawings_root,
             checkpoint=cur_ckpt,
             detector_checkpoint=cur_det_ckpt,
@@ -530,7 +637,7 @@ def run_loop(args: argparse.Namespace) -> None:
             review_eval_dir = round_dir / "eval_review"
             review_cmd = build_eval_command(
                 url=args.url,
-                drawing_path=args.drawing,
+                drawing_paths=drawing_list,
                 drawings_root=args.drawings_root,
                 checkpoint=cur_ckpt,
                 detector_checkpoint=cur_det_ckpt,
@@ -558,15 +665,24 @@ def run_loop(args: argparse.Namespace) -> None:
                     shutil.rmtree(r_dst)
                 shutil.copytree(frontier_eval_dir, r_dst)
         elif not args.skip_distill:
+            distill_workers = (
+                int(args.distill_workers)
+                if getattr(args, "distill_workers", None) is not None
+                else int(args.workers)
+            )
             distill_cmd = [
                 sys.executable, "-u", "tools/distill_trajectories.py",
                 "--url", args.url,
                 "--drawings-root", args.drawings_root,
                 "--output", str(round_distill_dir),
                 "--export-theorem-feedback", str(round_th_fb_dir),
+                "--workers", str(max(1, distill_workers)),
                 "--backplay-tail-only",
                 "--overwrite",
             ]
+            for dp in drawing_list:
+                if Path(dp).resolve() != Path(args.drawings_root).resolve():
+                    distill_cmd += ["--extra-drawings-root", str(dp)]
             if args.search_mode == "mcts":
                 distill_cmd.append("--use-mcts-policy")
             for ed in eval_dirs_for_distill:
@@ -666,7 +782,7 @@ def run_loop(args: argparse.Namespace) -> None:
             holdout_out_dir = round_dir / "eval_holdout"
             holdout_cmd = build_eval_command(
                 url=args.url,
-                drawing_path=str(args.holdout_dir),
+                drawing_paths=[str(args.holdout_dir)],
                 drawings_root=args.drawings_root,
                 checkpoint=candidate_ckpt,
                 detector_checkpoint=candidate_det_ckpt,
@@ -759,7 +875,12 @@ def main() -> None:
     )
     parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="作図アプリの URL")
     parser.add_argument("--trace-dir", required=True, help="AZ-1 build_backplay_traces.py の出力ディレクトリ")
-    parser.add_argument("--drawing", default="public/drawings", help="対象問題ディレクトリまたは JSON")
+    parser.add_argument(
+        "--drawing",
+        action="append",
+        default=None,
+        help="対象問題ディレクトリまたは JSON（複数指定可。未指定時は public/drawings）",
+    )
     parser.add_argument("--drawings-root", default="public/drawings", help="定理ファイル参照ルート")
     parser.add_argument("--theorem", default=None, help="対象定理の絞り込みキーワード（任意）")
     parser.add_argument("--checkpoint", required=True, help="初期 PureClickGeometryNet チェックポイント")
@@ -769,6 +890,12 @@ def main() -> None:
     parser.add_argument("--initial-n", type=int, default=1, help="未解決問題の初期残りクリック数 n_i（既定: 1）")
     parser.add_argument("--allow-invalid-traces", action="store_true", help="valid=false でも total_clicks>0 のトレースを許容する")
     parser.add_argument("--rounds", type=int, default=1, help="連続実行するラウンド数（既定: 1）")
+    parser.add_argument(
+        "--frontier-batch-size",
+        type=int,
+        default=0,
+        help="1ラウンドあたり探索するフロンティア問題数の上限（0 で全問、exercises 統合時は 30〜50 推奨）",
+    )
     parser.add_argument("--review-ratio", type=float, default=0.30, help="累積混合復習枠（[1, n_i-1]）の抽出確率（既定: 0.30）")
     parser.add_argument("--skip-review", action="store_true", help="復習枠の別探索を省略する")
     parser.add_argument("--skip-distill", action="store_true", help="distill_trajectories.py の実行を省略する")
@@ -779,6 +906,7 @@ def main() -> None:
     # 探索パラメータ（AZ-2）
     parser.add_argument("--search-mode", choices=("mcts", "beam", "rollout", "greedy"), default="mcts")
     parser.add_argument("--workers", type=int, default=4, help="並列 Playwright ワーカー数（既定: 4）")
+    parser.add_argument("--distill-workers", type=int, default=None, help="蒸留時の並列 Playwright ワーカー数（未指定時は --workers と同数）")
     parser.add_argument("--max-steps", type=int, default=60, help="最大クリックステップ数上限")
     parser.add_argument("--beam-width", type=int, default=3)
     parser.add_argument("--branch-k", type=int, default=4)
@@ -787,6 +915,12 @@ def main() -> None:
     parser.add_argument("--mcts-c-puct", type=float, default=1.5)
     parser.add_argument("--mcts-theorem-top-m", type=int, default=3)
     parser.add_argument("--mcts-policy-temperature", type=float, default=1.0)
+    parser.add_argument(
+        "--mcts-time-limit-sec",
+        type=float,
+        default=90.0,
+        help="MCTS 1問題あたりの探索時間上限（秒、0 で無制限、既定: 90.0）",
+    )
     parser.add_argument("--auto-theorem-detect", action="store_true", default=True)
     parser.add_argument("--no-auto-theorem-detect", dest="auto_theorem_detect", action="store_false")
     parser.add_argument("--auto-detect-threshold", type=float, default=0.55)
