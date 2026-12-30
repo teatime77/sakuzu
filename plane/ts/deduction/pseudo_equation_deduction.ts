@@ -10,7 +10,7 @@ import type { Env } from "../env";
 import type { AngleSumRelation, LengthRatioRelation } from "../relations";
 import { getCommonLineOfPoints, getParallelLines, getTrianglesByLengthSymbol, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations";
 import type { Point, Shape } from "../shape";
-import { Polygon } from "../shape";
+import { pairKey, Polygon } from "../shape";
 import type { SumEquation } from "./pseudo_equation";
 import { PseudoEquation } from "./pseudo_equation";
 
@@ -216,8 +216,18 @@ export function makeAngleSumRightPseudoEquation(env: Env, angles_arg : Angle[]) 
             const eFirst = first_angle.lineA.e.mul(first_angle.directionA);
             const eLast = last_angle.lineB.e.mul(last_angle.directionB);
             const perpByRel = isPerpendicular(env, first_angle.lineA, last_angle.lineB);
-            const perpByGeom = Math.abs(eFirst.dot(eLast)) < 1e-2 && eFirst.cross(eLast) > 0;
-            if(perpByGeom || (perpByRel && eFirst.cross(eLast) > 0)){
+            let rightByRegisteredAngle = false;
+            if(!perpByRel){
+                for(const ra of env.relations.rightAngles){
+                    if(ra.intersection == first_angle.intersection
+                        && ((ra.lineA == first_angle.lineA && ra.lineB == last_angle.lineB)
+                            || (ra.lineA == last_angle.lineB && ra.lineB == first_angle.lineA))){
+                        rightByRegisteredAngle = true;
+                        break;
+                    }
+                }
+            }
+            if((perpByRel || rightByRegisteredAngle) && eFirst.cross(eLast) > 0){
                 return new PseudoEquation(env, {
                     kind : PseudoEquationKind.angle_sum_right,
                     terms : angles,
@@ -821,35 +831,41 @@ export function deduceAreaEqualityFromPseudoEquations(env: Env, eq1 : PseudoEqua
 }
 
 /**
- * @brief 長方形または正方形の隣接する二辺の長さを取得する。
+ * @brief 多角形が論理的な長方形（隣接辺が垂直・対辺が平行）であるとき、隣接2辺の寸法記号ペアを取得する。
+ * @param env 状態と表示を所有する作図環境。
  * @param poly 判定対象の多角形。
- * @return 長方形であれば隣接二辺の長さの組、それ以外はundefined。
+ * @return 論理長方形であれば隣接2辺の寸法記号ペア、それ以外はundefined。
  */
-function getRectangleSideLengths(poly : Polygon) : [number, number] | undefined {
+function getLogicalRectangleSideSymbols(env: Env, poly : Polygon) : [LengthSymbol, LengthSymbol] | undefined {
     if(poly.points.length != 4){
         return undefined;
     }
     const p = poly.points;
-    const v0 = p[1].position.sub(p[0].position);
-    const v1 = p[2].position.sub(p[1].position);
-    const v2 = p[3].position.sub(p[2].position);
-    const v3 = p[0].position.sub(p[3].position);
-    const l0 = v0.len();
-    const l1 = v1.len();
-    if(l0 <= 1e-8 || l1 <= 1e-8){
+    const sideLines = [
+        getCommonLineOfPoints(env, p[0], p[1]),
+        getCommonLineOfPoints(env, p[1], p[2]),
+        getCommonLineOfPoints(env, p[2], p[3]),
+        getCommonLineOfPoints(env, p[3], p[0]),
+    ];
+    if(sideLines.some(l => l == undefined)){
         return undefined;
     }
-    if(Math.abs(v0.unit().dot(v1.unit())) > 1e-2){
+    const [l0, l1, l2, l3] = sideLines as [NonNullable<typeof sideLines[0]>, NonNullable<typeof sideLines[1]>, NonNullable<typeof sideLines[2]>, NonNullable<typeof sideLines[3]>];
+    if(!isPerpendicular(env, l0, l1) || !isPerpendicular(env, l1, l2) || !isPerpendicular(env, l2, l3)){
         return undefined;
     }
-    if(Math.abs(v2.len() - l0) / l0 > 1e-2 || Math.abs(v3.len() - l1) / l1 > 1e-2){
+    const s0 = env.relations.pointsToLengthSymbol.get(pairKey(p[0], p[1]))
+        ?? env.relations.pointsToLengthSymbol.get(pairKey(p[2], p[3]));
+    const s1 = env.relations.pointsToLengthSymbol.get(pairKey(p[1], p[2]))
+        ?? env.relations.pointsToLengthSymbol.get(pairKey(p[3], p[0]));
+    if(s0 == undefined || s1 == undefined){
         return undefined;
     }
-    return [l0, l1];
+    return [s0, s1];
 }
 
 /**
- * @brief 比例式カード（a:b = c:d）から積の等式（ad = bc）に対応する二長方形の等積を判定する。
+ * @brief 比例式カード（a:b = c:d）から積の等式（ad = bc）に対応する二長方形の等積を論理的に判定する。
  * @param env 状態と表示を所有する作図環境。
  * @param eq 比例式カード。
  * @param polyA 一方の長方形（または正方形）。
@@ -865,8 +881,8 @@ export function deduceAreaEqualityFromRatio(env: Env, eq : PseudoEquation, polyA
         return undefined;
     }
 
-    const sidesA = getRectangleSideLengths(polyA);
-    const sidesB = getRectangleSideLengths(polyB);
+    const sidesA = getLogicalRectangleSideSymbols(env, polyA);
+    const sidesB = getLogicalRectangleSideSymbols(env, polyB);
     if(sidesA == undefined || sidesB == undefined){
         return undefined;
     }
@@ -876,20 +892,15 @@ export function deduceAreaEqualityFromRatio(env: Env, eq : PseudoEquation, polyA
     const c = r.rightNum[0];
     const d = r.rightDen[0];
     /**
-     * @brief 長方形の2辺の長さが指定の2線分長と順不同で一致するか調べる。
-     * @param sides 長方形の隣接2辺長。
+     * @brief 長方形の隣接2辺の寸法記号が指定の2記号と順不同で等長一致するか調べる。
+     * @param sides 長方形の隣接2辺記号。
      * @param s1 一方の長さ記号。
      * @param s2 他方の長さ記号。
      * @return 一致すればtrue。
      */
-    const matchPair = (sides : [number, number], s1 : LengthSymbol, s2 : LengthSymbol) : boolean => {
-        const l1 = s1.length();
-        const l2 = s2.length();
-        if(l1 <= 1e-8 || l2 <= 1e-8){
-            return false;
-        }
-        const direct = Math.abs(sides[0] - l1) / l1 < 1e-2 && Math.abs(sides[1] - l2) / l2 < 1e-2;
-        const swapped = Math.abs(sides[0] - l2) / l2 < 1e-2 && Math.abs(sides[1] - l1) / l1 < 1e-2;
+    const matchPair = (sides : [LengthSymbol, LengthSymbol], s1 : LengthSymbol, s2 : LengthSymbol) : boolean => {
+        const direct = isEqualLength(env, sides[0], s1) && isEqualLength(env, sides[1], s2);
+        const swapped = isEqualLength(env, sides[0], s2) && isEqualLength(env, sides[1], s1);
         return direct || swapped;
     };
 

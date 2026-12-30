@@ -11,6 +11,8 @@ export type { AiAngleArcTarget, AiButtonTarget, AiCircleTarget, AiClickTarget, A
 export { AI_CANCEL_BUTTON_RECT, AI_CANVAS_HEIGHT, AI_CANVAS_Y, AI_FRAME_SIZE, AI_MAIN_CANVAS_RECT, AI_STATUS_HEIGHT, AI_STATUS_Y, AI_THEOREM_LEFT_RECT, AI_THEOREM_RIGHT_RECT, AI_TOOLBAR_HEIGHT, AI_TOOLBAR_TOOL_NAMES, aiPixelToDrawing, buildAiEnumItemLayouts, buildAiToolButtonLayouts, buildClickTargetsForShape, computeSharedRectViewport, drawingToAiPixel, getEnumValuesForTool, inspectToolProgress, renderAiTheoremTemplate, renderAiWorkspace } from "./ai_workspace";
 export type { AiDetectedObb, AiEnumItemLayout, AiPseudoEqCardLayout, AiRect, AiRectViewport, AiSelectedShapeEntry, AiTheoremMatchingRenderState, AiTheoremMatchingStatus, AiTheoremTemplateResult, AiToolButtonLayout, AiToolProgress, AiWorkspaceLayout, AiWorkspaceMode, AiWorkspaceRenderOptions, AiWorkspaceRenderResult } from "./ai_workspace";
 export { CaseNode, CaseTree } from "./case_tree";
+export { AlgebraDeduction, deduceFromPseudoEquations, deduceRectangleAreaFromRatio, isAlgebraDeduction } from "./deduction/algebra_deduction";
+export type { AlgebraDeductionKind } from "./deduction/algebra_deduction";
 export { PseudoEquation } from "./deduction/pseudo_equation";
 export { Angle, LengthSymbol } from "./dimension_symbol";
 export { Env, Sys } from "./env";
@@ -30,7 +32,7 @@ export { discoverInvariantProperties, findPropertyCandidates, getMovablePoints, 
 export type { EqualAngleCandidate, EqualLengthCandidate, GeometricPropertyKind, LengthRatioCandidate, ParallelCandidate, PerpendicularCandidate, PerturbPointsOptions, PropertyCandidate, PropertyToleranceOptions, PropertyVerificationResult, RightAngleCandidate, VerifyInvarianceOptions } from "./property_discovery";
 export { generateRandomGraphProblemsAttempt, RANDOM_GRAPH_DIFFICULTY_PRESETS } from "./random_problem_generator";
 export type { ConcreteRandomGraphDifficulty, GeneratedRandomProblem, RandomGraphAttemptOptions, RandomGraphAttemptResult, RandomGraphDifficulty, RandomGraphDifficultyPreset, RandomGraphEnvHandle, RandomGraphOperationJson } from "./random_problem_generator";
-export { AbstractLine, CircleArc, Point, Polygon, Shape } from "./shape";
+export { AbstractLine, CircleArc, pairKey, Point, Polygon, Shape } from "./shape";
 export { Statement } from "./statement";
 export { applyAxiomConclusions, applyTheorem, snapshotTheoremHypotheses, verifyTheoremHypotheses } from "./theorem_apply";
 export type { ApplyTheoremInput, ApplyTheoremResult, TheoremHypothesisSnapshot, VerifyTheoremHypothesesInput, VerifyTheoremHypothesesResult } from "./theorem_apply";

@@ -145,10 +145,10 @@ export function buildMatchGraphFromEnv(
 | 6 | `三角形の相似_AA.json` | 2 三角形、2 組の対応角が等角拘束 | 残り 1 組 `equal_angle` ＋ 3 組の `length_ratio`（$AB:DE = BC:EF$ 等） | `triangle_similarity.ts` ＋ `similar_triangles` ＋ 相似比生成 |
 | 7 | `同円の半径は等しい.json` | 中心 $O$ の 1 円と円周上の 2 点 $A, B$、長さ記号 $OA, OB$ | `equal_length(OA, OB)` | `length_equality.ts` (`common_circle`) |
 | 8 | `等半径円の半径は等しい.json` | 等半径関係にある 2 円（`CircleByRadius` 等）と各半径記号 | `equal_length` | `length_equality.ts` (`radii_equal`) |
-| 9 | `平行四辺形の半分.json` | 2 組の対辺が平行な四角形 $P$ と、1 辺を共有し対辺上に第 3 頂点を持つ三角形 $T$ | `area_sum(T + T = P)` | `pseudo_equation_deduction.ts` (`makeAreaHalfEqualPseudoEquation`) |
+| 9 | `平行四辺形の半分.json` | 2 組の対辺が平行な四角形 $P$ と、1 辺を共有し対辺上に対角線で結ばれる三角形 $T$ | `area_sum(T + T = P)` | `pseudo_equation_deduction.ts` (`makeAreaHalfEqualPseudoEquation`) |
+| 10 | `平行線と面積.json` | 底辺を共有し対頂点が底辺と平行な直線上にある 2 三角形 | `equal_area` | `area_equality.ts` (`same_base_parallel` と数値近似) |
 
 #### 既存定理へ一本化するもの（新規公理にしないもの）
-- **平行線と面積**：旧 `AreaEqualityReason.same_base_parallel` は、既存の `02_三角形・四角形/平行線と面積.json` の `TheoremApply` へ一本化する（なお `平行線と面積.json` 自身の証明が平行四辺形の半分や合同・等積和を用いる形になっているか移行時に確認し、必要なら公理化する）。
 - **平行線と線分の比（タレスの定理）**：旧 `isParallelRatioPair` は、既存の `03_相似・線分の比・三平方の定理/平行線と線分の比.json` の `TheoremApply` へ一本化する。
 
 #### 部分作図された GB に対する柔軟な適用（直接主張型公理の要）

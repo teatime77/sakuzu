@@ -8,6 +8,7 @@ import { fgColor, Grid } from "@layout";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "./constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
+import { AlgebraDeduction, deduceFromPseudoEquations, deduceRectangleAreaFromRatio } from "./deduction/algebra_deduction";
 import { AngleEquality, makeAngleEqualityByCongruentTriangles, makeAngleEqualityByEquivalenceClass, makeAngleEqualityByPseudoEquations, makeAngleEqualityBySimilarTriangles } from "./deduction/angle_equality";
 import { AreaEquality, makeAreaEqualityByCongruentTriangles, makeAreaEqualityByEquivalenceClass, makeAreaEqualityByPseudoEquations, makeAreaEqualityByRatio, makeAreaEqualityBySameBaseParallel } from "./deduction/area_equality";
 import { isLengthEquality, LengthEquality, makeEqualLengthByCommonCircle, makeEqualLengthByCongruentTriangles, makeEqualLengthByEquivalenceClass, makeEqualLengthByPseudoEquations, makeEqualLengthByRadiiEqual } from "./deduction/length_equality";
@@ -2546,6 +2547,69 @@ export class PseudoEquationBuilder extends Builder {
 }
 
 /**
+ * @brief 疑似数式カード同士を比較して等角・等長・等積・新比例式を統一的に導出するツールを表す。
+ */
+export class AlgebraBuilder extends Builder {
+    /**
+     * @brief 最初に選んだ疑似数式カード。
+     */
+    pseudoEqA? : PseudoEquation;
+    /**
+     * @brief 比例式カードと組み合わせる1つ目の多角形。
+     */
+    polyA? : Polygon;
+
+    /**
+     * @brief 保持する入力途中の状態を空にする。
+     */
+    clear(){
+        this.pseudoEqA = undefined;
+        this.polyA = undefined;
+    }
+
+    /**
+     * @brief クリックした図形を入力途中の状態へ反映する。
+     * @param view 描画・入力・履歴を管理する表示。
+     * @param position 位置を表す二次元座標。
+     * @param shape 操作する作図要素。
+     */
+    async click(view : View, position : Vec2, shape : Shape | undefined){
+        if(shape instanceof PseudoEquation){
+            if(this.pseudoEqA == undefined){
+                this.pseudoEqA = shape;
+                this.polyA = undefined;
+                shape.setMode(ShapeMode.depend);
+                return;
+            }
+            shape.setMode(ShapeMode.depend);
+            const deduced = deduceFromPseudoEquations(this.env, this.pseudoEqA, shape);
+            if(deduced != undefined){
+                addShapeSetRelations(view, deduced);
+                this.resetTool(deduced);
+                this.clear();
+            }
+            return;
+        }
+
+        if(shape instanceof Polygon && this.pseudoEqA != undefined && this.pseudoEqA.kind == PseudoEquationKind.length_ratio){
+            if(this.polyA == undefined){
+                this.polyA = shape;
+                shape.setMode(ShapeMode.depend);
+            }
+            else if(shape != this.polyA){
+                shape.setMode(ShapeMode.depend);
+                const deduced = deduceRectangleAreaFromRatio(this.env, this.pseudoEqA, this.polyA, shape);
+                if(deduced != undefined){
+                    addShapeSetRelations(view, deduced);
+                    this.resetTool(deduced);
+                    this.clear();
+                }
+            }
+        }
+    }
+}
+
+/**
  * @brief 円または直線を1回クリックして3通りの場合分け木を生成するツールを表す。
  */
 export class CaseSplitBuilder extends Builder {
@@ -2773,6 +2837,7 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
     [ PseudoEquationBuilder     , "shape_equation"     , TT("pseudo equation")    , [ PseudoEquation ] ],
+    [ AlgebraBuilder            , "shape_equation"     , TT("algebra deduction")  , [ AlgebraDeduction ] ],
     [ CaseSplitBuilder          , "bullet_list"        , TT("case split")         , [  ] ],
 ];
 

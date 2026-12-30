@@ -810,6 +810,19 @@ export function inspectToolProgress(env: Env): AiToolProgress {
             }
             break;
         }
+        case "AlgebraBuilder": {
+            totalSlots = 2;
+            if (tool.pseudoEqA instanceof Shape) {
+                pushIfShape(tool.pseudoEqA, 1, 0);
+                completedSlots = 1;
+            }
+            if (tool.polyA instanceof Shape) {
+                totalSlots = 3;
+                pushIfShape(tool.polyA, 2, 0);
+                completedSlots = 2;
+            }
+            break;
+        }
         case "ParallelLineBuilder":
         case "PerpendicularLineBuilder":
         case "ParallelConstraintBuilder":
@@ -1078,6 +1091,17 @@ function drawToolIconVector(
             ctx.beginPath();
             ctx.arc(cx, cy, 4, 0, 2 * Math.PI);
             ctx.fill();
+            break;
+        }
+        case "AlgebraBuilder": {
+            ctx.strokeRect(cx - 11, cy - 6, 8, 12);
+            ctx.strokeRect(cx + 3, cy - 6, 8, 12);
+            ctx.beginPath();
+            ctx.moveTo(cx - 2, cy - 2);
+            ctx.lineTo(cx + 2, cy - 2);
+            ctx.moveTo(cx - 2, cy + 2);
+            ctx.lineTo(cx + 2, cy + 2);
+            ctx.stroke();
             break;
         }
         case "IntersectionBuilder": {
