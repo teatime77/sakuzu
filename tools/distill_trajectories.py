@@ -271,10 +271,11 @@ def distill_one_episode(
                     )
                     snap, _ = env.step_click(u, v)
                     click_pos += 1
-                elif act.get("kind") == "submit_theorem_candidates":
+                elif act.get("kind") in ("submit_candidates", "submit_theorem_candidates"):
+                    opts = act.get("options") if isinstance(act.get("options"), dict) else {}
                     snap, _ = env.step_theorem_candidates(
                         act.get("candidates") or [],
-                        disable_on_empty=bool(act.get("disableOnEmpty", False)),
+                        disable_on_empty=bool(opts.get("disableOnEmpty", act.get("disableOnEmpty", False))),
                     )
 
         if samples:

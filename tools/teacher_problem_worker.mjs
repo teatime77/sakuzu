@@ -379,7 +379,7 @@ class TeacherEpisode {
             if (added >= maxAdd + 2) break;
             if (!ln.pointA || !ln.pointB) continue;
             const key = plane.pairKey(ln.pointA, ln.pointB);
-            if (env.relations.pointsToLengthSymbol.has(key)) continue;
+            if (env.relations.pointsToLengthSymbol.get(key) !== undefined) continue;
             try {
                 const ok = await runOpsOnEnv(env, this.ops, [
                     { op: "tool", name: "LengthSymbolBuilder" },

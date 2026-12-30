@@ -480,7 +480,7 @@ class SakuzuEnv:
             curr_data_url=str(cap.get("currDataUrl", "")),
             goal_data_url=str(cap.get("goalDataUrl", "")),
             mode=str(cap.get("mode", "normal")),
-            goal_eval=init_res.get("goalEvaluation", {}),
+            goal_eval=cap.get("goalEvaluation") or init_res.get("goalEvaluation") or {},
             state_summary=state,
             workspace=cap,
         )
@@ -493,13 +493,15 @@ class SakuzuEnv:
         """保存済み行動履歴を高速リプレイして局面を復元する。"""
         self.actions = [dict(a) for a in actions]
         res = self.backend.replay_actions(self.actions)
-        ws = res.get("workspace", {})
+        ws = res.get("capture") or res.get("workspace") or {}
+        if not ws.get("currDataUrl"):
+            ws = self.backend.capture_workspace()
         return EnvSnapshot(
             curr_data_url=str(ws.get("currDataUrl", "")),
             goal_data_url=str(ws.get("goalDataUrl", "")),
             mode=str(ws.get("mode", "normal")),
-            goal_eval=res.get("goalEvaluation", {}),
-            state_summary=res.get("stateSummary", {}),
+            goal_eval=res.get("goalEvaluation") or ws.get("goalEvaluation") or {},
+            state_summary=res.get("stateSummary") or self.backend.get_state_summary(),
             workspace=ws,
         )
 
@@ -513,8 +515,8 @@ class SakuzuEnv:
             curr_data_url=str(cap.get("currDataUrl", "")),
             goal_data_url=str(cap.get("goalDataUrl", "")),
             mode=str(cap.get("mode", "normal")),
-            goal_eval=res.get("goalEvaluation", {}),
-            state_summary=res.get("stateSummary", self.backend.get_state_summary()),
+            goal_eval=res.get("goalEvaluation") or cap.get("goalEvaluation") or {},
+            state_summary=res.get("stateSummary") or self.backend.get_state_summary(),
             workspace=cap,
         )
         return snap, res
@@ -529,9 +531,9 @@ class SakuzuEnv:
         res = self.backend.submit_theorem_candidates(candidates, disable_on_empty=disable_on_empty)
         self.actions.append(
             {
-                "kind": "submit_theorem_candidates",
+                "kind": "submit_candidates",
                 "candidates": candidates,
-                "disableOnEmpty": bool(disable_on_empty),
+                "options": {"disableOnEmpty": bool(disable_on_empty)},
             }
         )
         cap = self.backend.capture_workspace()
@@ -539,7 +541,7 @@ class SakuzuEnv:
             curr_data_url=str(cap.get("currDataUrl", "")),
             goal_data_url=str(cap.get("goalDataUrl", "")),
             mode=str(cap.get("mode", "normal")),
-            goal_eval=res.get("goalEvaluation", {}),
+            goal_eval=res.get("goalEvaluation") or cap.get("goalEvaluation") or {},
             state_summary=self.backend.get_state_summary(),
             workspace=cap,
         )

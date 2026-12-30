@@ -525,6 +525,45 @@ const rpcMethods = {
     },
 };
 
+function sanitizeRpcResult(value, active = new Set()) {
+    if (value === null || value === undefined || typeof value !== "object") {
+        return value;
+    }
+    if (ArrayBuffer.isView(value)) {
+        return Array.from(value);
+    }
+    const ctorName = value.constructor?.name ?? "";
+    if (ctorName === "Env" || ctorName === "View" || ctorName === "Relations" || ctorName === "HTMLCanvasElement") {
+        return undefined;
+    }
+    if ("env" in value && typeof value.id === "string") {
+        return { id: value.id, type: ctorName || "Entity" };
+    }
+    if (active.has(value)) {
+        return undefined;
+    }
+    active.add(value);
+    try {
+        if (Array.isArray(value)) {
+            return value.map((item) => sanitizeRpcResult(item, active));
+        }
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (k === "env" || k === "view" || k === "relations" || k === "goalEnv") {
+                continue;
+            }
+            const clean = sanitizeRpcResult(v, active);
+            if (clean !== undefined) {
+                out[k] = clean;
+            }
+        }
+        return out;
+    }
+    finally {
+        active.delete(value);
+    }
+}
+
 // JSON-Lines RPC サーバーループ（stdout はプロトコル専用、内部ログは抑制済み）
 const origWrite = process.stdout.write.bind(process.stdout);
 console.log = () => {};
@@ -556,7 +595,7 @@ rl.on("line", async (line) => {
     }
     try {
         const result = await fn(...(Array.isArray(params) ? params : [params]));
-        origWrite(JSON.stringify({ id, ok: true, result }) + "\n");
+        origWrite(JSON.stringify({ id, ok: true, result: sanitizeRpcResult(result) }) + "\n");
     }
     catch (err) {
         origWrite(

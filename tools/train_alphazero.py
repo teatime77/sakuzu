@@ -34,7 +34,7 @@ from tools.theorem_dag import normalize_rel_path
 from tools.unified_model import build_unified_model_class, load_unified_checkpoint
 from train_grpo import load_rollout_samples
 from train_theorem_detector import (
-    FLAGS_TO_FLIP_CLASS,
+    flip_flags_to_class,
     synthesize_detection_sample,
     white_to_transparent_rgba,
 )
@@ -98,7 +98,7 @@ def build_theorem_targets_batch(
             rad = math.radians(float(ann.get("angle_deg", 0.0)))
             ang_tgt[b_idx, 0, gy, gx] = math.sin(rad)
             ang_tgt[b_idx, 1, gy, gx] = math.cos(rad)
-            flip_cls = FLAGS_TO_FLIP_CLASS.get((bool(ann.get("flip_h", False)), bool(ann.get("flip_v", False))), 0)
+            flip_cls = flip_flags_to_class(bool(ann.get("flip_h", False)), bool(ann.get("flip_v", False)))
             flip_tgt[b_idx, gy, gx] = flip_cls
             pos_mask[b_idx, gy, gx] = True
 
@@ -184,15 +184,20 @@ def load_theorem_template_catalog(template_dir: Path | None) -> tuple[list[dict[
     from PIL import Image
 
     raw = json.loads(cat_path.read_text(encoding="utf-8"))
-    templates = raw.get("templates", raw) if isinstance(raw, dict) else raw
+    if isinstance(raw, dict):
+        templates = raw.get("theorems") or raw.get("templates") or []
+    else:
+        templates = raw
     loaded_rgba: dict[int, tuple[Any, Any]] = {}
     theorem_files: list[str] = []
     valid_templates: list[dict[str, Any]] = []
     for idx, item in enumerate(templates):
         tf = normalize_rel_path(str(item.get("theorem_file", "")))
-        hyp_p = template_dir / str(item.get("hypothesis_image", ""))
-        goal_p = template_dir / str(item.get("goal_image", ""))
-        if not (tf and hyp_p.is_file() and goal_p.is_file()):
+        hyp_rel = str(item.get("hyp_image") or item.get("hypothesis_image") or "")
+        goal_rel = str(item.get("goal_image") or "")
+        hyp_p = template_dir / hyp_rel if hyp_rel else Path("")
+        goal_p = template_dir / goal_rel if goal_rel else Path("")
+        if not (tf and hyp_rel and goal_rel and hyp_p.is_file() and goal_p.is_file()):
             continue
         item_copy = dict(item)
         item_copy["id"] = len(theorem_files)

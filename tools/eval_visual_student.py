@@ -154,16 +154,18 @@ def slim_replay_actions(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """replay_actions 保存用に重い theoremJson を除いた軽量行動列を返す。"""
     slim: list[dict[str, Any]] = []
     for act in actions:
-        if act.get("kind") == "submit_theorem_candidates":
+        if act.get("kind") in ("submit_candidates", "submit_theorem_candidates"):
             cands = [
                 {k: v for k, v in c.items() if k != "theoremJson"}
                 for c in (act.get("candidates") or [])
             ]
+            opts = act.get("options") if isinstance(act.get("options"), dict) else {}
+            disable_on_empty = bool(opts.get("disableOnEmpty", act.get("disableOnEmpty", False)))
             slim.append(
                 {
-                    "kind": "submit_theorem_candidates",
+                    "kind": "submit_candidates",
                     "candidates": cands,
-                    "disableOnEmpty": bool(act.get("disableOnEmpty", False)),
+                    "options": {"disableOnEmpty": disable_on_empty},
                 }
             )
         else:
@@ -175,7 +177,7 @@ def hydrate_replay_actions(actions: list[dict[str, Any]], env: SakuzuEnv) -> lis
     """軽量行動列に theoremJson を復元する。"""
     out: list[dict[str, Any]] = []
     for act in actions:
-        if act.get("kind") == "submit_theorem_candidates":
+        if act.get("kind") in ("submit_candidates", "submit_theorem_candidates"):
             cands: list[dict[str, Any]] = []
             for c in act.get("candidates") or []:
                 tf = str(c.get("theoremFile", ""))
@@ -188,11 +190,13 @@ def hydrate_replay_actions(actions: list[dict[str, Any]], env: SakuzuEnv) -> lis
                     except FileNotFoundError:
                         continue
                 cands.append(nc)
+            opts = act.get("options") if isinstance(act.get("options"), dict) else {}
+            disable_on_empty = bool(opts.get("disableOnEmpty", act.get("disableOnEmpty", False)))
             out.append(
                 {
-                    "kind": "submit_theorem_candidates",
+                    "kind": "submit_candidates",
                     "candidates": cands,
-                    "disableOnEmpty": bool(act.get("disableOnEmpty", False)),
+                    "options": {"disableOnEmpty": disable_on_empty},
                 }
             )
         else:
