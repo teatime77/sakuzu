@@ -38,6 +38,8 @@ export { applyAxiomConclusions, applyTheorem, snapshotTheoremHypotheses, verifyT
 export type { ApplyTheoremInput, ApplyTheoremResult, TheoremHypothesisSnapshot, VerifyTheoremHypothesesInput, VerifyTheoremHypothesesResult } from "./theorem/theorem_apply";
 export { evaluateTheoremGoals, extractTheoremGoals } from "./theorem/theorem_goal";
 export type { GoalAngleRef, GoalLengthSymbolRef, GoalLineRef, GoalPointRef, GoalPolygonRef, TheoremGoal, TheoremGoalEvaluation, TheoremGoalSet } from "./theorem/theorem_goal";
+export { pruneProofOperations } from "./theorem/proof_pruner";
+export type { ProofPruneResult } from "./theorem/proof_pruner";
 export { matchTheoremShapes } from "./theorem/theorem_matching";
 export type { MatchAngle, MatchCircle, MatchGraph, MatchLengthSymbol, MatchLine, MatchPoint, MatchPolygon, TheoremMatchInput, TheoremMatchResult, TheoremMatchSolution } from "./theorem/theorem_matching";
 export { setPreviewSelectionTool, setTheoremConclusionSelectionTool } from "./interaction/tool";

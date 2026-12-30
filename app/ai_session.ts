@@ -32,6 +32,7 @@ import {
     PlayBack,
     Point,
     Polygon,
+    pruneProofOperations,
     PseudoEquationKind,
     renderAiTheoremTemplate,
     renderAiWorkspace,
@@ -53,6 +54,7 @@ import {
     type AiWorkspaceMode,
     type AiWorkspaceRenderResult,
     type MatchAngle,
+    type ProofPruneResult,
     type MatchGraph,
     type MatchLengthSymbol,
     type TheoremGoalEvaluation,
@@ -2451,5 +2453,17 @@ export class AiProofSession {
             wNorm: w / AI_FRAME_SIZE,
             hNorm: h / AI_FRAME_SIZE,
         };
+    }
+
+    /**
+     * @brief 現在の証明状態の依存グラフをゴール図形から逆探索し、不要操作を除いた剪定結果を返す。
+     * @return 保持・剪定された操作インデックスおよび再リプレイ可能なJSON配列。
+     */
+    pruneCurrentProof(): ProofPruneResult {
+        const rawConc = this.initialDrawingData?.theoremConclusionShapeIds;
+        const conclusionIds = Array.isArray(rawConc)
+            ? rawConc.filter((id): id is string => typeof id === "string")
+            : [];
+        return pruneProofOperations(this.env, this.initialTheoremStartIndex, conclusionIds);
     }
 }

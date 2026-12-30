@@ -15,7 +15,7 @@
 | 幾何関係・同値類ストア・変更履歴 | `relations/`（`relations.ts`、`equivalence_store.ts`、`relation_history.ts`） |
 | 図形・派生図形・寸法記号・記述・制約・場合分け | `entities/`（`shape.ts`、`geometry.ts`、`dimension_symbol.ts`、`statement.ts`、`constraint.ts`、`case_tree.ts`） |
 | 疑似数式・量代数推論（生成・代数消去・描画・理由説明） | `deduction/`（`pseudo_equation.ts`、`pseudo_equation_deduction.ts`、`pseudo_equation_render.ts`、`algebra_deduction.ts`、`reasons.ts`） |
-| 幾何述語レジストリ・定理照合/適用・証明目標評価 | `theorem/`（`predicate_types.ts`、`entity_mapping.ts`、`predicates.ts`、`theorem_matching.ts`、`theorem_apply.ts`、`theorem_goal.ts`） |
+| 幾何述語レジストリ・定理照合/適用・証明目標評価・依存グラフ剪定 | `theorem/`（`predicate_types.ts`、`entity_mapping.ts`、`predicates.ts`、`theorem_matching.ts`、`theorem_apply.ts`、`theorem_goal.ts`、`proof_pruner.ts`） |
 | 不変性質発見・ランダム幾何問題生成 | `discovery/`（`property_discovery.ts`、`random_problem_generator.ts`） |
 | 操作記録・再生・ツール・理由選択ダイアログ | `interaction/`（`operation.ts`、`playback_context.ts`、`playback.ts`、`tool_context.ts`、`tool.ts`、`selection_dialog.ts`） |
 | Canvas描画ビュー・画面部品・属性/履歴パネル | `ui/`（`view.ts`、`plane_ui.ts`、`property_context.ts`、`property.ts`、`shape_history.ts`） |

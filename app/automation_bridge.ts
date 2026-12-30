@@ -36,6 +36,7 @@ import {
     type AiTargetMapResult,
     type AiTheoremTemplateResult,
     type AiWorkspaceMode,
+    type ProofPruneResult,
     type TheoremGoalEvaluation,
     type TheoremGoalSet,
     type TheoremHypothesisSnapshot,
@@ -514,6 +515,11 @@ export interface SakuzuAutomationAPI {
         readonly wNorm : number;
         readonly hNorm : number;
     } | null;
+    /**
+     * @brief 現在の証明状態の依存グラフをゴール図形から逆探索し、不要操作を除去した剪定結果を返す。
+     * @return 保持・剪定された操作インデックスおよび再リプレイ可能なJSON配列。
+     */
+    pruneCurrentProof() : ProofPruneResult;
     /**
      * @brief キャンバスとステップ実行状態を初期化する。
      */
@@ -1343,6 +1349,10 @@ export function installAutomationBridge(env : Env) : void {
 
         computeWorkspaceBboxForShapeIds(shapeIds : string[]) {
             return aiSession!.computeWorkspaceBboxForShapeIds(shapeIds);
+        },
+
+        pruneCurrentProof() : ProofPruneResult {
+            return aiSession!.pruneCurrentProof();
         },
 
         reset() : void {
