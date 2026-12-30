@@ -42,6 +42,7 @@ from tools.sakuzu_env import (
     strip_theorem_json,
 )
 from tools.theorem_dag import normalize_rel_path
+from tools.unified_model import build_unified_model_class, load_unified_checkpoint
 from train_theorem_detector import build_detector_model_class, decode_theorem_detections
 from train_visual_student import build_model_class, load_pure_click_checkpoint
 
@@ -347,7 +348,7 @@ class MctsNode:
 
 
 class VisualPolicyRunner:
-    """PureClickGeometryNet（Policy + Value）と任意の TheoremDetectorNet の推論を束ねる。"""
+    """UnifiedAlphaZeroNet（1回順伝播3ヘッド）または旧2モデル構成の推論を統一的に実行する。"""
 
     def __init__(
         self,
@@ -362,32 +363,51 @@ class VisualPolicyRunner:
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
         ckpt = torch.load(str(checkpoint_path), map_location=self.device, weights_only=False)
-        self.img_size = int(ckpt["img_size"])
-        self.hm_size = int(ckpt["hm_size"])
+        self.arch = str(ckpt.get("arch", "PureClickGeometryNet"))
+        self.img_size = int(ckpt.get("img_size", 512))
+        self.hm_size = int(ckpt.get("hm_size", 128))
         base_ch = int(ckpt.get("base_ch", 32))
-        net_cls = build_model_class()
-        self.model = net_cls(base_ch=base_ch).to(self.device)
-        load_info = load_pure_click_checkpoint(self.model, ckpt, strict_policy=True)
-        self.has_value_head = bool(load_info["has_value_head"])
-        self.use_value_head = bool(self.has_value_head and float(value_weight) > 0.0)
-        self.model.eval()
 
+        self.is_unified = self.arch == "UnifiedAlphaZeroNet"
         self.detector: Any = None
         self.det_theorem_files: list[str] = []
         self.det_img_size = self.img_size
-        if detector_checkpoint_path:
-            det_ckpt = torch.load(str(detector_checkpoint_path), map_location=self.device, weights_only=False)
-            self.det_theorem_files = [normalize_rel_path(str(f)) for f in det_ckpt["theorem_files"]]
-            self.det_img_size = int(det_ckpt.get("img_size", 512))
-            det_cls = build_detector_model_class()
-            self.detector = det_cls(
-                num_classes=len(self.det_theorem_files),
-                base_ch=int(det_ckpt.get("base_ch", 32)),
+
+        if self.is_unified:
+            self.det_theorem_files = [normalize_rel_path(str(f)) for f in ckpt.get("theorem_files", [])]
+            net_cls = build_unified_model_class()
+            self.model = net_cls(
+                num_theorem_classes=len(self.det_theorem_files),
+                base_ch=base_ch,
             ).to(self.device)
-            self.detector.load_state_dict(det_ckpt["model_state"])
-            self.detector.eval()
+            load_unified_checkpoint(self.model, ckpt, strict=False)
+            self.has_value_head = True
+            self.use_value_head = bool(float(value_weight) > 0.0)
+            self.model.eval()
+            if self.det_theorem_files:
+                self.detector = self.model
+        else:
+            net_cls = build_model_class()
+            self.model = net_cls(base_ch=base_ch).to(self.device)
+            load_info = load_pure_click_checkpoint(self.model, ckpt, strict_policy=True)
+            self.has_value_head = bool(load_info["has_value_head"])
+            self.use_value_head = bool(self.has_value_head and float(value_weight) > 0.0)
+            self.model.eval()
+
+            if detector_checkpoint_path:
+                det_ckpt = torch.load(str(detector_checkpoint_path), map_location=self.device, weights_only=False)
+                self.det_theorem_files = [normalize_rel_path(str(f)) for f in det_ckpt["theorem_files"]]
+                self.det_img_size = int(det_ckpt.get("img_size", 512))
+                det_cls = build_detector_model_class()
+                self.detector = det_cls(
+                    num_classes=len(self.det_theorem_files),
+                    base_ch=int(det_ckpt.get("base_ch", 32)),
+                ).to(self.device)
+                self.detector.load_state_dict(det_ckpt["model_state"])
+                self.detector.eval()
 
         self._policy_cache: dict[str, tuple[list[tuple[float, float, float]], float]] = {}
+        self._unified_theorem_cache: dict[str, dict[str, Any]] = {}
 
     def _infer_ctx(self) -> Any:
         if self.device.type == "cuda":
@@ -421,7 +441,15 @@ class VisualPolicyRunner:
             dim=0,
         ).unsqueeze(0).to(self.device)
         with self.torch.inference_mode(), self._infer_ctx():
-            if self.use_value_head:
+            if self.is_unified:
+                out = self.model(pair, compute_theorem=bool(self.det_theorem_files))
+                logits = out["policy_logits"]
+                v_pred = float(self.torch.sigmoid(out["value_logit"].float()).item()) if self.use_value_head else 0.5
+                if out["theorem_preds"] is not None:
+                    self._unified_theorem_cache[curr_hash] = {
+                        k: v.detach().cpu() for k, v in out["theorem_preds"].items()
+                    }
+            elif self.use_value_head:
                 logits, v_logit = self.model(pair, return_value=True)
                 v_pred = float(self.torch.sigmoid(v_logit.float()).item())
             else:
@@ -441,18 +469,26 @@ class VisualPolicyRunner:
         threshold: float = 0.35,
         top_k: int = 10,
     ) -> list[dict[str, Any]]:
-        """TheoremDetectorNet で適用可能な公理・定理 OBB 候補を検出し DAG でフィルタする。"""
-        if self.detector is None:
+        """統合モデルの定理ヘッド（または別チェックポイント）で公理・定理 OBB 候補を検出し DAG でフィルタする。"""
+        if self.detector is None or not self.det_theorem_files:
             return []
-        pair = self.torch.cat(
-            [
-                self._img_to_tensor(snap.curr_image(), self.det_img_size),
-                self._img_to_tensor(snap.goal_image(), self.det_img_size),
-            ],
-            dim=0,
-        ).unsqueeze(0).to(self.device)
-        with self.torch.inference_mode(), self._infer_ctx():
-            preds = self.detector(pair)
+        curr_hash = _hash_data_url(snap.curr_data_url)
+        preds = self._unified_theorem_cache.get(curr_hash) if self.is_unified else None
+        if preds is None:
+            pair = self.torch.cat(
+                [
+                    self._img_to_tensor(snap.curr_image(), self.det_img_size),
+                    self._img_to_tensor(snap.goal_image(), self.det_img_size),
+                ],
+                dim=0,
+            ).unsqueeze(0).to(self.device)
+            with self.torch.inference_mode(), self._infer_ctx():
+                if self.is_unified:
+                    preds = self.model(pair, compute_theorem=True)["theorem_preds"]
+                else:
+                    preds = self.detector(pair)
+        if preds is None:
+            return []
         raw_dets = decode_theorem_detections(
             preds,
             self.det_theorem_files,
