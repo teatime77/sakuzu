@@ -18,19 +18,19 @@ function linear(src_min: number, src_val: number, src_max: number, dst_min: numb
     const ratio = (src_val - src_min) / (src_max - src_min);
     return dst_min + ratio * (dst_max - dst_min);
 }
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import type { ToolSelection } from "./operation";
 /**
  * @brief 履歴の要素に対応する再生開始位置を設定する。
  * @param env 状態と表示を所有する作図環境。
  * @param shape 操作する作図要素。
  */
-export function PlayBack__setStartIndex(env: Env, shape : MathEntity){
+export function setPlaybackStartIndex(env: Env, shape : MathEntity){
     if(env.playback.playBackOperations != undefined){
         const index = env.playback.playBackOperations.shapeToIndex.get(shape);
         if(index != undefined){
-            env.playback.PlayBack__startIndex = index;
-            msg(`play start:${env.playback.PlayBack__startIndex}`);
+            env.playback.startIndex = index;
+            msg(`play start:${env.playback.startIndex}`);
         }
     }
 }

@@ -5,13 +5,13 @@
 import type { Reading } from "@i18n";
 import { TT } from "@i18n";
 import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
-import { Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "../entities/dimension_symbol";
+import { setEqualAngleMarks, setEqualLengthKinds } from "../entities/dimension_symbol";
 import { provedColor } from "../core/display_settings";
 import type { Env } from "../core/env";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import { addEqualAngles, addEqualAreas, addEqualLengths } from "../relations/relations";
-import type { Polygon } from "../entities/shape";
-import { Polygon__setEqualAreaMarks } from "../entities/shape";
+import type { Polygon } from "../entities/polygon";
+import { setEqualAreaMarks } from "../entities/polygon";
 import { Statement } from "../entities/statement";
 import type { PseudoEquation } from "./pseudo_equation";
 import {
@@ -65,21 +65,21 @@ export class AlgebraDeduction extends Statement {
 
         if (this.deductionKind === "equal_angle") {
             const angles = this.selectedShapes as Angle[];
-            Angle__setEqualAngleMarks(env, angles);
+            setEqualAngleMarks(env, angles);
             for (const angle of angles) {
                 angle.color = provedColor;
             }
         }
         else if (this.deductionKind === "equal_length") {
             const symbols = this.selectedShapes as LengthSymbol[];
-            LengthSymbol__setEqualLengthKinds(env, symbols);
+            setEqualLengthKinds(env, symbols);
             for (const sym of symbols) {
                 sym.color = provedColor;
             }
         }
         else if (this.deductionKind === "equal_area") {
             const polygons = this.selectedShapes as Polygon[];
-            Polygon__setEqualAreaMarks(env, polygons);
+            setEqualAreaMarks(env, polygons);
             for (const poly of polygons) {
                 poly.color = provedColor;
             }

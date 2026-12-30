@@ -3,7 +3,7 @@
  * @brief 入力途中の作図状態を保持し、クリック・ドラッグから図形・制約・推論を生成する。
  */
 import type { Env } from "../core/env";
-import { last, msg, MyError, TT, Vec2 } from "@i18n";
+import { last, msg, SakuzuError, TT, Vec2 } from "@i18n";
 import { fgColor } from "../core/display_settings";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "../entities/constraint";
@@ -15,14 +15,20 @@ import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "../entities/dimens
 import type { CaseBranchSpec } from "../entities/case_tree";
 import { defaultLineWidth, dependColor, NotationState } from "../core/display_settings";
 import { LineKind, PseudoEquationKind, ShapeMode } from "../core/enums";
-import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, PerpendicularLine } from "../entities/geometry";
+import { ArcArcIntersection, LineArcIntersection, LineLineIntersection } from "../entities/intersections";
 import { calcFootFrom2Pos, calcLineLineIntersection } from "../core/geometry_math";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import { isClickShape, isToolSelection, ToolSelection } from "./operation";
 import { addShapeSetRelations, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "../relations/relations";
 import { showMenu } from "./selection_dialog";
-import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, sortShape } from "../entities/shape";
+import { ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, getArcAngles, isCircle, isCircleArc } from "../entities/circle";
+import { AbstractLine, isAbstractLine, LineByPoints, makeLineSegment, makeRay, ParallelLine, PerpendicularLine } from "../entities/line";
+import { Polygon } from "../entities/polygon";
+import { createPointAt, isPoint, Point, Shape, sortShape } from "../entities/shape";
+import { Builder, Tool } from "./tool_base";
+import { PreviewSelectionTool, SelectionTool, setPreviewSelectionTool, setTheoremConclusionSelectionTool, TheoremConclusionSelectionTool } from "./selection_tools";
 import { makeToolByType, setToolList } from "./tool_context";
+export { Builder, PreviewSelectionTool, SelectionTool, setPreviewSelectionTool, setTheoremConclusionSelectionTool, TheoremConclusionSelectionTool, Tool };
 import type { View } from "../ui/view";
 /**
  * @brief 対象が疑似数式を作るツールかどうか調べる。
@@ -31,566 +37,6 @@ import type { View } from "../ui/view";
  */
 export function isPseudoEquationBuilder(obj : any) : obj is PseudoEquationBuilder {
     return obj instanceof PseudoEquationBuilder;
-}
-
-/**
- * @brief 作図ツールの入力と完了通知の共通部分を表す。
- */
-export class Builder {
-    /**
-     * @brief 作図ツールの入力と完了通知の共通部分を初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     */
-    constructor(readonly env: Env) {}
-
-
-    /**
-     * @brief 入力が完了した状態。
-     */
-    done : boolean = false;
-
-
-    /**
-     * @brief ツールの入力状態を初期化するための拡張点を提供する。既定では何もしない。
-     */
-    async init(){
-    }
-
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映するための拡張点を提供する。既定では何もしない。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-    }
-
-    /**
-     * @brief 現在の入力から結果を生成して完了させる。
-     * @param view 描画・入力・履歴を管理する表示。
-     */
-    async finish(view : View){
-        throw new MyError();
-    }
-
-    /**
-     * @brief ポインター押下時の作図入力を開始するための拡張点を提供する。既定では何もしない。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-    }
-
-    /**
-     * @brief ポインター移動を入力中の座標とプレビューへ反映するための拡張点を提供する。既定では何もしない。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-    }
-
-    /**
-     * @brief ポインター解放時の作図入力を確定するための拡張点を提供する。既定では何もしない。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-    }
-
-    /**
-     * @brief 対象の配置位置を取得する。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     * @return 取得・生成した二次元ベクトル。
-     */
-    getPosition(position : Vec2, shape : Shape | undefined) : Vec2 {
-        if( isPoint(shape)){
-            return shape.position;
-        }
-        else{
-            return position;
-        }
-    }
-
-    /**
-     * @brief 既存点を再利用し、必要なら所属付きの新しい点を生成する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     * @return 取得・生成した座標と所属先を持つ点。
-     */
-    makePointOnClick(view : View, position : Vec2, shape : Shape | undefined) : Point {
-        if( isPoint(shape)){
-            return shape;
-        }
-        else{
-            const point = Point__fromArgs(this.env, position);
-            if( isAbstractLine(shape) ||  isCircleArc(shape)){
-
-                point.setBound(shape);
-            }
-
-            if(view.operations.length != 0){
-                const last_operation = last(view.operations);
-                if( isClickShape(last_operation) && last_operation.position === position){
-                    last_operation.createdPoint = point;
-                    // msg(`point is created.`);
-                }
-            }
-            return point;
-        }
-    }
-
-    /**
-     * @brief 入力途中の図形や選択状態をプレビュー表示するための拡張点を提供する。既定では何もしない。
-     * @param view 描画・入力・履歴を管理する表示。
-     */
-    drawTool(view : View){
-    }
-
-    /**
-     * @brief 操作の完了区切りを記録し、結果の属性を表示する。
-     * @param shape 操作する作図要素。
-     */
-    resetTool(shape : MathEntity | undefined){
-        if(this.env.view!.operations.length != 0){
-            const last_operation = last(this.env.view!.operations);
-            last_operation.shapesLength = this.env.view!.shapes.length;
-            last_operation.relationLogsLength = this.env.view!.relationLogs.length;
-        }
-        this.env.view!.resetMode();
-        void shape;
-        this.done = true;
-    }
-
-    /**
-     * @brief まだ履歴へ登録していない入力途中の図形を列挙する。
-     * @return 取得・生成した描画・所属・制約を持つ図形の配列。
-     */
-    pendingShapes() : Shape[] {
-        return [];
-    }
-}
-
-/**
- * @brief 選択・点の移動・表示範囲の移動を表す。
- */
-export class SelectionTool extends Builder {
-    /**
-     * @brief 押下位置と選択対象とのずれ。
-     */
-    downOffset : Vec2 | undefined;
-
-    /**
-     * @brief 選択中の作図要素。
-     */
-    selectedShape : Shape | undefined;
-    /**
-     * @brief 移動開始時の表示範囲の下限。
-     */
-    minSave : Vec2 | undefined;
-    /**
-     * @brief 移動開始時の表示範囲の上限。
-     */
-    maxSave : Vec2 | undefined;
-
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        msg(`selection click:${position}`);
-        this.resetTool(undefined);
-        if(shape != undefined){
-            shape.setMode(ShapeMode.target);
-        }
-    }
-
-    /**
-     * @brief ポインター押下時の作図入力を開始する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        msg(`selection pointerdown:${position}`);
-        this.downOffset = new Vec2(event.offsetX, event.offsetY);
-
-        this.selectedShape = shape;
-        this.minSave = view.min.copy();
-        this.maxSave = view.max.copy();
-
-        if(shape != undefined){
-
-            shape.shapePointerdown(position);
-        }
-    }
-
-    /**
-     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-
-        if(this.downOffset != undefined){
-            const offset = new Vec2(event.offsetX, event.offsetY);
-            const diff   = view.fromPixScale(offset.sub(this.downOffset));
-
-            diff.y *= -1;
-
-            if(this.selectedShape == undefined){
-
-                view.min = this.minSave!.sub(diff);
-                view.max = this.maxSave!.sub(diff);
-            }
-            else{
-
-                view.changed.clear();
-
-                this.selectedShape.shapePointermove(position, diff);
-
-                view.updateShapes();
-            }
-
-            view.dirty = true;
-        }
-    }
-
-    /**
-     * @brief ポインター解放時の作図入力を確定する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        msg(`selection pointerup:${position}`);
-
-        this.downOffset    = undefined;
-        this.selectedShape = undefined;
-        this.minSave = undefined;
-        this.maxSave = undefined;
-    }
-}
-
-/**
- * @brief ポップアップ表示向けの単一選択、背景ドラッグ移動、およびドラッグ回転を表す。
- */
-export class PreviewSelectionTool extends SelectionTool {
-    /**
-     * @brief 現在選択中の単一図形。
-     */
-    selected : Shape | undefined;
-    /**
-     * @brief ドラッグ時の操作モード（"move": スクロール移動、"rotate": 回転）。
-     */
-    dragMode : "move" | "rotate" = "move";
-    /**
-     * @brief 回転ドラッグ時の角度増分を通知するコールバック。
-     */
-    onRotate? : (deltaAngle : number) => void;
-    /**
-     * @brief 回転中心となる画面座標（clientX, clientY）を返すコールバック。
-     */
-    getRotateCenter? : () => Vec2;
-    /**
-     * @brief クリックで選択図形が変わったときに呼び出すコールバック。
-     */
-    onSelect? : (shape : Shape | undefined) => void;
-    /**
-     * @brief 直前のポインター操作でドラッグ移動が発生したかどうか。
-     */
-    private dragged : boolean = false;
-    /**
-     * @brief 回転ドラッグ中かどうか。
-     */
-    private rotating : boolean = false;
-    /**
-     * @brief 回転ドラッグ開始時のクライアント座標。
-     */
-    private rotateStartClient : Vec2 | undefined;
-    /**
-     * @brief 回転ドラッグの直前の角度。単位はラジアン。
-     */
-    private lastRotateAngle : number = 0;
-
-    /**
-     * @brief ポインターイベントからCanvas内のピクセル座標を取得する。
-     * @param event 通知されたポインターイベント。
-     * @return Canvas内のピクセル座標。
-     */
-    private getCanvasPixel(event : PointerEvent) : Vec2 {
-        if(this.env.canvasPixelFromEvent != undefined){
-            return this.env.canvasPixelFromEvent(event);
-        }
-        return new Vec2(event.offsetX, event.offsetY);
-    }
-
-    /**
-     * @brief クリックした図形を単一選択し、複数選択は行わない。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.dragged){
-            this.dragged = false;
-            return;
-        }
-
-        view.resetMode();
-        if(shape != undefined){
-            this.selected = shape;
-            shape.setMode(ShapeMode.target);
-        }
-        else{
-            this.selected = undefined;
-        }
-        view.dirty = true;
-        if(this.onSelect != undefined){
-            this.onSelect(this.selected);
-        }
-    }
-
-    /**
-     * @brief 現在のドラッグモードに応じてスクロール移動または回転を開始する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        this.dragged = false;
-        this.rotating = false;
-        this.downOffset = undefined;
-        this.minSave = undefined;
-        this.maxSave = undefined;
-
-        if(this.dragMode == "rotate"){
-            if(this.getRotateCenter == undefined || this.onRotate == undefined){
-                return;
-            }
-            const center = this.getRotateCenter();
-            this.rotating = true;
-            this.rotateStartClient = new Vec2(event.clientX, event.clientY);
-            this.lastRotateAngle = Math.atan2(event.clientY - center.y, event.clientX - center.x);
-            view.canvas.setPointerCapture(event.pointerId);
-            return;
-        }
-
-        if(shape == undefined){
-            this.downOffset = this.getCanvasPixel(event);
-            this.minSave = view.min.copy();
-            this.maxSave = view.max.copy();
-            view.canvas.setPointerCapture(event.pointerId);
-        }
-    }
-
-    /**
-     * @brief ドラッグ中に表示範囲のスクロールまたは表示の回転を行う。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        if(this.rotating){
-            if(this.getRotateCenter == undefined || this.onRotate == undefined || this.rotateStartClient == undefined){
-                return;
-            }
-            const currentClient = new Vec2(event.clientX, event.clientY);
-            if(currentClient.sub(this.rotateStartClient).len() > 3){
-                this.dragged = true;
-            }
-            const center = this.getRotateCenter();
-            const currentAngle = Math.atan2(event.clientY - center.y, event.clientX - center.x);
-            const deltaAngle = currentAngle - this.lastRotateAngle;
-            this.lastRotateAngle = currentAngle;
-            if(this.dragged && deltaAngle !== 0){
-                this.onRotate(deltaAngle);
-            }
-            return;
-        }
-
-        if(this.downOffset == undefined){
-            return;
-        }
-
-        const offset = this.getCanvasPixel(event);
-        const deltaPix = offset.sub(this.downOffset);
-        if(deltaPix.len() > 3){
-            this.dragged = true;
-        }
-
-        const diff = view.fromPixScale(deltaPix);
-        diff.y *= -1;
-
-        view.min = this.minSave!.sub(diff);
-        view.max = this.maxSave!.sub(diff);
-
-        view.dirty = true;
-    }
-
-    /**
-     * @brief 移動または回転のドラッグ操作を終了する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        if(view.canvas.hasPointerCapture(event.pointerId)){
-            view.canvas.releasePointerCapture(event.pointerId);
-        }
-        this.rotating = false;
-        this.rotateStartClient = undefined;
-        this.downOffset = undefined;
-        this.minSave = undefined;
-        this.maxSave = undefined;
-    }
-}
-
-/**
- * @brief 所属Envのツールをポップアップ表示用の単一選択・スクロールツールへ切り替える。
- * @param env 状態と表示を所有する作図環境。
- * @return 設定したPreviewSelectionToolのインスタンス。
- */
-export function setPreviewSelectionTool(env: Env): PreviewSelectionTool {
-    const tool = new PreviewSelectionTool(env);
-    env.tool.Builder__toolName = PreviewSelectionTool.name;
-    env.tool.Builder__tool = tool;
-    return tool;
-}
-
-/**
- * @brief 定理完了後に定理の主張となる図形を複数選択・解除するためのツールを表す。
- */
-export class TheoremConclusionSelectionTool extends SelectionTool {
-    /**
-     * @brief 直前のポインター操作でドラッグ移動が発生したかどうか。
-     */
-    private dragged : boolean = false;
-
-    /**
-     * @brief クリックした図形の選択状態をトグルする。複数選択を許可し、2回目のクリックで解除する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.dragged){
-            this.dragged = false;
-            return;
-        }
-
-        if(shape == undefined){
-            return;
-        }
-
-        if(this.env.theorem.conclusionShapes.has(shape)){
-            this.env.theorem.conclusionShapes.delete(shape);
-            shape.setMode(ShapeMode.none);
-        }
-        else{
-            this.env.theorem.conclusionShapes.add(shape);
-            shape.setMode(ShapeMode.target);
-        }
-        view.dirty = true;
-    }
-
-    /**
-     * @brief 図形のない場所でのポインター押下時にスクロール開始位置を記録する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        this.dragged = false;
-        if(shape == undefined){
-            this.downOffset = new Vec2(event.offsetX, event.offsetY);
-            this.minSave = view.min.copy();
-            this.maxSave = view.max.copy();
-            view.canvas.setPointerCapture(event.pointerId);
-        }
-        else{
-            this.downOffset = undefined;
-            this.minSave = undefined;
-            this.maxSave = undefined;
-        }
-    }
-
-    /**
-     * @brief 背景ドラッグ中に表示範囲をスクロール移動する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        if(this.downOffset == undefined){
-            return;
-        }
-
-        const offset = new Vec2(event.offsetX, event.offsetY);
-        const deltaPix = offset.sub(this.downOffset);
-        if(deltaPix.len() > 3){
-            this.dragged = true;
-        }
-
-        const diff = view.fromPixScale(deltaPix);
-        diff.y *= -1;
-
-        view.min = this.minSave!.sub(diff);
-        view.max = this.maxSave!.sub(diff);
-
-        view.dirty = true;
-    }
-
-    /**
-     * @brief スクロール用ドラッグ操作を終了する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        if(view.canvas.hasPointerCapture(event.pointerId)){
-            view.canvas.releasePointerCapture(event.pointerId);
-        }
-        this.downOffset = undefined;
-        this.minSave = undefined;
-        this.maxSave = undefined;
-    }
-}
-
-/**
- * @brief 所属Envのツールを定理の主張選択ツールへ切り替え、選択済み図形を強調表示する。
- * @param env 状態と表示を所有する作図環境。
- * @return 設定したTheoremConclusionSelectionToolのインスタンス。
- */
-export function setTheoremConclusionSelectionTool(env: Env): TheoremConclusionSelectionTool {
-    const tool = new TheoremConclusionSelectionTool(env);
-    env.tool.Builder__toolName = TheoremConclusionSelectionTool.name;
-    env.tool.Builder__tool = tool;
-    env.view.resetMode();
-    for(const shape of env.theorem.conclusionShapes){
-        shape.setMode(ShapeMode.target);
-    }
-    env.view.dirty = true;
-    return tool;
 }
 
 /**
@@ -832,7 +278,7 @@ export class ArcByPointBuilder extends Builder {
         if(this.pointA != undefined){
 
             const radius = this.center!.position.distance(this.pointA.position)
-            const [startAngle, endAngle] = Arc__getAngles(this.center!, this.pointA, this.lastPosition!);
+            const [startAngle, endAngle] = getArcAngles(this.center!, this.pointA, this.lastPosition!);
             this.env.view!.drawArcRaw(this.center!.position, radius, startAngle, endAngle, fgColor, defaultLineWidth);
 
         }
@@ -897,7 +343,7 @@ export class ArcByRadiusBuilder extends Builder {
             }
             else{
 
-                const [startAngle, endAngle] = Arc__getAngles(this.center!, this.pointA, position);
+                const [startAngle, endAngle] = getArcAngles(this.center!, this.pointA, position);
 
                 let arc : ArcByLengthSymbol | ArcByCircle;
                 if(this.lengthSymbol != undefined){
@@ -955,7 +401,7 @@ export class ArcByRadiusBuilder extends Builder {
 
         if((this.lengthSymbol != undefined || this.circle != undefined) && this.center != undefined && this.pointA != undefined){
             const radius = (this.lengthSymbol != undefined ? this.lengthSymbol.length(): this.circle!.radius());
-            const [startAngle, endAngle] = Arc__getAngles(this.center!, this.pointA, this.position!);
+            const [startAngle, endAngle] = getArcAngles(this.center!, this.pointA, this.position!);
             this.env.view!.drawArcRaw(this.center.position, radius, startAngle, endAngle, fgColor, defaultLineWidth);
         }
     }
@@ -964,7 +410,7 @@ export class ArcByRadiusBuilder extends Builder {
 /**
  * @brief 二点から線を作る入力処理を表す。
  */
-export class LineByPointsBuilder extends Builder {
+export class TwoPointBuilder extends Builder {
     /**
      * @brief 基準となる端点。
      */
@@ -1049,7 +495,7 @@ export class LineByPointsBuilder extends Builder {
 /**
  * @brief 二点から線分を作るツールを表す。
  */
-export class LineSegmentBuilder extends LineByPointsBuilder {
+export class LineSegmentBuilder extends TwoPointBuilder {
 }
 
 /**
@@ -1284,8 +730,8 @@ export class IntersectionBuilder extends Builder {
                     new_shape = new LineLineIntersection(this.env, { lineA, lineB, position });
                 }
                 else if( isCircleArc(this.shape1) &&  isCircleArc(shape)){
-                    const pointA = Point__fromArgs(this.env, Vec2.zero())
-                    const pointB = Point__fromArgs(this.env, Vec2.zero())
+                    const pointA = createPointAt(this.env, Vec2.zero())
+                    const pointB = createPointAt(this.env, Vec2.zero())
                     new_shape = new ArcArcIntersection(this.env, { arc1 : this.shape1, arc2 : shape, pointA, pointB });
                 }
                 else{
@@ -1301,8 +747,8 @@ export class IntersectionBuilder extends Builder {
                         line = shape as AbstractLine;
                     }
 
-                    const pointA = Point__fromArgs(this.env, Vec2.zero());
-                    const pointB = Point__fromArgs(this.env, Vec2.zero());
+                    const pointA = createPointAt(this.env, Vec2.zero());
+                    const pointB = createPointAt(this.env, Vec2.zero());
                     new_shape = new LineArcIntersection(this.env,  { line, arc : circle, pointA, pointB });
                 }
 
@@ -1352,7 +798,7 @@ export class AngleBuilder extends Builder {
 
                 const common_point = getCommonPointOfLines(this.env, lineA, lineB);
                 if(common_point == undefined){
-                    throw new MyError();
+                    throw new SakuzuError();
                 }
 
                 const directionA = Math.sign(pos1.sub(common_point.position).dot(lineA.e));
@@ -1377,7 +823,7 @@ export class AngleBuilder extends Builder {
 /**
  * @brief 線または二点に長さ記号を付けるツールを表す。
  */
-export class LengthSymbolBuilder extends LineByPointsBuilder {
+export class LengthSymbolBuilder extends TwoPointBuilder {
 
     /**
      * @brief クリックした図形と位置を入力途中の状態へ反映する。
@@ -1663,7 +1109,7 @@ export class PseudoEquationBuilder extends Builder {
             break;
 
         default:
-            throw new MyError();
+            throw new SakuzuError();
         }
     }
 
@@ -1865,7 +1311,7 @@ console.log(`Loaded: tool`);
  * @param env 状態と表示を所有する作図環境。
  * @param view 描画・入力・履歴を管理する表示。
  */
-export async function Builder__builderResetTool(env: Env, view : View){
+export async function resetCurrentTool(env: Env, view : View){
     while(view.operations.length != 0){
         if( isToolSelection(lastItem(view.operations))){
             break;
@@ -1879,9 +1325,9 @@ export async function Builder__builderResetTool(env: Env, view : View){
          */
         x => msg(x.dump()));
 
-    env.tool.Builder__tool!.resetTool(undefined);
+    env.tool.current!.resetTool(undefined);
 
-    await Builder__setToolByName(env, env.tool.Builder__toolName!, false);
+    await setToolByName(env, env.tool.name!, false);
 }
 
 /**
@@ -1890,9 +1336,9 @@ export async function Builder__builderResetTool(env: Env, view : View){
  * @param tool_name 選択するツールの登録名。
  * @param record_operation ツール選択を操作列へ記録する場合はtrue。
  */
-export async function Builder__setToolByName(env: Env, tool_name : string, record_operation : boolean){
-    env.tool.Builder__toolName = tool_name;
-    env.tool.Builder__tool = makeToolByType(env, tool_name);
+export async function setToolByName(env: Env, tool_name : string, record_operation : boolean){
+    env.tool.name = tool_name;
+    env.tool.current = makeToolByType(env, tool_name);
 
     if(record_operation){
         if(tool_name != "SelectionTool"){
@@ -1900,7 +1346,7 @@ export async function Builder__setToolByName(env: Env, tool_name : string, recor
         }
     }
 
-    await env.tool.Builder__tool.init();
+    await env.tool.current.init();
 }
 
 /**

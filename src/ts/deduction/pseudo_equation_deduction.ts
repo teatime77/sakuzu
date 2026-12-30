@@ -2,15 +2,16 @@
  * @file plane/ts/deduction/pseudo_equation_deduction.ts
  * @brief 疑似数式の統一的な和等式推論と、角・長さ・面積・比例の各ドメインの生成および導出ロジックを提供する。
  */
-import { lastItem, msg, MyError, permutation, range, TT, unique } from "@i18n";
+import { lastItem, msg, SakuzuError, permutation, range, TT, unique } from "@i18n";
 import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { isAngle, isLengthSymbol } from "../entities/dimension_symbol";
 import { PseudoEquationKind } from "../core/enums";
 import type { Env } from "../core/env";
 import type { AngleSumRelation, LengthRatioRelation } from "../relations/relations";
 import { getCommonLineOfPoints, getParallelLines, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations/relations";
+import { Polygon } from "../entities/polygon";
 import type { Point, Shape } from "../entities/shape";
-import { pairKey, Polygon } from "../entities/shape";
+import { pairKey } from "../entities/shape";
 import type { SumEquation } from "./pseudo_equation";
 import { PseudoEquation } from "./pseudo_equation";
 
@@ -1296,7 +1297,7 @@ export function hasEquivalentPseudoEquation(env : Env, candidate : PseudoEquatio
         return false;
     }
 
-    for(const sh of view.allRealShapes()){
+    for(const sh of view.allShapes()){
         if(!(sh instanceof PseudoEquation) || !sh.visible || sh == candidate){
             continue;
         }
@@ -1538,7 +1539,7 @@ export function makePseudoEquation(env: Env, kind : PseudoEquationKind, shapes :
             return undefined;
 
         default:
-            throw new MyError();
+            throw new SakuzuError();
     }
 
     if(candidate != undefined && hasEquivalentPseudoEquation(env, candidate)){

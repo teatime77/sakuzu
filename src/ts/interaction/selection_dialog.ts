@@ -3,8 +3,8 @@
  * @brief 理由を選ぶダイアログを生成し、選択値の記録と再生入力を扱う。
  */
 import type { Env } from "../core/env";
-import { assert, MyError, TT } from "@i18n";
-import { enumToImgName } from "../deduction/reasons";
+import { assert, SakuzuError, TT } from "@i18n";
+import { enumToImgName } from "./reasons";
 import { PseudoEquationKind } from "../core/enums";
 import { EnumSelection, isEnumSelection } from "./operation";
 import { movePointerAndHighlight } from "./playback_context";
@@ -74,7 +74,7 @@ export async function showMenu(env: Env, dlgType: menuDialogType): Promise<numbe
 
     let value: number;
 
-    if (env.playback.View__isPlayBack) {
+    if (env.playback.isPlaying) {
         const operation = env.playback.playBackOperations!.next();
         env.view!.addOperation(operation);
         if (isEnumSelection(operation)) {
@@ -92,7 +92,7 @@ export async function showMenu(env: Env, dlgType: menuDialogType): Promise<numbe
             value = operation.value;
         }
         else {
-            throw new MyError();
+            throw new SakuzuError();
         }
     }
     else {

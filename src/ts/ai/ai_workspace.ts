@@ -7,10 +7,15 @@ import type { AiClickTarget, AiHintOptions } from "./ai_target_map";
 import { drawAiHints } from "./ai_target_map";
 import { isPseudoEquation, PseudoEquation } from "../deduction/pseudo_equation";
 import { Angle, LengthSymbol } from "../entities/dimension_symbol";
-import { assumptionColor, provedColor } from "../core/display_settings";
+import { AI_ACTIVE_GREEN, AI_GOAL_COLOR, AI_KNOWN_COLOR, AI_TOOL_SPECS, AI_TOOLBAR_TOOL_NAMES, PSEUDO_EQ_HIT_KIND } from "./ai_tool_specs";
+import { drawEnumIconVector, drawToolIconVector } from "./ai_icons";
+import { MathEntity } from "../core/entity_base";
 import { LineKind, PseudoEquationKind } from "../core/enums";
 import type { Env } from "../core/env";
-import { AbstractLine, Arc, ArcByPoint, ArcByRadius, Arc__getAngles, Circle, LineByPoints, Point, Polygon, Shape } from "../entities/shape";
+import { Arc, ArcByPoint, ArcByRadius, Circle, getArcAngles } from "../entities/circle";
+import { AbstractLine, LineByPoints } from "../entities/line";
+import { Polygon } from "../entities/polygon";
+import { Point, Shape } from "../entities/shape";
 
 /**
  * @brief AI専用統合画面の1辺ピクセル数。
@@ -202,9 +207,9 @@ export interface AiRectViewport {
  */
 export interface AiSelectedShapeEntry {
     /**
-     * @brief 選択済みの図形。
+     * @brief 選択済みの図形または記述要素。
      */
-    readonly shape: Shape;
+    readonly shape: MathEntity;
     /**
      * @brief グループ内での1始まり選択順。
      */
@@ -407,124 +412,15 @@ export interface AiWorkspaceRenderResult {
     readonly progress: AiToolProgress;
 }
 
-/**
- * @brief AIキャンバスの通常クリック解決モードを表す。
- */
-export type AiToolHitMode =
-    | "none"
-    | "point16"
-    | "point18"
-    | "line18"
-    | "curve14"
-    | "curve18"
-    | "polygon"
-    | "any_measure"
-    | "circle_radius"
-    | "arc_radius"
-    | "line_or_point"
-    | "pseudo_eq";
-
-/**
- * @brief AIツールバー上の各ツールの入力スロット・進行検査・クリック解決メタデータを表す。
- */
-export interface AiToolSpec {
-    /**
-     * @brief 既定の必要入力スロット数。
-     */
-    readonly slots: number;
-    /**
-     * @brief 順次に埋まるビルダーの単一図形フィールド名一覧。
-     */
-    readonly fields?: readonly string[];
-    /**
-     * @brief いずれか1つが埋まるビルダーの代替図形フィールド名一覧。
-     */
-    readonly anyFields?: readonly string[];
-    /**
-     * @brief 可変長配列として図形を保持するビルダーのフィールド名。
-     */
-    readonly arrayField?: string;
-    /**
-     * @brief 値が埋まった際に必要スロット数を1拡張するフィールド名。
-     */
-    readonly expandSlotField?: string;
-    /**
-     * @brief 通常モードクリック時のヒット解決モード。
-     */
-    readonly hit: AiToolHitMode;
-    /**
-     * @brief ツール選択後に理由選択メニューが必要な場合の列挙値一覧。
-     */
-    readonly menuEnumValues?: readonly number[];
-}
-
-/**
- * @brief 疑似数式メニューの理由列挙値一覧。
- */
-const PSEUDO_EQ_ENUM_VALUES: readonly number[] = [
-    PseudoEquationKind.angle_sum_pi,
-    PseudoEquationKind.angle_sum_right,
-    PseudoEquationKind.angle_sum_2pi,
-    PseudoEquationKind.angle_sum_equal,
-    PseudoEquationKind.length_sum_equal,
-    PseudoEquationKind.area_sum_equal,
-    PseudoEquationKind.area_half_equal,
-    PseudoEquationKind.length_ratio,
-];
-
-/**
- * @brief 疑似数式の種別から対象図形のヒット種別への対応表。
- */
-export const PSEUDO_EQ_HIT_KIND: Readonly<Record<number, "angle" | "length" | "polygon">> = {
-    [PseudoEquationKind.angle_sum_pi]: "angle",
-    [PseudoEquationKind.angle_sum_right]: "angle",
-    [PseudoEquationKind.angle_sum_2pi]: "angle",
-    [PseudoEquationKind.angle_sum_equal]: "angle",
-    [PseudoEquationKind.length_sum_equal]: "length",
-    [PseudoEquationKind.length_ratio]: "length",
-    [PseudoEquationKind.area_sum_equal]: "polygon",
-    [PseudoEquationKind.area_half_equal]: "polygon",
-};
-
-/**
- * @brief 全AIツールの入力スロット・ヒット解決・メニュー定義を一元管理するメタデータ表。
- */
-export const AI_TOOL_SPECS: Readonly<Record<string, AiToolSpec>> = {
-    SelectionTool: { slots: 0, hit: "none" },
-    PointBuilder: { slots: 1, hit: "curve14" },
-    IntersectionBuilder: { slots: 2, fields: ["shape1"], hit: "curve18" },
-    LineSegmentBuilder: { slots: 2, fields: ["pointA"], hit: "point16" },
-    PolygonBuilder: { slots: 4, arrayField: "points", hit: "point16" },
-    PerpendicularLineBuilder: { slots: 2, fields: ["line"], hit: "line_or_point" },
-    ParallelLineBuilder: { slots: 2, fields: ["line"], hit: "line_or_point" },
-    CircleByPointBuilder: { slots: 2, fields: ["center"], hit: "point16" },
-    CircleByRadiusBuilder: { slots: 2, fields: ["center"], hit: "circle_radius" },
-    ArcByPointBuilder: { slots: 3, fields: ["center", "pointA"], hit: "point16" },
-    ArcByRadiusBuilder: { slots: 2, hit: "arc_radius" },
-    AngleBuilder: { slots: 2, fields: ["line1"], hit: "line18" },
-    LengthSymbolBuilder: { slots: 2, fields: ["pointA"], hit: "point18" },
-    EqualityConstraintBuilder: { slots: 2, anyFields: ["lengthSymbolA", "angleA"], hit: "any_measure" },
-    ParallelConstraintBuilder: { slots: 2, fields: ["line"], hit: "line18" },
-    PerpendicularConstraintBuilder: { slots: 2, fields: ["line"], hit: "line18" },
-    PseudoEquationBuilder: { slots: 3, arrayField: "shapes", hit: "pseudo_eq", menuEnumValues: PSEUDO_EQ_ENUM_VALUES },
-    AlgebraBuilder: { slots: 2, fields: ["pseudoEqA", "polyA"], expandSlotField: "polyA", hit: "polygon" },
-    CaseSplitBuilder: { slots: 1, hit: "curve18" },
-    TheoremApply: { slots: 0, hit: "none" },
-};
-
-/**
- * @brief AIワークスペースの上部ツールバーに固定配置するツール一覧。
- */
-export const AI_TOOLBAR_TOOL_NAMES: readonly string[] = Object.keys(AI_TOOL_SPECS);
+export { AI_TOOL_SPECS, AI_TOOLBAR_TOOL_NAMES, PSEUDO_EQ_HIT_KIND } from "./ai_tool_specs";
+export type { AiToolHitMode, AiToolSpec } from "./ai_tool_specs";
 
 /**
  * @brief 既知事実（仮定・証明済み）の表示色。
  */
-const AI_KNOWN_COLOR = assumptionColor;
 /**
  * @brief 主張（ゴール）の表示色。
  */
-const AI_GOAL_COLOR = provedColor;
 /**
  * @brief 一般図形の表示色。
  */
@@ -532,7 +428,6 @@ const AI_NEUTRAL_COLOR = "#1e293b";
 /**
  * @brief 選択中・進行中要素の強調色。
  */
-const AI_ACTIVE_GREEN = "#16a34a";
 
 /**
  * @brief ベクトル成分が有限値か判定する。
@@ -799,8 +694,8 @@ export function computeSharedRectViewport(
  * @return ツールの進行状況。
  */
 export function inspectToolProgress(env: Env): AiToolProgress {
-    const toolName = env.tool.Builder__toolName ?? "SelectionTool";
-    const tool = env.tool.Builder__tool as unknown as Record<string, unknown> | undefined;
+    const toolName = env.tool.name ?? "SelectionTool";
+    const tool = env.tool.current as unknown as Record<string, unknown> | undefined;
     const selectedShapes: AiSelectedShapeEntry[] = [];
     if (tool === undefined) {
         return { toolName, totalSlots: 0, completedSlots: 0, selectedShapes };
@@ -815,8 +710,8 @@ export function inspectToolProgress(env: Env): AiToolProgress {
     if (spec.arrayField !== undefined) {
         const items = Array.isArray(tool[spec.arrayField]) ? tool[spec.arrayField] as unknown[] : [];
         for (let i = 0; i < items.length; i++) {
-            if (items[i] instanceof Shape) {
-                selectedShapes.push({ shape: items[i] as Shape, order: i + 1, group: 0 });
+            if (items[i] instanceof MathEntity) {
+                selectedShapes.push({ shape: items[i] as MathEntity, order: i + 1, group: 0 });
             }
         }
         if (toolName === "PseudoEquationBuilder") {
@@ -839,8 +734,8 @@ export function inspectToolProgress(env: Env): AiToolProgress {
 
     if (spec.anyFields !== undefined) {
         for (const field of spec.anyFields) {
-            if (tool[field] instanceof Shape) {
-                selectedShapes.push({ shape: tool[field] as Shape, order: 1, group: 0 });
+            if (tool[field] instanceof MathEntity) {
+                selectedShapes.push({ shape: tool[field] as MathEntity, order: 1, group: 0 });
                 return { toolName, totalSlots, completedSlots: 1, selectedShapes };
             }
         }
@@ -851,8 +746,8 @@ export function inspectToolProgress(env: Env): AiToolProgress {
         let completedSlots = 0;
         for (let i = 0; i < spec.fields.length; i++) {
             const field = spec.fields[i];
-            if (tool[field] instanceof Shape) {
-                selectedShapes.push({ shape: tool[field] as Shape, order: i + 1, group: 0 });
+            if (tool[field] instanceof MathEntity) {
+                selectedShapes.push({ shape: tool[field] as MathEntity, order: i + 1, group: 0 });
                 completedSlots = i + 1;
                 if (spec.expandSlotField === field) {
                     totalSlots = spec.slots + 1;
@@ -936,236 +831,6 @@ function collectKnownRelationShapeIds(env: Env): Set<string> {
  * @param disabled 無効表示にする場合はtrue。
  */
 /**
- * @brief ベクターアイコンの1描画プリミティブを表すデータ定義。
- */
-type IconDrawOp =
-    | readonly ["S", readonly (readonly number[])[], string?, number?]
-    | readonly ["P", readonly number[], string?, string?, number?]
-    | readonly ["R", number, number, number, number, string?, string?]
-    | readonly ["C", number, number, number, string?, string?, number?, number?];
-
-/**
- * @brief アイコン描画テーブルの色トークンを実際のCSS色文字列へ解決する。
- * @param token 色トークンまたはCSS色文字列。
- * @param fg 前景色。
- * @param accent アクセント色。
- * @param disabled 無効表示時はtrue。
- * @return 解決後のCSS色文字列。
- */
-function resolveIconColor(token: string | undefined, fg: string, accent: string, disabled: boolean): string {
-    switch (token) {
-        case undefined:
-        case "fg": {
-            return fg;
-        }
-        case "accent": {
-            return accent;
-        }
-        case "known": {
-            return AI_KNOWN_COLOR;
-        }
-        case "goal": {
-            return AI_GOAL_COLOR;
-        }
-        case "goal_d": {
-            return disabled ? "#94a3b8" : AI_GOAL_COLOR;
-        }
-        default: {
-            return token;
-        }
-    }
-}
-
-/**
- * @brief 宣言的な描画プリミティブ配列を中心座標基準でCanvasへ描画する。
- * @param ctx 描画コンテキスト。
- * @param cx 中心X座標（px）。
- * @param cy 中心Y座標（px）。
- * @param ops 描画プリミティブ一覧。
- * @param fg 前景色。
- * @param accent アクセント色。
- * @param disabled 無効表示時はtrue。
- * @param baseLw 既定線幅（px）。
- */
-function renderIconOps(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    ops: readonly IconDrawOp[],
-    fg: string,
-    accent: string,
-    disabled: boolean,
-    baseLw: number
-): void {
-    for (const op of ops) {
-        ctx.lineWidth = baseLw;
-        if (op[0] === "S") {
-            ctx.strokeStyle = resolveIconColor(op[2], fg, accent, disabled);
-            if (op[3] !== undefined) {
-                ctx.lineWidth = op[3];
-            }
-            ctx.beginPath();
-            for (const seg of op[1]) {
-                ctx.moveTo(cx + seg[0], cy + seg[1]);
-                for (let i = 2; i + 1 < seg.length; i += 2) {
-                    ctx.lineTo(cx + seg[i], cy + seg[i + 1]);
-                }
-            }
-            ctx.stroke();
-        }
-        else if (op[0] === "P") {
-            const pts = op[1];
-            ctx.beginPath();
-            ctx.moveTo(cx + pts[0], cy + pts[1]);
-            for (let i = 2; i + 1 < pts.length; i += 2) {
-                ctx.lineTo(cx + pts[i], cy + pts[i + 1]);
-            }
-            ctx.closePath();
-            if (op[2] !== undefined) {
-                ctx.fillStyle = resolveIconColor(op[2], fg, accent, disabled);
-                ctx.fill();
-            }
-            if (op[3] !== undefined) {
-                ctx.strokeStyle = resolveIconColor(op[3], fg, accent, disabled);
-                if (op[4] !== undefined) {
-                    ctx.lineWidth = op[4];
-                }
-                ctx.stroke();
-            }
-        }
-        else if (op[0] === "R") {
-            if (op[5] !== undefined) {
-                ctx.fillStyle = resolveIconColor(op[5], fg, accent, disabled);
-                ctx.fillRect(cx + op[1], cy + op[2], op[3], op[4]);
-            }
-            if (op[6] !== undefined) {
-                ctx.strokeStyle = resolveIconColor(op[6], fg, accent, disabled);
-                ctx.strokeRect(cx + op[1], cy + op[2], op[3], op[4]);
-            }
-        }
-        else {
-            ctx.beginPath();
-            ctx.arc(cx + op[1], cy + op[2], op[3], op[6] ?? 0, op[7] ?? 2 * Math.PI, false);
-            if (op[4] !== undefined) {
-                ctx.fillStyle = resolveIconColor(op[4], fg, accent, disabled);
-                ctx.fill();
-            }
-            if (op[5] !== undefined) {
-                ctx.strokeStyle = resolveIconColor(op[5], fg, accent, disabled);
-                ctx.stroke();
-            }
-        }
-    }
-}
-
-/**
- * @brief ツール名ごとの非言語ベクターアイコン定義テーブル。
- */
-const TOOL_ICON_OPS: Readonly<Record<string, readonly IconDrawOp[]>> = {
-    SelectionTool: [["P", [-5, -7, -5, 7, -1, 3, 4, 8, 6, 6, 1, 1, 6, 1], "fg"]],
-    PointBuilder: [["C", 0, 0, 4, "fg"]],
-    AlgebraBuilder: [["R", -11, -6, 8, 12, undefined, "fg"], ["R", 3, -6, 8, 12, undefined, "fg"], ["S", [[-2, -2, 2, -2], [-2, 2, 2, 2]]]],
-    IntersectionBuilder: [["S", [[-9, -7, 9, 7], [-9, 7, 9, -7]]], ["C", 0, 0, 3.2, "goal"]],
-    LineSegmentBuilder: [["S", [[-9, 6, 9, -6]]], ["C", 9, -6, 2.8, "fg"]],
-    PolygonBuilder: [["P", [0, -8, 9, 7, -9, 7], "rgba(51, 153, 255, 0.25)", "fg"]],
-    PerpendicularLineBuilder: [["S", [[-10, 6, 10, 6], [0, 6, 0, -8]]], ["R", 0, 1, 5, 5, undefined, "fg"]],
-    ParallelLineBuilder: [["S", [[-10, -4, 10, -4], [-10, 4, 10, 4]]]],
-    CircleByPointBuilder: [["C", 0, 0, 8, undefined, "fg"], ["C", 0, 0, 2.2, "fg"], ["C", 8, 0, 2.2, "fg"]],
-    CircleByRadiusBuilder: [["C", 0, 0, 8, undefined, "fg"], ["S", [[0, 0, 8, 0]], "accent"]],
-    ArcByPointBuilder: [["C", 0, 2, 8, undefined, "fg", -Math.PI * 0.85, -Math.PI * 0.15], ["C", 0, 2, 2.2, "fg"]],
-    ArcByRadiusBuilder: [["C", 0, 2, 8, undefined, "fg", -Math.PI * 0.85, -Math.PI * 0.15], ["S", [[0, 2, 6, -4]], "accent"]],
-    AngleBuilder: [["S", [[9, 6, -8, 6, 6, -7]]], ["C", -8, 6, 8, undefined, "accent", -0.75, 0]],
-    LengthSymbolBuilder: [["S", [[-10, 4, 10, -4]]], ["S", [[-2, -5, 2, 5]], "accent"]],
-    EqualityConstraintBuilder: [["S", [[-8, -3, 8, -3], [-8, 3, 8, 3]], "known", 2.4]],
-    ParallelConstraintBuilder: [["S", [[-8, -4, 8, -4], [-8, 4, 8, 4]], "known", 2.2]],
-    PerpendicularConstraintBuilder: [["S", [[-8, 5, 8, 5], [0, 5, 0, -7]], "known", 2.2]],
-    PseudoEquationBuilder: [["R", -11, -7, 22, 14, undefined, "fg"], ["S", [[-6, -2, -2, -2], [-4, -4, -4, 0], [2, -2, 7, -2], [2, 2, 7, 2]]]],
-    CaseSplitBuilder: [["C", -8, 0, 2.2, "fg"], ["S", [[-6, 0, 6, -6], [-6, 0, 6, 0], [-6, 0, 6, 6]]]],
-    TheoremApply: [["R", -11, -6, 8, 12, "accent"], ["R", 3, -6, 8, 12, "goal_d"], ["S", [[-2, 0, 2, 0]]]],
-};
-
-/**
- * @brief 理由列挙値ごとの非言語ベクターアイコン定義テーブル。
- */
-const ENUM_ICON_OPS: Readonly<Record<number, readonly IconDrawOp[]>> = {
-    [PseudoEquationKind.angle_sum_pi]: [["S", [[-26, 12, 26, 12], [0, 12, -12, -16]]], ["C", 0, 12, 18, undefined, "known", -Math.PI, 0]],
-    [PseudoEquationKind.angle_sum_right]: [["S", [[-20, 18, 22, 18], [-20, 18, -20, -22], [-20, 18, 12, -14]]], ["R", -20, 4, 14, 14, undefined, "known"]],
-    [PseudoEquationKind.angle_sum_2pi]: [["C", 0, 0, 20, undefined, "known"], ["S", [[0, 0, 22, 0], [0, 0, -14, -18], [0, 0, -12, 18]]]],
-    [PseudoEquationKind.angle_sum_equal]: [["S", [[-20, 16, 22, 16], [-20, 16, 10, -20], [-20, 16, 18, -4]]], ["C", -20, 16, 16, undefined, "known", -0.9, 0], ["C", -20, 16, 24, undefined, "goal", -0.9, 0]],
-    [PseudoEquationKind.length_sum_equal]: [["S", [[-26, 0, 26, 0]]], ["C", -26, 0, 3.5, "fg"], ["C", -2, 0, 3.5, "fg"], ["C", 26, 0, 3.5, "fg"], ["S", [[-26, -12, -2, -12], [-2, -12, 26, -12]], "known"], ["S", [[-26, 12, 26, 12]], "goal"]],
-    [PseudoEquationKind.area_sum_equal]: [["R", -24, -16, 22, 32, "rgba(51, 153, 255, 0.35)"], ["R", -2, -16, 26, 32, "rgba(255, 68, 68, 0.3)"], ["R", -24, -16, 48, 32, undefined, "fg"], ["S", [[-2, -16, -2, 16]]]],
-    [PseudoEquationKind.area_half_equal]: [["P", [-24, 16, -12, -16, 24, -16, 12, 16], undefined, "fg"], ["S", [[-24, 16, 24, -16]]]],
-    [PseudoEquationKind.length_ratio]: [["P", [-26, 16, -12, -18, 2, 16], undefined, "fg"], ["P", [8, 16, 16, -4, 26, 16], undefined, "fg"]],
-};
-
-function drawToolIconVector(
-    ctx: CanvasRenderingContext2D,
-    toolName: string,
-    rect: AiRect,
-    progress: AiToolProgress,
-    disabled: boolean
-): void {
-    const cx = rect.x + rect.width * 0.5;
-    const cy = rect.y + rect.height * 0.5;
-    const fg = disabled ? "#94a3b8" : "#0f172a";
-    const accent = disabled ? "#94a3b8" : AI_KNOWN_COLOR;
-
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    const ops = TOOL_ICON_OPS[toolName] ?? [["R", -6, -6, 12, 12, undefined, "fg"]];
-    renderIconOps(ctx, cx, cy, ops, fg, accent, disabled, 1.8);
-
-    if (toolName === "LineSegmentBuilder") {
-        const firstDone = progress.toolName === "LineSegmentBuilder" && progress.completedSlots >= 1;
-        ctx.fillStyle = firstDone ? AI_ACTIVE_GREEN : fg;
-        ctx.beginPath();
-        ctx.arc(cx - 9, cy + 6, firstDone ? 3.8 : 2.8, 0, 2 * Math.PI);
-        ctx.fill();
-    }
-
-    if (disabled) {
-        ctx.strokeStyle = "#dc2626";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(rect.x + 5, rect.y + 4);
-        ctx.lineTo(rect.x + rect.width - 5, rect.y + rect.height - 4);
-        ctx.moveTo(rect.x + rect.width - 5, rect.y + 4);
-        ctx.lineTo(rect.x + 5, rect.y + rect.height - 4);
-        ctx.stroke();
-    }
-
-    ctx.restore();
-}
-
-/**
- * @brief 理由選択タイルの非言語アイコンを描画する。
- * @param ctx 描画コンテキスト。
- * @param enumVal 理由列挙値。
- * @param rect タイル矩形。
- */
-function drawEnumIconVector(ctx: CanvasRenderingContext2D, enumVal: number, rect: AiRect): void {
-    const cx = rect.x + rect.width * 0.5;
-    const cy = rect.y + rect.height * 0.5;
-
-    ctx.save();
-    ctx.fillStyle = "#f8fafc";
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(rect.x, rect.y, rect.width, rect.height, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    const ops = ENUM_ICON_OPS[enumVal] ?? [["C", 0, 0, 14, undefined, "fg"]];
-    renderIconOps(ctx, cx, cy, ops, "#0f172a", AI_KNOWN_COLOR, false, 2.6);
-    ctx.restore();
-}
-
-/**
  * @brief 疑似数式カードをキャンバス左端に非言語ミニカードとして描画し、矩形一覧を返す。
  * @param ctx 描画コンテキスト。
  * @param env 作図環境。
@@ -1183,7 +848,7 @@ function drawPseudoEquationCards(
         return [];
     }
     const cards: PseudoEquation[] = [];
-    for (const s of env.view.allRealShapes()) {
+    for (const s of env.view.allShapes()) {
         if (s.visible && isPseudoEquation(s)) {
             cards.push(s);
         }
@@ -1469,7 +1134,7 @@ function renderGeometryInViewport(
         }
         const cPx = drawingToAiPixel(vp, arc.center.position);
         const rPx = r * vp.scale;
-        const [start, end] = Arc__getAngles(arc.center, arc.pointA, arc.pointB);
+        const [start, end] = getArcAngles(arc.center, arc.pointA, arc.pointB);
         const col = resolveColor(arc);
         // 回転・反転に対応するため弧を折れ線で描画する。
         const span = ccwAngleSpan(start, end);
@@ -2283,7 +1948,7 @@ export function renderAiTheoremTemplate(
 export function buildClickTargetsForShape(
     env: Env,
     vp: AiRectViewport,
-    shape: Shape | undefined,
+    shape: MathEntity | undefined,
     clickPos: Vec2,
     toolName: string,
     pseudoEqCards: AiPseudoEqCardLayout[] = []

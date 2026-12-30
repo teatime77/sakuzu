@@ -16,7 +16,10 @@ import type {
     TheoremEntityMapperLike,
 } from "./predicate_types";
 import { getPointsFromLine, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations/relations";
-import { AbstractLine, CircleArc, Point, Polygon, Shape, Triangle } from "../entities/shape";
+import { CircleArc } from "../entities/circle";
+import { AbstractLine } from "../entities/line";
+import { Polygon, Triangle } from "../entities/polygon";
+import { Point, Shape } from "../entities/shape";
 import type { MatchCircle, MatchGraph, MatchPolygon, TheoremMatchSolution } from "./theorem_matching";
 
 /**

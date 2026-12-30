@@ -5,7 +5,7 @@
 
 import { AbstractSpeech, getIdFromText } from "./reading.js";
 
-import { MyError, msg, getPlayMode, PlayMode, range, sleep } from "./util.js";
+import { SakuzuError, msg, getPlayMode, PlayMode, range, sleep } from "./util.js";
 
 
 /**
@@ -120,7 +120,7 @@ export function setVoiceLanguageCode(code : string){
 function getVoiceByLangCode(lang_code : string) : SpeechSynthesisVoice | undefined {
     languageRegion = langCodeMap.get(lang_code)!;
     if(languageRegion == undefined){
-        throw new MyError(`unknown lang code:${lang_code}`);
+        throw new SakuzuError(`unknown lang code:${lang_code}`);
     }
 
     const voices = voiceMap.get(languageRegion);

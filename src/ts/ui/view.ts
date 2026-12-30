@@ -6,15 +6,19 @@ import type { Env } from "../core/env";
 import { msg, PlayMode, unique, Vec2 } from "@i18n";
 import { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { isPseudoEquation, PseudoEquation } from "../deduction/pseudo_equation";
-import { Angle__radius1Pix, bgColor, defaultLineWidth, fgColor, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "../core/display_settings";
+import { ANGLE_RADIUS_PX, bgColor, defaultLineWidth, fgColor, getModeColor, modeLineWidth, modePointRadius, POINT_RADIUS_PX } from "../core/display_settings";
 import { LineKind, ShapeMode } from "../core/enums";
 import { linear } from "../core/geometry_math";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import type { Operation } from "../interaction/operation";
 import { ClickShape } from "../interaction/operation";
 import type { RelationLog } from "../relations/relation_history";
 import { getParallelLines, getPerpendicularLines, getPointsFromLine, hasContradiction, initRelations } from "../relations/relations";
-import { AbstractLine, CircleArc, isShape, Point, Polygon, Shape } from "../entities/shape";
+import { CircleArc } from "../entities/circle";
+import { AbstractLine } from "../entities/line";
+import { Polygon } from "../entities/polygon";
+import { Point, Shape } from "../entities/shape";
+import { CanvasGrid } from "./canvas_grid";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
 import { SelectionTool } from "../interaction/tool";
 
@@ -41,9 +45,10 @@ export class UndoData {
 }
 
 /**
- * @brief Canvasと入力イベントの寿命管理を表す。
+ * @brief 一つの作図の描画・入力・履歴を表す。
+ * @details 図形はY軸が上向きの作図座標、CanvasとポインターはY軸が下向きのpx座標を使う。canvas_coordinates.tsで相互変換し、geometry_math.tsへは作図座標を渡す。
  */
-export abstract class AbstractCanvas {
+export class View {
     /**
      * @brief 描画とポインター入力を受け付けるCanvas。
      */
@@ -64,84 +69,13 @@ export abstract class AbstractCanvas {
      * @brief Canvasの寿命に結び付けるイベント解除用シグナルを取得する。
      * @return 取得・生成した中止信号。
      */
-    get eventSignal(): AbortSignal { return this.listeners.signal; }
+    get eventSignal(): AbortSignal {
+        return this.listeners.signal;
+    }
     /**
      * @brief 破棄が始まった後はtrue。
      */
     protected disposed = false;
-
-    /**
-     * @brief Canvasと入力イベントの寿命管理を初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param canvas_html 作図に使用するCanvas要素。
-     */
-    constructor(readonly env: Env, canvas_html : HTMLCanvasElement){
-        this.canvas = canvas_html;
-        this.ctx = this.canvas.getContext('2d')!; // Or 'webgl', 'webgl2'
-        if (!this.ctx) {
-            console.error("Canvas context not supported!");
-        }
-
-        this.canvas.addEventListener("pointerdown", this.pointerdown.bind(this), { signal: this.listeners.signal });
-        this.canvas.addEventListener("pointermove", this.pointermove.bind(this), { signal: this.listeners.signal });
-        this.canvas.addEventListener("pointerup"  ,
-            /**
-             * @brief pointerupイベントを受け取り、対応する状態・表示を更新する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            async (ev:PointerEvent)=>{
-            await this.pointerup(ev);
-        }, { signal: this.listeners.signal });
-    }
-
-    /**
-     * @brief 所有するイベント・表示更新・資源を終了する。
-     */
-    dispose(): void {
-        this.disposed = true;
-        this.listeners.abort();
-    }
-
-    /**
-     * @brief マウス位置をY軸反転を含む作図座標へ変換する。
-     * @param event 通知された入力イベント。
-     * @return 取得・生成した二次元ベクトル。
-     */
-    abstract getPositionInCanvas(event : MouseEvent) : Vec2;
-    /**
-     * @brief ポインター押下時の作図入力を開始する。
-     * @param ev ブラウザーから届いたイベント。
-     */
-    abstract pointerdown(ev:PointerEvent) : void;
-    /**
-     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
-     * @param ev ブラウザーから届いたイベント。
-     */
-    abstract pointermove(ev:PointerEvent) : void;
-    /**
-     * @brief ポインター解放時の作図入力を確定する。
-     * @param ev ブラウザーから届いたイベント。
-     */
-    abstract pointerup(ev:PointerEvent) : Promise<void>;
-    /**
-     * @brief 表示領域に合わせてCanvas寸法と文字位置を更新する。
-     */
-    abstract resizeCanvas() : void;
-    /**
-     * @brief Canvasを背景色で塗り直す。
-     */
-    abstract repaint() : void;
-    /**
-     * @brief 図形・操作・関連表示・所属Envの作図状態を空にする。
-     */
-    abstract clearCanvas() : void;
-}
-
-/**
- * @brief 一つの作図の描画・入力・履歴を表す。
- * @details 図形はY軸が上向きの作図座標、CanvasとポインターはY軸が下向きのpx座標を使う。canvas_coordinates.tsで相互変換し、geometry_math.tsへは作図座標を渡す。
- */
-export class View extends AbstractCanvas {
     /**
      * @brief 取消に使う描画フレーム要求のID。
      */
@@ -150,9 +84,12 @@ export class View extends AbstractCanvas {
     /**
      * @brief 所有するイベント・表示更新・資源を終了する。
      */
-    override dispose(): void {
-        super.dispose();
-        if (this.frameId !== undefined) cancelAnimationFrame(this.frameId);
+    dispose(): void {
+        this.disposed = true;
+        this.listeners.abort();
+        if (this.frameId !== undefined) {
+            cancelAnimationFrame(this.frameId);
+        }
     }
 
     /**
@@ -216,13 +153,29 @@ export class View extends AbstractCanvas {
      * @param env 状態と表示を所有する作図環境。
      * @param canvas 作図に使用するCanvas要素。
      */
-    constructor(env: Env, canvas : HTMLCanvasElement){
-        super(env, canvas);
+    constructor(readonly env: Env, canvas : HTMLCanvasElement){
+        this.canvas = canvas;
+        this.ctx = this.canvas.getContext("2d")!;
+        if (!this.ctx) {
+            console.error("Canvas context not supported!");
+        }
+
+        this.canvas.addEventListener("pointerdown", this.pointerdown.bind(this), { signal: this.listeners.signal });
+        this.canvas.addEventListener("pointermove", this.pointermove.bind(this), { signal: this.listeners.signal });
+        this.canvas.addEventListener("pointerup",
+            /**
+             * @brief pointerupイベントを受け取り、対応する状態・表示を更新する。
+             * @param ev ブラウザーから届いたイベント。
+             */
+            async (ev: PointerEvent) => {
+                await this.pointerup(ev);
+            }, { signal: this.listeners.signal });
+
         this.canvas.innerHTML = "";
 
         this.movePos = Vec2.fromXY(NaN, NaN);
 
-        this.grid   = new CanvasGrid(this);
+        this.grid = new CanvasGrid(this);
 
         this.canvas.width  = this.canvas.clientWidth;
         this.canvas.height = this.canvas.clientHeight;
@@ -237,7 +190,7 @@ export class View extends AbstractCanvas {
         const min_y = -max_y;
         msg(`min-x:${min_x} max-x:${max_x} max-y:${max_y}`);
 
-        this.setMinMax(new Vec2(min_x, min_y), new Vec2(max_x,  max_y));
+        this.setMinMax(new Vec2(min_x, min_y), new Vec2(max_x, max_y));
 
         env.view = this;
 
@@ -256,20 +209,20 @@ export class View extends AbstractCanvas {
              */
             x => x.hide());
 
-        this.env.entity.Widget__maxId = 1;
+        this.env.entity.maxWidgetId = 1;
         this.env.idMap.clear();
 
         this.operations = [];
         this.shapes = [];
         this.undoStack = [];
         this.changed.clear();
-        this.env.entity.MathEntity__orderSet.clear();
+        this.env.entity.orderSet.clear();
         this.env.tempPoints = [];
         this.env.capturedShape = undefined;
         this.env.usedReasons.clear();
         this.env.theorem.startOperationIndex = undefined;
         this.env.theorem.conclusionShapes.clear();
-        if(!this.env.caseTree.isSwitching && !this.env.playback.View__isPlayBack){
+        if(!this.env.caseTree.isSwitching && !this.env.playback.isPlaying){
             this.env.caseTree.reset();
         }
         this.dirty = true;
@@ -289,8 +242,8 @@ export class View extends AbstractCanvas {
         this.min = min;
         this.max = max;
 
-        this.env.pointRadius  = this.fromXPixScale(Point__radiusPix);
-        this.env.angleRadius = this.fromXPixScale(Angle__radius1Pix);
+        this.env.pointRadius  = this.fromXPixScale(POINT_RADIUS_PX);
+        this.env.angleRadius = this.fromXPixScale(ANGLE_RADIUS_PX);
     }
 
     /**
@@ -460,7 +413,7 @@ export class View extends AbstractCanvas {
         this.dirty = false;
 
         this.repaint();
-        this.env.entity.Polygon__colorIndex = 0;
+        this.env.entity.polygonColorIndex = 0;
 
         this.grid.showGrid(this.env.plane!.show_axis.checked, this.env.plane!.show_grid.checked);
 
@@ -473,24 +426,24 @@ export class View extends AbstractCanvas {
              */
             x => x.visible);
 
-        const drawList = (this.env.getPlayMode() != PlayMode.stop || ! this.env.plane!.editMode)
-            ? visible_shapes
-            : shapes;
-
-        const main_shapes = drawList.filter(
-            /**
-             * @brief 疑似数式以外の通常図形のみを残す。
-             * @param x 判定対象の図形。
-             * @return 通常図形ならtrue。
-             */
-            x => !isPseudoEquation(x));
-        const card_shapes = drawList.filter(
+        const showAll = this.env.getPlayMode() == PlayMode.stop && this.env.plane!.editMode;
+        const main_shapes = showAll ? shapes : visible_shapes;
+        const all_cards = this.allShapes().filter(
             /**
              * @brief 疑似数式カードのみを残す。
-             * @param x 判定対象の図形。
+             * @param x 判定対象の作図要素。
              * @return 疑似数式カードならtrue。
              */
-            x => isPseudoEquation(x));
+            x => isPseudoEquation(x)) as PseudoEquation[];
+        const card_shapes = showAll
+            ? all_cards
+            : all_cards.filter(
+                /**
+                 * @brief 表示中の疑似数式カードのみを残す。
+                 * @param x 判定対象のカード。
+                 * @return 表示中であればtrue。
+                 */
+                x => x.visible);
 
         main_shapes.forEach(
             /**
@@ -512,7 +465,7 @@ export class View extends AbstractCanvas {
              */
             c => c.draw());
 
-        this.env.tool.Builder__tool!.drawTool(this);
+        this.env.tool.current!.drawTool(this);
 
         // 疑似数式カードはキャンバス左側の最前面に描画する。
         card_shapes.forEach(
@@ -570,7 +523,7 @@ export class View extends AbstractCanvas {
         const shape = this.getShape(position);
 
 
-        if(this.env.tool.Builder__tool instanceof SelectionTool){
+        if(this.env.tool.current instanceof SelectionTool){
             if(shape instanceof Point){
 
                 const click_shape = this.operations.find(
@@ -586,11 +539,11 @@ export class View extends AbstractCanvas {
                 }
             }
 
-            await this.env.tool.Builder__tool.click(this, position, shape);
+            await this.env.tool.current.click(this, position, shape);
         }
         else{
             this.addOperation(new ClickShape(this.env, position, (shape != undefined ? shape.id : undefined)));
-            await this.env.tool.Builder__tool!.click(this, position, shape);
+            await this.env.tool.current!.click(this, position, shape);
         }
 
         // 場合分け中の葉ノードで大小関係と等号の矛盾が検出された場合は自動で棄却する。
@@ -613,7 +566,7 @@ export class View extends AbstractCanvas {
             return;
         }
 
-        if(this.env.tool.Builder__tool instanceof SelectionTool){
+        if(this.env.tool.current instanceof SelectionTool){
             this.resetMode();
 
             if(shape instanceof LengthSymbol){
@@ -707,7 +660,7 @@ export class View extends AbstractCanvas {
 
         const shape = this.getShape(position);
 
-        this.env.tool.Builder__tool!.pointerdown(event, this, position, shape);
+        this.env.tool.current!.pointerdown(event, this, position, shape);
     }
 
     /**
@@ -723,7 +676,7 @@ export class View extends AbstractCanvas {
             position = this.grid.snap(position);
         }
 
-        const shapes = this.allShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
+        const shapes = this.allShapes().concat(this.env.tool.current!.pendingShapes());
 
         const old_near_shape = shapes.find(
             /**
@@ -748,7 +701,7 @@ export class View extends AbstractCanvas {
         }
 
         const shape = this.getShape(position);
-        this.env.tool.Builder__tool!.pointermove(event, this, position, shape);
+        this.env.tool.current!.pointermove(event, this, position, shape);
 
         this.movePos = position;
 
@@ -777,7 +730,7 @@ export class View extends AbstractCanvas {
         }
 
         const shape = this.getShape(position);
-        this.env.tool.Builder__tool!.pointerup(event, this, position, shape);
+        this.env.tool.current!.pointerup(event, this, position, shape);
     }
 
     /**
@@ -842,25 +795,24 @@ export class View extends AbstractCanvas {
      * @return 取得・生成した描画・所属・制約を持つ図形。
      * @details 同じ位置に複数の候補があれば、点、長さ記号、角、線、曲線の順に探す。
      */
-    getShape(position : Vec2) : Shape | undefined {
-        const all = this.allRealShapes().concat(this.env.tool.Builder__tool!.pendingShapes());
-        const shapes = this.env.plane!.editMode
-            ? all
-            : all.filter(
+    getShape(position : Vec2) : MathEntity | undefined {
+        const allCards = this.allShapes().filter(
+            /**
+             * @brief 疑似数式カードのみを残す。
+             * @param x 判定対象の作図要素。
+             * @return PseudoEquationであればtrue。
+             */
+            x => x instanceof PseudoEquation) as PseudoEquation[];
+        const cards = this.env.plane!.editMode
+            ? allCards
+            : allCards.filter(
                 /**
-                 * @brief 表示中の図形のみを残す。
-                 * @param x 判定対象の図形。
+                 * @brief 表示中のカードのみを残す。
+                 * @param x 判定対象のカード。
                  * @return 表示中であればtrue。
                  */
                 x => x.visible);
-
-        const pseudo_eq = shapes.filter(
-            /**
-             * @brief 疑似数式カードのみを残す。
-             * @param x 判定対象の図形。
-             * @return PseudoEquationであればtrue。
-             */
-            x => x instanceof PseudoEquation).find(
+        const pseudo_eq = cards.find(
             /**
              * @brief 指定座標がカード枠内にあるか調べる。
              * @param x 判定対象のカード。
@@ -870,6 +822,17 @@ export class View extends AbstractCanvas {
         if(pseudo_eq != undefined){
             return pseudo_eq;
         }
+
+        const all = this.allRealShapes().concat(this.env.tool.current!.pendingShapes());
+        const shapes = this.env.plane!.editMode
+            ? all
+            : all.filter(
+                /**
+                 * @brief 表示中の図形のみを残す。
+                 * @param x 判定対象の図形。
+                 * @return 表示中であればtrue。
+                 */
+                x => x.visible);
 
         const point = shapes.filter(
             /**
@@ -982,7 +945,7 @@ export class View extends AbstractCanvas {
      * @brief 所属先による点の補正と、変更した依存先に続く再計算を行う。
      */
     updateShapes(){
-        for(const shape of this.getShapes()){
+        for(const shape of this.shapes){
             let shapes : MathEntity[] = [];
 
             shape.getAllShapes(shapes);
@@ -1483,218 +1446,6 @@ export class View extends AbstractCanvas {
 
 }
 
-/**
- * @brief 目盛り・座標値・吸着位置の表示を表す。
- */
-class CanvasGrid {
-    /**
-     * @brief 対象が所属する作図環境を取得する。
-     * @return 取得・生成した一つの作図の状態と資源。
-     */
-    get env(): Env { return this.view.env; }
-
-    /**
-     * @brief この画面の描画と操作履歴。
-     */
-    view : View;
-    /**
-     * @brief X軸の小目盛り間隔。
-     */
-    subSpanX : number | undefined;
-    /**
-     * @brief Y軸の小目盛り間隔。
-     */
-    subSpanY : number | undefined;
-    /**
-     * @brief 格子へ吸着させる候補位置。
-     */
-    snapPosition : Vec2 = Vec2.zero();
-
-    /**
-     * @brief 目盛り・座標値・吸着位置の表示を初期化する。
-     * @param view 描画・入力・履歴を管理する表示。
-     */
-    constructor(view : View){
-        this.view = view;
-    }
-
-    /**
-     * @brief 一軸の目盛り間隔を決め、格子線と座標値を描く。
-     * @param axis 描画する軸の番号。
-     * @param show_grid 格子線を描く指定。
-     * @param show_axis 座標軸を描く指定。
-     */
-    drawGridAxis(axis : string, show_grid : boolean, show_axis : boolean){
-        let size : number;
-        let min_a : number;
-        let max_a : number
-
-        let min_b : number;
-        let max_b : number
-
-        if(axis == "X"){
-
-            size = this.view.fromXPixScale(75);
-            [min_a, max_a] = [this.view.min.x, this.view.max.x];
-            [min_b, max_b] = [this.view.min.y, this.view.max.y];
-        }
-        else{
-
-            size = this.view.fromYPixScale(75);
-            [min_a, max_a] = [this.view.min.y, this.view.max.y];
-            [min_b, max_b] = [this.view.min.x, this.view.max.x];
-        }
-
-        const power = Math.round( Math.log10(size) );
-
-        let fraction_digits : number;
-        fraction_digits = -power;
-
-        let main_span = 10 ** power;
-        if(main_span < size){
-            if(Math.abs(2 * main_span - size) < size - main_span){
-                main_span = 2 * main_span;
-            }
-        }
-        else{
-            if(Math.abs(0.5 * main_span - size) < main_span - size){
-                main_span = 0.5 * main_span;
-                fraction_digits++;
-            }
-        }
-        fraction_digits = Math.max(0, fraction_digits);
-
-        let sub_span = main_span / 5;
-
-        if(show_grid){
-
-            const n1 = Math.floor(min_a / sub_span);
-            const n2 = Math.ceil(max_a / sub_span);
-
-            const main_lines : [Vec2, Vec2][] = [];
-            const sub_lines : [Vec2, Vec2][] = [];
-            const axis_lines : [Vec2, Vec2][] = [];
-
-            for(let n = n1; n <= n2; n++){
-
-                const a = n * sub_span;
-                let p1 : Vec2;
-                let p2 : Vec2;
-                if(axis == "X"){
-
-                    p1 = new Vec2(a, min_b);
-                    p2 = new Vec2(a, max_b);
-                }
-                else{
-
-                    p1 = new Vec2(min_b, a);
-                    p2 = new Vec2(max_b, a);
-                }
-
-                if(n == 0){
-
-                    axis_lines.push([p1, p2]);
-                }
-                else if(n % 5 == 0){
-
-                    main_lines.push([p1, p2]);
-                }
-                else{
-
-                    sub_lines.push([p1, p2]);
-                }
-            }
-
-            this.view.drawLinesRaw(axis_lines, fgColor, 1.0);
-            this.view.drawLinesRaw(main_lines, "gray", 0.5);
-            this.view.drawLinesRaw(sub_lines , "gray", 0.2);
-        }
-
-        if(show_axis){
-            const n1 = Math.floor(min_a / main_span);
-            const n2 = Math.ceil(max_a / main_span);
-
-            for(let n = n1; n <= n2; n++){
-                const a = n * main_span;
-
-                const text = (n == 0 ? "0" : a.toFixed(fraction_digits));
-                if(axis == "X"){
-                    this.view.drawText(new Vec2(a, 0), text, fgColor);
-                }
-                else{
-
-                    this.view.drawText(new Vec2(0, a), text, fgColor);
-                }
-            }
-        }
-
-        if(axis == "X"){
-            this.subSpanX = sub_span;
-        }
-        else{
-            this.subSpanY = sub_span;
-        }
-    }
-
-    /**
-     * @brief 表示設定に従って両軸の格子と座標値を描く。
-     * @param show_grid 格子線を描く指定。
-     * @param show_axis 座標軸を描く指定。
-     */
-    showGrid(show_grid : boolean, show_axis : boolean){
-        if(show_grid || show_axis){
-            this.drawGridAxis("X", show_grid, show_axis);
-            this.drawGridAxis("Y", show_grid, show_axis);
-        }
-    }
-
-    /**
-     * @brief 現在のポインターから吸着先の格子位置を更新する。
-     */
-    setSnapPosition(){
-        if(isNaN(this.view.movePos.x) || this.subSpanX == undefined || this.subSpanY == undefined){
-            return;
-        }
-
-        this.snapPosition = this.snap(this.view.movePos);
-    }
-
-    /**
-     * @brief 格子へ吸着する位置の目印を描く。
-     */
-    showPointer(){
-        if(this.subSpanX == undefined || this.subSpanY == undefined){
-            return;
-        }
-
-        let position = this.snapPosition;
-        const lines : [Vec2, Vec2][] = [
-            [ new Vec2(position.x - this.subSpanX, position.y), new Vec2(position.x + this.subSpanX, position.y) ],
-            [ new Vec2(position.x, position.y - this.subSpanY), new Vec2(position.x, position.y + this.subSpanY) ]
-        ]
-
-        this.view.drawLinesRaw(lines, "blue", 1);
-    }
-
-    /**
-     * @brief 指定位置を有効な格子間隔へ丸める。
-     * @param position 位置を表す二次元座標。
-     * @return 取得・生成した二次元ベクトル。
-     */
-    snap(position : Vec2) : Vec2 {
-        if(this.subSpanX == undefined || this.subSpanY == undefined){
-            return position;
-        }
-
-        const x = Math.round(position.x / this.subSpanX) * this.subSpanX;
-        const y = Math.round(position.y / this.subSpanY) * this.subSpanY;
-
-        return new Vec2(x, y);
-    }
-
-
-}
-
 console.log(`Loaded: view`);
 
 /**
@@ -1708,13 +1459,13 @@ export function recalc(shape : MathEntity, changed : Set<MathEntity>){
         recalc(dep, changed);
     }
 
-    if( isShape(shape) && dependencies.some(
+    if(dependencies.some(
         /**
          * @brief 条件を満たす要素があるか調べるための判定を行う。
          * @param x X成分または演算の入力値。
          * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
          */
-        x => changed.has(x)) ){
+        x => changed.has(x))){
         shape.calc();
 
         changed.add(shape);

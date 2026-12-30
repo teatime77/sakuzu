@@ -5,14 +5,14 @@
 import type { AbstractSpeech } from "@i18n";
 import { cancelSpeech, PlayMode, setPlayMode as setSpeechPlayMode, Speech, Vec2 } from "@i18n";
 import { CaseTree } from "../entities/case_tree";
-import type { MathEntity, Widget } from "./json";
+import type { MathEntity } from "./entity_base";
 import type { TheoremApply } from "../interaction/operation";
 import type { PlayBack } from "../interaction/playback";
-import type { Plane } from "../ui/plane_ui";
+import type { WorkspaceDom } from "../ui/workspace_dom";
 import { Relations } from "../relations/relations";
 import type { menuDialogType } from "../entities/statement";
 import type { Point, Shape } from "../entities/shape";
-import type { Builder } from "../interaction/tool";
+import type { Tool } from "../interaction/tool_base";
 import type { View } from "../ui/view";
 
 /**
@@ -22,19 +22,19 @@ export class EntityState {
     /**
      * @brief 所属画面での要素IDの採番値。
      */
-    Widget__maxId = 1;
+    maxWidgetId = 1;
     /**
      * @brief 所属画面での操作IDの採番値。
      */
-    Operation__maxId = 0;
+    maxOperationId = 0;
     /**
      * @brief 使用済みの依存順序番号。
      */
-    MathEntity__orderSet = new Set<MathEntity>();
+    orderSet = new Set<MathEntity>();
     /**
      * @brief 多角形に順に割り当てる色の添字。
      */
-    Polygon__colorIndex = 0;
+    polygonColorIndex = 0;
 }
 
 /**
@@ -45,7 +45,7 @@ export class Env {
     /**
      * @brief DOMの識別子を画面ごとに分離する接頭辞。
      */
-    readonly uid = Sys.allocateId();
+    readonly uid = EnvRegistry.allocateId();
     /**
      * @brief この画面の採番と依存順序の管理。
      */
@@ -53,7 +53,7 @@ export class Env {
     /**
      * @brief 要素IDと所属するWidgetとの対応。
      */
-    readonly idMap = new Map<string, Widget>();
+    readonly idMap = new Map<string, MathEntity>();
     /**
      * @brief この画面に登録された幾何関係。
      */
@@ -89,7 +89,7 @@ export class Env {
     /**
      * @brief この画面のUI領域。
      */
-    plane!: Plane;
+    plane!: WorkspaceDom;
     /**
      * @brief 配置や処理の起点となる要素。
      */
@@ -122,15 +122,15 @@ export class Env {
      * @brief ツール名と現在のツールインスタンス。
      */
     tool = {
-        Builder__toolName: undefined as string | undefined,
-        Builder__tool: undefined as Builder | undefined,
+        name: undefined as string | undefined,
+        current: undefined as Tool | undefined,
     };
     /**
      * @brief 再生開始位置・再生中の状態・操作消費器。
      */
     playback = {
-        PlayBack__startIndex: NaN,
-        View__isPlayBack: false,
+        startIndex: NaN,
+        isPlaying: false,
         playBackOperations: undefined as PlayBack | undefined,
     };
     /**
@@ -182,15 +182,15 @@ export class Env {
      */
     theorem = {
         startOperationIndex: undefined as number | undefined,
-        conclusionShapes: new Set<Shape>(),
+        conclusionShapes: new Set<MathEntity>(),
     };
 
     /**
      * @brief 一つの作図の状態と資源を初期化する。
      */
     constructor() {
-        Sys.envs.add(this);
-        Sys.activeEnv ??= this;
+        EnvRegistry.envs.add(this);
+        EnvRegistry.activeEnv ??= this;
     }
 
     /**
@@ -207,7 +207,7 @@ export class Env {
      */
     activate(): void {
         if (!this.disposed) {
-            Sys.activeEnv = this;
+            EnvRegistry.activeEnv = this;
         }
     }
 
@@ -225,7 +225,7 @@ export class Env {
      */
     setPlayMode(mode: PlayMode): void {
         this.playMode = mode;
-        if (Sys.playbackEnv === this) {
+        if (EnvRegistry.playbackEnv === this) {
             setSpeechPlayMode(mode);
         }
     }
@@ -317,7 +317,7 @@ export class Env {
         this.lifetime.abort();
         this.playMode = PlayMode.stop;
         this.playbackGeneration++;
-        if (Sys.playbackEnv === this) {
+        if (EnvRegistry.playbackEnv === this) {
             cancelSpeech();
         }
         this.speech?.cancel();
@@ -337,9 +337,9 @@ export class Env {
         this.menuDialogs.clear();
         this.modalHost?.remove();
         this.root?.remove();
-        Sys.envs.delete(this);
-        if (Sys.activeEnv === this) {
-            Sys.activeEnv = Sys.envs.values().next().value;
+        EnvRegistry.envs.delete(this);
+        if (EnvRegistry.activeEnv === this) {
+            EnvRegistry.activeEnv = EnvRegistry.envs.values().next().value;
         }
     }
 }
@@ -349,7 +349,7 @@ export class Env {
  * @details activeEnvはキー入力の送り先、playbackEnvはapp/playback-control.tsが占有する再生先。モデルの計算には対象の所属Envを使う。
  * @details アプリ全体で共有する環境一覧と入力・音声再生の対象。モデル処理は所属Envを使う。
  */
-export class Sys {
+export class EnvRegistry {
     /**
      * @brief 次の画面の採番に使う通し番号。
      */
@@ -371,6 +371,6 @@ export class Sys {
      * @return 新しい画面の識別子。
      */
     static allocateId(): string {
-        return `plane-${++Sys.nextId}`;
+        return `plane-${++EnvRegistry.nextId}`;
     }
 }

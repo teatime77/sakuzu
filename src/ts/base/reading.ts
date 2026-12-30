@@ -3,7 +3,7 @@
  * @brief 翻訳表と置換を含む読み上げ文を管理し、発話内の文字位置を対応付ける。
  */
 
-import { assert, fetchText, msg, MyError, parseURL, range } from "./util.js";
+import { assert, fetchText, msg, SakuzuError, parseURL, range } from "./util.js";
 
 
 /**
@@ -187,7 +187,7 @@ export function setTextLanguageCode(code3 : string){
         textLanguageCode = code3;
     }
     else{
-        throw new MyError();
+        throw new SakuzuError();
     }
 }
 
@@ -313,7 +313,7 @@ export function token(text : string) : string {
         case 4: return "هـ";
         }
 
-        throw new MyError();
+        throw new SakuzuError();
     }
 
     const [start_mark, end_mark] = getQuotationMarks();

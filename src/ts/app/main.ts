@@ -3,10 +3,10 @@
  * @brief 独立した作図画面を起動し、ローカル教材・JSONファイル・再生操作を接続する。
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
-import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setTheoremConclusionSelectionTool } from "@plane";
+import { Env, EnvRegistry, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, WorkspaceDom, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
-import { isPlaying, replay, runPlayback, stop } from "./playback-control";
-import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language-settings";
+import { isPlaying, replay, runPlayback, stop } from "./playback_control";
+import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language_settings";
 import "../../plane.css";
 
 /**
@@ -51,7 +51,7 @@ async function start(): Promise<void> {
 
     initializePlaneServices();
     const env = new Env();
-    const plane = new Plane(env);
+    const plane = new WorkspaceDom(env);
     const drawings = new DrawingBrowser(env, reportError);
     plane.theorem_start_button.addEventListener("click", () => {
         if (isPlaying()) {
@@ -104,7 +104,7 @@ async function start(): Promise<void> {
             }
         }),
         makeControlButton("Fast forward", async () => {
-            if (Sys.playbackEnv === env) {
+            if (EnvRegistry.playbackEnv === env) {
                 env.setPlayMode(PlayMode.fastForward);
                 return;
             }
@@ -155,7 +155,7 @@ async function start(): Promise<void> {
                 for (const operation of operations) {
                     env.view.addOperation(operation);
                 }
-                env.playback.PlayBack__startIndex = NaN;
+                env.playback.startIndex = NaN;
                 await playBack(env, PlayMode.fastForward);
             });
         }
@@ -169,7 +169,7 @@ async function start(): Promise<void> {
 
     window.addEventListener("pagehide", () => {
         stop(env);
-        for (const instance of [...Sys.envs]) {
+        for (const instance of [...EnvRegistry.envs]) {
             instance.dispose();
         }
         disposeSpeech();

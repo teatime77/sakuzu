@@ -3,9 +3,9 @@
  * @brief 操作記録のデータ形式を定義し、JSONの読込・保存を行う。
  */
 import type { Env } from "../core/env";
-import { assert, msg, MyError, Vec2 } from "@i18n";
-import type { Point, Shape } from "../entities/shape";
-import { isShape } from "../entities/shape";
+import { assert, msg, SakuzuError, Vec2 } from "@i18n";
+import { isMathEntity } from "../core/entity_base";
+import type { Point } from "../entities/shape";
 /**
  * @brief 対象がツール選択の記録かどうか調べる。
  * @param obj 変換・探索・復元する値。
@@ -85,7 +85,7 @@ export abstract class Operation {
      * @param env 状態と表示を所有する作図環境。
      */
     constructor(readonly env: Env){
-        this.operationId = env.entity.Operation__maxId++;
+        this.operationId = env.entity.maxOperationId++;
     }
 
     /**
@@ -134,9 +134,9 @@ export class ClickShape extends Operation {
         let shape_str = "";
 
         if(this.shapeId != undefined){
-            const shape = this.env.idMap.get(this.shapeId) as Shape;
-            assert( isShape(shape));
-            shape_str = `${this.shapeId} ${shape.constructor.name}`;
+            const shape = this.env.idMap.get(this.shapeId);
+            assert(isMathEntity(shape));
+            shape_str = `${this.shapeId} ${shape!.constructor.name}`;
         }
 
         /**
@@ -494,7 +494,7 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
              * @return 小数第1位または第2位まで表示した座標文字列。
              */
             (operation: any) => operation != null && typeof operation === "object" && !Array.isArray(operation) && typeof operation.op === "string")){
-        throw new MyError("Expected operation objects (version 3 or later). Legacy operation strings and shape JSON are no longer supported.");
+        throw new SakuzuError("Expected operation objects (version 3 or later). Legacy operation strings and shape JSON are no longer supported.");
     }
 
     const view = env.view!;
@@ -545,7 +545,7 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
             }
 
             default:
-                throw new MyError(`Unknown operation op: ${opData.op}`);
+                throw new SakuzuError(`Unknown operation op: ${opData.op}`);
         }
 
         operations.push(operation);

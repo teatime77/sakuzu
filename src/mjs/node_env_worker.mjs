@@ -496,20 +496,20 @@ async function executeSingleOp(opData) {
             default:
                 return { ok: false, error: `Unknown op: ${opData.op}` };
         }
-        env.playback.View__isPlayBack = true;
+        env.playback.isPlaying = true;
         env.setPlayMode(i18n.PlayMode.fastForward);
         const pb = new plane.PlayBack(env, env.view, ops);
         env.playback.playBackOperations = pb;
         while (!pb.done()) {
             await pb.stepSilent();
         }
-        env.playback.View__isPlayBack = false;
+        env.playback.isPlaying = false;
         env.setPlayMode(i18n.PlayMode.stop);
         env.playback.playBackOperations = undefined;
         return { ok: true };
     }
     catch (err) {
-        env.playback.View__isPlayBack = false;
+        env.playback.isPlaying = false;
         env.setPlayMode(i18n.PlayMode.stop);
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }

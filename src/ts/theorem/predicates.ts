@@ -27,7 +27,7 @@ import {
 } from "./entity_mapping";
 import { PseudoEquationKind } from "../core/enums";
 import type { Env } from "../core/env";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import type {
     AngleSumFact,
     AreaSumFact,
@@ -65,7 +65,9 @@ import {
     isParallel,
     isPerpendicular,
 } from "../relations/relations";
-import { AbstractLine, LineByPoints, Point, Polygon, Polygon__setEqualAreaMarks, Shape } from "../entities/shape";
+import { AbstractLine, LineByPoints } from "../entities/line";
+import { Polygon, setEqualAreaMarks } from "../entities/polygon";
+import { Point, Shape } from "../entities/shape";
 
 /**
  * @brief 図形が抽出オプションの可視性・除外ID条件を満たすか判定する。
@@ -501,7 +503,7 @@ export const parallelCodec: GeometricPredicateCodec<
         const [first, second] = factB.lineA.order < factB.lineB.order
             ? [factB.lineA, factB.lineB]
             : [factB.lineB, factB.lineA];
-        const createdShapes: Shape[] = [];
+        const createdShapes: MathEntity[] = [];
         if (second instanceof LineByPoints) {
             const constraint = new ParallelConstraint(envB, { lineA: first, lineB: second });
             constraint.setRelations();
@@ -598,7 +600,7 @@ export const perpendicularCodec: GeometricPredicateCodec<
         const [first, second] = factB.lineA.order < factB.lineB.order
             ? [factB.lineA, factB.lineB]
             : [factB.lineB, factB.lineA];
-        const createdShapes: Shape[] = [];
+        const createdShapes: MathEntity[] = [];
         if (second instanceof LineByPoints) {
             const constraint = new PerpendicularConstraint(envB, { lineA: first, lineB: second });
             constraint.setRelations();
@@ -693,7 +695,7 @@ export const equalAreaCodec: GeometricPredicateCodec<
             return emptyApplyResult();
         }
         addEqualAreas(envB, factB.polyA, factB.polyB);
-        Polygon__setEqualAreaMarks(envB, [factB.polyA, factB.polyB]);
+        setEqualAreaMarks(envB, [factB.polyA, factB.polyB]);
         factB.polyA.color = provedColor;
         factB.polyB.color = provedColor;
         return {

@@ -3,9 +3,9 @@
  * @brief 登録されたツールを名前で検索し、ツールボタンを生成する。
  */
 import type { Env } from "../core/env";
-import { MyError, urlBase } from "@i18n";
-import type { MathEntity } from "../core/json";
-import type { Builder } from "./tool";
+import { SakuzuError, urlBase } from "@i18n";
+import type { MathEntity } from "../core/entity_base";
+import type { Tool } from "./tool_base";
 
 /**
  * @brief 利用できるツール一覧から選択ボタンを生成する。
@@ -42,20 +42,20 @@ export function makeToolButtons(env: Env): HTMLButtonElement[] {
  * @param tool_name 選択するツールの登録名。
  * @return 取得・生成した作図ツールの入力と完了通知の共通部分。
  */
-export function makeToolByType(env: Env, tool_name: string): Builder {
+export function makeToolByType(env: Env, tool_name: string): Tool {
     for (const [tool] of availableTools()) {
         if (tool.name == tool_name) {
             return new tool(env);
         }
     }
 
-    throw new MyError();
+    throw new SakuzuError();
 }
 
 /**
  * @brief 下位モジュールが参照する作図ツール一覧。
  */
-export let toolList: [typeof Builder, string, string, (typeof MathEntity)[]][];
+export let toolList: [(new (env: Env) => Tool), string, string, (typeof MathEntity)[]][];
 
 /**
  * @brief 利用できるツール一覧を取得する。
@@ -70,7 +70,7 @@ export function availableTools(): typeof toolList {
  * @param tool_list 作図ツールの登録一覧。
  */
 export function setToolList(
-    tool_list: [typeof Builder, string, string, (typeof MathEntity)[]][]
+    tool_list: [(new (env: Env) => Tool), string, string, (typeof MathEntity)[]][]
 ): void {
     toolList = tool_list;
 }

@@ -3,11 +3,12 @@
  * @brief 疑似数式（局所図カード）の配置計算・当たり判定・Canvas 2D描画を担当する。
  */
 import { assert, range, unique, Vec2 } from "@i18n";
-import { bgColor, fgColor } from "../core/display_settings";
+import { bgColor, fgColor, getModeColor } from "../core/display_settings";
 import type { Angle } from "../entities/dimension_symbol";
-import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../core/display_settings";
+import { ANGLE_NUM_MARKS, ANGLE_OUTER_SCALE, defaultLineWidth } from "../core/display_settings";
 import { PseudoEquationKind, ShapeMode } from "../core/enums";
-import type { Point, Polygon } from "../entities/shape";
+import type { Polygon } from "../entities/polygon";
+import type { Point } from "../entities/shape";
 import type { PseudoEquation } from "./pseudo_equation";
 
 /**
@@ -192,7 +193,7 @@ export function drawPseudoEquationCard(
     ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
 
     const borderColor = (card.mode != ShapeMode.none || card.isOver)
-        ? card.modeColor()
+        ? (card.mode == ShapeMode.none ? fgColor : getModeColor(card.mode))
         : CARD_BORDER_COLOR;
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = card.isOver ? CARD_BORDER_WIDTH + 1 : CARD_BORDER_WIDTH;
@@ -855,9 +856,9 @@ function drawAngleMarkInCard(
     angle : Angle,
     isOuter : boolean
 ) : void {
-    assert(angle.angleMark < Angle__numMarks);
+    assert(angle.angleMark < ANGLE_NUM_MARKS);
     const [start, end] = angle.startEndAngle();
-    const radiusPlus = isOuter ? Angle__outerAngleScale * baseRadius * 0.45 : 0;
+    const radiusPlus = isOuter ? ANGLE_OUTER_SCALE * baseRadius * 0.45 : 0;
 
     ctx.strokeStyle = angle.mode == ShapeMode.none ? angle.color : angle.modeColor();
     ctx.lineWidth = 2;

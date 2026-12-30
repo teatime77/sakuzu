@@ -3,13 +3,13 @@
  * @brief アプリ全体の再生の排他制御と、対象Envの停止・再生世代を管理する。
  */
 import { cancelSpeech, PlayMode } from "@i18n";
-import { Sys, playBack, type Env } from "@plane";
+import { EnvRegistry, playBack, type Env } from "@plane";
 
 /**
  * @brief アプリ内で再生を所有しているEnvがあるか調べる。
  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
  */
-export function isPlaying(): boolean { return Sys.playbackEnv !== undefined; }
+export function isPlaying(): boolean { return EnvRegistry.playbackEnv !== undefined; }
 
 /**
  * @brief 再生世代を進め、対象の再生を停止状態にする。
@@ -17,7 +17,7 @@ export function isPlaying(): boolean { return Sys.playbackEnv !== undefined; }
  */
 export function stop(env: Env): void {
     env.playbackGeneration++;
-    if (Sys.playbackEnv === env) cancelSpeech();
+    if (EnvRegistry.playbackEnv === env) cancelSpeech();
     env.setPlayMode(PlayMode.stop);
 }
 
@@ -26,7 +26,7 @@ export function stop(env: Env): void {
  * @param env 状態と表示を所有する作図環境。
  * @param action 操作時に実行する処理。
  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。非同期の完了時に返す。
- * @details Sys.playbackEnvでアプリ内の再生を一つに制限する。処理中はEnvの世代と停止モードを照会し、finallyで所有を解除する。
+ * @details EnvRegistry.playbackEnvでアプリ内の再生を一つに制限する。処理中はEnvの世代と停止モードを照会し、finallyで所有を解除する。
  */
 export async function runPlayback(env: Env, action:
     /**
@@ -40,7 +40,7 @@ export async function runPlayback(env: Env, action:
      */
     () => boolean) => Promise<void>): Promise<boolean> {
     if (isPlaying() || env.disposed) return false;
-    Sys.playbackEnv = env;
+    EnvRegistry.playbackEnv = env;
     const generation = ++env.playbackGeneration;
     /**
      * @brief 入力値が指定された条件を満たすか調べる。
@@ -53,8 +53,8 @@ export async function runPlayback(env: Env, action:
     }
     finally {
         env.setPlayMode(PlayMode.stop);
-        env.playback.View__isPlayBack = false;
-        if (Sys.playbackEnv === env) Sys.playbackEnv = undefined;
+        env.playback.isPlaying = false;
+        if (EnvRegistry.playbackEnv === env) EnvRegistry.playbackEnv = undefined;
     }
 }
 

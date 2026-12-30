@@ -3,11 +3,11 @@
  * @brief 幾何関係のコレクションと、変更時に所属Viewへ追加する記録を定義する。
  */
 import type { Env } from "../core/env";
-import { MyError } from "@i18n";
+import { SakuzuError } from "@i18n";
 /**
  * @brief 集合へ追加した値の記録を表す。
  */
-export class T1 {
+export class SetAddLog {
     /**
      * @brief 記録対象の集合。
      */
@@ -31,7 +31,7 @@ export class T1 {
 /**
  * @brief 配列へ追加した値の記録を表す。
  */
-export class T2 {
+export class ArrayPushLog {
     /**
      * @brief 記録対象の配列。
      */
@@ -55,7 +55,7 @@ export class T2 {
 /**
  * @brief 配列から除いた位置と値の記録を表す。
  */
-export class T3 {
+export class ArrayRemoveLog {
     /**
      * @brief 記録対象の配列。
      */
@@ -85,7 +85,7 @@ export class T3 {
 /**
  * @brief 辞書へ追加したキーと値の記録を表す。
  */
-export class T4 {
+export class MapSetLog {
     /**
      * @brief 関連図の表示領域、または対応を保持する辞書。
      */
@@ -115,12 +115,12 @@ export class T4 {
 /**
  * @brief コレクションの変更記録の共通型を表す。
  */
-export type RelationLog = T1|T2|T3|T4;
+export type RelationLog = SetAddLog|ArrayPushLog|ArrayRemoveLog|MapSetLog;
 
 /**
  * @brief 変更を記録する集合を表す。
  */
-export class MySet<T> {
+export class TrackedSet<T> {
     /**
      * @brief 登録値を重複なく保持する内部集合。
      */
@@ -151,7 +151,7 @@ export class MySet<T> {
         if(!this.data.has(value)){
             this.data.add(value);
 
-            this.env.view!.relationLogs.push(new T1(this.data, value));
+            this.env.view!.relationLogs.push(new SetAddLog(this.data, value));
         }
     }
 
@@ -209,7 +209,7 @@ export class MySet<T> {
 /**
  * @brief 変更を記録する配列を表す。
  */
-export class MyArray<T> {
+export class TrackedArray<T> {
     /**
      * @brief 挿入順に保持する内部配列。
      */
@@ -245,9 +245,9 @@ export class MyArray<T> {
          * @param array 対象の配列。
          * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
          */
-        (item: T, index: number, array: T[]) => boolean): MyArray<T> {
+        (item: T, index: number, array: T[]) => boolean): TrackedArray<T> {
       const filteredArray = this.data.filter(callback);
-      return new MyArray<T>(this.env, filteredArray);
+      return new TrackedArray<T>(this.env, filteredArray);
     }
 
     /**
@@ -296,7 +296,7 @@ export class MyArray<T> {
     push(value : T){
         this.data.push(value);
 
-        this.env.view!.relationLogs.push(new T2(this.data, value));
+        this.env.view!.relationLogs.push(new ArrayPushLog(this.data, value));
     }
 
     /**
@@ -338,11 +338,11 @@ export class MyArray<T> {
     remove(x : T){
         const index = this.data.indexOf(x);
         if(index == -1){
-            throw new MyError();
+            throw new SakuzuError();
         }
         else{
             const [removed] = this.data.splice(index, 1);
-            this.env.view!.relationLogs.push(new T3(this.data, removed, index));
+            this.env.view!.relationLogs.push(new ArrayRemoveLog(this.data, removed, index));
         }
     }
 }
@@ -350,7 +350,7 @@ export class MyArray<T> {
 /**
  * @brief 変更を記録する辞書を表す。
  */
-export class MyMap<K, V> {
+export class TrackedMap<K, V> {
     /**
      * @brief 値の置換を行わない内部辞書。
      */
@@ -373,7 +373,7 @@ export class MyMap<K, V> {
 
             this.map.set(key, value);
 
-            this.env.view!.relationLogs.push(new T4(this.map, key, value));
+            this.env.view!.relationLogs.push(new MapSetLog(this.map, key, value));
         }
     }
 

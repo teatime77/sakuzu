@@ -2,7 +2,7 @@
  * @file plane/ts/deduction/reasons.ts
  * @brief 理由コードから説明文・画像・参照教材への対応を提供する。
  */
-import { MyError, TT } from "@i18n";
+import { SakuzuError, TT } from "@i18n";
 import { PseudoEquationKind } from "../core/enums";
 
 /**
@@ -44,7 +44,7 @@ export function reasonMsg(reason : number) : string {
         return text;
     }
 
-    throw new MyError();
+    throw new SakuzuError();
 }
 
 /**

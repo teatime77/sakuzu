@@ -1,0 +1,402 @@
+/**
+ * @file src/ts/entities/intersections.ts
+ * @brief 二線・線と円弧・二円弧の交点構成図形を定義する。
+ */
+import type { Env } from "../core/env";
+import { Reading, SakuzuError, TT, Vec2 } from "@i18n";
+import type { ShapeMode } from "../core/enums";
+import { calcFootOfPerpendicular, calcLineLineIntersection } from "../core/geometry_math";
+import type { MathEntity } from "../core/entity_base";
+import { addPointOnCircleArcs, addPointOnLines } from "../relations/relations";
+import type { CircleArc } from "./circle";
+import { Arc, Circle } from "./circle";
+import type { AbstractLine } from "./line";
+import { Point, Shape } from "./shape";
+
+/**
+ * @brief 二線の交点を表す。
+ */
+export class LineLineIntersection extends Point {
+    /**
+     * @brief 一方の線。
+     */
+    lineA : AbstractLine;
+    /**
+     * @brief 他方の線。
+     */
+    lineB : AbstractLine;
+
+    /**
+     * @brief 二線の交点を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 位置を表す二次元座標。
+         */
+        position : Vec2,
+        /**
+         * @brief 一方の線。
+         */
+        lineA : AbstractLine,
+        /**
+         * @brief 他方の線。
+         */
+        lineB : AbstractLine }) {
+        super(env, obj);
+        this.lineA = obj.lineA;
+        this.lineB = obj.lineB;
+
+        this.calc();
+    }
+
+    /**
+     * @brief 再計算で先に評価する依存先の要素を列挙する。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
+    dependencies() : MathEntity[] {
+        return [ this.lineA, this.lineB ];
+    }
+
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
+    calc(){
+        const position = calcLineLineIntersection(this.lineA, this.lineB);
+
+        this.setPosition(position);
+    }
+
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
+    reading(): Reading {
+        return new Reading(this, TT("There is one intersection between the two lines."), []);
+    }
+
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
+    setRelations(): void {
+        super.setRelations();
+        addPointOnLines(this.env, this, this.lineA);
+        addPointOnLines(this.env, this, this.lineB);
+    }
+}
+
+/**
+ * @brief 線と支持円の二交点を表す。
+ * @details 有限の線分や円弧の角度範囲ではなく、支持する直線と円の交点を計算する。接すると二点は同位置になる。交点がない入力では例外を送出する。
+ */
+export class LineArcIntersection extends Shape {
+    /**
+     * @brief 参照する線。
+     */
+    line : AbstractLine;
+    /**
+     * @brief 交点計算などで参照する円または円弧。
+     */
+    arc  : CircleArc;
+    /**
+     * @brief 基準となる端点。
+     */
+    pointA : Point;
+    /**
+     * @brief もう一方の端点。
+     */
+    pointB : Point;
+
+    /**
+     * @brief 線と支持円の二交点を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 参照する線。
+         */
+        line : AbstractLine,
+        /**
+         * @brief 交点計算などで参照する円または円弧。
+         */
+        arc : CircleArc,
+        /**
+         * @brief 基準となる端点。
+         */
+        pointA : Point,
+        /**
+         * @brief もう一方の端点。
+         */
+        pointB : Point }){
+        super(env, obj);
+
+        this.line   = obj.line;
+        this.arc    = obj.arc;
+        this.pointA = obj.pointA;
+        this.pointB = obj.pointB;
+
+        this.calc();
+    }
+
+    /**
+     * @brief この要素と構成要素を指定配列へ追加する。
+     * @param shapes 構成要素を追加する出力配列。
+     */
+    getAllShapes(shapes : MathEntity[]){
+        super.getAllShapes(shapes);
+        shapes.push(this.pointA, this.pointB);
+    }
+
+    /**
+     * @brief 再計算で先に評価する依存先の要素を列挙する。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
+    dependencies() : MathEntity[] {
+        return [ this.line, this.arc ];
+    }
+
+    /**
+     * @brief 表示上の強調状態を変更する。
+     * @param mode 設定または実行するモード。
+     */
+    setMode(mode : ShapeMode){
+        this.pointA.setMode(mode);
+        this.pointB.setMode(mode);
+    }
+
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
+    calc(){
+        // 円/弧の中心
+        const center = this.arc.center;
+
+        // 円/弧の中心から線分に垂線をおろして、その足をfootとする。
+        const foot = calcFootOfPerpendicular(center.position, this.line);
+
+        // 円/弧の中心から垂線の足までの距離。
+        const h = foot.sub(center.position).len();
+
+        // 円/弧の半径
+        let r = this.arc.radius();
+
+        if(r < h){
+            // 半径が垂線の足までの距離より小さい場合
+            throw new SakuzuError();
+        }
+
+        // 垂線の足から交点までの距離
+        let t = Math.sqrt(r * r - h * h);
+
+        // 線分の単位方向ベクトル
+        this.line.calc();
+        let e = this.line.e;
+
+        // 交点の座標
+        let positionA = foot.add(e.mul(t));
+        let positionB = foot.add(e.mul(-t));
+
+        this.pointA.setPosition(positionA);
+        this.pointB.setPosition(positionB);
+    }
+
+    /**
+     * @brief 現在の形状と表示属性に従って描画するための拡張点を提供する。既定では何もしない。
+     */
+    draw() : void {
+    }
+
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
+    reading(): Reading {
+        if(this.arc instanceof Circle){
+            return new Reading(this, TT("Find the intersection of the circle and the line."), []);
+        }
+        else if(this.arc instanceof Arc){
+            return new Reading(this, TT("Find the intersection of the arc and the line."), []);
+        }
+        else{
+            throw new SakuzuError();
+        }
+    }
+
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
+    setRelations(): void {
+        super.setRelations();
+
+        addPointOnLines(this.env, this.pointA, this.line);
+        addPointOnLines(this.env, this.pointB, this.line);
+
+        addPointOnCircleArcs(this.env, this.pointA, this.arc);
+        addPointOnCircleArcs(this.env, this.pointB, this.arc);
+    }
+}
+
+/**
+ * @brief 二つの支持円の交点を表す。
+ * @details 円弧の角度範囲による絞込みは行わず、二つの支持円の交点を生成する。
+ */
+export class ArcArcIntersection extends Shape {
+    /**
+     * @brief 交点を求める一方の円または円弧。
+     */
+    arc1 : CircleArc;
+    /**
+     * @brief 交点を求める他方の円または円弧。
+     */
+    arc2 : CircleArc;
+    /**
+     * @brief 基準となる端点。
+     */
+    pointA : Point;
+    /**
+     * @brief もう一方の端点。
+     */
+    pointB : Point;
+
+    /**
+     * @brief 二つの支持円の交点を初期化する。
+     * @param env 状態と表示を所有する作図環境。
+     * @param obj 変換・探索・復元する値。
+     */
+    constructor(env: Env, obj : {
+        /**
+         * @brief 交点を求める一方の円または円弧。
+         */
+        arc1 : CircleArc,
+        /**
+         * @brief 交点を求める他方の円または円弧。
+         */
+        arc2 : CircleArc,
+        /**
+         * @brief 基準となる端点。
+         */
+        pointA : Point,
+        /**
+         * @brief もう一方の端点。
+         */
+        pointB : Point }){
+        super(env, obj);
+
+        this.arc1   = obj.arc1;
+        this.arc2   = obj.arc2;
+        this.pointA = obj.pointA;
+        this.pointB = obj.pointB;
+
+        this.calc();
+    }
+
+    /**
+     * @brief この要素と構成要素を指定配列へ追加する。
+     * @param shapes 構成要素を追加する出力配列。
+     */
+    getAllShapes(shapes : MathEntity[]){
+        super.getAllShapes(shapes);
+        shapes.push(this.pointA, this.pointB);
+    }
+
+    /**
+     * @brief 再計算で先に評価する依存先の要素を列挙する。
+     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
+     */
+    dependencies() : MathEntity[] {
+        return [ this.arc1, this.arc2 ];
+    }
+
+    /**
+     * @brief 表示上の強調状態を変更する。
+     * @param mode 設定または実行するモード。
+     */
+    setMode(mode : ShapeMode){
+        this.pointA.setMode(mode);
+        this.pointB.setMode(mode);
+    }
+
+    /**
+     * @brief 保持する入力から計算値を更新する。
+     */
+    calc(){
+        // 円/弧の中心
+        const c1 = this.arc1.center;
+        const c2 = this.arc2.center;
+
+        // 円/弧の半径
+        const r1 = this.arc1.radius();
+        const r2 = this.arc2.radius();
+
+        // 円/弧の中心の距離
+        const L = c1.position.distance(c2.position);
+
+        // r1*r1 - t*t = r2*r2 - (L - t)*(L - t)
+        //             = r2*r2 - L*L + 2Lt - t*t
+        // r1*r1 = r2*r2 - L*L + 2Lt
+        const t = (r1 * r1 - r2 * r2 + L * L) / (2 * L);
+
+        // 円/弧の交点から、円/弧の中心を結ぶ直線におろした垂線の長さの二乗
+        const h2 = r1 * r1 - t * t;
+        if(h2 < 0){
+            throw new SakuzuError();
+        }
+
+        const h = Math.sqrt(h2);
+
+        // c1→c2の単位ベクトル
+        const e1 = c2.sub(c1).unit();
+
+        // e1の法線ベクトル
+        const e2 = new Vec2(- e1.y, e1.x);
+
+        // 円/弧の交点から、円/弧の中心を結ぶ直線におろした垂線の足
+        const foot = c1.position.add(e1.mul(t));
+
+        // 交点の座標
+        let positionA = foot.add(e2.mul(h));
+        let positionB = foot.add(e2.mul(-h));
+
+        this.pointA.setPosition(positionA);
+        this.pointB.setPosition(positionB);
+    }
+
+    /**
+     * @brief 現在の形状と表示属性に従って描画するための拡張点を提供する。既定では何もしない。
+     */
+    draw() : void {
+    }
+
+    /**
+     * @brief この要素を説明する読み上げ文を生成する。
+     * @return 取得・生成した引数を含む読み上げ文。
+     */
+    reading(): Reading {
+        if(this.arc1 instanceof Circle && this.arc2 instanceof Circle){
+            return new Reading(this, TT("Find the intersection of two circles."), []);
+        }
+        else if(this.arc1 instanceof Arc && this.arc2 instanceof Arc){
+            return new Reading(this, TT("Find the intersection of two arcs."), []);
+        }
+        else{
+            return new Reading(this, TT("Find the intersection of the circle and the arc."), []);
+        }
+    }
+
+    /**
+     * @brief この要素の幾何関係を所属Envへ登録する。
+     */
+    setRelations(): void {
+        super.setRelations();
+
+        addPointOnCircleArcs(this.env, this.pointA, this.arc1);
+        addPointOnCircleArcs(this.env, this.pointB, this.arc1);
+
+        addPointOnCircleArcs(this.env, this.pointA, this.arc2);
+        addPointOnCircleArcs(this.env, this.pointB, this.arc2);
+    }
+}
+
+console.log(`Loaded: intersections`);

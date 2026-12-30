@@ -4,8 +4,11 @@
  */
 import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import type { Env } from "../core/env";
-import type { MathEntity } from "../core/json";
-import type { AbstractLine, CircleArc, LineByPoints, Point, Polygon, Shape, Triangle } from "../entities/shape";
+import type { MathEntity } from "../core/entity_base";
+import type { CircleArc } from "../entities/circle";
+import type { AbstractLine, LineByPoints } from "../entities/line";
+import type { Polygon, Triangle } from "../entities/polygon";
+import type { Point, Shape } from "../entities/shape";
 import type { TheoremMatchSolution } from "./theorem_matching";
 
 /**
@@ -755,7 +758,7 @@ export interface PredicateApplyResult {
     /**
      * @brief 履歴へ追加すべき生成済み拘束・疑似数式（view.addShapeは呼出元が実行する）。
      */
-    readonly createdShapes: Shape[];
+    readonly createdShapes: MathEntity[];
     /**
      * @brief 関係が付与された対象図形一覧。
      */

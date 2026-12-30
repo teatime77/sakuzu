@@ -3,11 +3,11 @@
  * @brief 確定した1:1対応（仮定＋主張）に基づき、述語レジストリ経由で定理の仮定検証と主張適用を行う。
  */
 import type { Reading } from "@i18n";
-import { Angle, Angle__setEqualAngleMarks, LengthSymbol, LengthSymbol__setEqualLengthKinds } from "../entities/dimension_symbol";
+import { Angle, setEqualAngleMarks, LengthSymbol, setEqualLengthKinds } from "../entities/dimension_symbol";
 import { provedColor } from "../core/display_settings";
 import { buildEnvEntityIndex, TheoremEntityMapper } from "./entity_mapping";
 import type { Env } from "../core/env";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import type { AxiomConclusionSpec, PredicateExtractOptions } from "./predicate_types";
 import {
     APPLY_PREDICATE_CODECS,
@@ -30,7 +30,10 @@ import {
     addPerpendicularPairs,
     addPointOnCircleArcs,
 } from "../relations/relations";
-import { AbstractLine, CircleArc, Point, Polygon, Polygon__setEqualAreaMarks, Shape } from "../entities/shape";
+import { CircleArc } from "../entities/circle";
+import { AbstractLine } from "../entities/line";
+import { Polygon, setEqualAreaMarks } from "../entities/polygon";
+import { Point, Shape } from "../entities/shape";
 import { Statement } from "../entities/statement";
 import type { TheoremMatchSolution } from "./theorem_matching";
 
@@ -509,7 +512,7 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
         conclusionMatchMode: "any",
     };
 
-    const createdConstraints: Shape[] = [];
+    const createdConstraints: MathEntity[] = [];
     const affectedShapes: MathEntity[] = [];
     let appliedCount = 0;
 
@@ -609,7 +612,7 @@ export function applyAxiomConclusions(envA: Env, rawConclusions: unknown): numbe
                 const a2 = envA.idMap.get(spec.ids[1]);
                 if (a1 instanceof Angle && a2 instanceof Angle) {
                     addEqualAngles(envA, a1, a2);
-                    Angle__setEqualAngleMarks(envA, [a1, a2]);
+                    setEqualAngleMarks(envA, [a1, a2]);
                     a1.color = provedColor;
                     a2.color = provedColor;
                     count++;
@@ -621,7 +624,7 @@ export function applyAxiomConclusions(envA: Env, rawConclusions: unknown): numbe
                 const s2 = envA.idMap.get(spec.ids[1]);
                 if (s1 instanceof LengthSymbol && s2 instanceof LengthSymbol) {
                     addEqualLengths(envA, s1, s2);
-                    LengthSymbol__setEqualLengthKinds(envA, [s1, s2]);
+                    setEqualLengthKinds(envA, [s1, s2]);
                     s1.color = provedColor;
                     s2.color = provedColor;
                     count++;
@@ -655,7 +658,7 @@ export function applyAxiomConclusions(envA: Env, rawConclusions: unknown): numbe
                 const p2 = envA.idMap.get(spec.ids[1]);
                 if (p1 instanceof Polygon && p2 instanceof Polygon) {
                     addEqualAreas(envA, p1, p2);
-                    Polygon__setEqualAreaMarks(envA, [p1, p2]);
+                    setEqualAreaMarks(envA, [p1, p2]);
                     p1.color = provedColor;
                     p2.color = provedColor;
                     count++;

@@ -95,19 +95,19 @@ export const modeColorMap = new Map<ShapeMode,string>([
 /**
  * @brief 角印の基準半径。単位はpx。
  */
-export let Angle__radius1Pix = 20;
+export let ANGLE_RADIUS_PX = 20;
 
 /**
  * @brief 複数弧として描ける角印の種類数。
  */
-export let Angle__numMarks = 7;
+export let ANGLE_NUM_MARKS = 7;
 
 /**
  * @brief 外側の角印へ適用する半径倍率。
  */
-export let Angle__outerAngleScale = 2;
+export let ANGLE_OUTER_SCALE = 2;
 
 /**
  * @brief 点の基準半径。単位はpx。
  */
-export let Point__radiusPix = 4;
+export let POINT_RADIUS_PX = 4;

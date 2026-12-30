@@ -1,16 +1,16 @@
 /**
- * @file plane/ts/core/json.ts
- * @brief 作図要素の識別子・共通属性を管理する。
+ * @file src/ts/core/entity_base.ts
+ * @brief 作図要素の基底クラスMathEntityと識別子・共通属性を定義する。
  */
 import type { Env } from "./env";
 import type { AbstractSpeech, Readable } from "@i18n";
-import { assert, MyError, Reading } from "@i18n";
+import { assert, Reading, SakuzuError } from "@i18n";
 import { ShapeMode } from "./enums";
 
 /**
- * @brief 所属Envと識別子を持つ要素を表す。
+ * @brief 所属Env・識別子・表示状態・再計算順序を持つ作図要素の基底クラスを表す。
  */
-export abstract class Widget {
+export abstract class MathEntity implements Readable {
     /**
      * @brief 対象を識別するID。
      */
@@ -19,42 +19,6 @@ export abstract class Widget {
      * @brief 依存先より後に再計算するための順序番号。
      */
     order : number = NaN;
-
-    /**
-     * @brief 所属Envと識別子を持つ要素を初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param obj 変換・探索・復元する値。
-     */
-    constructor(readonly env: Env, obj : any){
-        if (env.disposed){
-            throw new MyError("This drawing environment is closed.");
-        }
-        if(obj.id != undefined){
-
-            this.id = `${obj.id}`;
-            env.entity.Widget__maxId = Math.max(env.entity.Widget__maxId, obj.id);
-
-        }
-        else{
-            this.id = `${++env.entity.Widget__maxId}`;
-        }
-        assert(!env.idMap.has(this.id));
-        env.idMap.set(this.id, this);
-    }
-
-    /**
-     * @brief 属性画面へ公開するプロパティ名を列挙する。
-     * @return 取得・生成した文字列の配列。
-     */
-    getProperties(){
-        return [ "id", "order" ];
-    }
-}
-
-/**
- * @brief 表示と再計算の対象となる作図要素を表す。
- */
-export abstract class MathEntity extends Widget implements Readable {
     /**
      * @brief 関係登録を実行した回数。
      */
@@ -81,12 +45,23 @@ export abstract class MathEntity extends Widget implements Readable {
     interval : number = 1;
 
     /**
-     * @brief 表示と再計算の対象となる作図要素を初期化する。
+     * @brief 作図要素を初期化する。
      * @param env 状態と表示を所有する作図環境。
      * @param obj 変換・探索・復元する値。
      */
-    constructor(env: Env, obj : any){
-        super(env, obj);
+    constructor(readonly env: Env, obj : any){
+        if(env.disposed){
+            throw new SakuzuError("This drawing environment is closed.");
+        }
+        if(obj.id != undefined){
+            this.id = `${obj.id}`;
+            env.entity.maxWidgetId = Math.max(env.entity.maxWidgetId, obj.id);
+        }
+        else{
+            this.id = `${++env.entity.maxWidgetId}`;
+        }
+        assert(!env.idMap.has(this.id));
+        env.idMap.set(this.id, this);
 
         if(obj.visible != undefined && !obj.visible){
             this.visible = false;
@@ -101,7 +76,6 @@ export abstract class MathEntity extends Widget implements Readable {
         }
 
         if(env.view != undefined){
-
             env.view!.dirty = true;
         }
     }
@@ -111,9 +85,9 @@ export abstract class MathEntity extends Widget implements Readable {
      * @return 取得・生成した文字列の配列。
      */
     getProperties(){
-        return super.getProperties().concat([
-            "mute", "visible", "interval"
-        ]);
+        return [
+            "id", "order", "mute", "visible", "interval"
+        ];
     }
 
     /**
@@ -164,7 +138,7 @@ export abstract class MathEntity extends Widget implements Readable {
      * @brief 依存先より後になる再計算順序を割り当てる。
      */
     setOrder(){
-        if(this.env.entity.MathEntity__orderSet.has(this)){
+        if(this.env.entity.orderSet.has(this)){
             assert(!isNaN(this.order));
             return;
         }
@@ -172,9 +146,9 @@ export abstract class MathEntity extends Widget implements Readable {
             dep.setOrder();
         }
 
-        assert(!this.env.entity.MathEntity__orderSet.has(this));
-        this.order = this.env.entity.MathEntity__orderSet.size;
-        this.env.entity.MathEntity__orderSet.add(this);
+        assert(!this.env.entity.orderSet.has(this));
+        this.order = this.env.entity.orderSet.size;
+        this.env.entity.orderSet.add(this);
     }
 
     /**
@@ -204,7 +178,7 @@ export abstract class MathEntity extends Widget implements Readable {
     }
 
     /**
-     * @brief 派生要素が再生時の動作を実装するための既定処理ための拡張点を提供する。既定では何もしない。
+     * @brief 派生要素が再生時の動作を実装するための既定処理の拡張点を提供する。既定では何もしない。
      * @param speech 説明の読み上げに使う音声。
      */
     async play(speech : AbstractSpeech){
@@ -223,6 +197,12 @@ export abstract class MathEntity extends Widget implements Readable {
     }
 
     /**
+     * @brief 保持する入力から計算値を更新するための拡張点を提供する。既定では何もしない。
+     */
+    calc(){
+    }
+
+    /**
      * @brief この要素の幾何関係を所属Envへ登録する。
      */
     setRelations(){
@@ -230,16 +210,7 @@ export abstract class MathEntity extends Widget implements Readable {
     }
 }
 
-console.log(`Loaded: json`);
-
-/**
- * @brief 対象が所属Envと識別子を持つ要素かどうか調べる。
- * @param obj 変換・探索・復元する値。
- * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
- */
-export function isWidget(obj : any) : obj is Widget {
-    return obj instanceof Widget;
-}
+console.log(`Loaded: entity_base`);
 
 /**
  * @brief 対象が表示と再計算の対象となる作図要素かどうか調べる。

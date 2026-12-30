@@ -3,13 +3,16 @@
  * @brief 幾何関係を所属Envへ登録し、所属・等長・等角・対応頂点を検索する。
  */
 import type { Env } from "../core/env";
-import { MyError, assert, intersection } from "@i18n";
+import { SakuzuError, assert, intersection } from "@i18n";
 import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { isClockwise } from "../core/geometry_math";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import { BipartiteEquivalenceStore, EquivalenceStore } from "./equivalence_store";
-import { MyArray, MyMap, MySet } from "./relation_history";
-import type { AbstractLine, CircleArc, Point, Polygon, Triangle } from "../entities/shape";
+import { TrackedArray, TrackedMap, TrackedSet } from "./relation_history";
+import type { CircleArc } from "../entities/circle";
+import type { AbstractLine } from "../entities/line";
+import type { Polygon, Triangle } from "../entities/polygon";
+import type { Point } from "../entities/shape";
 import type { View } from "../ui/view";
 /**
  * @brief 下位モジュールで使う図形の型判定接続を表す。
@@ -60,10 +63,10 @@ export function addSupplementaryAngles(env: Env, angle1 : Angle, angle2 : Angle)
  * @param b 他方の値。
  * @param map 対象の辞書。
  */
-function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
+function addMySetMap<T, V>(env: Env, a : T, b : V, map:TrackedMap<T, TrackedSet<V>>){
     let set = map.get(a);
     if(set == undefined){
-        set = new MySet<V>(env);
+        set = new TrackedSet<V>(env);
         map.set(a, set);
     }
     set.add(b);
@@ -188,7 +191,7 @@ export function addParallelLines(env: Env, line1 : AbstractLine, line2 : Abstrac
  * @param line 対象の線。
  * @return 条件に一致する対象。見つからない場合はundefined。
  */
-export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
+export function getPerpendicularLines(env: Env, line : AbstractLine) : TrackedSet<AbstractLine> | undefined {
     return env.relations.parallelPerpStore.getOppositeSide(line);
 }
 
@@ -198,7 +201,7 @@ export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<Abs
  * @param line 対象の線。
  * @return 条件に一致する対象。見つからない場合はundefined。
  */
-export function getParallelLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
+export function getParallelLines(env: Env, line : AbstractLine) : TrackedSet<AbstractLine> | undefined {
     return env.relations.parallelPerpStore.getSameSide(line);
 }
 
@@ -263,7 +266,7 @@ export function getCommonLineOfPoints(env: Env, pointA : Point, pointB : Point) 
     switch(common_lines.length){
     case 0: return undefined;
     case 1: return common_lines[0];
-    default : throw new MyError();
+    default : throw new SakuzuError();
     }
 }
 
@@ -314,7 +317,7 @@ export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : Ab
  * @param set 対象の集合。
  * @return 取得・生成したの配列。
  */
-export function Mylist<T>(set : MySet<T> | undefined) : T[] {
+export function Mylist<T>(set : TrackedSet<T> | undefined) : T[] {
     if(set == undefined){
         return [];
     }
@@ -330,7 +333,7 @@ export function Mylist<T>(set : MySet<T> | undefined) : T[] {
  * @param set2 他方の集合。
  * @return 取得・生成したの配列。
  */
-export function MyIntersection<T>(set1 : MySet<T> | undefined, set2 : MySet<T> | undefined) : T[] {
+export function MyIntersection<T>(set1 : TrackedSet<T> | undefined, set2 : TrackedSet<T> | undefined) : T[] {
     if(set1 == undefined || set2 == undefined){
         return [];
     }
@@ -865,63 +868,63 @@ export class Relations {
     /**
      * @brief 二線と向きの一致・垂直の指定を登録する集合（parallelPerpStore.pairsへの参照）。
      */
-    readonly perpendicularPairs: MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>;
+    readonly perpendicularPairs: TrackedArray<[TrackedSet<AbstractLine>, TrackedSet<AbstractLine>]>;
     /**
      * @brief 半径が等しい円・円弧の組（equalCircleArcStore.groupsへの参照）。
      */
-    readonly equalCircleArcs: MyArray<MySet<CircleArc>>;
+    readonly equalCircleArcs: TrackedArray<TrackedSet<CircleArc>>;
     /**
      * @brief 同じ関係に属する角の組（angleEquivStore.pairsへの参照）。
      */
-    readonly supplementaryAngles: MyArray<[MySet<Angle>, MySet<Angle>]>;
+    readonly supplementaryAngles: TrackedArray<[TrackedSet<Angle>, TrackedSet<Angle>]>;
     /**
      * @brief 角の和の関係（平角・分割和）の配列。
      */
-    readonly angleSums: MyArray<AngleSumRelation>;
+    readonly angleSums: TrackedArray<AngleSumRelation>;
     /**
      * @brief 直角として登録した角。
      */
-    readonly rightAngles: MySet<Angle>;
+    readonly rightAngles: TrackedSet<Angle>;
     /**
      * @brief 二端点の組と長さ記号との対応。
      */
-    readonly pointsToLengthSymbol: MyMap<string, LengthSymbol>;
+    readonly pointsToLengthSymbol: TrackedMap<string, LengthSymbol>;
     /**
      * @brief 中心点と円・円弧との対応。
      */
-    readonly centerOfCircleArcs: MyMap<Point, MySet<CircleArc>>;
+    readonly centerOfCircleArcs: TrackedMap<Point, TrackedSet<CircleArc>>;
     /**
      * @brief 円・円弧上に属する点の組。
      */
-    readonly pointOnCircleArcs: MyMap<Point, MySet<CircleArc>>;
+    readonly pointOnCircleArcs: TrackedMap<Point, TrackedSet<CircleArc>>;
     /**
      * @brief 線上に属する点の組。
      */
-    readonly pointOnLines: MyMap<Point, MySet<AbstractLine>>;
+    readonly pointOnLines: TrackedMap<Point, TrackedSet<AbstractLine>>;
     /**
      * @brief 二線と向きの組から角記号への対応。
      */
-    readonly angleMap: MyMap<string, Angle>;
+    readonly angleMap: TrackedMap<string, Angle>;
     /**
      * @brief 等長と登録した長さ記号の組（equalLengthStore.groupsへの参照）。
      */
-    readonly equalLengths: MyArray<MySet<LengthSymbol>>;
+    readonly equalLengths: TrackedArray<TrackedSet<LengthSymbol>>;
     /**
      * @brief 長さの和の関係（線分の分割和）の配列。
      */
-    readonly lengthSums: MyArray<LengthSumRelation>;
+    readonly lengthSums: TrackedArray<LengthSumRelation>;
     /**
      * @brief 4線分の比例関係（a : b = c : d）の配列。
      */
-    readonly proportionalLengths: MyArray<LengthRatioRelation>;
+    readonly proportionalLengths: TrackedArray<LengthRatioRelation>;
     /**
      * @brief 等積と登録した多角形の組（equalAreaStore.groupsへの参照）。
      */
-    readonly equalAreas: MyArray<MySet<Polygon>>;
+    readonly equalAreas: TrackedArray<TrackedSet<Polygon>>;
     /**
      * @brief 面積の和の関係（分割和・2倍関係）の配列。
      */
-    readonly areaSums: MyArray<AreaSumRelation>;
+    readonly areaSums: TrackedArray<AreaSumRelation>;
 
     /**
      * @brief 一つの作図に登録された幾何関係を初期化する。
@@ -939,17 +942,17 @@ export class Relations {
         this.perpendicularPairs = this.parallelPerpStore.pairs;
         this.equalCircleArcs = this.equalCircleArcStore.groups;
         this.supplementaryAngles = this.angleEquivStore.pairs;
-        this.angleSums = new MyArray<AngleSumRelation>(env);
-        this.rightAngles = new MySet<Angle>(env);
-        this.pointsToLengthSymbol = new MyMap<string, LengthSymbol>(env);
-        this.centerOfCircleArcs = new MyMap<Point, MySet<CircleArc>>(env);
-        this.pointOnCircleArcs = new MyMap<Point, MySet<CircleArc>>(env);
-        this.pointOnLines = new MyMap<Point, MySet<AbstractLine>>(env);
-        this.angleMap = new MyMap<string, Angle>(env);
+        this.angleSums = new TrackedArray<AngleSumRelation>(env);
+        this.rightAngles = new TrackedSet<Angle>(env);
+        this.pointsToLengthSymbol = new TrackedMap<string, LengthSymbol>(env);
+        this.centerOfCircleArcs = new TrackedMap<Point, TrackedSet<CircleArc>>(env);
+        this.pointOnCircleArcs = new TrackedMap<Point, TrackedSet<CircleArc>>(env);
+        this.pointOnLines = new TrackedMap<Point, TrackedSet<AbstractLine>>(env);
+        this.angleMap = new TrackedMap<string, Angle>(env);
         this.equalLengths = this.equalLengthStore.groups;
-        this.lengthSums = new MyArray<LengthSumRelation>(env);
-        this.proportionalLengths = new MyArray<LengthRatioRelation>(env);
+        this.lengthSums = new TrackedArray<LengthSumRelation>(env);
+        this.proportionalLengths = new TrackedArray<LengthRatioRelation>(env);
         this.equalAreas = this.equalAreaStore.groups;
-        this.areaSums = new MyArray<AreaSumRelation>(env);
+        this.areaSums = new TrackedArray<AreaSumRelation>(env);
     }
 }

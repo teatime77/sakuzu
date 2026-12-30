@@ -2,9 +2,10 @@
  * @file plane/ts/core/geometry_math.ts
  * @brief 座標・角度の計算を担当する。図形を参照する計算でも登録状態や画面を変更しない。
  */
-import { assert, MyError, Vec2 } from "@i18n";
+import { assert, SakuzuError, Vec2 } from "@i18n";
 import { Mat2 } from "./matrix";
-import type { AbstractLine, Point } from "../entities/shape";
+import type { AbstractLine } from "../entities/line";
+import type { Point } from "../entities/shape";
 
 // Coordinate calculations only. Shape state, registration and UI belong to callers.
 // The projection formulas assume unit vectors for e and normal.
@@ -59,7 +60,7 @@ export function calcLineLineIntersection(l1 : AbstractLine, l2 : AbstractLine) :
     l1.calc();
     l2.calc();
     if(l1.e == undefined || l2.e == undefined){
-        throw new MyError();
+        throw new SakuzuError();
     }
 
     /*
@@ -210,7 +211,7 @@ export function toClockwisePoints(points : Point[]) : Point[] {
     }
 
     if(points.length != 4){
-        throw new MyError();
+        throw new SakuzuError();
     }
 
     const [p1, p2, p3] = toClockwisePoints(points.slice(0, 3));
@@ -226,6 +227,6 @@ export function toClockwisePoints(points : Point[]) : Point[] {
     }
     else{
 
-        throw new MyError();
+        throw new SakuzuError();
     }
 }

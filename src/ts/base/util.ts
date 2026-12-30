@@ -75,7 +75,7 @@ export function $div(id : string) : HTMLDivElement {
 /**
  * @brief 処理の不成立を示す例外を表す。
  */
-export class MyError extends Error {
+export class SakuzuError extends Error {
     /**
      * @brief レイアウトなどの走査で訪問済みの状態。
      */
@@ -86,8 +86,8 @@ export class MyError extends Error {
      */
     constructor(text : string = ""){
         super(text);
-        if(! MyError.visited){
-            MyError.visited = true;
+        if(! SakuzuError.visited){
+            SakuzuError.visited = true;
             if(text != ""){
                 alert(`${text}\n\n${this.stack}`);
             }
@@ -105,7 +105,7 @@ export class MyError extends Error {
  */
 export function assert(b : boolean, msg : string = ""){
     if(!b){
-        throw new MyError(msg);
+        throw new SakuzuError(msg);
     }
 }    
 
@@ -116,7 +116,7 @@ export function assert(b : boolean, msg : string = ""){
  */
 export function check(b : boolean, msg : string = ""){
     if(!b){
-        throw new MyError(msg);
+        throw new SakuzuError(msg);
     }
 }    
 
@@ -204,7 +204,7 @@ export function remove<T>(v : Array<T>, x : T, existence_check : boolean = true)
     const idx = v.indexOf(x);
     if(idx == -1){
         if(existence_check){
-            throw new MyError();
+            throw new SakuzuError();
         }
     }
     else{

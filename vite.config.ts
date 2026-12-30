@@ -5,7 +5,7 @@
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { localFilesPlugin } from "./src/ts/app/local-files-plugin";
+import { localFilesPlugin } from "./local_files_plugin";
 
 /**
  * @brief プロジェクトの絶対パス。

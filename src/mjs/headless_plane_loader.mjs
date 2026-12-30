@@ -308,7 +308,7 @@ export function makeHeadlessTheoremApplier(runtime, drawingsDir) {
         try {
             const targetEnv = handle.env;
             const ops = await plane.loadOperationsJSON(targetEnv, data);
-            targetEnv.playback.View__isPlayBack = true;
+            targetEnv.playback.isPlaying = true;
             targetEnv.setPlayMode(i18n.PlayMode.fastForward);
             const pb = new plane.PlayBack(targetEnv, targetEnv.view, ops);
             targetEnv.playback.playBackOperations = pb;
@@ -318,7 +318,7 @@ export function makeHeadlessTheoremApplier(runtime, drawingsDir) {
             if (Array.isArray(data.axiomConclusions)) {
                 plane.applyAxiomConclusions(targetEnv, data.axiomConclusions);
             }
-            targetEnv.playback.View__isPlayBack = false;
+            targetEnv.playback.isPlaying = false;
             targetEnv.setPlayMode(i18n.PlayMode.stop);
 
             const theoremConclusionShapeIds = Array.isArray(data.theoremConclusionShapeIds)
@@ -376,7 +376,7 @@ export async function createHeadlessEnv(runtime, drawingsDir = path.join(ROOT_DI
     const { plane, i18n, View, makeSelectionDlg } = runtime;
     const env = new plane.Env();
     env.applyTheoremOperation = makeHeadlessTheoremApplier(runtime, drawingsDir);
-    const pl = new plane.Plane(env);
+    const pl = new plane.WorkspaceDom(env);
     env.modalHost = document.createElement("div");
     env.pointer = document.createElement("img");
     const canvas = document.createElement("canvas");
@@ -407,7 +407,7 @@ export async function replayDrawingData(runtime, data, drawingsDir, limitSteps =
     const handle = await createHeadlessEnv(runtime, drawingsDir);
     const { env, view } = handle;
     const ops = await plane.loadOperationsJSON(env, data);
-    env.playback.View__isPlayBack = true;
+    env.playback.isPlaying = true;
     env.setPlayMode(i18n.PlayMode.fastForward);
     const pb = new plane.PlayBack(env, view, ops);
     env.playback.playBackOperations = pb;
@@ -422,7 +422,7 @@ export async function replayDrawingData(runtime, data, drawingsDir, limitSteps =
     if (limitSteps === undefined && Array.isArray(data.axiomConclusions)) {
         plane.applyAxiomConclusions(env, data.axiomConclusions);
     }
-    env.playback.View__isPlayBack = false;
+    env.playback.isPlaying = false;
     env.setPlayMode(i18n.PlayMode.stop);
     env.playback.playBackOperations = undefined;
     return handle;

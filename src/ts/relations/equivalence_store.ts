@@ -3,7 +3,7 @@
  * @brief 変更履歴（relationLogs）に対応した汎用同値類ストアと二部同値類ストアを提供する。
  */
 import type { Env } from "../core/env";
-import { MyArray, MySet } from "./relation_history";
+import { TrackedArray, TrackedSet } from "./relation_history";
 
 /**
  * @brief 二部同値類ストア内での要素の所属位置を表す。
@@ -12,7 +12,7 @@ export interface BipartiteLocation<T> {
     /**
      * @brief 要素が属する二部ペア。
      */
-    readonly pair: [MySet<T>, MySet<T>];
+    readonly pair: [TrackedSet<T>, TrackedSet<T>];
     /**
      * @brief 要素が属する側の添字（0または1）。
      */
@@ -21,13 +21,13 @@ export interface BipartiteLocation<T> {
 
 /**
  * @brief 変更履歴に対応した汎用同値類ストアを表す。
- * @details 内部表現として既存のMyArray<MySet<T>>を所有し、Undo/Redo記録と既存参照の互換性を維持する。
+ * @details 内部表現として既存のMyArray<TrackedSet<T>>を所有し、Undo/Redo記録と既存参照の互換性を維持する。
  */
 export class EquivalenceStore<T> {
     /**
      * @brief 同値類グループの配列。
      */
-    readonly groups: MyArray<MySet<T>>;
+    readonly groups: TrackedArray<TrackedSet<T>>;
     /**
      * @brief 所属する作図環境。
      */
@@ -48,7 +48,7 @@ export class EquivalenceStore<T> {
      */
     constructor(env: Env, equals?: (a: T, b: T) => boolean) {
         this.env = env;
-        this.groups = new MyArray<MySet<T>>(env);
+        this.groups = new TrackedArray<TrackedSet<T>>(env);
         this.useCustomEquals = equals !== undefined;
         this.equals = equals ?? ((a: T, b: T): boolean => {
             return a === b;
@@ -68,7 +68,7 @@ export class EquivalenceStore<T> {
      * @param item 検査対象の要素。
      * @return 含まれていればtrue、それ以外はfalse。
      */
-    private groupContains(group: MySet<T>, item: T): boolean {
+    private groupContains(group: TrackedSet<T>, item: T): boolean {
         if (group.has(item)) {
             return true;
         }
@@ -88,7 +88,7 @@ export class EquivalenceStore<T> {
      * @param item 検索対象の要素。
      * @return 所属する集合。未登録の場合はundefined。
      */
-    findGroup(item: T): MySet<T> | undefined {
+    findGroup(item: T): TrackedSet<T> | undefined {
         for (const group of this.groups) {
             if (this.groupContains(group, item)) {
                 return group;
@@ -107,7 +107,7 @@ export class EquivalenceStore<T> {
             return;
         }
 
-        const matched: MySet<T>[] = [];
+        const matched: TrackedSet<T>[] = [];
         for (const group of this.groups) {
             if (this.groupContains(group, a) || this.groupContains(group, b)) {
                 matched.push(group);
@@ -115,7 +115,7 @@ export class EquivalenceStore<T> {
         }
 
         if (matched.length === 0) {
-            this.groups.push(new MySet<T>(this.env, [a, b]));
+            this.groups.push(new TrackedSet<T>(this.env, [a, b]));
             return;
         }
 
@@ -180,13 +180,13 @@ export class EquivalenceStore<T> {
 
 /**
  * @brief 対立関係（垂直・補角）と同値関係（平行・等角）を同時に管理する二部同値類ストアを表す。
- * @details 内部表現として既存のMyArray<[MySet<T>, MySet<T>]>を所有し、2つの独立した二部ペア間のマージにも対応する。
+ * @details 内部表現として既存のMyArray<[TrackedSet<T>, TrackedSet<T>]>を所有し、2つの独立した二部ペア間のマージにも対応する。
  */
 export class BipartiteEquivalenceStore<T> {
     /**
      * @brief 二部同値類ペアの配列。
      */
-    readonly pairs: MyArray<[MySet<T>, MySet<T>]>;
+    readonly pairs: TrackedArray<[TrackedSet<T>, TrackedSet<T>]>;
     /**
      * @brief 所属する作図環境。
      */
@@ -198,7 +198,7 @@ export class BipartiteEquivalenceStore<T> {
      */
     constructor(env: Env) {
         this.env = env;
-        this.pairs = new MyArray<[MySet<T>, MySet<T>]>(env);
+        this.pairs = new TrackedArray<[TrackedSet<T>, TrackedSet<T>]>(env);
     }
 
     /**
@@ -231,7 +231,7 @@ export class BipartiteEquivalenceStore<T> {
      * @param b 他方の要素。
      * @return 既に同一ペアの反対側同士だった場合はそのペア、それ以外はundefined。
      */
-    uniteSameSide(a: T, b: T): [MySet<T>, MySet<T>] | undefined {
+    uniteSameSide(a: T, b: T): [TrackedSet<T>, TrackedSet<T>] | undefined {
         if (a === b) {
             return undefined;
         }
@@ -240,7 +240,7 @@ export class BipartiteEquivalenceStore<T> {
         const locB = this.locate(b);
 
         if (locA === undefined && locB === undefined) {
-            this.pairs.push([new MySet<T>(this.env, [a, b]), new MySet<T>(this.env)]);
+            this.pairs.push([new TrackedSet<T>(this.env, [a, b]), new TrackedSet<T>(this.env)]);
             return undefined;
         }
 
@@ -282,7 +282,7 @@ export class BipartiteEquivalenceStore<T> {
      * @param b 他方の要素。
      * @return 既に同一ペアの同じ側同士だった場合はそのペア、それ以外はundefined。
      */
-    uniteOppositeSide(a: T, b: T): [MySet<T>, MySet<T>] | undefined {
+    uniteOppositeSide(a: T, b: T): [TrackedSet<T>, TrackedSet<T>] | undefined {
         if (a === b) {
             return undefined;
         }
@@ -291,7 +291,7 @@ export class BipartiteEquivalenceStore<T> {
         const locB = this.locate(b);
 
         if (locA === undefined && locB === undefined) {
-            this.pairs.push([new MySet<T>(this.env, [a]), new MySet<T>(this.env, [b])]);
+            this.pairs.push([new TrackedSet<T>(this.env, [a]), new TrackedSet<T>(this.env, [b])]);
             return undefined;
         }
 
@@ -334,7 +334,7 @@ export class BipartiteEquivalenceStore<T> {
      * @param item 対象の要素。
      * @return 同じ側の集合。未登録の場合はundefined。
      */
-    getSameSide(item: T): MySet<T> | undefined {
+    getSameSide(item: T): TrackedSet<T> | undefined {
         const loc = this.locate(item);
         if (loc === undefined) {
             return undefined;
@@ -347,7 +347,7 @@ export class BipartiteEquivalenceStore<T> {
      * @param item 対象の要素。
      * @return 反対側の集合。未登録の場合はundefined。
      */
-    getOppositeSide(item: T): MySet<T> | undefined {
+    getOppositeSide(item: T): TrackedSet<T> | undefined {
         const loc = this.locate(item);
         if (loc === undefined) {
             return undefined;

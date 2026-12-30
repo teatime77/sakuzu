@@ -4,10 +4,10 @@
  */
 import type { AbstractSpeech } from "@i18n";
 import { PlayMode, sleep, Vec2 } from "@i18n";
-import { AbstractLine, Angle, applyAxiomConclusions, applyTheorem, buildMatchGraphFromEnv, CircleArc, Env, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
+import { AbstractLine, Angle, applyAxiomConclusions, applyTheorem, buildMatchGraphFromEnv, CircleArc, Env, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, WorkspaceDom, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
 import type { MatchAngle, MatchLengthSymbol, TheoremHypothesisSnapshot, TheoremMatchSolution } from "@plane";
-import { listFiles, readTextFile, writeTextFile } from "./local-files";
-import { isPlaying, runPlayback } from "./playback-control";
+import { listFiles, readTextFile, writeTextFile } from "./local_files";
+import { isPlaying, runPlayback } from "./playback_control";
 import { PopupWindow } from "./popup_window";
 
 /**
@@ -278,7 +278,7 @@ export class DrawingBrowser {
         let hiddenHost: HTMLDivElement | undefined;
 
         try {
-            const previewPlane = new Plane(targetEnv);
+            const previewPlane = new WorkspaceDom(targetEnv);
             previewPlane.editMode = false;
             previewPlane.canvas_block.style.width = "100%";
             previewPlane.canvas_block.style.height = "100%";
@@ -317,7 +317,7 @@ export class DrawingBrowser {
             initRelations(targetEnv);
 
             const operations = await loadOperationsJSON(targetEnv, data);
-            targetEnv.playback.View__isPlayBack = true;
+            targetEnv.playback.isPlaying = true;
             targetEnv.setPlayMode(PlayMode.fastForward);
             const pb = new PlayBack(targetEnv, targetEnv.view, operations);
             targetEnv.playback.playBackOperations = pb;
@@ -327,7 +327,7 @@ export class DrawingBrowser {
             if (Array.isArray(data.axiomConclusions)) {
                 applyAxiomConclusions(targetEnv, data.axiomConclusions);
             }
-            targetEnv.playback.View__isPlayBack = false;
+            targetEnv.playback.isPlaying = false;
             targetEnv.setPlayMode(PlayMode.stop);
             targetEnv.view.resetMode();
             targetEnv.view.renderNow();
@@ -631,7 +631,7 @@ export class DrawingBrowser {
                     for (const operation of operations) {
                         this.env.view.addOperation(operation);
                     }
-                    this.env.playback.PlayBack__startIndex = NaN;
+                    this.env.playback.startIndex = NaN;
                     await playBack(this.env, PlayMode.fastForward);
                 });
         }
@@ -802,7 +802,7 @@ export class DrawingBrowser {
                     applyTransform();
                 });
 
-            const previewPlane = new Plane(targetEnv);
+            const previewPlane = new WorkspaceDom(targetEnv);
             previewPlane.editMode = false;
             previewPlane.canvas_block.style.width = "100%";
             previewPlane.canvas_block.style.height = "100%";
@@ -832,7 +832,7 @@ export class DrawingBrowser {
                         return;
                     }
                     if (hasTheoremRange) {
-                        targetEnv.playback.View__isPlayBack = true;
+                        targetEnv.playback.isPlaying = true;
                         targetEnv.setPlayMode(PlayMode.fastForward);
                         const pb = new PlayBack(targetEnv, targetEnv.view, operations);
                         targetEnv.playback.playBackOperations = pb;
@@ -853,7 +853,7 @@ export class DrawingBrowser {
                         if (Array.isArray(data.axiomConclusions)) {
                             applyAxiomConclusions(targetEnv, data.axiomConclusions);
                         }
-                        targetEnv.playback.View__isPlayBack = false;
+                        targetEnv.playback.isPlaying = false;
                         targetEnv.setPlayMode(PlayMode.stop);
                         targetEnv.view.resetMode();
                         targetEnv.view.renderNow();
@@ -862,7 +862,7 @@ export class DrawingBrowser {
                         for (const operation of operations) {
                             targetEnv.view.addOperation(operation);
                         }
-                        targetEnv.playback.PlayBack__startIndex = NaN;
+                        targetEnv.playback.startIndex = NaN;
                         await playBack(targetEnv, PlayMode.fastForward, true);
                         if (Array.isArray(data.axiomConclusions)) {
                             hypothesisSnapshot = snapshotTheoremHypotheses(targetEnv);

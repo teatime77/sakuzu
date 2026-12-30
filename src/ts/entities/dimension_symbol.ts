@@ -3,12 +3,14 @@
  * @brief 角・長さ・寸法の表示記号を定義し、記号の表示と幾何関係を更新する。
  */
 import type { Env } from "../core/env";
-import { MyError, Reading, TT, Vec2, assert, permutation, range } from "@i18n";
-import { Angle__numMarks, Angle__outerAngleScale, NotationState } from "../core/display_settings";
+import { SakuzuError, Reading, TT, Vec2, assert, permutation, range } from "@i18n";
+import { ANGLE_NUM_MARKS, ANGLE_OUTER_SCALE, NotationState } from "../core/display_settings";
 import { inRange, toDegree } from "../core/geometry_math";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import { Mylist, angleKey, getCommonLineOfPoints, getCommonPointOfLines } from "../relations/relations";
-import type { AbstractLine, ArcByRadius, CircleByRadius, Point } from "./shape";
+import type { ArcByRadius, CircleByRadius } from "./circle";
+import type { AbstractLine } from "./line";
+import type { Point } from "./shape";
 import { Shape, pairKey } from "./shape";
 /**
  * @brief 二線の向きと共通点で定義する角記号を表す。
@@ -96,7 +98,7 @@ export class Angle extends Shape {
 
         this.intersection = getCommonPointOfLines(env, this.lineA, this.lineB)!;
         if(this.intersection == undefined){
-            throw new MyError();
+            throw new SakuzuError();
         }
     }
 
@@ -157,7 +159,7 @@ export class Angle extends Shape {
      * @return 取得・生成した数値。
      */
     radiusPlus(){
-        return this.outerAngle ? Angle__outerAngleScale * this.env.angleRadius! : 0;
+        return this.outerAngle ? ANGLE_OUTER_SCALE * this.env.angleRadius! : 0;
     }
 
     /**
@@ -213,7 +215,7 @@ export class Angle extends Shape {
      * @brief 現在の形状と表示属性に従って描画する。
      */
     draw() : void {
-        assert(this.angleMark < Angle__numMarks);
+        assert(this.angleMark < ANGLE_NUM_MARKS);
 
         const [start, end] = this.startEndAngle();
 
@@ -341,7 +343,7 @@ export class LengthSymbol extends Shape {
         super(env, obj);
 
         if(obj.lengthKind == undefined){
-            throw new MyError("length kind is undefined.")
+            throw new SakuzuError("length kind is undefined.")
         }
 
         this.pointA = obj.pointA;
@@ -559,7 +561,7 @@ export function isLengthSymbol(obj : any) : obj is LengthSymbol {
  * @param env 状態と表示を所有する作図環境。
  * @param angles 対象の角の配列。
  */
-export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
+export function setEqualAngleMarks(env: Env, angles : Angle[]){
     assert(angles.length == 2 && angles.every(
         /**
          * @brief すべての要素に要求する条件を判定する。
@@ -661,7 +663,7 @@ export function Angle__setEqualAngleMarks(env: Env, angles : Angle[]){
  * @param env 状態と表示を所有する作図環境。
  * @param lengthSymbols 対象の長さ記号の配列。
  */
-export function LengthSymbol__setEqualLengthKinds(env: Env, lengthSymbols : LengthSymbol[]){
+export function setEqualLengthKinds(env: Env, lengthSymbols : LengthSymbol[]){
     assert(lengthSymbols.every(
         /**
          * @brief すべての要素に要求する条件を判定する。

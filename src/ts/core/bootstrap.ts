@@ -4,17 +4,17 @@
  */
 import type { Env } from "./env";
 import { msg, PlayMode } from "@i18n";
-import { Sys } from "./env";
+import { EnvRegistry } from "./env";
 import { isAngle } from "../entities/dimension_symbol";
 import { loadOperationsJSON, ToolFinish } from "../interaction/operation";
-import type { Plane } from "../ui/plane_ui";
-import { makeCanvas } from "../ui/plane_ui";
+import type { WorkspaceDom } from "../ui/workspace_dom";
+import { makeCanvas } from "../ui/workspace_dom";
 import { PlayBack, playBack } from "../interaction/playback";
 import { initPlay } from "../interaction/playback_context";
 import { setRelationTypes } from "../relations/relations";
 import { makeSelectionDlg } from "../interaction/selection_dialog";
-import { isTriangle } from "../entities/shape";
-import { Builder__builderResetTool, Builder__setToolByName, SelectionTool, initializeToolCatalog, isPseudoEquationBuilder } from "../interaction/tool";
+import { isTriangle } from "../entities/polygon";
+import { resetCurrentTool, setToolByName, SelectionTool, initializeToolCatalog, isPseudoEquationBuilder } from "../interaction/tool";
 import { View } from "../ui/view";
 
 /**
@@ -32,7 +32,7 @@ export function initializePlaneServices(): void {
  * @param plane 作図画面のUI領域。
  * @param root 作図画面全体を包むルートDOM要素。
  */
-export async function initPlane(env: Env, plane: Plane, root: HTMLElement): Promise<void> {
+export async function initPlane(env: Env, plane: WorkspaceDom, root: HTMLElement): Promise<void> {
     if (env.view || env.disposed || plane.env !== env) {
         throw new Error("Invalid plane environment.");
     }
@@ -53,7 +53,7 @@ export async function initPlane(env: Env, plane: Plane, root: HTMLElement): Prom
                 const toolName = btn.dataset.toolName ?? btn.value;
                 if (toolName) {
                     plane.setActiveTool(toolName);
-                    await Builder__setToolByName(env, toolName, true);
+                    await setToolByName(env, toolName, true);
                 }
             }, { signal: view.eventSignal });
         }
@@ -86,7 +86,7 @@ export async function initPlane(env: Env, plane: Plane, root: HTMLElement): Prom
         }
 
         env.caseTree.isSwitching = true;
-        const wasPlayBack = env.playback.View__isPlayBack;
+        const wasPlayBack = env.playback.isPlaying;
         const prevPlayBack = env.playback.playBackOperations;
         try {
             env.caseTree.current = target;
@@ -108,14 +108,14 @@ export async function initPlane(env: Env, plane: Plane, root: HTMLElement): Prom
             view.renderNow();
         }
         finally {
-            env.playback.View__isPlayBack = wasPlayBack;
+            env.playback.isPlaying = wasPlayBack;
             env.playback.playBackOperations = prevPlayBack;
             env.caseTree.isSwitching = false;
         }
     };
 
     plane.setActiveTool(SelectionTool.name);
-    await Builder__setToolByName(env, SelectionTool.name, false);
+    await setToolByName(env, SelectionTool.name, false);
 
     await makeSelectionDlg(env);
 }
@@ -140,7 +140,7 @@ export function viewEvent(env: Env, view: View): void {
     }, { signal: view.eventSignal });
 
     document.addEventListener("keydown", async (ev: KeyboardEvent) => {
-        if (Sys.activeEnv !== env || env.playback.View__isPlayBack) {
+        if (EnvRegistry.activeEnv !== env || env.playback.isPlaying) {
             return;
         }
 
@@ -150,12 +150,12 @@ export function viewEvent(env: Env, view: View): void {
             if (closed) {
                 return;
             }
-            await Builder__builderResetTool(env, view);
+            await resetCurrentTool(env, view);
         }
         else if (ev.key == "Enter") {
-            if (isPseudoEquationBuilder(env.tool.Builder__tool)) {
-                view.addOperation(new ToolFinish(env, env.tool.Builder__toolName!));
-                await env.tool.Builder__tool.finish(view);
+            if (isPseudoEquationBuilder(env.tool.current)) {
+                view.addOperation(new ToolFinish(env, env.tool.name!));
+                await env.tool.current.finish(view);
             }
         }
     }, { signal: view.eventSignal });

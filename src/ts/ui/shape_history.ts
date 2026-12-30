@@ -3,11 +3,11 @@
  * @brief 生成した図形・記述を履歴ボタンへ対応付け、選択と再生開始位置を接続する。
  */
 import type { Env } from "../core/env";
-import { MyError, assert, urlBase } from "@i18n";
+import { SakuzuError, assert, urlBase } from "@i18n";
 import { ShapeMode } from "../core/enums";
-import type { MathEntity } from "../core/json";
-import { PlayBack__setStartIndex } from "../interaction/playback_context";
-import { isPolygon } from "../entities/shape";
+import type { MathEntity } from "../core/entity_base";
+import { setPlaybackStartIndex } from "../interaction/playback_context";
+import { isPolygon } from "../entities/polygon";
 import { TheoremApplication } from "../theorem/theorem_apply";
 import { availableTools } from "../interaction/tool_context";
 
@@ -42,7 +42,7 @@ export function makeShapeButton(env: Env, shape: MathEntity, in_shape_history: b
             shape_img_name = "polygon";
         }
         else {
-            throw new MyError(`unknown shape class name:[${shape.constructor.name}]`);
+            throw new SakuzuError(`unknown shape class name:[${shape.constructor.name}]`);
         }
     }
 
@@ -57,7 +57,7 @@ export function makeShapeButton(env: Env, shape: MathEntity, in_shape_history: b
 
     button.addEventListener("click", () => {
         if (in_shape_history) {
-            PlayBack__setStartIndex(env, shape);
+            setPlaybackStartIndex(env, shape);
         }
         env.view!.resetMode();
         shape.setMode(ShapeMode.target);

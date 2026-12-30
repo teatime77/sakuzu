@@ -16,5 +16,5 @@
         },
         "types": ["node", "vite/client"]
     },
-    "include": ["src/ts/**/*.ts", "vite.config.ts"]
+    "include": ["src/ts/**/*.ts", "vite.config.ts", "local_files_plugin.ts"]
 }

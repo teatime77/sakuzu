@@ -4,14 +4,16 @@
  */
 import type { Env } from "../core/env";
 import type { Vec2 } from "@i18n";
-import { assert, MyError, Reading, TT } from "@i18n";
+import { assert, SakuzuError, Reading, TT } from "@i18n";
 import type { LengthSymbol } from "./dimension_symbol";
-import { Angle, Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
+import { Angle, setEqualAngleMarks, setEqualLengthKinds } from "./dimension_symbol";
 import { assumptionColor } from "../core/display_settings";
-import type { MathEntity } from "../core/json";
+import type { MathEntity } from "../core/entity_base";
 import { addEqualAngles, addEqualLengths, addParallelLines, addPerpendicularPairs } from "../relations/relations";
-import type { AbstractLine, Point, Shape } from "./shape";
-import { lastShape, LineByPoints } from "./shape";
+import type { AbstractLine } from "./line";
+import { LineByPoints } from "./line";
+import type { Point, Shape } from "./shape";
+import { lastShape } from "./shape";
 import { Statement } from "./statement";
 
 /**
@@ -96,7 +98,7 @@ export class LengthEqualityConstraint extends Constraint {
         this.calc();
 
         const lengthSymbols = this.selectedShapes as LengthSymbol[];
-        LengthSymbol__setEqualLengthKinds(env, lengthSymbols);
+        setEqualLengthKinds(env, lengthSymbols);
         for(const symbol of lengthSymbols){
             symbol.color = assumptionColor;
         }
@@ -124,7 +126,7 @@ export class LengthEqualityConstraint extends Constraint {
      */
     applyConstraint(shape : Shape){
         if(shape != this.point){
-            throw new MyError();
+            throw new SakuzuError();
         }
 
         const otherA = this.getOtherPoint(this.lengthSymbolA);
@@ -262,7 +264,7 @@ export class AngleEqualityConstraint extends Constraint {
             this.initBisectorConstraint(angles[0], angles[1]);
         }
 
-        Angle__setEqualAngleMarks(env, angles);
+        setEqualAngleMarks(env, angles);
         for(const angle of angles){
             angle.color = assumptionColor;
         }
@@ -407,9 +409,9 @@ export class AngleEqualityConstraint extends Constraint {
 }
 
 /**
- * @brief 向きの制約で使う二線を表す。
+ * @brief 線分の端点を射影する方向制約を表す。
  */
-abstract class LineConstraint extends Constraint {
+export abstract class ParallelPerpendicularConstraint extends Constraint {
     /**
      * @brief 一方の線。
      */
@@ -420,7 +422,7 @@ abstract class LineConstraint extends Constraint {
     lineB : LineByPoints;
 
     /**
-     * @brief 向きの制約で使う二線を初期化する。
+     * @brief 線分の端点を射影する方向制約を初期化する。
      * @param env 状態と表示を所有する作図環境。
      * @param obj 変換・探索・復元する値。
      */
@@ -439,28 +441,6 @@ abstract class LineConstraint extends Constraint {
         assert(obj.lineA.order < obj.lineB.order);
         this.lineA = obj.lineA;
         this.lineB = obj.lineB;
-    }
-}
-
-/**
- * @brief 線分の端点を射影する方向制約を表す。
- */
-export abstract class ParallelPerpendicularConstraint extends LineConstraint {
-    /**
-     * @brief 線分の端点を射影する方向制約を初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param obj 変換・探索・復元する値。
-     */
-    constructor(env: Env, obj : {
-        /**
-         * @brief 一方の線。
-         */
-        lineA : AbstractLine,
-        /**
-         * @brief 他方の線。
-         */
-        lineB : LineByPoints }){
-        super(env, obj);
 
         this.lineB.pointB.addConstraint(this);
         this.lineA.color = assumptionColor;

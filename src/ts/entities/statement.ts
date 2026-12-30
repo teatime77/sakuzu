@@ -1,13 +1,13 @@
 /**
- * @file plane/ts/entities/statement.ts
+ * @file src/ts/entities/statement.ts
  * @brief 理由・対象・補助対象を持つ記述と、その表示・強調・読み上げを定義する。
  */
 import type { Env } from "../core/env";
 import type { AbstractSpeech } from "@i18n";
 import { Reading, sleep } from "@i18n";
-import { reasonMsg } from "../deduction/reasons";
+import { reasonMsg } from "../interaction/reasons";
 import { PseudoEquationKind, ShapeMode } from "../core/enums";
-import type { MathEntity } from "../core/json";
+import { MathEntity } from "../core/entity_base";
 import { Shape } from "./shape";
 /**
  * @brief 対象が理由・対象・補助対象を持つ記述かどうか調べる。
@@ -26,7 +26,7 @@ export type menuDialogType = typeof PseudoEquationKind;
 /**
  * @brief 理由・対象・補助対象を持つ記述を表す。
  */
-export class Statement extends Shape {
+export class Statement extends MathEntity {
 
     /**
      * @brief 成立の理由を表す列挙値。
@@ -76,7 +76,7 @@ export class Statement extends Shape {
      * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
      */
     dependencies() : MathEntity[] {
-        return this.selectedShapes as Shape[];
+        return this.selectedShapes;
     }
 
     /**

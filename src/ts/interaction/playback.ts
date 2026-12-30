@@ -3,19 +3,17 @@
  * @brief 操作列から作図を再構成し、生成した要素の説明・音声・強調を再生する。
  */
 import type { Env } from "../core/env";
-import { Sys } from "../core/env";
+import { EnvRegistry } from "../core/env";
 import type { AbstractSpeech, Reading } from "@i18n";
-import { assert, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
+import { assert, msg, SakuzuError, PlayMode, sleep, TT, unique } from "@i18n";
 import { ShapeMode } from "../core/enums";
-import type { MathEntity } from "../core/json";
+import { isMathEntity, MathEntity } from "../core/entity_base";
 import type { Operation } from "./operation";
 import { ClickShape, EnumSelection, PropertySetting, TheoremApply, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
-import { setProperty } from "../ui/property_context";
-import type { Shape } from "../entities/shape";
-import { isShape } from "../entities/shape";
+import { setProperty } from "./property_context";
 import { isStatement, speakAndHighlight } from "../entities/statement";
-import { Builder__setToolByName } from "./tool";
+import { setToolByName } from "./tool";
 import type { View } from "../ui/view";
 /**
  * @brief 現在の操作列から作図を再構成して指定モードで再生する。
@@ -24,18 +22,18 @@ import type { View } from "../ui/view";
  * @param silent 読み上げ・ポインター移動・待機を省略して高速復元する場合はtrue。
  */
 export async function playBack(env: Env, play_mode : PlayMode, silent : boolean = false){
-    if (env.disposed || env.playback.View__isPlayBack || (Sys.playbackEnv && Sys.playbackEnv !== env)) {
-        throw new MyError("Another playback is running, or this environment is closed.");
+    if (env.disposed || env.playback.isPlaying || (EnvRegistry.playbackEnv && EnvRegistry.playbackEnv !== env)) {
+        throw new SakuzuError("Another playback is running, or this environment is closed.");
     }
-    const ownsPlayback = Sys.playbackEnv === undefined;
-    Sys.playbackEnv = env;
+    const ownsPlayback = EnvRegistry.playbackEnv === undefined;
+    EnvRegistry.playbackEnv = env;
     try {
         const view : View = env.view!;
 
         const operations_copy = view.operations.slice();
         view.clearCanvas();
 
-        if(!isNaN(env.playback.PlayBack__startIndex)){
+        if(!isNaN(env.playback.startIndex)){
             play_mode = PlayMode.fastForward;
         }
 
@@ -51,9 +49,9 @@ export async function playBack(env: Env, play_mode : PlayMode, silent : boolean 
         view.updateShapes();
     }
     finally {
-        env.playback.View__isPlayBack = false;
+        env.playback.isPlaying = false;
         env.setPlayMode(PlayMode.stop);
-        if (ownsPlayback && Sys.playbackEnv === env) Sys.playbackEnv = undefined;
+        if (ownsPlayback && EnvRegistry.playbackEnv === env) EnvRegistry.playbackEnv = undefined;
     }
 }
 
@@ -110,8 +108,8 @@ export class PlayBack {
      * @return 取得・生成した操作記録の共通形式。
      */
     next() : Operation {
-        if(this.index == this.env.playback.PlayBack__startIndex && this.env.getPlayMode() == PlayMode.fastForward){
-            this.env.playback.PlayBack__startIndex = NaN;
+        if(this.index == this.env.playback.startIndex && this.env.getPlayMode() == PlayMode.fastForward){
+            this.env.playback.startIndex = NaN;
             this.env.setPlayMode(PlayMode.normal);
         }
 
@@ -164,21 +162,21 @@ export class PlayBack {
         view.addOperation(operation);
 
         if(operation instanceof ClickShape){
-            let shape : Shape | undefined;
+            let shape : MathEntity | undefined;
             if(operation.shapeId != undefined){
-                shape = this.env.idMap.get(operation.shapeId) as Shape;
-                if(!isShape(shape)){
-                    throw new MyError(`no shape: ${operation.shapeId}`);
+                shape = this.env.idMap.get(operation.shapeId);
+                if(!isMathEntity(shape)){
+                    throw new SakuzuError(`no shape: ${operation.shapeId}`);
                 }
             }
-            await this.env.tool.Builder__tool!.click(view, operation.position, shape);
+            await this.env.tool.current!.click(view, operation.position, shape);
         }
         else if(operation instanceof ToolSelection){
-            await Builder__setToolByName(this.env, operation.toolName, false);
+            await setToolByName(this.env, operation.toolName, false);
         }
         else if(operation instanceof ToolFinish){
-            assert(this.env.tool.Builder__toolName == operation.toolName);
-            await this.env.tool.Builder__tool!.finish(view);
+            assert(this.env.tool.name == operation.toolName);
+            await this.env.tool.current!.finish(view);
         }
         else if(operation instanceof PropertySetting){
             const shape = view.allShapes().find(
@@ -189,7 +187,7 @@ export class PlayBack {
                  */
                 x => x.id == operation.id);
             if(shape == undefined){
-                throw new MyError(`no shape for Property-Setting:${operation.id}`);
+                throw new SakuzuError(`no shape for Property-Setting:${operation.id}`);
             }
             setProperty(shape, operation.name, operation.value);
         }
@@ -199,21 +197,21 @@ export class PlayBack {
         }
         else if(operation instanceof TheoremApply){
             if(this.env.applyTheoremOperation == undefined){
-                throw new MyError("applyTheoremOperation is not connected.");
+                throw new SakuzuError("applyTheoremOperation is not connected.");
             }
             await this.env.applyTheoremOperation(operation, true);
             operation.shapesLength = view.shapes.length;
             operation.relationLogsLength = view.relationLogs.length;
         }
         else{
-            throw new MyError();
+            throw new SakuzuError();
         }
 
-        if(this.env.tool.Builder__tool!.done){
-            this.env.tool.Builder__tool!.done = false;
+        if(this.env.tool.current!.done){
+            this.env.tool.current!.done = false;
             const shapes = view.shapes.slice(start_shape_idx);
             for(const shape of shapes){
-                const sub_shapes : Shape[] = [];
+                const sub_shapes : MathEntity[] = [];
                 shape.getAllShapes(sub_shapes);
                 for(const sub of unique(sub_shapes)){
                     sub.show();
@@ -232,7 +230,7 @@ export class PlayBack {
      * @param silent 読み上げ・ポインター移動・待機を省略して高速復元する場合はtrue。
      */
     async play(silent : boolean = false){
-        this.env.playback.View__isPlayBack = true;
+        this.env.playback.isPlaying = true;
 
         const view : View = this.env.view!;
         let start_shape_idx = view.shapes.length;
@@ -259,10 +257,10 @@ export class PlayBack {
                 if(!silent){
                     await movePointer(this.env, operation.position);
                 }
-                let shape : Shape | undefined;
+                let shape : MathEntity | undefined;
                 if(operation.shapeId != undefined){
-                    shape = this.env.idMap.get(operation.shapeId) as Shape;
-                    if( isShape(shape)){
+                    shape = this.env.idMap.get(operation.shapeId);
+                    if(isMathEntity(shape)){
                     }
                     else{
                         msg(`no shape: ${operation.shapeId}`)
@@ -271,20 +269,20 @@ export class PlayBack {
                             msg(`  ${id} ${this.env.idMap.get(id)!.constructor.name}`);
                         }
 
-                        throw new MyError();
+                        throw new SakuzuError();
                     }
                 }
-                await this.env.tool.Builder__tool!.click(view, operation.position, shape);
+                await this.env.tool.current!.click(view, operation.position, shape);
             }
             else if(operation instanceof ToolSelection){
                 if(!silent){
                     await moveToolSelectionPointer(this.env, operation);
                 }
-                await Builder__setToolByName(this.env, operation.toolName, false);
+                await setToolByName(this.env, operation.toolName, false);
             }
             else if(operation instanceof ToolFinish){
-                assert(this.env.tool.Builder__toolName == operation.toolName);
-                await this.env.tool.Builder__tool!.finish(view);
+                assert(this.env.tool.name == operation.toolName);
+                await this.env.tool.current!.finish(view);
             }
             else if(operation instanceof PropertySetting){
                 const shape = view.allShapes().find(
@@ -296,14 +294,14 @@ export class PlayBack {
                     x => x.id == operation.id)!;
                 if(shape == undefined){
                     msg(`no shape for Property-Setting:${operation.id}`);
-                    throw new MyError();
+                    throw new SakuzuError();
                 }
 
                 setProperty(shape, operation.name, operation.value);
             }
             else if(operation instanceof TheoremApply){
                 if(this.env.applyTheoremOperation == undefined){
-                    throw new MyError("applyTheoremOperation is not connected.");
+                    throw new SakuzuError("applyTheoremOperation is not connected.");
                 }
                 await this.env.applyTheoremOperation(operation, silent, speech);
                 operation.shapesLength = view.shapes.length;
@@ -311,15 +309,15 @@ export class PlayBack {
                 start_shape_idx = view.shapes.length;
             }
             else{
-                throw new MyError();
+                throw new SakuzuError();
             }
 
-            if(this.env.tool.Builder__tool!.done){
-                this.env.tool.Builder__tool!.done = false;
+            if(this.env.tool.current!.done){
+                this.env.tool.current!.done = false;
 
                 const shapes = view.shapes.slice(start_shape_idx);
                 for(const shape of shapes){
-                    let sub_shapes : Shape[] = [];
+                    let sub_shapes : MathEntity[] = [];
                     shape.getAllShapes(sub_shapes);
                     sub_shapes = unique(sub_shapes);
 
@@ -366,10 +364,10 @@ export class PlayBack {
              */
             x => {x.show(); x.setMode(ShapeMode.none); });
 
-        this.env.playback.View__isPlayBack = false;
+        this.env.playback.isPlaying = false;
 
         this.env.setPlayMode(PlayMode.stop);
-        this.env.playback.PlayBack__startIndex = NaN;
+        this.env.playback.startIndex = NaN;
     }
 }
 

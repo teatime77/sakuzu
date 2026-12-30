@@ -28,7 +28,7 @@ import {
     loadOperationsJSON,
     matchTheoremShapes,
     MathEntity,
-    Plane,
+    WorkspaceDom,
     PlayBack,
     Point,
     Polygon,
@@ -63,7 +63,7 @@ import {
     type TheoremHypothesisSnapshot,
     type TheoremMatchSolution,
 } from "@plane";
-import { readTextFile } from "../app/local-files";
+import { readTextFile } from "../app/local_files";
 
 /**
  * @brief 定理適用モードAI（物体検出）が出力する単一候補を表す。
@@ -772,7 +772,7 @@ async function buildOffscreenEnv(
     host.style.width = "960px";
     host.style.height = "480px";
 
-    const tempPlane = new Plane(tempEnv);
+    const tempPlane = new WorkspaceDom(tempEnv);
     tempPlane.editMode = false;
     tempPlane.canvas_block.style.width = "100%";
     tempPlane.canvas_block.style.height = "100%";
@@ -789,7 +789,7 @@ async function buildOffscreenEnv(
     initRelations(tempEnv);
 
     const ops = await loadOperationsJSON(tempEnv, data);
-    tempEnv.playback.View__isPlayBack = true;
+    tempEnv.playback.isPlaying = true;
     tempEnv.setPlayMode(PlayMode.fastForward);
     const pb = new PlayBack(tempEnv, tempEnv.view, ops);
     tempEnv.playback.playBackOperations = pb;
@@ -816,7 +816,7 @@ async function buildOffscreenEnv(
         applyAxiomConclusions(tempEnv, data.axiomConclusions);
     }
 
-    tempEnv.playback.View__isPlayBack = false;
+    tempEnv.playback.isPlaying = false;
     tempEnv.setPlayMode(PlayMode.stop);
 
     if (applyTheoremVisibility && hasStart) {
@@ -1132,7 +1132,7 @@ function resolveNormalCanvasClick(
             return resolveAnyMeasureClick(env, vp, px, py, drawPos);
         }
         case "circle_radius": {
-            const builder = env.tool.Builder__tool as { center?: Point } | undefined;
+            const builder = env.tool.current as { center?: Point } | undefined;
             if (builder?.center === undefined) {
                 const pt = findHitPointInViewport(env, vp, px, py, 16);
                 return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
@@ -1141,7 +1141,7 @@ function resolveNormalCanvasClick(
             return { pos: drawPos, shapeId: sym?.id };
         }
         case "arc_radius": {
-            const builder = env.tool.Builder__tool as { lengthSymbol?: LengthSymbol; circle?: CircleArc } | undefined;
+            const builder = env.tool.current as { lengthSymbol?: LengthSymbol; circle?: CircleArc } | undefined;
             if (builder?.lengthSymbol === undefined && builder?.circle === undefined) {
                 const sym = findHitMatchableShape(env, vp, px, py, "length");
                 if (sym !== undefined) {
@@ -1158,7 +1158,7 @@ function resolveNormalCanvasClick(
             return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
         }
         case "line_or_point": {
-            const builder = env.tool.Builder__tool as { line?: AbstractLine; point?: Point; pointA?: Point } | undefined;
+            const builder = env.tool.current as { line?: AbstractLine; point?: Point; pointA?: Point } | undefined;
             const hasLine = builder?.line !== undefined;
             const hasPoint = builder?.point !== undefined || builder?.pointA !== undefined;
             if (hasLine && !hasPoint) {
@@ -1177,7 +1177,7 @@ function resolveNormalCanvasClick(
             return { pos: drawPos, shapeId: line?.id };
         }
         case "pseudo_eq": {
-            const builder = env.tool.Builder__tool as { kind?: number } | undefined;
+            const builder = env.tool.current as { kind?: number } | undefined;
             const eqKind = typeof builder?.kind === "number" ? builder.kind : PseudoEquationKind.none;
             const hitKind = PSEUDO_EQ_HIT_KIND[eqKind];
             if (hitKind === "angle" || hitKind === "length") {
@@ -1349,7 +1349,7 @@ export class AiProofSession {
         const view = this.env.view!;
         view.clearCanvas();
         const ops = await loadOperationsJSON(this.env, this.initialDrawingData);
-        this.env.playback.View__isPlayBack = true;
+        this.env.playback.isPlaying = true;
         this.env.setPlayMode(PlayMode.fastForward);
         const pb = new PlayBack(this.env, view, ops);
         this.env.playback.playBackOperations = pb;
@@ -1358,7 +1358,7 @@ export class AiProofSession {
             await pb.stepSilent();
             idx++;
         }
-        this.env.playback.View__isPlayBack = false;
+        this.env.playback.isPlaying = false;
         this.env.setPlayMode(PlayMode.stop);
         this.env.playback.playBackOperations = undefined;
         view.resetMode();
@@ -2164,7 +2164,7 @@ export class AiProofSession {
 
             // 4b. キャンバス作図座標へのクリック
             // 128x128ヒートマップの量子化誤差（2〜4px）やAI画面の拡大記号に追従するため、全ツール共通でAIビューポート基準のスナップとshapeId解決を行う。
-            const activeTool = this.env.tool.Builder__toolName ?? "";
+            const activeTool = this.env.tool.name ?? "";
             const resolved = resolveNormalCanvasClick(this.env, layout.mainViewport, px, py, activeTool);
 
             const clickOp: Record<string, unknown> = {
@@ -2301,9 +2301,8 @@ export class AiProofSession {
             else if (kind === "click" && typeof op.x === "number" && typeof op.y === "number") {
                 const clickPos = new Vec2(op.x, op.y);
                 const shapeId = typeof op.shapeId === "string" ? op.shapeId : undefined;
-                const entity = shapeId !== undefined ? this.env.idMap.get(shapeId) : undefined;
-                const shape = entity instanceof Shape ? entity : undefined;
-                const toolName = this.env.tool.Builder__toolName ?? "";
+                const shape = shapeId !== undefined ? this.env.idMap.get(shapeId) : undefined;
+                const toolName = this.env.tool.name ?? "";
                 const shapeTargets = buildClickTargetsForShape(
                     this.env,
                     layout.mainViewport,

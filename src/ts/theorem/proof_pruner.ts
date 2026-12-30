@@ -3,7 +3,7 @@
  * @brief 証明完了後の依存グラフをゴール図形から逆向きBFSで辿り、不要な作図・空振り・無関係な定理適用を除去する。
  */
 import type { Env } from "../core/env";
-import { MathEntity } from "../core/json";
+import { MathEntity } from "../core/entity_base";
 import { isPseudoEquation } from "../deduction/pseudo_equation";
 import { isStatement } from "../entities/statement";
 import type { Operation } from "../interaction/operation";

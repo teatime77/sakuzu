@@ -96,7 +96,7 @@ async function runOpsOnEnv(env, recordedOps, batchJson) {
     });
     const beforeShapes = env.view.shapes.length;
     const beforeRels = env.view.relationLogs.length;
-    env.playback.View__isPlayBack = true;
+    env.playback.isPlaying = true;
     env.setPlayMode(i18n.PlayMode.fastForward);
     const pb = new PlayBack(env, env.view, ops);
     env.playback.playBackOperations = pb;
@@ -106,7 +106,7 @@ async function runOpsOnEnv(env, recordedOps, batchJson) {
         }
     }
     finally {
-        env.playback.View__isPlayBack = false;
+        env.playback.isPlaying = false;
         env.setPlayMode(i18n.PlayMode.stop);
         env.playback.playBackOperations = undefined;
     }
@@ -195,7 +195,7 @@ async function verifyRoundTripProblem(drawingJson, expectedKind) {
     const hEnd = await createHeadlessEnv(runtime, DRAWINGS_DIR);
     try {
         const opsStart = await loadOperationsJSON(hStart.env, drawingJson);
-        hStart.env.playback.View__isPlayBack = true;
+        hStart.env.playback.isPlaying = true;
         hStart.env.setPlayMode(i18n.PlayMode.fastForward);
         const pbStart = new PlayBack(hStart.env, hStart.view, opsStart);
         hStart.env.playback.playBackOperations = pbStart;
@@ -204,18 +204,18 @@ async function verifyRoundTripProblem(drawingJson, expectedKind) {
             await pbStart.stepSilent();
             idx++;
         }
-        hStart.env.playback.View__isPlayBack = false;
+        hStart.env.playback.isPlaying = false;
         hStart.env.setPlayMode(i18n.PlayMode.stop);
 
         const opsEnd = await loadOperationsJSON(hEnd.env, drawingJson);
-        hEnd.env.playback.View__isPlayBack = true;
+        hEnd.env.playback.isPlaying = true;
         hEnd.env.setPlayMode(i18n.PlayMode.fastForward);
         const pbEnd = new PlayBack(hEnd.env, hEnd.view, opsEnd);
         hEnd.env.playback.playBackOperations = pbEnd;
         while (!pbEnd.done()) {
             await pbEnd.stepSilent();
         }
-        hEnd.env.playback.View__isPlayBack = false;
+        hEnd.env.playback.isPlaying = false;
         hEnd.env.setPlayMode(i18n.PlayMode.stop);
 
         const goalSet = extractTheoremGoals(hStart.env, hEnd.env, drawingJson.theoremConclusionShapeIds);

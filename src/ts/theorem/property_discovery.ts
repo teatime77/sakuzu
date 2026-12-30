@@ -7,7 +7,7 @@ import { AngleEqualityConstraint, Constraint, LengthEqualityConstraint, Parallel
 import { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { LineKind } from "../core/enums";
 import type { Env } from "../core/env";
-import { ArcArcIntersection, LineArcIntersection } from "../entities/geometry";
+import { ArcArcIntersection, LineArcIntersection } from "../entities/intersections";
 import { distanceFromLine } from "../core/geometry_math";
 import type {
     EqualAngleCandidate,
@@ -19,7 +19,9 @@ import type {
     PropertyCandidate,
     RightAngleCandidate,
 } from "./predicate_types";
-import { AbstractLine, CircleArc, LineByPoints, Point } from "../entities/shape";
+import { CircleArc } from "../entities/circle";
+import { AbstractLine, LineByPoints } from "../entities/line";
+import { Point } from "../entities/shape";
 
 export type {
     EqualAngleCandidate,
