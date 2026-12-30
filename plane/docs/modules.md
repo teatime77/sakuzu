@@ -13,7 +13,10 @@
 | 図形とその生成・型判定 | `shape.ts` |
 | 座標・角度の計算と点の周回順 | `geometry_math.ts` |
 | 幾何関係の登録・検索・補角の登録 | `relations.ts` |
+| 汎用同値類・二部同値類ストア | `equivalence_store.ts` |
 | 関係の変更記録とundo/redo用コレクション | `relation_history.ts` |
+| 幾何述語レジストリ・共通型・図形写像と参照解決 | `predicate_types.ts`、`entity_mapping.ts`、`predicates.ts` |
+| 定理の仮定検証・主張適用・証明目標抽出と評価 | `theorem_matching.ts`、`theorem_apply.ts`、`theorem_goal.ts` |
 | 制約、角と長さの表示記号 | `constraint.ts`、`dimension_symbol.ts` |
 | 推論結果と、その条件判定・生成 | 対応する`deduction/*.ts` |
 | 推論理由の説明・画像・教材参照 | `deduction/reasons.ts` |

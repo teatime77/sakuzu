@@ -7,6 +7,7 @@ import { MyError, assert, intersection, msg, range } from "@i18n";
 import type { Angle, LengthSymbol } from "./dimension_symbol";
 import { isClockwise, toClockwisePoints } from "./geometry_math";
 import type { MathEntity } from "./json";
+import { BipartiteEquivalenceStore, EquivalenceStore } from "./equivalence_store";
 import { MyArray, MyMap, MySet } from "./relation_history";
 import type { AbstractLine, CircleArc, Point, Polygon, Triangle } from "./shape";
 import type { View } from "./view";
@@ -48,35 +49,7 @@ export function setRelationTypes(types: RelationTypes): void {
  * @param angle2 他方の角。
  */
 export function addSupplementaryAngles(env: Env, angle1 : Angle, angle2 : Angle) : void {
-    if(env.relations.supplementaryAngles.some(
-        /**
-         * @brief 条件を満たす要素があるか調べるための判定を行う。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x[0].has(angle1) && x[1].has(angle2) || x[0].has(angle2) && x[1].has(angle1)) ){
-        return;
-    }
-    const pair = env.relations.supplementaryAngles.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x[0].has(angle1) || x[0].has(angle2) || x[1].has(angle1) || x[1].has(angle2));
-    if(pair != undefined){
-        const angles = [angle1, angle2];
-        for(const [i, angle_set] of pair.entries()){
-            for(const [j, angle] of angles.entries()){
-                if(angle_set.has(angle)){
-                    pair[1 - i].add( angles[1 - j] );
-                    return;
-                }
-            }
-        }
-    }
-
-    env.relations.supplementaryAngles.push([ new MySet<Angle>(env, [angle1]), new MySet<Angle>(env, [angle2])  ])
+    env.relations.angleEquivStore.uniteOppositeSide(angle1, angle2);
 }
 
 // Registration, initialization and queries for points, lines, circles and triangles.
@@ -101,8 +74,8 @@ function addMySetMap<T, V>(env: Env, a : T, b : V, map:MyMap<T, MySet<V>>){
  * @param env 状態と表示を所有する作図環境。
  */
 export function initRelations(env: Env){
-    env.relations.perpendicularPairs.clear();
-    env.relations.supplementaryAngles.clear();
+    env.relations.parallelPerpStore.clear();
+    env.relations.angleEquivStore.clear();
     env.relations.angleSums.clear();
     env.relations.rightAngles.clear();
 
@@ -112,12 +85,12 @@ export function initRelations(env: Env){
     env.relations.pointOnLines.clear();
     env.relations.angleMap.clear();
 
-    env.relations.equalLengths.clear();
+    env.relations.equalLengthStore.clear();
     env.relations.lengthSums.clear();
     env.relations.proportionalLengths.clear();
-    env.relations.equalAreas.clear();
+    env.relations.equalAreaStore.clear();
     env.relations.areaSums.clear();
-    env.relations.equalCircleArcs.clear();
+    env.relations.equalCircleArcStore.clear();
     env.relations.congruentTriangles.clear();
     env.relations.similarTriangles.clear();
 
@@ -198,35 +171,7 @@ export function getCircleArcsByPoint(env: Env, point : Point) : CircleArc[] {
  * @param line2 他方の線。
  */
 export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : AbstractLine){
-    if(env.relations.perpendicularPairs.some(
-        /**
-         * @brief 条件を満たす要素があるか調べるための判定を行う。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x[0].has(line1) && x[1].has(line2) || x[0].has(line2) && x[1].has(line1)) ){
-        return;
-    }
-    const pair = env.relations.perpendicularPairs.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x[0].has(line1) || x[0].has(line2) || x[1].has(line1) || x[1].has(line2));
-    if(pair != undefined){
-        const lines = [line1, line2];
-        for(const [i, line_set] of pair.entries()){
-            for(const [j, line] of lines.entries()){
-                if(line_set.has(line)){
-                    pair[1 - i].add( lines[1 - j] );
-                    return;
-                }
-            }
-        }
-    }
-
-    env.relations.perpendicularPairs.push([ new MySet<AbstractLine>(env, [line1]), new MySet<AbstractLine>(env, [line2])  ])
+    env.relations.parallelPerpStore.uniteOppositeSide(line1, line2);
 }
 
 /**
@@ -236,31 +181,7 @@ export function addPerpendicularPairs(env: Env, line1 : AbstractLine, line2 : Ab
  * @param line2 他方の線。
  */
 export function addParallelLines(env: Env, line1 : AbstractLine, line2 : AbstractLine){
-    const line_sets = env.relations.perpendicularPairs.flat().filter(
-        /**
-         * @brief 条件を満たす要素を残す。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(line1) || x.has(line2));
-
-    let line_set : MySet<AbstractLine>;
-
-    switch(line_sets.length){
-    case 0 :
-        line_set = new MySet<AbstractLine>(env);
-        env.relations.perpendicularPairs.push([line_set, new MySet<AbstractLine>(env)]);
-        break;
-
-    case 1 :
-        line_set = line_sets[0];
-        break;
-    default :
-        throw new MyError();
-    }
-
-    line_set.add(line1);
-    line_set.add(line2);
+    env.relations.parallelPerpStore.uniteSameSide(line1, line2);
 }
 
 /**
@@ -270,16 +191,7 @@ export function addParallelLines(env: Env, line1 : AbstractLine, line2 : Abstrac
  * @return 条件に一致する対象。見つからない場合はundefined。
  */
 export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
-    for(const [lines1, lines2] of env.relations.perpendicularPairs){
-        if(lines1.has(line)){
-            return lines2;
-        }
-        else if(lines2.has(line)){
-            return lines1;
-        }
-    }
-
-    return undefined;
+    return env.relations.parallelPerpStore.getOppositeSide(line);
 }
 
 /**
@@ -289,13 +201,18 @@ export function getPerpendicularLines(env: Env, line : AbstractLine) : MySet<Abs
  * @return 条件に一致する対象。見つからない場合はundefined。
  */
 export function getParallelLines(env: Env, line : AbstractLine) : MySet<AbstractLine> | undefined {
-    return env.relations.perpendicularPairs.flat().find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(line));
+    return env.relations.parallelPerpStore.getSameSide(line);
+}
+
+/**
+ * @brief 二線が平行関係として登録されているか調べる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param lineA 一方の線。
+ * @param lineB 他方の線。
+ * @return 平行関係であればtrue、それ以外はfalse。
+ */
+export function isParallel(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
+    return env.relations.parallelPerpStore.areSameSide(lineA, lineB);
 }
 
 /**
@@ -306,14 +223,7 @@ export function getParallelLines(env: Env, line : AbstractLine) : MySet<Abstract
  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
  */
 export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : AbstractLine) : boolean {
-    const perpendicular_lines = getPerpendicularLines(env, lineA);
-
-    if(perpendicular_lines == undefined){
-        return false;
-    }
-    else{
-        return perpendicular_lines.has(lineB);
-    }
+    return env.relations.parallelPerpStore.areOppositeSide(lineA, lineB);
 }
 
 /**
@@ -324,26 +234,7 @@ export function isPerpendicular(env: Env, lineA : AbstractLine, lineB : Abstract
  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
  */
 export function areEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : CircleArc) : boolean {
-    if(circle1 == circle2){
-        return true;
-    }
-
-    const circle_set1 = env.relations.equalCircleArcs.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(circle1));
-    const circle_set2 = env.relations.equalCircleArcs.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(circle2));
-
-    return circle_set1 != undefined && circle_set1 == circle_set2;
+    return env.relations.equalCircleArcStore.areEquivalent(circle1, circle2);
 }
 
 /**
@@ -353,47 +244,7 @@ export function areEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : Circ
  * @param circle2 他方の円または円弧。
  */
 export function addEqualCircleArcs(env: Env, circle1 : CircleArc, circle2 : CircleArc){
-    const circle_set1 = env.relations.equalCircleArcs.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(circle1));
-    const circle_set2 = env.relations.equalCircleArcs.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(circle2));
-
-    if(circle_set1 != undefined){
-        if(circle_set2 != undefined){
-            if(circle_set1 != circle_set2){
-
-                Mylist(circle_set2).forEach(
-                    /**
-                     * @brief 各要素へ表示・状態の更新を適用する。
-                     * @param x X成分または演算の入力値。
-                     */
-                    x => circle_set1.add(x));
-                env.relations.equalCircleArcs.remove(circle_set2);
-            }
-        }
-        else{
-            circle_set1.add(circle2);
-        }
-    }
-    else{
-        if(circle_set2 != undefined){
-            circle_set2.add(circle1);
-        }
-        else{
-            const new_set = new MySet<CircleArc>(env, [ circle1, circle2 ]);
-            env.relations.equalCircleArcs.push(new_set);
-        }
-    }
+    env.relations.equalCircleArcStore.unite(circle1, circle2);
 }
 
 /**
@@ -741,17 +592,7 @@ export function addShapeSetRelations(view : View, shape : MathEntity){
  * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
  */
 export function isEqualLength(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol) : boolean {
-    if(lengthSymbolA == lengthSymbolB){
-        return true;
-    }
-
-    return env.relations.equalLengths.find(
-        /**
-         * @brief 検索対象の要素が条件を満たすか調べる。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => x.has(lengthSymbolA) && x.has(lengthSymbolB)) != undefined;
+    return env.relations.equalLengthStore.areEquivalent(lengthSymbolA, lengthSymbolB);
 }
 
 // Angle registration and lookup using line directions and point ordering.
@@ -896,63 +737,18 @@ export function addEqualAngles(env: Env, angle1 : Angle, angle2 : Angle){
         addPerpendicularPairs(env, angle1.lineA, angle1.lineB);
     }
 
-    const findPair = (angle : Angle) : [[MySet<Angle>, MySet<Angle>], 0 | 1] | undefined => {
-        for(const pair of env.relations.supplementaryAngles){
-            if(pair[0].has(angle)){
-                return [pair, 0];
-            }
-            if(pair[1].has(angle)){
-                return [pair, 1];
-            }
-        }
-        return undefined;
-    };
-
-    const loc1 = findPair(angle1);
-    const loc2 = findPair(angle2);
-
-    if(loc1 == undefined && loc2 == undefined){
-        const angle_set = new MySet<Angle>(env, [angle1, angle2]);
-        env.relations.supplementaryAngles.push([angle_set, new MySet<Angle>(env)]);
-        return;
-    }
-
-    if(loc1 != undefined && loc2 == undefined){
-        loc1[0][loc1[1]].add(angle2);
-        return;
-    }
-
-    if(loc1 == undefined && loc2 != undefined){
-        loc2[0][loc2[1]].add(angle1);
-        return;
-    }
-
-    const [pair1, side1] = loc1!;
-    const [pair2, side2] = loc2!;
-    if(pair1 == pair2){
-        if(side1 == side2){
-            return;
-        }
+    const conflictPair = env.relations.angleEquivStore.uniteSameSide(angle1, angle2);
+    if(conflictPair != undefined){
         // 補角同士が等しい場合は両方とも直角および2直線の垂直として登録する。
-        for(const a of pair1[0]){
+        for(const a of conflictPair[0]){
             env.relations.rightAngles.add(a);
             addPerpendicularPairs(env, a.lineA, a.lineB);
         }
-        for(const a of pair1[1]){
+        for(const a of conflictPair[1]){
             env.relations.rightAngles.add(a);
             addPerpendicularPairs(env, a.lineA, a.lineB);
         }
-        return;
     }
-
-    // 異なる補角ペア同士を対応側ごとに統合する。
-    for(const a of pair2[side2]){
-        pair1[side1].add(a);
-    }
-    for(const a of pair2[1 - side2]){
-        pair1[1 - side1].add(a);
-    }
-    env.relations.supplementaryAngles.remove(pair2);
 }
 
 /**
@@ -1019,13 +815,7 @@ export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean
         return true;
     }
 
-    for(const angle_set of env.relations.supplementaryAngles.flat()){
-        if(angle_set.has(angleA)){
-            return angle_set.has(angleB);
-        }
-    }
-
-    return false;
+    return env.relations.angleEquivStore.areSameSide(angleA, angleB);
 }
 
 /**
@@ -1077,32 +867,7 @@ export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangl
  * @param lengthSymbolB 他方の長さ記号。
  */
 export function addEqualLengths(env: Env, lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol){
-    const sets : MySet<LengthSymbol>[] = [];
-    for(const s of env.relations.equalLengths){
-        if(s.has(lengthSymbolA) || s.has(lengthSymbolB)){
-            sets.push(s);
-        }
-    }
-
-    if(sets.length == 0){
-        const new_set = new MySet<LengthSymbol>(env, [ lengthSymbolA, lengthSymbolB ]);
-        env.relations.equalLengths.push(new_set);
-    }
-    else if(sets.length == 1){
-        sets[0].add(lengthSymbolA);
-        sets[0].add(lengthSymbolB);
-    }
-    else{
-        const target = sets[0];
-        for(let i = 1; i < sets.length; i++){
-            for(const sym of sets[i]){
-                target.add(sym);
-            }
-            env.relations.equalLengths.remove(sets[i]);
-        }
-        target.add(lengthSymbolA);
-        target.add(lengthSymbolB);
-    }
+    env.relations.equalLengthStore.unite(lengthSymbolA, lengthSymbolB);
 }
 
 /**
@@ -1151,32 +916,7 @@ export function addLengthRatio(env: Env, relation : LengthRatioRelation) : void 
  * @param polyB 他方の多角形。
  */
 export function addEqualAreas(env: Env, polyA : Polygon, polyB : Polygon) : void {
-    const sets : MySet<Polygon>[] = [];
-    for(const s of env.relations.equalAreas){
-        if(s.has(polyA) || s.has(polyB)){
-            sets.push(s);
-        }
-    }
-
-    if(sets.length == 0){
-        const new_set = new MySet<Polygon>(env, [ polyA, polyB ]);
-        env.relations.equalAreas.push(new_set);
-    }
-    else if(sets.length == 1){
-        sets[0].add(polyA);
-        sets[0].add(polyB);
-    }
-    else{
-        const target = sets[0];
-        for(let i = 1; i < sets.length; i++){
-            for(const poly of sets[i]){
-                target.add(poly);
-            }
-            env.relations.equalAreas.remove(sets[i]);
-        }
-        target.add(polyA);
-        target.add(polyB);
-    }
+    env.relations.equalAreaStore.unite(polyA, polyB);
 }
 
 /**
@@ -1187,27 +927,7 @@ export function addEqualAreas(env: Env, polyA : Polygon, polyB : Polygon) : void
  * @return 等積であればtrue、それ以外はfalse。
  */
 export function isEqualArea(env: Env, polyA : Polygon, polyB : Polygon) : boolean {
-    if(polyA == polyB || polyA.isEqual(polyB)){
-        return true;
-    }
-
-    for(const s of env.relations.equalAreas){
-        let hasA = false;
-        let hasB = false;
-        for(const p of s){
-            if(p == polyA || p.isEqual(polyA)){
-                hasA = true;
-            }
-            if(p == polyB || p.isEqual(polyB)){
-                hasB = true;
-            }
-        }
-        if(hasA && hasB){
-            return true;
-        }
-    }
-
-    return false;
+    return env.relations.equalAreaStore.areEquivalent(polyA, polyB);
 }
 
 /**
@@ -1505,15 +1225,35 @@ export interface AreaSumRelation {
  */
 export class Relations {
     /**
-     * @brief 二線と向きの一致・垂直の指定を登録する集合。
+     * @brief 平行・垂直関係を管理する二部同値類ストア。
+     */
+    readonly parallelPerpStore: BipartiteEquivalenceStore<AbstractLine>;
+    /**
+     * @brief 等半径な円・円弧を管理する同値類ストア。
+     */
+    readonly equalCircleArcStore: EquivalenceStore<CircleArc>;
+    /**
+     * @brief 等角・補角関係を管理する二部同値類ストア。
+     */
+    readonly angleEquivStore: BipartiteEquivalenceStore<Angle>;
+    /**
+     * @brief 等長関係を管理する同値類ストア。
+     */
+    readonly equalLengthStore: EquivalenceStore<LengthSymbol>;
+    /**
+     * @brief 等積関係を管理する同値類ストア。
+     */
+    readonly equalAreaStore: EquivalenceStore<Polygon>;
+    /**
+     * @brief 二線と向きの一致・垂直の指定を登録する集合（parallelPerpStore.pairsへの参照）。
      */
     readonly perpendicularPairs: MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>;
     /**
-     * @brief 半径が等しい円・円弧の組。
+     * @brief 半径が等しい円・円弧の組（equalCircleArcStore.groupsへの参照）。
      */
     readonly equalCircleArcs: MyArray<MySet<CircleArc>>;
     /**
-     * @brief 同じ関係に属する角の組。
+     * @brief 同じ関係に属する角の組（angleEquivStore.pairsへの参照）。
      */
     readonly supplementaryAngles: MyArray<[MySet<Angle>, MySet<Angle>]>;
     /**
@@ -1545,7 +1285,7 @@ export class Relations {
      */
     readonly angleMap: MyMap<string, Angle>;
     /**
-     * @brief 等長と登録した長さ記号の組。
+     * @brief 等長と登録した長さ記号の組（equalLengthStore.groupsへの参照）。
      */
     readonly equalLengths: MyArray<MySet<LengthSymbol>>;
     /**
@@ -1557,7 +1297,7 @@ export class Relations {
      */
     readonly proportionalLengths: MyArray<LengthRatioRelation>;
     /**
-     * @brief 等積と登録した多角形の組。
+     * @brief 等積と登録した多角形の組（equalAreaStore.groupsへの参照）。
      */
     readonly equalAreas: MyArray<MySet<Polygon>>;
     /**
@@ -1578,9 +1318,17 @@ export class Relations {
      * @param env 状態と表示を所有する作図環境。
      */
     constructor(readonly env: Env) {
-        this.perpendicularPairs = new MyArray<[MySet<AbstractLine>, MySet<AbstractLine>]>(env);
-        this.equalCircleArcs = new MyArray<MySet<CircleArc>>(env);
-        this.supplementaryAngles = new MyArray<[MySet<Angle>, MySet<Angle>]>(env);
+        this.parallelPerpStore = new BipartiteEquivalenceStore<AbstractLine>(env);
+        this.equalCircleArcStore = new EquivalenceStore<CircleArc>(env);
+        this.angleEquivStore = new BipartiteEquivalenceStore<Angle>(env);
+        this.equalLengthStore = new EquivalenceStore<LengthSymbol>(env);
+        this.equalAreaStore = new EquivalenceStore<Polygon>(env, (a, b) => {
+            return a === b || a.isEqual(b);
+        });
+
+        this.perpendicularPairs = this.parallelPerpStore.pairs;
+        this.equalCircleArcs = this.equalCircleArcStore.groups;
+        this.supplementaryAngles = this.angleEquivStore.pairs;
         this.angleSums = new MyArray<AngleSumRelation>(env);
         this.rightAngles = new MySet<Angle>(env);
         this.pointsToLengthSymbol = new MyMap<string, LengthSymbol>(env);
@@ -1588,10 +1336,10 @@ export class Relations {
         this.pointOnCircleArcs = new MyMap<Point, MySet<CircleArc>>(env);
         this.pointOnLines = new MyMap<Point, MySet<AbstractLine>>(env);
         this.angleMap = new MyMap<string, Angle>(env);
-        this.equalLengths = new MyArray<MySet<LengthSymbol>>(env);
+        this.equalLengths = this.equalLengthStore.groups;
         this.lengthSums = new MyArray<LengthSumRelation>(env);
         this.proportionalLengths = new MyArray<LengthRatioRelation>(env);
-        this.equalAreas = new MyArray<MySet<Polygon>>(env);
+        this.equalAreas = this.equalAreaStore.groups;
         this.areaSums = new MyArray<AreaSumRelation>(env);
         this.congruentTriangles = new MyArray<MyArray<Triangle>>(env);
         this.similarTriangles = new MyArray<MyArray<Triangle>>(env);

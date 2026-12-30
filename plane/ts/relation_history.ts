@@ -333,7 +333,7 @@ export class MyArray<T> {
     /**
      * @brief 一致する値の最初の位置を削除し、変更を記録する。
      * @param x X成分または演算の入力値。
-     * @details 値がない場合は例外。削除後の同じ添字の値をT3へ記録する実装であり、削除した値そのものを記録する保証はない。
+     * @details 値がない場合は例外を送出する。削除した値そのものと元の添字をT3へ記録する。
      */
     remove(x : T){
         const index = this.data.indexOf(x);
@@ -341,10 +341,8 @@ export class MyArray<T> {
             throw new MyError();
         }
         else{
-            this.data.splice(index, 1);
-
-            const value = this.data[index];
-            this.env.view!.relationLogs.push(new T3(this.data, value, index));
+            const [removed] = this.data.splice(index, 1);
+            this.env.view!.relationLogs.push(new T3(this.data, removed, index));
         }
     }
 }

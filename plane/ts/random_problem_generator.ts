@@ -16,7 +16,6 @@ import {
     getMovablePoints,
     getRegisteredConstraints,
     holdsPropertyCandidate,
-    LengthRatioCandidate,
     perturbMovablePoints,
     PropertyCandidate,
     PropertyVerificationResult,
@@ -25,6 +24,7 @@ import {
     verifyAllConstraintsHold,
     verifyPropertyInvariance,
 } from "./property_discovery";
+import { isPropertyCandidateAlreadyEstablished } from "./predicates";
 import { getParallelLines, isEqualAngle, isEqualLength, isPerpendicular } from "./relations";
 import { AbstractLine, CircleArc, LineByPoints, Point, Shape } from "./shape";
 import { evaluateTheoremGoals, extractTheoremGoals } from "./theorem_goal";
@@ -1411,109 +1411,13 @@ async function applySequentialRandomConstraints(
 }
 
 /**
- * @brief 2つの長さ配列のマルチセットが自動推論の等長同値類のもとで一致するか調べる。
- * @param env 対象の作図環境。
- * @param a 一方の長さ記号配列。
- * @param b 他方の長さ記号配列。
- * @return 一致していればtrue。
- */
-function lengthMultisetEquivalent(env: Env, a: readonly LengthSymbol[], b: readonly LengthSymbol[]): boolean {
-    if (a.length !== b.length) {
-        return false;
-    }
-    const used = new Array<boolean>(b.length).fill(false);
-    for (const itemA of a) {
-        let matched = false;
-        for (let j = 0; j < b.length; j++) {
-            if (!used[j] && (itemA === b[j] || isEqualLength(env, itemA, b[j]))) {
-                used[j] = true;
-                matched = true;
-                break;
-            }
-        }
-        if (!matched) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * @brief 比例・積候補が既に自動推論で自明に導出済みかを判定する。
- * @param env 対象の作図環境。
- * @param candidate 比例・積候補。
- * @return 既知または等長由来の自明積ならtrue。
- */
-function isLengthRatioAlreadyEstablished(env: Env, candidate: LengthRatioCandidate): boolean {
-    const { leftNum, leftDen, rightNum, rightDen } = candidate;
-    if (!(leftNum instanceof LengthSymbol) || !(leftDen instanceof LengthSymbol)
-        || !(rightNum instanceof LengthSymbol) || !(rightDen instanceof LengthSymbol)) {
-        return true;
-    }
-    // 既知の等長関係から自明に導ける積は除外する
-    const eqLN_RN = leftNum === rightNum || isEqualLength(env, leftNum, rightNum);
-    const eqRD_LD = rightDen === leftDen || isEqualLength(env, rightDen, leftDen);
-    if (eqLN_RN && eqRD_LD) {
-        return true;
-    }
-    const eqLN_LD = leftNum === leftDen || isEqualLength(env, leftNum, leftDen);
-    const eqRD_RN = rightDen === rightNum || isEqualLength(env, rightDen, rightNum);
-    if (eqLN_LD && eqRD_RN) {
-        return true;
-    }
-
-    // すでにenv.relations.proportionalLengthsへ登録済みの関係は除外する
-    const crossA = [leftNum, rightDen];
-    const crossB = [rightNum, leftDen];
-    for (const rel of env.relations.proportionalLengths) {
-        const relA = [...rel.leftNum, ...rel.rightDen];
-        const relB = [...rel.rightNum, ...rel.leftDen];
-        const same = lengthMultisetEquivalent(env, crossA, relA) && lengthMultisetEquivalent(env, crossB, relB);
-        const swap = lengthMultisetEquivalent(env, crossA, relB) && lengthMultisetEquivalent(env, crossB, relA);
-        if (same || swap) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/**
  * @brief 性質候補が仮定・自動推論時点で既に成立している自明な性質かを判定する。
  * @param env 対象の作図環境。
  * @param candidate 性質候補。
  * @return 既に成立済みまたは対象外ならtrue。
  */
 function isAlreadyEstablished(env: Env, candidate: PropertyCandidate): boolean {
-    switch (candidate.kind) {
-        case "equal_angle": {
-            const { angleA, angleB } = candidate;
-            return angleA === angleB || isEqualAngle(env, angleA, angleB);
-        }
-        case "right_angle": {
-            const { angle } = candidate;
-            return angle.isRightAngle()
-                || env.relations.rightAngles.has(angle)
-                || isPerpendicular(env, angle.lineA, angle.lineB);
-        }
-        case "equal_length": {
-            const { itemA, itemB } = candidate;
-            if (!(itemA instanceof LengthSymbol) || !(itemB instanceof LengthSymbol)) {
-                return true;
-            }
-            return itemA === itemB || isEqualLength(env, itemA, itemB);
-        }
-        case "parallel": {
-            const { lineA, lineB } = candidate;
-            return lineA === lineB || getParallelLines(env, lineA)?.has(lineB) === true;
-        }
-        case "perpendicular": {
-            const { lineA, lineB } = candidate;
-            return lineA === lineB || isPerpendicular(env, lineA, lineB);
-        }
-        case "length_ratio": {
-            return isLengthRatioAlreadyEstablished(env, candidate);
-        }
-    }
+    return isPropertyCandidateAlreadyEstablished(env, candidate);
 }
 
 /**

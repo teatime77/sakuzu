@@ -9,141 +9,28 @@ import { LineKind } from "./enums";
 import type { Env } from "./env";
 import { ArcArcIntersection, LineArcIntersection } from "./geometry";
 import { distanceFromLine } from "./geometry_math";
+import type {
+    EqualAngleCandidate,
+    EqualLengthCandidate,
+    GeometricPropertyKind,
+    LengthRatioCandidate,
+    ParallelCandidate,
+    PerpendicularCandidate,
+    PropertyCandidate,
+    RightAngleCandidate,
+} from "./predicate_types";
 import { AbstractLine, CircleArc, LineByPoints, Point } from "./shape";
 
-/**
- * @brief 検出対象となる図形の性質の種別を表す。
- */
-export type GeometricPropertyKind =
-    | "equal_angle"
-    | "right_angle"
-    | "equal_length"
-    | "parallel"
-    | "perpendicular"
-    | "length_ratio";
-
-/**
- * @brief 等角の性質候補を表す。
- */
-export interface EqualAngleCandidate {
-    /**
-     * @brief 性質の種別。
-     */
-    readonly kind: "equal_angle";
-    /**
-     * @brief 比較対象の一方の角記号。
-     */
-    readonly angleA: Angle;
-    /**
-     * @brief 比較対象の他方の角記号。
-     */
-    readonly angleB: Angle;
-}
-
-/**
- * @brief 直角の性質候補を表す。
- */
-export interface RightAngleCandidate {
-    /**
-     * @brief 性質の種別。
-     */
-    readonly kind: "right_angle";
-    /**
-     * @brief 直角と判定された角記号。
-     */
-    readonly angle: Angle;
-}
-
-/**
- * @brief 等長の性質候補を表す。
- */
-export interface EqualLengthCandidate {
-    /**
-     * @brief 性質の種別。
-     */
-    readonly kind: "equal_length";
-    /**
-     * @brief 一方の長さ要素（長さ記号または線分）。
-     */
-    readonly itemA: LengthSymbol | LineByPoints;
-    /**
-     * @brief 他方の長さ要素（長さ記号または線分）。
-     */
-    readonly itemB: LengthSymbol | LineByPoints;
-}
-
-/**
- * @brief 平行の性質候補を表す。
- */
-export interface ParallelCandidate {
-    /**
-     * @brief 性質の種別。
-     */
-    readonly kind: "parallel";
-    /**
-     * @brief 一方の線。
-     */
-    readonly lineA: AbstractLine;
-    /**
-     * @brief 他方の線。
-     */
-    readonly lineB: AbstractLine;
-}
-
-/**
- * @brief 垂直の性質候補を表す。
- */
-export interface PerpendicularCandidate {
-    /**
-     * @brief 性質の種別。
-     */
-    readonly kind: "perpendicular";
-    /**
-     * @brief 一方の線。
-     */
-    readonly lineA: AbstractLine;
-    /**
-     * @brief 他方の線。
-     */
-    readonly lineB: AbstractLine;
-}
-
-/**
- * @brief 比例・積の性質候補（leftNum / leftDen = rightNum / rightDen、すなわち leftNum * rightDen = rightNum * leftDen）を表す。
- */
-export interface LengthRatioCandidate {
-    /**
-     * @brief 性質の種別。
-     */
-    readonly kind: "length_ratio";
-    /**
-     * @brief 左辺分子の長さ要素。
-     */
-    readonly leftNum: LengthSymbol | LineByPoints;
-    /**
-     * @brief 左辺分母の長さ要素。
-     */
-    readonly leftDen: LengthSymbol | LineByPoints;
-    /**
-     * @brief 右辺分子の長さ要素。
-     */
-    readonly rightNum: LengthSymbol | LineByPoints;
-    /**
-     * @brief 右辺分母の長さ要素。
-     */
-    readonly rightDen: LengthSymbol | LineByPoints;
-}
-
-/**
- * @brief 図形の性質候補の共用型を表す。
- */
-export type PropertyCandidate =
-    | EqualAngleCandidate
-    | RightAngleCandidate
-    | EqualLengthCandidate
-    | ParallelCandidate
-    | PerpendicularCandidate
-    | LengthRatioCandidate;
+export type {
+    EqualAngleCandidate,
+    EqualLengthCandidate,
+    GeometricPropertyKind,
+    LengthRatioCandidate,
+    ParallelCandidate,
+    PerpendicularCandidate,
+    PropertyCandidate,
+    RightAngleCandidate,
+};
 
 /**
  * @brief 数値判定に使う許容誤差の設定を表す。
