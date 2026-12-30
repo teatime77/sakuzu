@@ -986,6 +986,7 @@ def distill_all(
         record_click_predicate: Any,
         extra_meta: dict[str, Any],
         skip_prefix_actions: int = 0,
+        require_completed: bool = False,
     ) -> int:
         """
         行動列を sakuzu 上でステップ実行しながら、条件を満たすクリックステップの
@@ -1100,6 +1101,10 @@ def distill_all(
             if isinstance(goal_eval, dict) and goal_eval.get("completed"):
                 break
 
+        if require_completed and not (isinstance(goal_eval, dict) and goal_eval.get("completed")):
+            shutil.rmtree(out_dir, ignore_errors=True)
+            return 0
+
         if not samples:
             shutil.rmtree(out_dir, ignore_errors=True)
             return 0
@@ -1149,34 +1154,24 @@ def distill_all(
         rel_posix: str,
         theorem_group: str,
         extra_meta: dict[str, Any],
+        multimodal_only: bool = False,
     ) -> tuple[int, int]:
         """
         Step AZ-3: MCTS 訪問分布 π_MCTS（mcts_policy_trace）に基づき、各親盤面の複数候補クリックを
         訪問確率で重み付き線形合成した多峰性 128x128 ターゲットマップを workspace_samples.json へ書き出す。
+        multimodal_only=True のときは 2 候補以上の多峰性ステップのみを対象とし、
+        単峰性のみのエピソードではブラウザリプレイ自体を省略して高速化する。
         戻り値: (保存サンプル数, 複数ピーク合成サンプル数)
         """
         if not mcts_policy_trace:
             return 0, 0
 
-        images_dir = out_dir / "images"
-        maps_dir = out_dir / "target_maps"
-        images_dir.mkdir(parents=True, exist_ok=True)
-        maps_dir.mkdir(parents=True, exist_ok=True)
-
-        page.evaluate("() => window.__sakuzuAutomation.reset()")
-        page.evaluate(
-            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
-            drawing_data,
-        )
-
         grid_size = int(args.grid_size)
         sigma_px = float(args.sigma_px)
         min_prob = float(args.mcts_min_visit_prob)
-        goal_cache: dict[str, str] = {}
-        samples: list[dict[str, Any]] = []
-        multimodal_count = 0
-        sample_idx = 0
 
+        # リプレイ前に有効候補を事前フィルタし、対象ステップが無ければ即リターンする
+        filtered_steps: list[tuple[int, dict[str, Any], list[dict[str, Any]]]] = []
         for step_rec in mcts_policy_trace:
             prefix_cnt = int(step_rec.get("prefix_action_count", 0))
             cands_raw = list(step_rec.get("candidates") or [])
@@ -1189,13 +1184,70 @@ def distill_all(
             ]
             if not click_cands:
                 continue
+            if multimodal_only and len(click_cands) < 2:
+                continue
+            filtered_steps.append((prefix_cnt, step_rec, click_cands))
 
-            prefix_ipc = prepare_actions_for_ipc(raw_actions[:prefix_cnt], prepare_cands)
-            rep = page.evaluate(
-                "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
-                prefix_ipc,
-            )
-            base_cap = rep.get("capture") or page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+        if not filtered_steps:
+            return 0, 0
+
+        filtered_steps.sort(key=lambda item: item[0])
+
+        images_dir = out_dir / "images"
+        maps_dir = out_dir / "target_maps"
+        images_dir.mkdir(parents=True, exist_ok=True)
+        maps_dir.mkdir(parents=True, exist_ok=True)
+
+        page.evaluate("() => window.__sakuzuAutomation.reset()")
+        page.evaluate(
+            "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
+            drawing_data,
+        )
+
+        goal_cache: dict[str, str] = {}
+        samples: list[dict[str, Any]] = []
+        multimodal_count = 0
+        sample_idx = 0
+        cur_prefix_cnt = -1
+        base_cap: dict[str, Any] | None = None
+
+        for prefix_cnt, step_rec, click_cands in filtered_steps:
+            if cur_prefix_cnt < 0:
+                if prefix_cnt > 0:
+                    prefix_ipc = prepare_actions_for_ipc(raw_actions[:prefix_cnt], prepare_cands)
+                    rep = page.evaluate(
+                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
+                        prefix_ipc,
+                    )
+                    base_cap = rep.get("capture") or page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+                else:
+                    base_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+                cur_prefix_cnt = prefix_cnt
+            elif prefix_cnt > cur_prefix_cnt:
+                # 既に到達した盤面から差分行動だけを前進実行し、長い prefix の再リプレイを避ける
+                for act in raw_actions[cur_prefix_cnt:prefix_cnt]:
+                    a_kind = str(act.get("kind", ""))
+                    if a_kind == "click":
+                        page.evaluate(
+                            "async (pt) => await window.__sakuzuAutomation.executeAiClick(pt.u, pt.v)",
+                            {"u": float(act["u"]), "v": float(act["v"])},
+                        )
+                    elif a_kind == "submit_candidates":
+                        cands = prepare_cands(list(act.get("candidates") or []))
+                        opts = act.get("options")
+                        if opts is not None:
+                            page.evaluate(
+                                "async (a) => await window.__sakuzuAutomation.submitTheoremCandidates(a.cands, a.opts)",
+                                {"cands": cands, "opts": opts},
+                            )
+                        else:
+                            page.evaluate(
+                                "async (cands) => await window.__sakuzuAutomation.submitTheoremCandidates(cands)",
+                                cands,
+                            )
+                base_cap = page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
+                cur_prefix_cnt = prefix_cnt
+            assert base_cap is not None
 
             merged_vals: list[float] | None = None
             collected_targets: list[dict[str, Any]] = []
@@ -1718,22 +1770,13 @@ def distill_all(
 
             if proved:
                 if tail_only_active:
-                    # Backplay 後半のみ高速モード: 教師 prefix の再剪定を省き、全体完了の 1 回検証のみ行う
-                    page.evaluate("() => window.__sakuzuAutomation.reset()")
-                    page.evaluate(
-                        "async (data) => await window.__sakuzuAutomation.initAiProofSession(data)",
-                        drawing_data,
-                    )
-                    rep_v = page.evaluate(
-                        "async (acts) => await window.__sakuzuAutomation.replayAiSessionActions(acts)",
-                        prepare_actions_for_ipc(raw_actions, prepare_cands),
-                    )
-                    v_ge = rep_v.get("goalEvaluation") or {}
-                    verified = bool(isinstance(v_ge, dict) and v_ge.get("completed", False))
+                    # Backplay 後半のみ高速モード: 事前検証リプレイを省略し、write_distilled_episode の
+                    # 1 回リプレイ内で証明完了チェック（require_completed=True）とサンプル書き出しを同時実行する
                     pruned_actions = list(raw_actions)
                     kept_orig_indices = set(range(len(raw_actions)))
                     effective_raw = []
                     replays_used = 1
+                    verified = True
                 else:
                     pruned_actions, kept_orig_indices, effective_raw, replays_used, verified = prune_proved_trajectory(
                         page,
@@ -1780,7 +1823,12 @@ def distill_all(
                             "backplay_tail_only": tail_only_active,
                         },
                         skip_prefix_actions=(bp_prefix_cnt if tail_only_active else 0),
+                        require_completed=tail_only_active,
                     )
+                    if tail_only_active and clean_cnt == 0:
+                        stats["skipped_unverified"] += 1
+                        print(f"{w_prefix}[{idx + 1:02d}/{len(entries):02d}] [SKIP] {theorem_name} (tail replay did not re-prove)", flush=True)
+                        continue
                     if clean_cnt > 0:
                         stats["clean_episodes"] += 1
                         stats["clean_samples"] += clean_cnt
@@ -1788,6 +1836,7 @@ def distill_all(
                         stats["clean_pruned_actions_total"] += pruned_cnt_for_stats
 
                 # Step AZ-3: MCTS 訪問分布 π_MCTS による多峰性ターゲットマップ蒸留
+                # clean と重複する単峰性ステップのみのエピソードはブラウザリプレイを省略して高速化する
                 if args.use_mcts_policy:
                     mcts_trace = payload.get("mcts_policy_trace")
                     if isinstance(mcts_trace, list) and mcts_trace and (theorem_group, raw_sig) not in seen_mcts_sigs:
@@ -1814,6 +1863,7 @@ def distill_all(
                                 "mcts_min_visit_prob": float(args.mcts_min_visit_prob),
                                 "backplay": payload.get("backplay"),
                             },
+                            multimodal_only=(clean_cnt > 0),
                         )
                         if mcts_cnt > 0:
                             stats["mcts_policy_episodes"] += 1

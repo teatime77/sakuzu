@@ -424,6 +424,7 @@ def extract_problem_success_rates(
             "proved": proved,
             "success_rate": round(rate, 4),
             "steps": int(row.get("steps", 0)),
+            "expansions": int(row.get("expansions", 0)),
             "stop_reason": str(row.get("stop_reason", "")),
             "error": row.get("error"),
         }
@@ -442,6 +443,8 @@ def update_problem_frontiers(
     promote_threshold: float,
     demote_threshold: float,
     fast_step_delta: int,
+    easy_jump_max_n: int,
+    easy_jump_delta: int,
     allow_promote: bool,
 ) -> dict[str, int]:
     """フロンティア評価結果に基づき、各問題の current_n を適応昇格・維持・降格する。"""
@@ -468,7 +471,19 @@ def update_problem_frontiers(
                 if not prev_solved_full:
                     counts["newly_solved_full"] += 1
             elif allow_promote:
-                delta = fast_step_delta if (int(prec["streak_pass_100"]) >= 2 and cur_n >= 4) else 1
+                easy_one_shot = (
+                    easy_jump_max_n > 0
+                    and cur_n <= easy_jump_max_n
+                    and rate >= 0.999
+                    and int(res.get("expansions", 99)) <= 2
+                    and int(res.get("steps", 99)) <= cur_n + 1
+                )
+                if int(prec["streak_pass_100"]) >= 2 and cur_n >= 4:
+                    delta = fast_step_delta
+                elif easy_one_shot:
+                    delta = max(1, easy_jump_delta)
+                else:
+                    delta = 1
                 new_n = min(tot_l, cur_n + max(1, delta))
                 if new_n > cur_n:
                     prec["current_n"] = new_n
@@ -658,6 +673,8 @@ def run_loop(args: argparse.Namespace) -> None:
         # 3. 協調蒸留（多峰性 π_MCTS + clean/recovery/failed_value + 定理フィードバック）
         round_distill_dir = round_dir / "distilled"
         round_th_fb_dir = round_dir / "theorem_feedback"
+        new_distill_samples = 0
+        new_th_fb_samples = 0
         if args.search_mode == "rollout":
             if not args.dry_run:
                 r_dst = rollouts_pool / f"round_{round_idx:04d}"
@@ -691,15 +708,33 @@ def run_loop(args: argparse.Namespace) -> None:
             if not args.dry_run:
                 merged_d = merge_directory_tree(round_distill_dir, distilled_pool)
                 merged_fb = merge_directory_tree(round_th_fb_dir, theorem_fb_pool)
+                ds_path = round_distill_dir / "distill_summary.json"
+                if ds_path.exists():
+                    ds_obj = json.loads(ds_path.read_text(encoding="utf-8"))
+                    new_distill_samples = (
+                        int(ds_obj.get("clean_samples", 0))
+                        + int(ds_obj.get("mcts_policy_samples", 0))
+                        + int(ds_obj.get("recovery_samples", 0))
+                        + int(ds_obj.get("failed_value_samples", 0))
+                    )
+                    new_th_fb_samples = (
+                        int(ds_obj.get("theorem_feedback_positives", 0))
+                        + int(ds_obj.get("theorem_feedback_hard_negatives", 0))
+                    )
+                state["pending_distill_samples"] = int(state.get("pending_distill_samples", 0)) + new_distill_samples
+                state["pending_th_fb_samples"] = int(state.get("pending_th_fb_samples", 0)) + new_th_fb_samples
                 print(
-                    f"[AZ-4] Merged into pools: distilled=+{merged_d} episodes ({distilled_pool}), "
-                    f"theorem_fb=+{merged_fb} dirs ({theorem_fb_pool})",
+                    f"[AZ-4] Merged into pools: distilled=+{merged_d} episodes (+{new_distill_samples} samples, "
+                    f"pending={state['pending_distill_samples']}), "
+                    f"theorem_fb=+{merged_fb} dirs (+{new_th_fb_samples} samples, pending={state['pending_th_fb_samples']})",
                     flush=True,
                 )
 
-        # 4. （任意: --run-train）通常 AI & 定理 AI の協調学習
+        # 4. （任意: --run-train）通常 AI & 定理 AI の協調学習（過学習防止のため蓄積件数ゲート付き）
         candidate_ckpt = cur_ckpt
         candidate_det_ckpt = cur_det_ckpt
+        student_trained = False
+        detector_trained = False
 
         if args.run_train:
             if args.search_mode == "rollout" or args.run_grpo:
@@ -718,11 +753,14 @@ def run_loop(args: argparse.Namespace) -> None:
                 run_cmd_stream(grpo_cmd, ROOT_DIR, dry_run=bool(args.dry_run))
                 if not args.dry_run and (grpo_out_dir / "best.pt").exists():
                     candidate_ckpt = str(grpo_out_dir / "best.pt")
+                    student_trained = True
             else:
                 if not args.base_dataset_dir:
                     raise SystemExit("--run-train（蒸留学習）には --base-dataset-dir が必要です。")
                 has_distilled = distilled_pool.exists() and any(distilled_pool.rglob("workspace_samples.json"))
-                if args.dry_run or has_distilled:
+                pending_d = int(state.get("pending_distill_samples", 0))
+                min_student_new = max(0, int(getattr(args, "student_train_min_new_samples", 0)))
+                if args.dry_run or (has_distilled and pending_d >= min_student_new):
                     pc_out_dir = round_dir / "ckpt_pure_click"
                     pc_cmd = [
                         sys.executable, "-u", "tools/train_visual_student.py",
@@ -739,14 +777,24 @@ def run_loop(args: argparse.Namespace) -> None:
                     run_cmd_stream(pc_cmd, ROOT_DIR, dry_run=bool(args.dry_run))
                     if not args.dry_run and (pc_out_dir / "best.pt").exists():
                         candidate_ckpt = str(pc_out_dir / "best.pt")
+                        student_trained = True
+                        state["pending_distill_samples"] = 0
+                elif has_distilled:
+                    print(
+                        f"[AZ-4] Skipping PureClick train this round (pending_distill_samples={pending_d} "
+                        f"< min={min_student_new}; accumulating before update).",
+                        flush=True,
+                    )
 
-            # 定理適用 AI の協調微調整（探索由来フィードバックが 1 件以上ある場合）
+            # 定理適用 AI の協調微調整（新規フィードバックが閾値以上溜まったラウンドのみ実行して過学習を防止）
             if cur_det_ckpt and args.template_dir:
                 pos_dir = theorem_fb_pool / "positives"
                 hn_dir = theorem_fb_pool / "hard_negatives"
                 has_pos = pos_dir.exists() and any(pos_dir.rglob("theorem_detections.json"))
                 has_hn = hn_dir.exists() and any(hn_dir.rglob("theorem_hard_negatives.json"))
-                if args.dry_run or has_pos or has_hn:
+                pending_fb = int(state.get("pending_th_fb_samples", 0))
+                min_det_new = max(0, int(getattr(args, "detector_train_min_new_samples", 1)))
+                if args.dry_run or ((has_pos or has_hn) and pending_fb >= min_det_new):
                     det_out_dir = round_dir / "ckpt_theorem_detector"
                     det_cmd = [
                         sys.executable, "-u", "tools/train_theorem_detector.py",
@@ -774,11 +822,21 @@ def run_loop(args: argparse.Namespace) -> None:
                     run_cmd_stream(det_cmd, ROOT_DIR, dry_run=bool(args.dry_run))
                     if not args.dry_run and (det_out_dir / "best.pt").exists():
                         candidate_det_ckpt = str(det_out_dir / "best.pt")
+                        detector_trained = True
+                        state["pending_th_fb_samples"] = 0
+                elif has_pos or has_hn:
+                    print(
+                        f"[AZ-4] Skipping TheoremDetector train this round (pending_th_fb_samples={pending_fb} "
+                        f"< min={min_det_new}; avoiding overfit on unchanged feedback pool).",
+                        flush=True,
+                    )
 
-        # 5. 固定ホールドアウト監視 ＆ 退行チェック
+        model_updated = student_trained or detector_trained
+
+        # 5. 固定ホールドアウト監視 ＆ 退行チェック（モデル更新が走ったラウンドまたは初回のみ実行）
         holdout_rate: float | None = None
         holdout_regressed = False
-        if args.holdout_dir:
+        if args.holdout_dir and (args.dry_run or model_updated or state.get("best_holdout_rate") is None):
             holdout_out_dir = round_dir / "eval_holdout"
             holdout_cmd = build_eval_command(
                 url=args.url,
@@ -810,6 +868,10 @@ def run_loop(args: argparse.Namespace) -> None:
                 else:
                     if prev_best is None or holdout_rate >= float(prev_best):
                         state["best_holdout_rate"] = holdout_rate
+                        state["best_checkpoint"] = candidate_ckpt
+                        state["best_detector_checkpoint"] = candidate_det_ckpt
+        elif args.holdout_dir and not args.dry_run:
+            print("[AZ-4] Skipping holdout eval (no model weights updated this round).", flush=True)
 
         if not args.dry_run and not holdout_regressed:
             state["current_checkpoint"] = candidate_ckpt
@@ -826,6 +888,8 @@ def run_loop(args: argparse.Namespace) -> None:
                 promote_threshold=float(args.promote_threshold),
                 demote_threshold=float(args.demote_threshold),
                 fast_step_delta=int(args.fast_step_delta),
+                easy_jump_max_n=int(args.easy_jump_max_n),
+                easy_jump_delta=int(args.easy_jump_delta),
                 allow_promote=not holdout_regressed,
             )
             state["round"] = round_idx
@@ -902,6 +966,18 @@ def main() -> None:
     parser.add_argument("--promote-threshold", type=float, default=0.80, help="n_i 昇格の成功率閾値（既定: 0.80）")
     parser.add_argument("--demote-threshold", type=float, default=0.20, help="n_i 降格の成功率閾値（既定: 0.20）")
     parser.add_argument("--fast-step-delta", type=int, default=2, help="100% 連続達成時の昇格歩幅 Δ（既定: 2）")
+    parser.add_argument(
+        "--easy-jump-max-n",
+        type=int,
+        default=3,
+        help="浅い n（<= 本値）で 1 発正解（exp<=2）した問題を飛び級昇格させる上限 n（0 で無効、既定: 3）",
+    )
+    parser.add_argument(
+        "--easy-jump-delta",
+        type=int,
+        default=2,
+        help="浅い n の 1 発正解飛び級昇格の歩幅 Δ（既定: 2、例: n=1->3）",
+    )
 
     # 探索パラメータ（AZ-2）
     parser.add_argument("--search-mode", choices=("mcts", "beam", "rollout", "greedy"), default="mcts")
@@ -936,13 +1012,25 @@ def main() -> None:
     parser.add_argument("--base-dataset-dir", default=None, help="基礎模倣データセットディレクトリ（dataset_workspace 等）")
     parser.add_argument("--template-dir", default=None, help="定理テンプレートディレクトリ（theorem_templates 等）")
     parser.add_argument("--distill-repeat", type=int, default=2, help="蒸留プールのエポック内繰り返し倍率（既定: 2）")
-    parser.add_argument("--student-epochs", type=int, default=8)
-    parser.add_argument("--student-lr", type=float, default=1e-4)
+    parser.add_argument("--student-epochs", type=int, default=3)
+    parser.add_argument("--student-lr", type=float, default=5e-5)
+    parser.add_argument(
+        "--student-train-min-new-samples",
+        type=int,
+        default=0,
+        help="PureClick 再学習を発動する新規蒸留サンプル蓄積下限（0 で毎ラウンド学習、過学習防止時は 100〜150 推奨）",
+    )
     parser.add_argument("--grpo-epochs", type=int, default=4)
     parser.add_argument("--grpo-lr", type=float, default=1e-5)
     parser.add_argument("--grpo-kl-beta", type=float, default=0.04)
-    parser.add_argument("--detector-epochs", type=int, default=6)
-    parser.add_argument("--detector-lr", type=float, default=1e-4)
+    parser.add_argument("--detector-epochs", type=int, default=3)
+    parser.add_argument("--detector-lr", type=float, default=5e-5)
+    parser.add_argument(
+        "--detector-train-min-new-samples",
+        type=int,
+        default=1,
+        help="TheoremDetector 再学習を発動する新規定理フィードバック蓄積下限（既定: 1、0 で毎回学習）",
+    )
     parser.add_argument("--detector-samples-per-epoch", type=int, default=800)
     parser.add_argument("--detector-min-synth-ratio", type=float, default=0.50)
     parser.add_argument("--detector-extra-real-ratio", type=float, default=0.15)
@@ -952,7 +1040,7 @@ def main() -> None:
     # ホールドアウト監視
     parser.add_argument("--holdout-dir", default=None, help="固定ホールドアウト監視用の問題ディレクトリ（任意）")
     parser.add_argument("--holdout-search-mode", choices=("greedy", "beam", "mcts"), default="greedy")
-    parser.add_argument("--max-holdout-drop", type=float, default=0.08, help="退行ロールバックを発動するホールドアウト低下幅上限（既定: 0.08）")
+    parser.add_argument("--max-holdout-drop", type=float, default=0.03, help="退行ロールバックを発動するホールドアウト低下幅上限（既定: 0.03）")
 
     parser.add_argument("--dry-run", action="store_true", help="計画・コマンドのみ表示して実処理は行わない")
     args = parser.parse_args()

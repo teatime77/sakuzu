@@ -410,6 +410,7 @@ def run_curriculum_round(args: argparse.Namespace) -> None:
             if not holdout_dir.exists() or not any(holdout_dir.rglob("*.json")):
                 holdout_cmd = [
                     "node", "tools/generate_self_problems.mjs",
+                    "--mode", args.gen_mode,
                     "--count", str(args.init_holdout_count),
                     "--difficulty", "mixed",
                     "--seed", str(int(args.seed) + 900000),
@@ -422,6 +423,7 @@ def run_curriculum_round(args: argparse.Namespace) -> None:
         if not args.skip_generate:
             gen_cmd = [
                 "node", "tools/generate_self_problems.mjs",
+                "--mode", args.gen_mode,
                 "--count", str(problems_count),
                 "--difficulty", stage.difficulty,
                 "--seed", str(round_seed),
@@ -577,6 +579,7 @@ def run_curriculum_round(args: argparse.Namespace) -> None:
                 "stage_before": stage.name,
                 "stage_after": CURRICULUM_STAGES[next_stage_idx].name,
                 "difficulty": stage.difficulty,
+                "gen_mode": args.gen_mode,
                 "seed": round_seed,
                 "checkpoint": str(args.checkpoint),
                 "detector_checkpoint": str(args.detector_checkpoint) if args.detector_checkpoint else None,
@@ -672,6 +675,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--problems-per-round", type=int, default=None, help="1ラウンドあたり生成する未知問題数（省略時は段階既定値）")
     parser.add_argument("--max-steps", type=int, default=None, help="自動生成問題の最大ステップ数（省略時は段階既定値）")
     parser.add_argument("--seed", type=int, default=42, help="乱数基準シード（既定: 42）")
+    parser.add_argument(
+        "--gen-mode",
+        choices=("template", "random-graph", "hybrid"),
+        default="template",
+        help="自律問題生成モード（template / random-graph / hybrid、既定: template）",
+    )
     parser.add_argument("--gen-jobs", type=int, default=4, help="問題生成 Node ワーカー数（既定: 4）")
     parser.add_argument("--workers", type=int, default=4, help="Playwright 評価／ロールアウト並列ワーカー数（既定: 4）")
 

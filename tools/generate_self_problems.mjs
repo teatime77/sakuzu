@@ -29,6 +29,7 @@ const ALL_PROPERTY_KINDS = [
     "equal_length",
     "parallel",
     "perpendicular",
+    "length_ratio",
 ];
 
 const KIND_CATEGORY_DIR = {
@@ -37,6 +38,7 @@ const KIND_CATEGORY_DIR = {
     equal_length: "03_equal_length",
     parallel: "04_parallel",
     perpendicular: "05_perpendicular",
+    length_ratio: "06_length_ratio",
 };
 
 const TEMPLATE_SPECS = [
@@ -56,12 +58,13 @@ const TEMPLATE_SPECS = [
 function printUsage() {
     console.log(
         "Usage: node tools/generate_self_problems.mjs [options]\n"
+        + "  --mode <mode>              template | random-graph | hybrid（既定: template）\n"
         + "  --count <N>                生成する問題数（既定: 20）\n"
         + "  --output-dir <dir>         出力先ディレクトリ（既定: public/exercises_auto）\n"
         + "  --seed <int>               乱数シード（既定: 42）\n"
         + "  --max-attempts <N>         最大試行回数（既定: count * 12）\n"
-        + "  --difficulty <mode>        easy | medium | hard | mixed（既定: mixed）\n"
-        + "  --kinds <csv>              抽出対象の性質種別（既定: equal_angle,right_angle,equal_length,parallel,perpendicular）\n"
+        + "  --difficulty <mode>        easy | medium | hard | small | large | mixed（既定: mixed）\n"
+        + "  --kinds <csv>              抽出対象の性質種別（既定: equal_angle,right_angle,equal_length,parallel,perpendicular,length_ratio）\n"
         + "  --trials <N>               不変性検証の微小移動試行数（既定: 6）\n"
         + "  --ratio <float>            微小移動の最大比率（既定: 0.08）\n"
         + "  --max-per-construction <N> 1つの作図から採用する最大問題数（既定: 2）\n"
@@ -72,6 +75,7 @@ function printUsage() {
 }
 
 function parseCliArgs(args) {
+    let mode = "template";
     let count = 20;
     let outputDir = path.join(ROOT, "public/exercises_auto");
     let seed = 42;
@@ -89,7 +93,13 @@ function parseCliArgs(args) {
 
     for (let i = 0; i < args.length; i++) {
         const a = args[i];
-        if (a === "--count" && args[i + 1]) {
+        if (a === "--mode" && args[i + 1]) {
+            mode = args[++i];
+            if (!["template", "random-graph", "hybrid"].includes(mode)) {
+                throw new Error(`Invalid --mode: ${mode}`);
+            }
+        }
+        else if (a === "--count" && args[i + 1]) {
             count = Number.parseInt(args[++i], 10);
             if (!Number.isFinite(count) || count < 1) {
                 throw new Error(`Invalid --count: ${args[i]}`);
@@ -112,7 +122,7 @@ function parseCliArgs(args) {
         }
         else if (a === "--difficulty" && args[i + 1]) {
             difficulty = args[++i];
-            if (!["easy", "medium", "hard", "mixed"].includes(difficulty)) {
+            if (!["easy", "medium", "hard", "small", "large", "mixed"].includes(difficulty)) {
                 throw new Error(`Invalid --difficulty: ${difficulty}`);
             }
         }
@@ -169,10 +179,11 @@ function parseCliArgs(args) {
     }
 
     return {
+        mode,
         count,
         outputDir,
         seed,
-        maxAttempts: maxAttempts ?? Math.max(count * 12, 24),
+        maxAttempts: maxAttempts ?? Math.max(count * (mode === "template" ? 12 : 24), 24),
         difficulty,
         kinds,
         trials,
@@ -186,17 +197,62 @@ function parseCliArgs(args) {
     };
 }
 
-function getEligibleTemplates(difficulty) {
-    if (difficulty === "easy") {
-        return TEMPLATE_SPECS.filter((t) => t.difficulty === "easy");
+function mapDifficultyForTemplate(difficulty) {
+    if (difficulty === "small") {
+        return "easy";
     }
-    if (difficulty === "medium") {
-        return TEMPLATE_SPECS.filter((t) => t.difficulty === "medium");
+    if (difficulty === "large") {
+        return "hard";
+    }
+    return difficulty;
+}
+
+function mapDifficultyForRandomGraph(difficulty) {
+    if (difficulty === "easy") {
+        return "small";
     }
     if (difficulty === "hard") {
+        return "large";
+    }
+    return difficulty;
+}
+
+function getEligibleTemplates(difficulty) {
+    const mapped = mapDifficultyForTemplate(difficulty);
+    if (mapped === "easy") {
+        return TEMPLATE_SPECS.filter((t) => t.difficulty === "easy");
+    }
+    if (mapped === "medium") {
+        return TEMPLATE_SPECS.filter((t) => t.difficulty === "medium");
+    }
+    if (mapped === "hard") {
         return TEMPLATE_SPECS.filter((t) => t.difficulty === "hard");
     }
     return TEMPLATE_SPECS.slice();
+}
+
+function resolveAttemptPlan(cli, templates, attemptIndex) {
+    const attemptSeed = (cli.seed * 10007 + attemptIndex * 7919 + 17) >>> 0;
+    const useRandomGraph = cli.mode === "random-graph"
+        || (cli.mode === "hybrid" && attemptIndex % 2 === 1);
+    if (useRandomGraph) {
+        const rgDiff = mapDifficultyForRandomGraph(cli.difficulty);
+        return {
+            attemptIndex,
+            attemptSeed,
+            attemptMode: "random-graph",
+            template: `random_${rgDiff}`,
+            difficulty: rgDiff,
+        };
+    }
+    const spec = templates[attemptIndex % templates.length];
+    return {
+        attemptIndex,
+        attemptSeed,
+        attemptMode: "template",
+        template: spec.name,
+        difficulty: spec.difficulty,
+    };
 }
 
 function createRng(seed) {
@@ -292,14 +348,14 @@ async function runParallelCoordinator(cli, workerCount) {
                 return;
             }
             const attemptIndex = nextAttempt++;
-            const spec = templates[attemptIndex % templates.length];
-            const attemptSeed = (cli.seed * 10007 + attemptIndex * 7919 + 17) >>> 0;
+            const plan = resolveAttemptPlan(cli, templates, attemptIndex);
             child.send({
                 type: "attempt",
-                attemptIndex,
-                attemptSeed,
-                template: spec.name,
-                difficulty: spec.difficulty,
+                attemptIndex: plan.attemptIndex,
+                attemptSeed: plan.attemptSeed,
+                attemptMode: plan.attemptMode,
+                template: plan.template,
+                difficulty: plan.difficulty,
                 kinds: cli.kinds,
                 trials: cli.trials,
                 ratio: cli.ratio,
@@ -604,6 +660,7 @@ const {
     discoverInvariantProperties,
     evaluateTheoremGoals,
     extractTheoremGoals,
+    generateRandomGraphProblemsAttempt,
     initRelations,
     initializePlaneServices,
     loadOperationsJSON,
@@ -1548,6 +1605,17 @@ async function verifyProblemJson(drawingJson, expectedKind) {
 }
 
 async function runSingleAttempt(params) {
+    if (params.attemptMode === "random-graph") {
+        return generateRandomGraphProblemsAttempt({
+            createEnv: createHeadlessEnv,
+            attemptSeed: params.attemptSeed,
+            difficulty: params.difficulty,
+            kinds: params.kinds,
+            trials: params.trials,
+            ratio: params.ratio,
+            maxPerConstruction: params.maxPerConstruction,
+        });
+    }
     const {
         attemptSeed,
         template,
@@ -1573,6 +1641,7 @@ async function runSingleAttempt(params) {
             ratio,
             seed: (attemptSeed ^ 0x9e3779b9) >>> 0,
             includeSegments: false,
+            includeLengthRatio: false,
         });
 
         const minValidTrials = Math.max(2, Math.floor(trials / 2));
@@ -1704,12 +1773,12 @@ else {
 
     for (let attemptIndex = 0; attemptIndex < CLI.maxAttempts && accepted.length < CLI.count; attemptIndex++) {
         attemptsDone++;
-        const spec = templates[attemptIndex % templates.length];
-        const attemptSeed = (CLI.seed * 10007 + attemptIndex * 7919 + 17) >>> 0;
+        const plan = resolveAttemptPlan(CLI, templates, attemptIndex);
         const res = await runSingleAttempt({
-            attemptSeed,
-            template: spec.name,
-            difficulty: spec.difficulty,
+            attemptSeed: plan.attemptSeed,
+            attemptMode: plan.attemptMode,
+            template: plan.template,
+            difficulty: plan.difficulty,
             kinds: CLI.kinds,
             trials: CLI.trials,
             ratio: CLI.ratio,
@@ -1717,7 +1786,7 @@ else {
         });
         if (!res.ok) {
             if (CLI.verbose && res.error) {
-                origLog(`[skip attempt #${attemptIndex}] ${spec.name}: ${res.error}`);
+                origLog(`[skip attempt #${attemptIndex}] ${plan.template}: ${res.error}`);
             }
             continue;
         }

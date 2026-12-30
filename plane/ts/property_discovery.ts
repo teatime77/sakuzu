@@ -3,6 +3,7 @@
  * @brief 図形の性質候補（等角・等長・平行・垂直・直角）の探索、点の微小移動、および移動後の不変性検証をまとめて提供する。
  */
 import { Vec2 } from "@i18n";
+import { AngleEqualityConstraint, Constraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { LineKind } from "./enums";
 import type { Env } from "./env";
@@ -18,7 +19,8 @@ export type GeometricPropertyKind =
     | "right_angle"
     | "equal_length"
     | "parallel"
-    | "perpendicular";
+    | "perpendicular"
+    | "length_ratio";
 
 /**
  * @brief 等角の性質候補を表す。
@@ -107,6 +109,32 @@ export interface PerpendicularCandidate {
 }
 
 /**
+ * @brief 比例・積の性質候補（leftNum / leftDen = rightNum / rightDen、すなわち leftNum * rightDen = rightNum * leftDen）を表す。
+ */
+export interface LengthRatioCandidate {
+    /**
+     * @brief 性質の種別。
+     */
+    readonly kind: "length_ratio";
+    /**
+     * @brief 左辺分子の長さ要素。
+     */
+    readonly leftNum: LengthSymbol | LineByPoints;
+    /**
+     * @brief 左辺分母の長さ要素。
+     */
+    readonly leftDen: LengthSymbol | LineByPoints;
+    /**
+     * @brief 右辺分子の長さ要素。
+     */
+    readonly rightNum: LengthSymbol | LineByPoints;
+    /**
+     * @brief 右辺分母の長さ要素。
+     */
+    readonly rightDen: LengthSymbol | LineByPoints;
+}
+
+/**
  * @brief 図形の性質候補の共用型を表す。
  */
 export type PropertyCandidate =
@@ -114,7 +142,8 @@ export type PropertyCandidate =
     | RightAngleCandidate
     | EqualLengthCandidate
     | ParallelCandidate
-    | PerpendicularCandidate;
+    | PerpendicularCandidate
+    | LengthRatioCandidate;
 
 /**
  * @brief 数値判定に使う許容誤差の設定を表す。
@@ -133,13 +162,21 @@ export interface PropertyToleranceOptions {
      */
     readonly lengthAbsoluteTolerance?: number;
     /**
-     * @brief 平行・垂直の方向ベクトル内積・外積の許容誤差。
+     * @brief 方向ベクトル内積・外積の許容誤差。
      */
     readonly directionTolerance?: number;
     /**
-     * @brief 同一線分以外の線分（LineByPoints）も等長候補に含めるかどうか。
+     * @brief 比例・積（たすき掛け等式）の相対許容誤差。
+     */
+    readonly ratioRelativeTolerance?: number;
+    /**
+     * @brief 同一線分以外の線分（LineByPoints）も等長・比例候補に含めるかどうか。
      */
     readonly includeSegments?: boolean;
+    /**
+     * @brief 比例・積（length_ratio）を探索対象に含めるかどうか。
+     */
+    readonly includeLengthRatio?: boolean;
 }
 
 /**
@@ -172,6 +209,14 @@ export interface VerifyInvarianceOptions extends PropertyToleranceOptions {
      * @brief 決定的な検証を行うための乱数シード。
      */
     readonly seed?: number;
+    /**
+     * @brief 各摂動試行で登録済みの全仮定拘束が維持されていることを要求する場合はtrue。
+     */
+    readonly requireConstraintsHold?: boolean;
+    /**
+     * @brief 各摂動試行で要求する異なる実点間の最小距離。0以下の場合はチェックしない。
+     */
+    readonly minPointDistance?: number;
 }
 
 /**
@@ -217,9 +262,17 @@ interface ResolvedTolerances {
      */
     readonly directionTolerance: number;
     /**
-     * @brief 線分を等長候補に含めるかどうか。
+     * @brief 比例・積の相対許容誤差。
+     */
+    readonly ratioRelativeTolerance: number;
+    /**
+     * @brief 線分を等長・比例候補に含めるかどうか。
      */
     readonly includeSegments: boolean;
+    /**
+     * @brief 比例・積候補を探索対象に含めるかどうか。
+     */
+    readonly includeLengthRatio: boolean;
 }
 
 /**
@@ -233,7 +286,9 @@ function resolveTolerances(options?: PropertyToleranceOptions): ResolvedToleranc
         lengthRelativeTolerance: options?.lengthRelativeTolerance ?? 1e-3,
         lengthAbsoluteTolerance: options?.lengthAbsoluteTolerance ?? 1e-4,
         directionTolerance: options?.directionTolerance ?? 1e-3,
+        ratioRelativeTolerance: options?.ratioRelativeTolerance ?? 2e-3,
         includeSegments: options?.includeSegments ?? true,
+        includeLengthRatio: options?.includeLengthRatio ?? true,
     };
 }
 
@@ -379,6 +434,133 @@ function areLinesPerpendicular(lineA: AbstractLine, lineB: AbstractLine, tol: Re
 }
 
 /**
+ * @brief 4つの長さが比例・積のたすき掛け等式（a * d = b * c）を許容誤差内で満たすか判定する。
+ * @param leftNum 左辺分子の長さ。
+ * @param leftDen 左辺分母の長さ。
+ * @param rightNum 右辺分子の長さ。
+ * @param rightDen 右辺分母の長さ。
+ * @param tol 許容誤差設定。
+ * @return 許容誤差内で等しく、かつ退化していなければtrue。
+ */
+function areLengthRatiosEqual(
+    leftNum: number,
+    leftDen: number,
+    rightNum: number,
+    rightDen: number,
+    tol: ResolvedTolerances
+): boolean {
+    if (!Number.isFinite(leftNum) || !Number.isFinite(leftDen)
+        || !Number.isFinite(rightNum) || !Number.isFinite(rightDen)) {
+        return false;
+    }
+    if (leftNum <= tol.lengthAbsoluteTolerance || leftDen <= tol.lengthAbsoluteTolerance
+        || rightNum <= tol.lengthAbsoluteTolerance || rightDen <= tol.lengthAbsoluteTolerance) {
+        return false;
+    }
+    const crossA = leftNum * rightDen;
+    const crossB = rightNum * leftDen;
+    const scale = Math.max(crossA, crossB);
+    if (!Number.isFinite(scale) || scale <= tol.lengthAbsoluteTolerance) {
+        return false;
+    }
+    return Math.abs(crossA - crossB) <= Math.max(tol.lengthAbsoluteTolerance, scale * tol.ratioRelativeTolerance);
+}
+
+/**
+ * @brief 環境に登録されているすべての幾何拘束（Constraint）を収集する。
+ * @param env 対象の作図環境。
+ * @return 登録済み拘束の配列。
+ */
+export function getRegisteredConstraints(env: Env): Constraint[] {
+    if (env.view == undefined) {
+        return [];
+    }
+    const result: Constraint[] = [];
+    for (const s of env.view.shapes) {
+        if (s instanceof Constraint) {
+            result.push(s);
+        }
+    }
+    return result;
+}
+
+/**
+ * @brief 単一の幾何拘束が現在の座標配置で数値的に満たされているか判定する。
+ * @param constraint 判定対象の拘束。
+ * @param options 許容誤差設定。
+ * @return 現在の配置で拘束が数値的に成り立てばtrue。
+ */
+export function holdsConstraint(
+    constraint: Constraint,
+    options?: PropertyToleranceOptions
+): boolean {
+    const tol = resolveTolerances(options);
+
+    if (constraint instanceof LengthEqualityConstraint) {
+        const lenA = measureLength(constraint.lengthSymbolA);
+        const lenB = measureLength(constraint.lengthSymbolB);
+        return areLengthsEqual(lenA, lenB, tol);
+    }
+    if (constraint instanceof AngleEqualityConstraint) {
+        const angles = constraint.selectedShapes.filter(
+            /**
+             * @brief 角記号のみを抽出する。
+             * @param x 判定対象の要素。
+             * @return 角記号ならtrue。
+             */
+            (x): x is Angle => {
+                return x instanceof Angle;
+            }
+        );
+        if (angles.length < 2) {
+            return false;
+        }
+        const baseRad = measureAngleRad(angles[0]);
+        if (!Number.isFinite(baseRad) || baseRad <= tol.angleTolerance || baseRad >= 2 * Math.PI - tol.angleTolerance) {
+            return false;
+        }
+        const angleTol = Math.max(tol.angleTolerance, 1e-2);
+        for (let i = 1; i < angles.length; i++) {
+            const rad = measureAngleRad(angles[i]);
+            if (!Number.isFinite(rad) || rad <= tol.angleTolerance || rad >= 2 * Math.PI - tol.angleTolerance) {
+                return false;
+            }
+            if (Math.abs(rad - baseRad) > angleTol) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (constraint instanceof ParallelConstraint) {
+        return areLinesParallel(constraint.lineA, constraint.lineB, tol);
+    }
+    if (constraint instanceof PerpendicularConstraint) {
+        return areLinesPerpendicular(constraint.lineA, constraint.lineB, tol);
+    }
+
+    return true;
+}
+
+/**
+ * @brief 環境に登録されているすべての仮定拘束が現在の座標配置で数値的に成立しているか検証する。
+ * @param env 検証対象の作図環境。
+ * @param options 許容誤差設定。
+ * @return 登録済み拘束がすべて数値的に成立していればtrue。
+ */
+export function verifyAllConstraintsHold(
+    env: Env,
+    options?: PropertyToleranceOptions
+): boolean {
+    const constraints = getRegisteredConstraints(env);
+    for (const c of constraints) {
+        if (!holdsConstraint(c, options)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
  * @brief 単一の性質候補が現在の座標配置で数値的に成り立つか判定する。
  * @param candidate 判定対象の性質候補。
  * @param options 許容誤差設定。
@@ -422,6 +604,13 @@ export function holdsPropertyCandidate(
         }
         case "perpendicular": {
             return areLinesPerpendicular(candidate.lineA, candidate.lineB, tol);
+        }
+        case "length_ratio": {
+            const lLN = measureLength(candidate.leftNum);
+            const lLD = measureLength(candidate.leftDen);
+            const lRN = measureLength(candidate.rightNum);
+            const lRD = measureLength(candidate.rightDen);
+            return areLengthRatiosEqual(lLN, lLD, lRN, lRD, tol);
         }
     }
 }
@@ -506,6 +695,87 @@ export function findPropertyCandidates(
             };
             if (holdsPropertyCandidate(equalLengthCandidate, tol)) {
                 candidates.push(equalLengthCandidate);
+            }
+        }
+    }
+
+    if (tol.includeLengthRatio && lengthItems.length >= 3) {
+        const validIndices: number[] = [];
+        const measuredLengths: number[] = [];
+        for (let i = 0; i < lengthItems.length; i++) {
+            const len = measureLength(lengthItems[i]);
+            if (Number.isFinite(len) && len > tol.lengthAbsoluteTolerance) {
+                validIndices.push(i);
+                measuredLengths.push(len);
+            }
+        }
+
+        interface LengthPairProduct {
+            readonly i: number;
+            readonly j: number;
+            readonly prod: number;
+        }
+
+        const pairProducts: LengthPairProduct[] = [];
+        for (let a = 0; a < validIndices.length; a++) {
+            for (let b = a; b < validIndices.length; b++) {
+                const prod = measuredLengths[a] * measuredLengths[b];
+                if (Number.isFinite(prod) && prod > tol.lengthAbsoluteTolerance) {
+                    pairProducts.push({
+                        i: validIndices[a],
+                        j: validIndices[b],
+                        prod,
+                    });
+                }
+            }
+        }
+
+        pairProducts.sort(
+            /**
+             * @brief 二辺の積を昇順に比較する。
+             * @param p1 一方の積エントリ。
+             * @param p2 他方の積エントリ。
+             * @return 比較結果。
+             */
+            (p1, p2) => {
+                return p1.prod - p2.prod;
+            }
+        );
+
+        const seenRatioKeys = new Set<string>();
+        const maxWindow = 32;
+        for (let idxA = 0; idxA < pairProducts.length; idxA++) {
+            const pA = pairProducts[idxA];
+            const upperLimit = pA.prod * (1 + tol.ratioRelativeTolerance) + tol.lengthAbsoluteTolerance;
+            const endIdx = Math.min(pairProducts.length, idxA + 1 + maxWindow);
+            for (let idxB = idxA + 1; idxB < endIdx; idxB++) {
+                const pB = pairProducts[idxB];
+                if (pB.prod > upperLimit) {
+                    break;
+                }
+                if (pA.i === pB.i || pA.i === pB.j || pA.j === pB.i || pA.j === pB.j) {
+                    continue;
+                }
+                const scale = Math.max(pA.prod, pB.prod);
+                if (Math.abs(pA.prod - pB.prod) > Math.max(tol.lengthAbsoluteTolerance, scale * tol.ratioRelativeTolerance)) {
+                    continue;
+                }
+
+                const keyA = `${pA.i}:${pA.j}`;
+                const keyB = `${pB.i}:${pB.j}`;
+                const ratioKey = keyA <= keyB ? `${keyA}=${keyB}` : `${keyB}=${keyA}`;
+                if (seenRatioKeys.has(ratioKey)) {
+                    continue;
+                }
+                seenRatioKeys.add(ratioKey);
+
+                candidates.push({
+                    kind: "length_ratio",
+                    leftNum: lengthItems[pA.i],
+                    leftDen: lengthItems[pB.i],
+                    rightNum: lengthItems[pB.j],
+                    rightDen: lengthItems[pA.j],
+                });
             }
         }
     }
@@ -749,10 +1019,36 @@ export function perturbMovablePoints(
 }
 
 /**
+ * @brief 再計算後のすべての実点間距離が最小距離閾値以上か検査する。
+ * @param env 対象の作図環境。
+ * @param minPointDistance 異なる点同士に要求する最小距離。
+ * @return すべての点間距離が閾値以上ならtrue。
+ */
+function hasValidPointSpacing(env: Env, minPointDistance: number): boolean {
+    if (minPointDistance <= 0 || env.view == undefined) {
+        return true;
+    }
+    const pts: Point[] = [];
+    for (const s of env.view.allRealShapes()) {
+        if (s instanceof Point) {
+            pts.push(s);
+        }
+    }
+    for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+            if (pts[i].position.distance(pts[j].position) < minPointDistance) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/**
  * @brief 指定した性質候補が点の微小移動後も変わらないかを複数試行で検証する。
  * @param env 対象の作図環境。検証終了後は元の座標へ必ず復元する。
  * @param candidates 検証対象の性質候補一覧。
- * @param options 試行回数・移動比率・許容誤差・乱数シードの設定。
+ * @param options 試行回数・移動比率・許容誤差・乱数シード・仮定拘束維持要求の設定。
  * @return 各性質候補の不変性検証結果の配列。
  */
 export function verifyPropertyInvariance(
@@ -766,6 +1062,8 @@ export function verifyPropertyInvariance(
 
     const trials = options?.trials ?? 5;
     const ratio = options?.ratio ?? 0.05;
+    const requireConstraintsHold = options?.requireConstraintsHold ?? false;
+    const minPointDistance = options?.minPointDistance ?? 0;
     const tol = resolveTolerances(options);
     const random = options?.seed !== undefined ? createSeededRandom(options.seed) : Math.random;
 
@@ -779,6 +1077,12 @@ export function verifyPropertyInvariance(
             restorePointPositions(env, snapshot);
             const ok = perturbMovablePoints(env, { ratio, random });
             if (!ok) {
+                continue;
+            }
+            if (minPointDistance > 0 && !hasValidPointSpacing(env, minPointDistance)) {
+                continue;
+            }
+            if (requireConstraintsHold && !verifyAllConstraintsHold(env, tol)) {
                 continue;
             }
 
