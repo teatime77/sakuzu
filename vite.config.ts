@@ -5,7 +5,7 @@
 import { defineConfig } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { localFilesPlugin } from "./tools/local-files-plugin";
+import { localFilesPlugin } from "./src/ts/app/local-files-plugin";
 
 /**
  * @brief プロジェクトの絶対パス。
@@ -20,8 +20,8 @@ export default defineConfig({
     plugins: [localFilesPlugin()],
     resolve: {
         alias: {
-            "@plane": path.resolve(root, "plane/ts"),
-            "@i18n": path.resolve(root, "i18n/ts")
+            "@plane": path.resolve(root, "src/ts"),
+            "@i18n": path.resolve(root, "src/ts/base")
         }
     },
     build: {
@@ -32,8 +32,7 @@ export default defineConfig({
         outDir: "dist",
         rollupOptions: {
             input: {
-                main: path.resolve(root, "index.html"),
-                plane: path.resolve(root, "plane/index.html")
+                main: path.resolve(root, "index.html")
             },
             output: {
                 entryFileNames: "[name].mjs",

@@ -1,7 +1,7 @@
 node_modules/
 dist/
 *.tsbuildinfo
-tools/__pycache__/
+__pycache__/
 work/
 tmp/
 public/drawings

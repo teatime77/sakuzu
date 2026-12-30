@@ -3,17 +3,142 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>sakuzu</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>sakuzu — 平面作図</title>
+    <style>
+        .popup-window {
+            position: fixed;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            background-color: #ffffff;
+            border: 1px solid #666666;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        .popup-window-resize-handle {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 16px;
+            height: 16px;
+            cursor: nwse-resize;
+            z-index: 2;
+            background: linear-gradient(135deg, #666666 0%, #666666 35%, transparent 35%, transparent 50%, #666666 50%, #666666 65%, transparent 65%);
+            user-select: none;
+        }
+        .popup-window-title-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 32px;
+            padding: 0 6px 0 22px;
+            background-color: #e8ecf0;
+            border-bottom: 1px solid #bbbbbb;
+            cursor: move;
+            user-select: none;
+            flex-shrink: 0;
+        }
+        .popup-window-title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-weight: bold;
+            font-size: 14px;
+            color: #222222;
+        }
+        .popup-window-close {
+            width: 24px;
+            height: 24px;
+            line-height: 20px;
+            padding: 0;
+            border: 1px solid transparent;
+            background-color: transparent;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            color: #333333;
+            flex-shrink: 0;
+        }
+        .popup-window-content {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+            background-color: #ffffff;
+        }
+        .popup-preview-layout {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+        }
+        .popup-preview-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            background-color: #f4f6f8;
+            border-bottom: 1px solid #cccccc;
+            flex-shrink: 0;
+        }
+        .popup-preview-toolbar button {
+            padding: 2px 8px;
+            border: 1px solid #888888;
+            background-color: #ffffff;
+            color: #222222;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .popup-preview-toolbar button.active {
+            background-color: #2b6cb0;
+            border-color: #2b6cb0;
+            color: #ffffff;
+        }
+        .popup-preview-viewport {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .popup-preview-stage {
+            width: 100%;
+            height: 100%;
+            transform-origin: center center;
+        }
+        .popup-preview-status {
+            padding: 4px 8px;
+            font-size: 12px;
+            color: #333333;
+            background-color: #f9fafb;
+            border-top: 1px solid #cccccc;
+            flex-shrink: 0;
+        }
+    </style>
+    <script type="module" src="/src/ts/app/main.ts"></script>
 </head>
 <body>
-    <a href="./plane/index.html?mode=edit">作図を開く</a>
-    <script>
-        const target = new URL("./plane/index.html", location.href);
-        target.search = location.search;
-        if (!target.searchParams.has("mode")) {
-            target.searchParams.set("mode", "edit");
-        }
-        location.replace(target.href);
-    </script>
+    <div id="modal_dlg" class="modal" tabindex="0"></div>
+    <input id="open-file" type="file" accept=".json,application/json" hidden>
+    <!-- 音声・字幕の選択を共有する。処理と保存はapp/language-settings.tsが担当する。 -->
+    <dialog id="lang-dlg" aria-labelledby="lang-dlg-title">
+        <h2 id="lang-dlg-title">言語</h2>
+        <div class="language-options">
+            <button type="button" class="lang_button" value="ara">اَلْعَرَبِيَّةُ</button>
+            <button type="button" class="lang_button" value="chi">汉语</button>
+            <button type="button" class="lang_button" value="eng">English</button>
+            <button type="button" class="lang_button" value="fre">français</button>
+            <button type="button" class="lang_button" value="ger">Deutsch</button>
+            <button type="button" class="lang_button" value="hin">हिन्दी</button>
+            <button type="button" class="lang_button" value="ind">Indonesia</button>
+            <button type="button" class="lang_button" value="jpn">日本語</button>
+            <button type="button" class="lang_button" value="kor">한국어</button>
+            <button type="button" class="lang_button" value="rus">Русский</button>
+            <button type="button" class="lang_button" value="spa">español</button>
+            <button type="button" class="lang_button" value="por">português</button>
+        </div>
+        <form method="dialog"><button>閉じる</button></form>
+    </dialog>
 </body>
 </html>

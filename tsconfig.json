@@ -11,10 +11,10 @@
         "noEmit": true,
         "baseUrl": ".",
         "paths": {
-            "@plane": ["plane/ts/index.ts"],
-            "@i18n": ["i18n/ts/index.ts"]
+            "@plane": ["src/ts/index.ts"],
+            "@i18n": ["src/ts/base/index.ts"]
         },
         "types": ["node", "vite/client"]
     },
-    "include": ["app/**/*.ts", "plane/ts/**/*.ts", "i18n/ts/**/*.ts", "vite.config.ts"]
+    "include": ["src/ts/**/*.ts", "vite.config.ts"]
 }
