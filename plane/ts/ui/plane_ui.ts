@@ -4,10 +4,69 @@
  */
 import type { Env } from "../core/env";
 import { setUrlOriginParams, urlBase, urlParams } from "@i18n";
-import type { Block, Button, CheckBox, Grid, TextBox } from "@layout";
-import { $anchor, $block, $button, $checkbox, $flex, $grid, $textbox, fgColor } from "@layout";
 import { saveJson } from "../interaction/operation";
 import { makeToolButtons } from "../interaction/tool_context";
+
+/**
+ * @brief チェックボックスとラベルを束ねたDOM要素を生成する。
+ * @param text 表示テキスト。
+ * @param onChange 変更時の処理。
+ * @return ラベル要素とチェックボックス要素の組。
+ */
+function makeCheckboxItem(
+    text: string,
+    onChange?: () => void
+): { readonly label: HTMLLabelElement; readonly input: HTMLInputElement } {
+    const label = document.createElement("label");
+    label.className = "plane-checkbox";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    if (onChange !== undefined) {
+        input.addEventListener("change", onChange);
+    }
+    const span = document.createElement("span");
+    span.textContent = text;
+    label.append(input, span);
+    return { label, input };
+}
+
+/**
+ * @brief テキストまたは画像付きのボタン要素を生成する。
+ * @param options ボタン設定。
+ * @return 生成したボタン要素。
+ */
+function makeButton(options: {
+    readonly id?: string;
+    readonly text?: string;
+    readonly iconUrl?: string;
+    readonly className?: string;
+    readonly onClick?: () => void | Promise<void>;
+}): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    if (options.id !== undefined) {
+        button.id = options.id;
+    }
+    if (options.className !== undefined) {
+        button.className = options.className;
+    }
+    if (options.text !== undefined) {
+        button.textContent = options.text;
+    }
+    if (options.iconUrl !== undefined) {
+        const img = document.createElement("img");
+        img.src = options.iconUrl;
+        img.alt = "";
+        button.append(img);
+    }
+    if (options.onClick !== undefined) {
+        button.addEventListener("click", () => {
+            void options.onClick!();
+        });
+    }
+    return button;
+}
+
 /**
  * @brief 作図画面を構成する領域と表示設定を表す。
  */
@@ -15,66 +74,61 @@ export class Plane {
     /**
      * @brief メニューを置く領域。
      */
-    menu_block : Block;
+    menu_block: HTMLDivElement;
     /**
      * @brief 作図ツールを置く領域。
      */
-    tool_block : Block;
+    tool_block: HTMLDivElement;
     /**
      * @brief Canvasを置く領域。
      */
-    canvas_block : Block;
-    /**
-     * @brief 属性編集部品を置く領域。
-     */
-    property_block : Grid;
+    canvas_block: HTMLDivElement;
     /**
      * @brief 図形の履歴を置く領域。
      */
-    shapes_block : Block;
+    shapes_block: HTMLDivElement;
     /**
      * @brief 字幕を表示する部品。
      */
-    narration_box : TextBox;
+    narration_box: HTMLDivElement;
     /**
      * @brief 編集操作を許すモード。
      */
-    editMode : boolean;
-
+    editMode: boolean;
     /**
      * @brief 座標軸の表示指定。
      */
-    show_axis! : CheckBox;
+    show_axis!: HTMLInputElement;
     /**
      * @brief 格子の表示指定。
      */
-    show_grid! : CheckBox;
+    show_grid!: HTMLInputElement;
     /**
      * @brief 格子位置へ吸着させる指定。
      */
-    snap_to_grid! : CheckBox;
+    snap_to_grid!: HTMLInputElement;
     /**
      * @brief 定理の前提となる図形の状態を記録するボタン。
      */
-    theorem_start_button : Button;
+    theorem_start_button: HTMLButtonElement;
     /**
      * @brief 定理の主張となる図形の指定を開始するボタン。
      */
-    theorem_finish_button : Button;
+    theorem_finish_button: HTMLButtonElement;
     /**
      * @brief 保存済みの作図一覧を表示するボタン。
      */
-    drawing_list_button : Button;
+    drawing_list_button: HTMLButtonElement;
     /**
      * @brief 定理一覧を表示するボタン。
      */
-    theorem_list_button : Button;
+    theorem_list_button: HTMLButtonElement;
 
     /**
      * @brief 作図画面を構成する領域と表示設定を初期化する。
      * @param env 状態と表示を所有する作図環境。
      */
-    constructor(readonly env: Env){
+    constructor(readonly env: Env) {
         env.plane = this;
 
         setUrlOriginParams();
@@ -82,182 +136,120 @@ export class Plane {
 
         const tool_buttons = makeToolButtons(env);
 
-        env.plane.show_axis = $checkbox({
-            text : "Axis",
-            /**
-             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            change : async (ev : Event)=>{
-                env.view!.dirty = true;
-            }
+        const axisItem = makeCheckboxItem("Axis", () => {
+            env.view!.dirty = true;
+        });
+        this.show_axis = axisItem.input;
+
+        const gridItem = makeCheckboxItem("Grid", () => {
+            env.view!.dirty = true;
+        });
+        this.show_grid = gridItem.input;
+
+        const snapItem = makeCheckboxItem("Snap to Grid");
+        this.snap_to_grid = snapItem.input;
+
+        const save_anchor = document.createElement("a");
+        save_anchor.style.display = "none";
+
+        this.theorem_start_button = makeButton({
+            id: env.domId("theorem-start-button"),
+            text: "定理開始",
         });
 
-        env.plane.show_grid = $checkbox({
-            text : "Grid",
-            /**
-             * @brief 入力値の変更を表示設定または対象の属性へ反映する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            change : async (ev : Event)=>{
-                env.view!.dirty = true;
-            }
+        this.theorem_finish_button = makeButton({
+            id: env.domId("theorem-finish-button"),
+            text: "定理完了",
         });
 
-        env.plane.snap_to_grid = $checkbox({
-            text : "Snap to Grid",
+        this.drawing_list_button = makeButton({
+            id: env.domId("drawing-list-button"),
+            text: "作図一覧",
         });
 
-        const save_anchor = $anchor({
+        this.theorem_list_button = makeButton({
+            id: env.domId("theorem-list-button"),
+            text: "定理一覧",
         });
 
-        this.theorem_start_button = $button({
-            id : env.domId("theorem-start-button"),
-            text : "定理開始",
-            /**
-             * @brief 定理開始ボタンのクリックを処理する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            click : async(ev : MouseEvent)=>{
-            }
+        const undoBtn = makeButton({
+            className: "plane-icon-button",
+            iconUrl: `${urlBase}/../plane/images/undo.png`,
+            onClick: async () => {
+                await env.view!.undo();
+            },
         });
 
-        this.theorem_finish_button = $button({
-            id : env.domId("theorem-finish-button"),
-            text : "定理完了",
-            /**
-             * @brief 定理完了ボタンのクリックを処理する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            click : async(ev : MouseEvent)=>{
-            }
+        const redoBtn = makeButton({
+            className: "plane-icon-button",
+            iconUrl: `${urlBase}/../plane/images/redo.png`,
+            onClick: async () => {
+                await env.view!.redo();
+            },
         });
 
-        this.drawing_list_button = $button({
-            id : env.domId("drawing-list-button"),
-            text : "作図一覧",
-            /**
-             * @brief 作図一覧ボタンのクリックを処理する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            click : async(ev : MouseEvent)=>{
-            }
+        const saveBtn = makeButton({
+            text: "Save",
+            onClick: () => {
+                saveJson(env, save_anchor);
+            },
         });
 
-        this.theorem_list_button = $button({
-            id : env.domId("theorem-list-button"),
-            text : "定理一覧",
-            /**
-             * @brief 定理一覧ボタンのクリックを処理する。
-             * @param ev ブラウザーから届いたイベント。
-             */
-            click : async(ev : MouseEvent)=>{
-            }
-        });
+        this.menu_block = document.createElement("div");
+        this.menu_block.className = "plane-menu-bar";
+        this.menu_block.append(
+            axisItem.label,
+            gridItem.label,
+            snapItem.label,
+            undoBtn,
+            redoBtn,
+            saveBtn,
+            save_anchor,
+            this.theorem_start_button,
+            this.theorem_finish_button,
+            this.drawing_list_button,
+            this.theorem_list_button
+        );
 
-        this.menu_block = $flex({
-            children : [
-                env.plane.show_axis
-                ,
-                env.plane.show_grid
-                ,
-                env.plane.snap_to_grid
-                ,
-                $button({
-                    width : "24px",
-                    height : "24px",
-                    url : `${urlBase}/../plane/images/undo.png`,
-                    /**
-                     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                     * @param ev ブラウザーから届いたイベント。
-                     */
-                    click : async(ev : MouseEvent)=>{
-                        await env.view!.undo();
-                    }
-                })
-                ,
-                $button({
-                    width : "24px",
-                    height : "24px",
-                    url : `${urlBase}/../plane/images/redo.png`,
-                    /**
-                     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                     * @param ev ブラウザーから届いたイベント。
-                     */
-                    click : async(ev : MouseEvent)=>{
-                        await env.view!.redo();
-                    }
-                })
-                ,
-                $button({
-                    text : "Save",
-                    /**
-                     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                     * @param ev ブラウザーから届いたイベント。
-                     */
-                    click : async(ev : MouseEvent)=>{
-                        saveJson(env, save_anchor);
-                    }
-                })
-                ,
-                save_anchor
-                ,
-                this.theorem_start_button
-                ,
-                this.theorem_finish_button
-                ,
-                this.drawing_list_button
-                ,
-                this.theorem_list_button
-            ],
-        });
+        this.tool_block = document.createElement("div");
+        this.tool_block.id = env.domId("tool-block");
+        this.tool_block.className = "plane-tool-grid";
+        this.tool_block.append(...tool_buttons);
 
-        this.tool_block = $grid({
-            id : env.domId("tool-block"),
-            columns  : "36px 36px",
-            children : tool_buttons,
-        });
+        this.canvas_block = document.createElement("div");
+        this.canvas_block.className = "plane-canvas-box";
 
-        this.canvas_block = $block({
-            width:"960px",
-            height:"480px",
-            children : [],
-            color : fgColor,
-            // backgroundColor : "cornsilk"
-        });
+        this.shapes_block = document.createElement("div");
+        this.shapes_block.id = env.domId("shapes-block");
+        this.shapes_block.className = "plane-shapes-list";
 
-        this.property_block = $grid({
-            id : env.domId("property-div"),
-            columns  : "50% 50%",
-            children : [],
-        });
-
-        this.shapes_block = $flex({
-            id : env.domId("shapes-block"),
-            direction : "column",
-            children : [],
-        });
-
-        this.narration_box = $textbox({
-            id : env.domId("narration-box"),
-            text : "",
-            color : fgColor,
-            padding : 20,
-            textAlign : "center",
-            fontSize : "48px",
-        });
-
+        this.narration_box = document.createElement("div");
+        this.narration_box.id = env.domId("narration-box");
+        this.narration_box.className = "plane-narration";
     }
 
     /**
-     * @brief 作図画面の属性・文字などの表示領域を空にする。
+     * @brief ツールバー上の選択状態表示を更新する。
+     * @param toolName 選択中のツール名。
      */
-    clearPlane(){
-        this.narration_box.div.innerHTML = "";
+    setActiveTool(toolName: string): void {
+        for (const child of Array.from(this.tool_block.children)) {
+            const el = child as HTMLElement;
+            const active = el.dataset?.toolName === toolName;
+            el.setAttribute("aria-pressed", String(active));
+            el.classList.toggle("is-active", active);
+        }
+    }
+
+    /**
+     * @brief 作図画面の文字表示領域を空にする。
+     */
+    clearPlane(): void {
+        this.narration_box.textContent = "";
     }
 }
 
-console.log(`Loaded: plane-ui`);
+console.log("Loaded: plane-ui");
 
 /**
  * @brief 指定領域へ作図用Canvasを生成して接続する。
@@ -265,10 +257,10 @@ console.log(`Loaded: plane-ui`);
  * @param div 表示先のdiv要素。
  * @return 取得・生成したDOM要素。
  */
-export function makeCanvas(env: Env, div : HTMLElement) : HTMLCanvasElement {
+export function makeCanvas(env: Env, div: HTMLElement): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
     canvas.id = env.domId("main-canvas");
-    canvas.style.width  = "100%";
+    canvas.style.width = "100%";
     canvas.style.height = "100%";
 
     div.append(canvas);

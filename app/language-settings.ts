@@ -3,7 +3,6 @@
  * @brief 音声と字幕の言語選択を共有し、URLとCookieから設定を復元する。
  */
 import { langCodeList, loadTranslationMap, setTextLanguageCode, setVoiceLanguageCode, textLanguageCode, voiceLanguageCode } from "@i18n";
-import { $button, Button } from "@layout";
 
 /**
  * @brief URLとCookieから対応言語だけを選んで復元する。
@@ -127,11 +126,9 @@ export function initLanguageDialog(reportError:
 
 /**
  * @brief 音声・字幕の言語選択ボタンを生成する。
- * @param inLayout 画面全体の配置を管理するレイアウト。
  * @return 取得・生成したクリックボタンの配列。
- * @details 作図用Layoutでは絶対配置、教材画面の通常DOMでは通常配置の画像ボタンを作る。
  */
-export function makeLanguageButtons(inLayout = true): Button[] {
+export function makeLanguageButtons(): HTMLButtonElement[] {
     return [true, false].map(
         /**
          * @brief 各要素を出力用の値へ変換する。
@@ -139,26 +136,20 @@ export function makeLanguageButtons(inLayout = true): Button[] {
          * @return 取得・生成したクリックボタン。
          */
         isVoice => {
-        const label = isVoice ? "音声の言語" : "字幕の言語";
-        const button = $button({
-            className: "language-setting-button",
-            position: inLayout ? "absolute" : "static",
-            url: `./images/${isVoice ? "volume" : "subtitle"}.png`,
-            width: "36px",
-            height: "36px",
-            margin: "auto 5px",
-            /**
-             * @brief クリックした図形と位置を入力途中の状態へ反映する。
-             */
-            click: async () => {
+            const label = isVoice ? "音声の言語" : "字幕の言語";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "language-setting-button";
+            button.title = label;
+            button.setAttribute("aria-label", label);
+            button.setAttribute("aria-haspopup", "dialog");
+            button.addEventListener("click", () => {
                 showLangDlg(isVoice);
-            }
+            });
+            const img = document.createElement("img");
+            img.src = `./images/${isVoice ? "volume" : "subtitle"}.png`;
+            img.alt = "";
+            button.append(img);
+            return button;
         });
-        button.button.type = "button";
-        button.button.title = label;
-        button.button.setAttribute("aria-label", label);
-        button.button.setAttribute("aria-haspopup", "dialog");
-        button.img!.alt = "";
-        return button;
-    });
 }

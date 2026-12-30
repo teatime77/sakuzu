@@ -408,30 +408,114 @@ export interface AiWorkspaceRenderResult {
 }
 
 /**
- * @brief AIワークスペースの上部ツールバーに固定配置する24ツール一覧。
+ * @brief AIキャンバスの通常クリック解決モードを表す。
  */
-export const AI_TOOLBAR_TOOL_NAMES: readonly string[] = [
-    "SelectionTool",
-    "PointBuilder",
-    "IntersectionBuilder",
-    "LineSegmentBuilder",
-    "PolygonBuilder",
-    "PerpendicularLineBuilder",
-    "ParallelLineBuilder",
-    "CircleByPointBuilder",
-    "CircleByRadiusBuilder",
-    "ArcByPointBuilder",
-    "ArcByRadiusBuilder",
-    "AngleBuilder",
-    "LengthSymbolBuilder",
-    "EqualityConstraintBuilder",
-    "ParallelConstraintBuilder",
-    "PerpendicularConstraintBuilder",
-    "PseudoEquationBuilder",
-    "AlgebraBuilder",
-    "CaseSplitBuilder",
-    "TheoremApply",
+export type AiToolHitMode =
+    | "none"
+    | "point16"
+    | "point18"
+    | "line18"
+    | "curve14"
+    | "curve18"
+    | "polygon"
+    | "any_measure"
+    | "circle_radius"
+    | "arc_radius"
+    | "line_or_point"
+    | "pseudo_eq";
+
+/**
+ * @brief AIツールバー上の各ツールの入力スロット・進行検査・クリック解決メタデータを表す。
+ */
+export interface AiToolSpec {
+    /**
+     * @brief 既定の必要入力スロット数。
+     */
+    readonly slots: number;
+    /**
+     * @brief 順次に埋まるビルダーの単一図形フィールド名一覧。
+     */
+    readonly fields?: readonly string[];
+    /**
+     * @brief いずれか1つが埋まるビルダーの代替図形フィールド名一覧。
+     */
+    readonly anyFields?: readonly string[];
+    /**
+     * @brief 可変長配列として図形を保持するビルダーのフィールド名。
+     */
+    readonly arrayField?: string;
+    /**
+     * @brief 値が埋まった際に必要スロット数を1拡張するフィールド名。
+     */
+    readonly expandSlotField?: string;
+    /**
+     * @brief 通常モードクリック時のヒット解決モード。
+     */
+    readonly hit: AiToolHitMode;
+    /**
+     * @brief ツール選択後に理由選択メニューが必要な場合の列挙値一覧。
+     */
+    readonly menuEnumValues?: readonly number[];
+}
+
+/**
+ * @brief 疑似数式メニューの理由列挙値一覧。
+ */
+const PSEUDO_EQ_ENUM_VALUES: readonly number[] = [
+    PseudoEquationKind.angle_sum_pi,
+    PseudoEquationKind.angle_sum_right,
+    PseudoEquationKind.angle_sum_2pi,
+    PseudoEquationKind.angle_sum_equal,
+    PseudoEquationKind.length_sum_equal,
+    PseudoEquationKind.area_sum_equal,
+    PseudoEquationKind.area_half_equal,
+    PseudoEquationKind.length_ratio,
 ];
+
+/**
+ * @brief 疑似数式の種別から対象図形のヒット種別への対応表。
+ */
+export const PSEUDO_EQ_HIT_KIND: Readonly<Record<number, "angle" | "length" | "polygon">> = {
+    [PseudoEquationKind.angle_sum_pi]: "angle",
+    [PseudoEquationKind.angle_sum_right]: "angle",
+    [PseudoEquationKind.angle_sum_2pi]: "angle",
+    [PseudoEquationKind.angle_sum_equal]: "angle",
+    [PseudoEquationKind.length_sum_equal]: "length",
+    [PseudoEquationKind.length_ratio]: "length",
+    [PseudoEquationKind.area_sum_equal]: "polygon",
+    [PseudoEquationKind.area_half_equal]: "polygon",
+};
+
+/**
+ * @brief 全AIツールの入力スロット・ヒット解決・メニュー定義を一元管理するメタデータ表。
+ */
+export const AI_TOOL_SPECS: Readonly<Record<string, AiToolSpec>> = {
+    SelectionTool: { slots: 0, hit: "none" },
+    PointBuilder: { slots: 1, hit: "curve14" },
+    IntersectionBuilder: { slots: 2, fields: ["shape1"], hit: "curve18" },
+    LineSegmentBuilder: { slots: 2, fields: ["pointA"], hit: "point16" },
+    PolygonBuilder: { slots: 4, arrayField: "points", hit: "point16" },
+    PerpendicularLineBuilder: { slots: 2, fields: ["line"], hit: "line_or_point" },
+    ParallelLineBuilder: { slots: 2, fields: ["line"], hit: "line_or_point" },
+    CircleByPointBuilder: { slots: 2, fields: ["center"], hit: "point16" },
+    CircleByRadiusBuilder: { slots: 2, fields: ["center"], hit: "circle_radius" },
+    ArcByPointBuilder: { slots: 3, fields: ["center", "pointA"], hit: "point16" },
+    ArcByRadiusBuilder: { slots: 2, hit: "arc_radius" },
+    AngleBuilder: { slots: 2, fields: ["line1"], hit: "line18" },
+    LengthSymbolBuilder: { slots: 2, fields: ["pointA"], hit: "point18" },
+    EqualityConstraintBuilder: { slots: 2, anyFields: ["lengthSymbolA", "angleA"], hit: "any_measure" },
+    ParallelConstraintBuilder: { slots: 2, fields: ["line"], hit: "line18" },
+    PerpendicularConstraintBuilder: { slots: 2, fields: ["line"], hit: "line18" },
+    PseudoEquationBuilder: { slots: 3, arrayField: "shapes", hit: "pseudo_eq", menuEnumValues: PSEUDO_EQ_ENUM_VALUES },
+    AlgebraBuilder: { slots: 2, fields: ["pseudoEqA", "polyA"], expandSlotField: "polyA", hit: "polygon" },
+    CaseSplitBuilder: { slots: 1, hit: "curve18" },
+    TheoremApply: { slots: 0, hit: "none" },
+};
+
+/**
+ * @brief AIワークスペースの上部ツールバーに固定配置するツール一覧。
+ */
+export const AI_TOOLBAR_TOOL_NAMES: readonly string[] = Object.keys(AI_TOOL_SPECS);
 
 /**
  * @brief 既知事実（仮定・証明済み）の表示色。
@@ -510,23 +594,8 @@ export function buildAiToolButtonLayouts(): AiToolButtonLayout[] {
  * @return 理由列挙値の配列。
  */
 export function getEnumValuesForTool(toolName: string): number[] {
-    switch (toolName) {
-        case "PseudoEquationBuilder": {
-            return [
-                PseudoEquationKind.angle_sum_pi,
-                PseudoEquationKind.angle_sum_right,
-                PseudoEquationKind.angle_sum_2pi,
-                PseudoEquationKind.angle_sum_equal,
-                PseudoEquationKind.length_sum_equal,
-                PseudoEquationKind.area_sum_equal,
-                PseudoEquationKind.area_half_equal,
-                PseudoEquationKind.length_ratio,
-            ];
-        }
-        default: {
-            return [];
-        }
-    }
+    const vals = AI_TOOL_SPECS[toolName]?.menuEnumValues;
+    return vals !== undefined ? [...vals] : [];
 }
 
 /**
@@ -733,155 +802,67 @@ export function inspectToolProgress(env: Env): AiToolProgress {
     const toolName = env.tool.Builder__toolName ?? "SelectionTool";
     const tool = env.tool.Builder__tool as unknown as Record<string, unknown> | undefined;
     const selectedShapes: AiSelectedShapeEntry[] = [];
-    let totalSlots = 1;
-    let completedSlots = 0;
-
-    /**
-     * @brief 有効なShapeであれば選択済み配列へ追加する。
-     * @param candidate 候補値。
-     * @param order 1始まり選択順。
-     * @param group グループ番号。
-     */
-    const pushIfShape = (candidate: unknown, order: number, group = 0): void => {
-        if (candidate instanceof Shape) {
-            selectedShapes.push({ shape: candidate, order, group });
-        }
-    };
-
     if (tool === undefined) {
         return { toolName, totalSlots: 0, completedSlots: 0, selectedShapes };
     }
 
-    switch (toolName) {
-        case "SelectionTool": {
-            totalSlots = 0;
-            completedSlots = 0;
-            break;
+    const spec = AI_TOOL_SPECS[toolName];
+    if (spec === undefined) {
+        return { toolName, totalSlots: 2, completedSlots: 0, selectedShapes };
+    }
+
+    let totalSlots = spec.slots;
+    if (spec.arrayField !== undefined) {
+        const items = Array.isArray(tool[spec.arrayField]) ? tool[spec.arrayField] as unknown[] : [];
+        for (let i = 0; i < items.length; i++) {
+            if (items[i] instanceof Shape) {
+                selectedShapes.push({ shape: items[i] as Shape, order: i + 1, group: 0 });
+            }
         }
-        case "PointBuilder":
-        case "CaseSplitBuilder": {
-            totalSlots = 1;
-            completedSlots = 0;
-            break;
-        }
-        case "LineSegmentBuilder":
-        case "LengthSymbolBuilder": {
-            totalSlots = 2;
-            if (tool.pointA instanceof Shape) {
-                pushIfShape(tool.pointA, 1, 0);
-                completedSlots = 1;
-            }
-            break;
-        }
-        case "IntersectionBuilder": {
-            totalSlots = 2;
-            if (tool.shape1 instanceof Shape) {
-                pushIfShape(tool.shape1, 1, 0);
-                completedSlots = 1;
-            }
-            break;
-        }
-        case "AlgebraBuilder": {
-            totalSlots = 2;
-            if (tool.pseudoEqA instanceof Shape) {
-                pushIfShape(tool.pseudoEqA, 1, 0);
-                completedSlots = 1;
-            }
-            if (tool.polyA instanceof Shape) {
-                totalSlots = 3;
-                pushIfShape(tool.polyA, 2, 0);
-                completedSlots = 2;
-            }
-            break;
-        }
-        case "ParallelLineBuilder":
-        case "PerpendicularLineBuilder":
-        case "ParallelConstraintBuilder":
-        case "PerpendicularConstraintBuilder": {
-            totalSlots = 2;
-            if (tool.line instanceof Shape) {
-                pushIfShape(tool.line, 1, 0);
-                completedSlots = 1;
-            }
-            break;
-        }
-        case "CircleByPointBuilder":
-        case "CircleByRadiusBuilder": {
-            totalSlots = 2;
-            if (tool.center instanceof Shape) {
-                pushIfShape(tool.center, 1, 0);
-                completedSlots = 1;
-            }
-            break;
-        }
-        case "ArcByPointBuilder": {
-            totalSlots = 3;
-            if (tool.center instanceof Shape) {
-                pushIfShape(tool.center, 1, 0);
-                completedSlots = 1;
-            }
-            if (tool.pointA instanceof Shape) {
-                pushIfShape(tool.pointA, 2, 0);
-                completedSlots = 2;
-            }
-            break;
-        }
-        case "AngleBuilder": {
-            totalSlots = 2;
-            if (tool.line1 instanceof Shape) {
-                pushIfShape(tool.line1, 1, 0);
-                completedSlots = 1;
-            }
-            break;
-        }
-        case "PolygonBuilder": {
-            const pts = Array.isArray(tool.points) ? tool.points : [];
-            totalSlots = Math.max(4, pts.length + 1);
-            for (let i = 0; i < pts.length; i++) {
-                pushIfShape(pts[i], i + 1, 0);
-            }
-            completedSlots = pts.length;
-            break;
-        }
-        case "EqualityConstraintBuilder": {
-            totalSlots = 2;
-            if (tool.lengthSymbolA instanceof Shape) {
-                pushIfShape(tool.lengthSymbolA, 1, 0);
-                completedSlots = 1;
-            }
-            else if (tool.angleA instanceof Shape) {
-                pushIfShape(tool.angleA, 1, 0);
-                completedSlots = 1;
-            }
-            break;
-        }
-        case "PseudoEquationBuilder": {
+        if (toolName === "PseudoEquationBuilder") {
             const kind = typeof tool.kind === "number" ? tool.kind : 0;
-            const shapes = Array.isArray(tool.shapes) ? tool.shapes : [];
             if (kind === PseudoEquationKind.length_ratio) {
-                const firstIsCard = shapes.length > 0 && isPseudoEquation(shapes[0]);
-                totalSlots = firstIsCard ? 2 : 4;
+                totalSlots = items.length > 0 && isPseudoEquation(items[0]) ? 2 : 4;
             }
             else if (kind === PseudoEquationKind.area_half_equal) {
                 totalSlots = 2;
             }
             else {
-                totalSlots = Math.max(3, shapes.length + 1);
+                totalSlots = Math.max(3, items.length + 1);
             }
-            for (let i = 0; i < shapes.length; i++) {
-                pushIfShape(shapes[i], i + 1, 0);
-            }
-            completedSlots = shapes.length;
-            break;
         }
-        default: {
-            totalSlots = 2;
-            completedSlots = 0;
-            break;
+        else {
+            totalSlots = Math.max(spec.slots, items.length + 1);
         }
+        return { toolName, totalSlots, completedSlots: items.length, selectedShapes };
     }
 
-    return { toolName, totalSlots, completedSlots, selectedShapes };
+    if (spec.anyFields !== undefined) {
+        for (const field of spec.anyFields) {
+            if (tool[field] instanceof Shape) {
+                selectedShapes.push({ shape: tool[field] as Shape, order: 1, group: 0 });
+                return { toolName, totalSlots, completedSlots: 1, selectedShapes };
+            }
+        }
+        return { toolName, totalSlots, completedSlots: 0, selectedShapes };
+    }
+
+    if (spec.fields !== undefined) {
+        let completedSlots = 0;
+        for (let i = 0; i < spec.fields.length; i++) {
+            const field = spec.fields[i];
+            if (tool[field] instanceof Shape) {
+                selectedShapes.push({ shape: tool[field] as Shape, order: i + 1, group: 0 });
+                completedSlots = i + 1;
+                if (spec.expandSlotField === field) {
+                    totalSlots = spec.slots + 1;
+                }
+            }
+        }
+        return { toolName, totalSlots, completedSlots, selectedShapes };
+    }
+
+    return { toolName, totalSlots, completedSlots: 0, selectedShapes };
 }
 
 /**
@@ -954,6 +935,169 @@ function collectKnownRelationShapeIds(env: Env): Set<string> {
  * @param progress 現在の進行状況（線分1点目済み時の色変化等）。
  * @param disabled 無効表示にする場合はtrue。
  */
+/**
+ * @brief ベクターアイコンの1描画プリミティブを表すデータ定義。
+ */
+type IconDrawOp =
+    | readonly ["S", readonly (readonly number[])[], string?, number?]
+    | readonly ["P", readonly number[], string?, string?, number?]
+    | readonly ["R", number, number, number, number, string?, string?]
+    | readonly ["C", number, number, number, string?, string?, number?, number?];
+
+/**
+ * @brief アイコン描画テーブルの色トークンを実際のCSS色文字列へ解決する。
+ * @param token 色トークンまたはCSS色文字列。
+ * @param fg 前景色。
+ * @param accent アクセント色。
+ * @param disabled 無効表示時はtrue。
+ * @return 解決後のCSS色文字列。
+ */
+function resolveIconColor(token: string | undefined, fg: string, accent: string, disabled: boolean): string {
+    switch (token) {
+        case undefined:
+        case "fg": {
+            return fg;
+        }
+        case "accent": {
+            return accent;
+        }
+        case "known": {
+            return AI_KNOWN_COLOR;
+        }
+        case "goal": {
+            return AI_GOAL_COLOR;
+        }
+        case "goal_d": {
+            return disabled ? "#94a3b8" : AI_GOAL_COLOR;
+        }
+        default: {
+            return token;
+        }
+    }
+}
+
+/**
+ * @brief 宣言的な描画プリミティブ配列を中心座標基準でCanvasへ描画する。
+ * @param ctx 描画コンテキスト。
+ * @param cx 中心X座標（px）。
+ * @param cy 中心Y座標（px）。
+ * @param ops 描画プリミティブ一覧。
+ * @param fg 前景色。
+ * @param accent アクセント色。
+ * @param disabled 無効表示時はtrue。
+ * @param baseLw 既定線幅（px）。
+ */
+function renderIconOps(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    ops: readonly IconDrawOp[],
+    fg: string,
+    accent: string,
+    disabled: boolean,
+    baseLw: number
+): void {
+    for (const op of ops) {
+        ctx.lineWidth = baseLw;
+        if (op[0] === "S") {
+            ctx.strokeStyle = resolveIconColor(op[2], fg, accent, disabled);
+            if (op[3] !== undefined) {
+                ctx.lineWidth = op[3];
+            }
+            ctx.beginPath();
+            for (const seg of op[1]) {
+                ctx.moveTo(cx + seg[0], cy + seg[1]);
+                for (let i = 2; i + 1 < seg.length; i += 2) {
+                    ctx.lineTo(cx + seg[i], cy + seg[i + 1]);
+                }
+            }
+            ctx.stroke();
+        }
+        else if (op[0] === "P") {
+            const pts = op[1];
+            ctx.beginPath();
+            ctx.moveTo(cx + pts[0], cy + pts[1]);
+            for (let i = 2; i + 1 < pts.length; i += 2) {
+                ctx.lineTo(cx + pts[i], cy + pts[i + 1]);
+            }
+            ctx.closePath();
+            if (op[2] !== undefined) {
+                ctx.fillStyle = resolveIconColor(op[2], fg, accent, disabled);
+                ctx.fill();
+            }
+            if (op[3] !== undefined) {
+                ctx.strokeStyle = resolveIconColor(op[3], fg, accent, disabled);
+                if (op[4] !== undefined) {
+                    ctx.lineWidth = op[4];
+                }
+                ctx.stroke();
+            }
+        }
+        else if (op[0] === "R") {
+            if (op[5] !== undefined) {
+                ctx.fillStyle = resolveIconColor(op[5], fg, accent, disabled);
+                ctx.fillRect(cx + op[1], cy + op[2], op[3], op[4]);
+            }
+            if (op[6] !== undefined) {
+                ctx.strokeStyle = resolveIconColor(op[6], fg, accent, disabled);
+                ctx.strokeRect(cx + op[1], cy + op[2], op[3], op[4]);
+            }
+        }
+        else {
+            ctx.beginPath();
+            ctx.arc(cx + op[1], cy + op[2], op[3], op[6] ?? 0, op[7] ?? 2 * Math.PI, false);
+            if (op[4] !== undefined) {
+                ctx.fillStyle = resolveIconColor(op[4], fg, accent, disabled);
+                ctx.fill();
+            }
+            if (op[5] !== undefined) {
+                ctx.strokeStyle = resolveIconColor(op[5], fg, accent, disabled);
+                ctx.stroke();
+            }
+        }
+    }
+}
+
+/**
+ * @brief ツール名ごとの非言語ベクターアイコン定義テーブル。
+ */
+const TOOL_ICON_OPS: Readonly<Record<string, readonly IconDrawOp[]>> = {
+    SelectionTool: [["P", [-5, -7, -5, 7, -1, 3, 4, 8, 6, 6, 1, 1, 6, 1], "fg"]],
+    PointBuilder: [["C", 0, 0, 4, "fg"]],
+    AlgebraBuilder: [["R", -11, -6, 8, 12, undefined, "fg"], ["R", 3, -6, 8, 12, undefined, "fg"], ["S", [[-2, -2, 2, -2], [-2, 2, 2, 2]]]],
+    IntersectionBuilder: [["S", [[-9, -7, 9, 7], [-9, 7, 9, -7]]], ["C", 0, 0, 3.2, "goal"]],
+    LineSegmentBuilder: [["S", [[-9, 6, 9, -6]]], ["C", 9, -6, 2.8, "fg"]],
+    PolygonBuilder: [["P", [0, -8, 9, 7, -9, 7], "rgba(51, 153, 255, 0.25)", "fg"]],
+    PerpendicularLineBuilder: [["S", [[-10, 6, 10, 6], [0, 6, 0, -8]]], ["R", 0, 1, 5, 5, undefined, "fg"]],
+    ParallelLineBuilder: [["S", [[-10, -4, 10, -4], [-10, 4, 10, 4]]]],
+    CircleByPointBuilder: [["C", 0, 0, 8, undefined, "fg"], ["C", 0, 0, 2.2, "fg"], ["C", 8, 0, 2.2, "fg"]],
+    CircleByRadiusBuilder: [["C", 0, 0, 8, undefined, "fg"], ["S", [[0, 0, 8, 0]], "accent"]],
+    ArcByPointBuilder: [["C", 0, 2, 8, undefined, "fg", -Math.PI * 0.85, -Math.PI * 0.15], ["C", 0, 2, 2.2, "fg"]],
+    ArcByRadiusBuilder: [["C", 0, 2, 8, undefined, "fg", -Math.PI * 0.85, -Math.PI * 0.15], ["S", [[0, 2, 6, -4]], "accent"]],
+    AngleBuilder: [["S", [[9, 6, -8, 6, 6, -7]]], ["C", -8, 6, 8, undefined, "accent", -0.75, 0]],
+    LengthSymbolBuilder: [["S", [[-10, 4, 10, -4]]], ["S", [[-2, -5, 2, 5]], "accent"]],
+    EqualityConstraintBuilder: [["S", [[-8, -3, 8, -3], [-8, 3, 8, 3]], "known", 2.4]],
+    ParallelConstraintBuilder: [["S", [[-8, -4, 8, -4], [-8, 4, 8, 4]], "known", 2.2]],
+    PerpendicularConstraintBuilder: [["S", [[-8, 5, 8, 5], [0, 5, 0, -7]], "known", 2.2]],
+    PseudoEquationBuilder: [["R", -11, -7, 22, 14, undefined, "fg"], ["S", [[-6, -2, -2, -2], [-4, -4, -4, 0], [2, -2, 7, -2], [2, 2, 7, 2]]]],
+    CaseSplitBuilder: [["C", -8, 0, 2.2, "fg"], ["S", [[-6, 0, 6, -6], [-6, 0, 6, 0], [-6, 0, 6, 6]]]],
+    TheoremApply: [["R", -11, -6, 8, 12, "accent"], ["R", 3, -6, 8, 12, "goal_d"], ["S", [[-2, 0, 2, 0]]]],
+};
+
+/**
+ * @brief 理由列挙値ごとの非言語ベクターアイコン定義テーブル。
+ */
+const ENUM_ICON_OPS: Readonly<Record<number, readonly IconDrawOp[]>> = {
+    [PseudoEquationKind.angle_sum_pi]: [["S", [[-26, 12, 26, 12], [0, 12, -12, -16]]], ["C", 0, 12, 18, undefined, "known", -Math.PI, 0]],
+    [PseudoEquationKind.angle_sum_right]: [["S", [[-20, 18, 22, 18], [-20, 18, -20, -22], [-20, 18, 12, -14]]], ["R", -20, 4, 14, 14, undefined, "known"]],
+    [PseudoEquationKind.angle_sum_2pi]: [["C", 0, 0, 20, undefined, "known"], ["S", [[0, 0, 22, 0], [0, 0, -14, -18], [0, 0, -12, 18]]]],
+    [PseudoEquationKind.angle_sum_equal]: [["S", [[-20, 16, 22, 16], [-20, 16, 10, -20], [-20, 16, 18, -4]]], ["C", -20, 16, 16, undefined, "known", -0.9, 0], ["C", -20, 16, 24, undefined, "goal", -0.9, 0]],
+    [PseudoEquationKind.length_sum_equal]: [["S", [[-26, 0, 26, 0]]], ["C", -26, 0, 3.5, "fg"], ["C", -2, 0, 3.5, "fg"], ["C", 26, 0, 3.5, "fg"], ["S", [[-26, -12, -2, -12], [-2, -12, 26, -12]], "known"], ["S", [[-26, 12, 26, 12]], "goal"]],
+    [PseudoEquationKind.area_sum_equal]: [["R", -24, -16, 22, 32, "rgba(51, 153, 255, 0.35)"], ["R", -2, -16, 26, 32, "rgba(255, 68, 68, 0.3)"], ["R", -24, -16, 48, 32, undefined, "fg"], ["S", [[-2, -16, -2, 16]]]],
+    [PseudoEquationKind.area_half_equal]: [["P", [-24, 16, -12, -16, 24, -16, 12, 16], undefined, "fg"], ["S", [[-24, 16, 24, -16]]]],
+    [PseudoEquationKind.length_ratio]: [["P", [-26, 16, -12, -18, 2, 16], undefined, "fg"], ["P", [8, 16, 16, -4, 26, 16], undefined, "fg"]],
+};
+
 function drawToolIconVector(
     ctx: CanvasRenderingContext2D,
     toolName: string,
@@ -967,247 +1111,18 @@ function drawToolIconVector(
     const accent = disabled ? "#94a3b8" : AI_KNOWN_COLOR;
 
     ctx.save();
-    ctx.strokeStyle = fg;
-    ctx.fillStyle = fg;
-    ctx.lineWidth = 1.8;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    switch (toolName) {
-        case "SelectionTool": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 5, cy - 7);
-            ctx.lineTo(cx - 5, cy + 7);
-            ctx.lineTo(cx - 1, cy + 3);
-            ctx.lineTo(cx + 4, cy + 8);
-            ctx.lineTo(cx + 6, cy + 6);
-            ctx.lineTo(cx + 1, cy + 1);
-            ctx.lineTo(cx + 6, cy + 1);
-            ctx.closePath();
-            ctx.fill();
-            break;
-        }
-        case "PointBuilder": {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 4, 0, 2 * Math.PI);
-            ctx.fill();
-            break;
-        }
-        case "AlgebraBuilder": {
-            ctx.strokeRect(cx - 11, cy - 6, 8, 12);
-            ctx.strokeRect(cx + 3, cy - 6, 8, 12);
-            ctx.beginPath();
-            ctx.moveTo(cx - 2, cy - 2);
-            ctx.lineTo(cx + 2, cy - 2);
-            ctx.moveTo(cx - 2, cy + 2);
-            ctx.lineTo(cx + 2, cy + 2);
-            ctx.stroke();
-            break;
-        }
-        case "IntersectionBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 9, cy - 7);
-            ctx.lineTo(cx + 9, cy + 7);
-            ctx.moveTo(cx - 9, cy + 7);
-            ctx.lineTo(cx + 9, cy - 7);
-            ctx.stroke();
-            ctx.fillStyle = AI_GOAL_COLOR;
-            ctx.beginPath();
-            ctx.arc(cx, cy, 3.2, 0, 2 * Math.PI);
-            ctx.fill();
-            break;
-        }
-        case "LineSegmentBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 9, cy + 6);
-            ctx.lineTo(cx + 9, cy - 6);
-            ctx.stroke();
-            const firstDone = progress.toolName === "LineSegmentBuilder" && progress.completedSlots >= 1;
-            ctx.fillStyle = firstDone ? AI_ACTIVE_GREEN : fg;
-            ctx.beginPath();
-            ctx.arc(cx - 9, cy + 6, firstDone ? 3.8 : 2.8, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.fillStyle = fg;
-            ctx.beginPath();
-            ctx.arc(cx + 9, cy - 6, 2.8, 0, 2 * Math.PI);
-            ctx.fill();
-            break;
-        }
-        case "PolygonBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx, cy - 8);
-            ctx.lineTo(cx + 9, cy + 7);
-            ctx.lineTo(cx - 9, cy + 7);
-            ctx.closePath();
-            ctx.fillStyle = "rgba(51, 153, 255, 0.25)";
-            ctx.fill();
-            ctx.stroke();
-            break;
-        }
-        case "PerpendicularLineBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 10, cy + 6);
-            ctx.lineTo(cx + 10, cy + 6);
-            ctx.moveTo(cx, cy + 6);
-            ctx.lineTo(cx, cy - 8);
-            ctx.stroke();
-            ctx.strokeRect(cx, cy + 1, 5, 5);
-            break;
-        }
-        case "ParallelLineBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 10, cy - 4);
-            ctx.lineTo(cx + 10, cy - 4);
-            ctx.moveTo(cx - 10, cy + 4);
-            ctx.lineTo(cx + 10, cy + 4);
-            ctx.stroke();
-            break;
-        }
-        case "CircleByPointBuilder": {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 8, 0, 2 * Math.PI);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(cx, cy, 2.2, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(cx + 8, cy, 2.2, 0, 2 * Math.PI);
-            ctx.fill();
-            break;
-        }
-        case "CircleByRadiusBuilder": {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 8, 0, 2 * Math.PI);
-            ctx.stroke();
-            ctx.strokeStyle = accent;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx + 8, cy);
-            ctx.stroke();
-            break;
-        }
-        case "ArcByPointBuilder": {
-            ctx.beginPath();
-            ctx.arc(cx, cy + 2, 8, -Math.PI * 0.85, -Math.PI * 0.15, false);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(cx, cy + 2, 2.2, 0, 2 * Math.PI);
-            ctx.fill();
-            break;
-        }
-        case "ArcByRadiusBuilder": {
-            ctx.beginPath();
-            ctx.arc(cx, cy + 2, 8, -Math.PI * 0.85, -Math.PI * 0.15, false);
-            ctx.stroke();
-            ctx.strokeStyle = accent;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy + 2);
-            ctx.lineTo(cx + 6, cy - 4);
-            ctx.stroke();
-            break;
-        }
-        case "AngleBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx + 9, cy + 6);
-            ctx.lineTo(cx - 8, cy + 6);
-            ctx.lineTo(cx + 6, cy - 7);
-            ctx.stroke();
-            ctx.strokeStyle = accent;
-            ctx.beginPath();
-            ctx.arc(cx - 8, cy + 6, 8, -0.75, 0, false);
-            ctx.stroke();
-            break;
-        }
-        case "LengthSymbolBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 10, cy + 4);
-            ctx.lineTo(cx + 10, cy - 4);
-            ctx.stroke();
-            ctx.strokeStyle = accent;
-            ctx.beginPath();
-            ctx.moveTo(cx - 2, cy - 5);
-            ctx.lineTo(cx + 2, cy + 5);
-            ctx.stroke();
-            break;
-        }
-        case "EqualityConstraintBuilder": {
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(cx - 8, cy - 3);
-            ctx.lineTo(cx + 8, cy - 3);
-            ctx.moveTo(cx - 8, cy + 3);
-            ctx.lineTo(cx + 8, cy + 3);
-            ctx.stroke();
-            break;
-        }
-        case "ParallelConstraintBuilder": {
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.moveTo(cx - 8, cy - 4);
-            ctx.lineTo(cx + 8, cy - 4);
-            ctx.moveTo(cx - 8, cy + 4);
-            ctx.lineTo(cx + 8, cy + 4);
-            ctx.stroke();
-            break;
-        }
-        case "PerpendicularConstraintBuilder": {
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.moveTo(cx - 8, cy + 5);
-            ctx.lineTo(cx + 8, cy + 5);
-            ctx.moveTo(cx, cy + 5);
-            ctx.lineTo(cx, cy - 7);
-            ctx.stroke();
-            break;
-        }
-        case "PseudoEquationBuilder": {
-            ctx.strokeRect(cx - 11, cy - 7, 22, 14);
-            ctx.beginPath();
-            ctx.moveTo(cx - 6, cy - 2);
-            ctx.lineTo(cx - 2, cy - 2);
-            ctx.moveTo(cx - 4, cy - 4);
-            ctx.lineTo(cx - 4, cy);
-            ctx.moveTo(cx + 2, cy - 2);
-            ctx.lineTo(cx + 7, cy - 2);
-            ctx.moveTo(cx + 2, cy + 2);
-            ctx.lineTo(cx + 7, cy + 2);
-            ctx.stroke();
-            break;
-        }
-        case "CaseSplitBuilder": {
-            ctx.beginPath();
-            ctx.arc(cx - 8, cy, 2.2, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(cx - 6, cy);
-            ctx.lineTo(cx + 6, cy - 6);
-            ctx.moveTo(cx - 6, cy);
-            ctx.lineTo(cx + 6, cy);
-            ctx.moveTo(cx - 6, cy);
-            ctx.lineTo(cx + 6, cy + 6);
-            ctx.stroke();
-            break;
-        }
-        case "TheoremApply": {
-            // 青（仮定）→ 赤（主張）の定理適用シンボル。
-            ctx.fillStyle = disabled ? "#94a3b8" : AI_KNOWN_COLOR;
-            ctx.fillRect(cx - 11, cy - 6, 8, 12);
-            ctx.fillStyle = disabled ? "#94a3b8" : AI_GOAL_COLOR;
-            ctx.fillRect(cx + 3, cy - 6, 8, 12);
-            ctx.strokeStyle = fg;
-            ctx.beginPath();
-            ctx.moveTo(cx - 2, cy);
-            ctx.lineTo(cx + 2, cy);
-            ctx.stroke();
-            break;
-        }
-        default: {
-            ctx.strokeRect(cx - 6, cy - 6, 12, 12);
-            break;
-        }
+    const ops = TOOL_ICON_OPS[toolName] ?? [["R", -6, -6, 12, 12, undefined, "fg"]];
+    renderIconOps(ctx, cx, cy, ops, fg, accent, disabled, 1.8);
+
+    if (toolName === "LineSegmentBuilder") {
+        const firstDone = progress.toolName === "LineSegmentBuilder" && progress.completedSlots >= 1;
+        ctx.fillStyle = firstDone ? AI_ACTIVE_GREEN : fg;
+        ctx.beginPath();
+        ctx.arc(cx - 9, cy + 6, firstDone ? 3.8 : 2.8, 0, 2 * Math.PI);
+        ctx.fill();
     }
 
     if (disabled) {
@@ -1243,146 +1158,10 @@ function drawEnumIconVector(ctx: CanvasRenderingContext2D, enumVal: number, rect
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = "#0f172a";
-    ctx.fillStyle = AI_KNOWN_COLOR;
-    ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-
-    switch (enumVal) {
-        case PseudoEquationKind.angle_sum_pi: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy + 12);
-            ctx.lineTo(cx + 26, cy + 12);
-            ctx.moveTo(cx, cy + 12);
-            ctx.lineTo(cx - 12, cy - 16);
-            ctx.stroke();
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.beginPath();
-            ctx.arc(cx, cy + 12, 18, -Math.PI, 0, false);
-            ctx.stroke();
-            break;
-        }
-        case PseudoEquationKind.angle_sum_right: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 20, cy + 18);
-            ctx.lineTo(cx + 22, cy + 18);
-            ctx.moveTo(cx - 20, cy + 18);
-            ctx.lineTo(cx - 20, cy - 22);
-            ctx.moveTo(cx - 20, cy + 18);
-            ctx.lineTo(cx + 12, cy - 14);
-            ctx.stroke();
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.strokeRect(cx - 20, cy + 4, 14, 14);
-            break;
-        }
-        case PseudoEquationKind.angle_sum_2pi: {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 20, 0, 2 * Math.PI);
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.stroke();
-            ctx.strokeStyle = "#0f172a";
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx + 22, cy);
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx - 14, cy - 18);
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx - 12, cy + 18);
-            ctx.stroke();
-            break;
-        }
-        case PseudoEquationKind.angle_sum_equal: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 20, cy + 16);
-            ctx.lineTo(cx + 22, cy + 16);
-            ctx.moveTo(cx - 20, cy + 16);
-            ctx.lineTo(cx + 10, cy - 20);
-            ctx.moveTo(cx - 20, cy + 16);
-            ctx.lineTo(cx + 18, cy - 4);
-            ctx.stroke();
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.beginPath();
-            ctx.arc(cx - 20, cy + 16, 16, -0.9, 0, false);
-            ctx.stroke();
-            ctx.strokeStyle = AI_GOAL_COLOR;
-            ctx.beginPath();
-            ctx.arc(cx - 20, cy + 16, 24, -0.9, 0, false);
-            ctx.stroke();
-            break;
-        }
-        case PseudoEquationKind.length_sum_equal: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy);
-            ctx.lineTo(cx + 26, cy);
-            ctx.stroke();
-            ctx.fillStyle = "#0f172a";
-            for (const ox of [-26, -2, 26]) {
-                ctx.beginPath();
-                ctx.arc(cx + ox, cy, 3.5, 0, 2 * Math.PI);
-                ctx.fill();
-            }
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy - 12);
-            ctx.lineTo(cx - 2, cy - 12);
-            ctx.moveTo(cx - 2, cy - 12);
-            ctx.lineTo(cx + 26, cy - 12);
-            ctx.stroke();
-            ctx.strokeStyle = AI_GOAL_COLOR;
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy + 12);
-            ctx.lineTo(cx + 26, cy + 12);
-            ctx.stroke();
-            break;
-        }
-        case PseudoEquationKind.area_sum_equal: {
-            ctx.fillStyle = "rgba(51, 153, 255, 0.35)";
-            ctx.fillRect(cx - 24, cy - 16, 22, 32);
-            ctx.fillStyle = "rgba(255, 68, 68, 0.3)";
-            ctx.fillRect(cx - 2, cy - 16, 26, 32);
-            ctx.strokeRect(cx - 24, cy - 16, 48, 32);
-            ctx.beginPath();
-            ctx.moveTo(cx - 2, cy - 16);
-            ctx.lineTo(cx - 2, cy + 16);
-            ctx.stroke();
-            break;
-        }
-        case PseudoEquationKind.area_half_equal: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 24, cy + 16);
-            ctx.lineTo(cx - 12, cy - 16);
-            ctx.lineTo(cx + 24, cy - 16);
-            ctx.lineTo(cx + 12, cy + 16);
-            ctx.closePath();
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(cx - 24, cy + 16);
-            ctx.lineTo(cx + 24, cy - 16);
-            ctx.stroke();
-            break;
-        }
-        case PseudoEquationKind.length_ratio: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy + 16);
-            ctx.lineTo(cx - 12, cy - 18);
-            ctx.lineTo(cx + 2, cy + 16);
-            ctx.closePath();
-            ctx.moveTo(cx + 8, cy + 16);
-            ctx.lineTo(cx + 16, cy - 4);
-            ctx.lineTo(cx + 26, cy + 16);
-            ctx.closePath();
-            ctx.stroke();
-            break;
-        }
-        default: {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 14, 0, 2 * Math.PI);
-            ctx.stroke();
-            break;
-        }
-    }
-
+    const ops = ENUM_ICON_OPS[enumVal] ?? [["C", 0, 0, 14, undefined, "fg"]];
+    renderIconOps(ctx, cx, cy, ops, "#0f172a", AI_KNOWN_COLOR, false, 2.6);
     ctx.restore();
 }
 

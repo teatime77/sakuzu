@@ -4,7 +4,7 @@
  */
 import type { Env } from "../core/env";
 import { areSetsEqual, lastItem, MyError, range, Reading, token, TT, Vec2 } from "@i18n";
-import { fgColor } from "@layout";
+import { fgColor } from "../core/display_settings";
 import type { Constraint } from "./constraint";
 import type { LengthSymbol } from "./dimension_symbol";
 import { defaultLineWidth, getModeColor, modePointRadius, OverLineWidth } from "../core/display_settings";

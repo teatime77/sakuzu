@@ -3,7 +3,7 @@
  * @brief 場合分けの木構造モデル、状態集約、およびキャンバス右上への描画・ヒットテストを管理する。
  */
 import { Vec2 } from "@i18n";
-import { bgColor, fgColor } from "@layout";
+import { bgColor, fgColor } from "../core/display_settings";
 import { assumptionColor, provedColor } from "../core/display_settings";
 
 /**

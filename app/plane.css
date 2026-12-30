@@ -180,3 +180,146 @@ body { overflow: auto; background-color: #003000; }
     font: 14px sans-serif;
     border: 1px solid #b5c6b8;
 }
+
+/* 作図画面のCSSグリッド・フレックスレイアウト（旧 layout/ts 代替） */
+.plane-root {
+    display: grid;
+    grid-template-rows: 36px 720px 96px 40px;
+    gap: 4px;
+    padding: 4px;
+    box-sizing: border-box;
+    color: white;
+    font-family: sans-serif;
+}
+
+.plane-menu-bar,
+.plane-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.plane-menu-bar button,
+.plane-controls button {
+    cursor: pointer;
+    padding: 4px 10px;
+    color: white;
+    background: #0b4a1b;
+    border: 1px solid #4c8c5c;
+    border-radius: 4px;
+}
+
+.plane-menu-bar button:hover,
+.plane-controls button:hover {
+    background: #146929;
+}
+
+.plane-icon-button {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.plane-icon-button img,
+.plane-tool-button img,
+.plane-shape-button img,
+.language-setting-button img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.plane-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: white;
+    cursor: pointer;
+    user-select: none;
+}
+
+.plane-workspace {
+    display: grid;
+    grid-template-columns: 80px 960px 44px;
+    gap: 6px;
+    align-items: start;
+}
+
+.plane-tool-grid {
+    display: grid;
+    grid-template-columns: 36px 36px;
+    gap: 2px;
+    align-content: start;
+}
+
+.plane-tool-button {
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+    background: #f8fafc;
+    border: 2px solid #94a3b8;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.plane-tool-button.is-active,
+.plane-tool-button[aria-pressed="true"] {
+    border-color: #38bdf8;
+    background: #e0f2fe;
+}
+
+.plane-canvas-box {
+    width: 960px;
+    height: 480px;
+    position: relative;
+}
+
+.plane-shapes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 720px;
+    overflow-y: auto;
+}
+
+.plane-shape-button {
+    width: 24px;
+    height: 24px;
+    padding: 1px;
+    background: #f8fafc;
+    border: 1px solid #94a3b8;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.plane-narration {
+    padding: 12px 20px;
+    text-align: center;
+    font-size: 36px;
+    color: white;
+    overflow: hidden;
+}
+
+.menu-dlg-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+}
+
+.menu-dlg-title {
+    border: 5px ridge #94a3b8;
+    padding: 5px 10px;
+}
+
+.menu_dlg .enum_selection_item {
+    width: 64px;
+    height: 64px;
+    border: 5px ridge #94a3b8;
+}

@@ -4,7 +4,7 @@
  */
 import type { Env } from "../core/env";
 import { last, msg, MyError, TT, Vec2 } from "@i18n";
-import { fgColor } from "@layout";
+import { fgColor } from "../core/display_settings";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "../entities/constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "../entities/constraint";
@@ -19,7 +19,6 @@ import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Perpendi
 import { calcFootFrom2Pos, calcLineLineIntersection } from "../core/geometry_math";
 import type { MathEntity } from "../core/json";
 import { isClickShape, isToolSelection, ToolSelection } from "./operation";
-import { propertyServices } from "../ui/property_context";
 import { addShapeSetRelations, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "../relations/relations";
 import { showMenu } from "./selection_dialog";
 import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, sortShape } from "../entities/shape";
@@ -166,12 +165,7 @@ export class Builder {
             last_operation.relationLogsLength = this.env.view!.relationLogs.length;
         }
         this.env.view!.resetMode();
-
-        if(shape != undefined){
-
-            propertyServices.showProperty(this.env, shape, 0);
-        }
-
+        void shape;
         this.done = true;
     }
 
@@ -216,9 +210,7 @@ export class SelectionTool extends Builder {
         msg(`selection click:${position}`);
         this.resetTool(undefined);
         if(shape != undefined){
-
             shape.setMode(ShapeMode.target);
-            propertyServices.showProperty(this.env, shape, 0);
         }
     }
 

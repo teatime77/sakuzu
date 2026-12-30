@@ -4,7 +4,20 @@
  */
 import type { Env } from "../core/env";
 import { assert, msg, PlayMode, range, sleep, Vec2 } from "@i18n";
-import { linear } from "@layout";
+
+/**
+ * @brief 元の区間での比率を保って別の区間へ線形変換する。
+ * @param src_min 変換元範囲の下限。
+ * @param src_val 変換する値。
+ * @param src_max 変換元範囲の上限。
+ * @param dst_min 変換先範囲の下限。
+ * @param dst_max 変換先範囲の上限。
+ * @return 指定した変換先範囲へ線形に写した値。
+ */
+function linear(src_min: number, src_val: number, src_max: number, dst_min: number, dst_max: number): number {
+    const ratio = (src_val - src_min) / (src_max - src_min);
+    return dst_min + ratio * (dst_max - dst_min);
+}
 import type { MathEntity } from "../core/json";
 import type { ToolSelection } from "./operation";
 /**
@@ -111,7 +124,7 @@ export async function movePointerToElement(env: Env, ele : HTMLElement){
  */
 export async function moveToolSelectionPointer(env: Env, operation : ToolSelection){
     const id = env.domId(`${operation.toolName}-radio`);
-    const radio = env.plane.tool_block.div.querySelector<HTMLElement>(`[id="${id}"]`)!;
+    const radio = env.plane.tool_block.querySelector<HTMLElement>(`[id="${id}"]`)!;
     assert(radio != null);
 
     await movePointerToElement(env, radio);

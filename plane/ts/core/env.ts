@@ -4,7 +4,6 @@
  */
 import type { AbstractSpeech } from "@i18n";
 import { cancelSpeech, PlayMode, setPlayMode as setSpeechPlayMode, Speech, Vec2 } from "@i18n";
-import type { Dialog, Grid } from "@layout";
 import { CaseTree } from "../entities/case_tree";
 import type { MathEntity, Widget } from "./json";
 import type { TheoremApply } from "../interaction/operation";
@@ -78,11 +77,7 @@ export class Env {
     /**
      * @brief 理由の種類ごとに再利用する選択ダイアログ。
      */
-    readonly menuDialogs = new Map<menuDialogType, Dialog>();
-    /**
-     * @brief この画面に属する属性ダイアログ。
-     */
-    readonly propertyDialogs = new Set<Dialog>();
+    readonly menuDialogs = new Map<menuDialogType, HTMLDialogElement>();
     /**
      * @brief 画面破棄時にイベントを解除する中止信号。
      */
@@ -98,7 +93,7 @@ export class Env {
     /**
      * @brief 配置や処理の起点となる要素。
      */
-    root?: Grid;
+    root?: HTMLElement;
     /**
      * @brief 破棄が始まった後はtrue。
      */
@@ -123,10 +118,6 @@ export class Env {
      * @brief 再生などでポインターが追う対象。
      */
     capturedShape?: MathEntity;
-    /**
-     * @brief 現在表示している属性の名前。
-     */
-    usedPropertyNames = new Set<string>();
     /**
      * @brief ツール名と現在のツールインスタンス。
      */
@@ -252,7 +243,7 @@ export class Env {
              */
             text => {
                 if (!this.disposed) {
-                    this.plane.narration_box.setText(text);
+                    this.plane.narration_box.textContent = text;
                 }
             },
             /**
@@ -269,8 +260,8 @@ export class Env {
      * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
      */
     closeDialog(): boolean {
-        for (const dialog of [...this.propertyDialogs, ...this.menuDialogs.values()]) {
-            if (dialog.open()) {
+        for (const dialog of this.menuDialogs.values()) {
+            if (dialog.open) {
                 dialog.close();
                 return true;
             }
@@ -337,22 +328,15 @@ export class Env {
         this.pointer?.remove();
         this.pointerMove?.remove();
         this.helpDialog?.remove();
-        for (const dialog of [...this.menuDialogs.values(), ...this.propertyDialogs]) {
-            if (dialog.open()) {
+        for (const dialog of this.menuDialogs.values()) {
+            if (dialog.open) {
                 dialog.close();
             }
-            dialog.html().remove();
+            dialog.remove();
         }
         this.menuDialogs.clear();
-        this.propertyDialogs.clear();
         this.modalHost?.remove();
-        if (this.root?.parent) {
-            this.root.parent.removeChild(this.root);
-            this.root.parent = undefined;
-        }
-        else {
-            this.root?.div.remove();
-        }
+        this.root?.remove();
         Sys.envs.delete(this);
         if (Sys.activeEnv === this) {
             Sys.activeEnv = Sys.envs.values().next().value;

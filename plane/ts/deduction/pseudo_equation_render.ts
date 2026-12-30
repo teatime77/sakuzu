@@ -3,7 +3,7 @@
  * @brief 疑似数式（局所図カード）の配置計算・当たり判定・Canvas 2D描画を担当する。
  */
 import { assert, range, unique, Vec2 } from "@i18n";
-import { bgColor, fgColor } from "@layout";
+import { bgColor, fgColor } from "../core/display_settings";
 import type { Angle } from "../entities/dimension_symbol";
 import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../core/display_settings";
 import { PseudoEquationKind, ShapeMode } from "../core/enums";

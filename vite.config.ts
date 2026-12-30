@@ -21,8 +21,7 @@ export default defineConfig({
     resolve: {
         alias: {
             "@plane": path.resolve(root, "plane/ts"),
-            "@i18n": path.resolve(root, "i18n/ts"),
-            "@layout": path.resolve(root, "layout/ts")
+            "@i18n": path.resolve(root, "i18n/ts")
         }
     },
     build: {

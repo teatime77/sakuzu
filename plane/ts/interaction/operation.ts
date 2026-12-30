@@ -4,8 +4,6 @@
  */
 import type { Env } from "../core/env";
 import { assert, msg, MyError, Vec2 } from "@i18n";
-import type { Anchor } from "@layout";
-import { saveBlob } from "@layout";
 import type { Point, Shape } from "../entities/shape";
 import { isShape } from "../entities/shape";
 /**
@@ -561,12 +559,14 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
  * @param env 状態と表示を所有する作図環境。
  * @param anchor クリックするリンク要素。
  */
-export function saveJson(env: Env, anchor : Anchor){
+export function saveJson(env: Env, anchor : HTMLAnchorElement){
     const text = getOperationsText(env);
-
-    const blob = new Blob([text], { type: 'application/json' });
-
-    saveBlob(anchor, "movie", blob);
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    anchor.href = url;
+    anchor.download = "movie.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
 }
 
 /**

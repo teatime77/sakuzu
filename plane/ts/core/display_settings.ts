@@ -3,8 +3,17 @@
  * @brief 図形・記号の既定寸法、線幅、強調状態に対応する表示色を定義する。
  */
 import type { Env } from "./env";
-import { fgColor } from "@layout";
 import { ShapeMode } from "./enums";
+
+/**
+ * @brief 作図キャンバスの既定前景色。
+ */
+export const fgColor = "white";
+
+/**
+ * @brief 作図キャンバスの既定背景色。
+ */
+export const bgColor = "#003000";
 /**
  * @brief 強調状態に対応する表示色を取得する。
  * @param mode 設定または実行するモード。

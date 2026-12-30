@@ -11,7 +11,6 @@ import type { MathEntity } from "../core/json";
 import type { Operation } from "./operation";
 import { ClickShape, EnumSelection, PropertySetting, TheoremApply, ToolFinish, ToolSelection } from "./operation";
 import { movePointer, moveToolSelectionPointer } from "./playback_context";
-import { showProperty, showPropertyDlg } from "../ui/property";
 import { setProperty } from "../ui/property_context";
 import type { Shape } from "../entities/shape";
 import { isShape } from "../entities/shape";
@@ -300,12 +299,7 @@ export class PlayBack {
                     throw new MyError();
                 }
 
-                if(!silent && [ "name", "lineKind", "angleMark" ].includes(operation.name)){
-                    await showPropertyDlg(this.env, shape, operation);
-                }
-                else{
-                    setProperty(shape, operation.name, operation.value);
-                }
+                setProperty(shape, operation.name, operation.value);
             }
             else if(operation instanceof TheoremApply){
                 if(this.env.applyTheoremOperation == undefined){
@@ -387,8 +381,6 @@ export class PlayBack {
  * @param shape 操作する作図要素。
  */
 export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : MathEntity[], shape : MathEntity){
-    showProperty(env, shape, 0);
-
     let highlighted = new Set<Reading>();
 
     if( isStatement(shape)){

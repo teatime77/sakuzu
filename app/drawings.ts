@@ -4,7 +4,6 @@
  */
 import type { AbstractSpeech } from "@i18n";
 import { PlayMode, sleep, Vec2 } from "@i18n";
-import { $grid } from "@layout";
 import { AbstractLine, Angle, applyAxiomConclusions, applyTheorem, buildMatchGraphFromEnv, CircleArc, Env, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
 import type { MatchAngle, MatchLengthSymbol, TheoremHypothesisSnapshot, TheoremMatchSolution } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
@@ -281,17 +280,14 @@ export class DrawingBrowser {
         try {
             const previewPlane = new Plane(targetEnv);
             previewPlane.editMode = false;
-            previewPlane.canvas_block.div.style.width = "100%";
-            previewPlane.canvas_block.div.style.height = "100%";
-            previewPlane.canvas_block.div.style.position = "relative";
+            previewPlane.canvas_block.style.width = "100%";
+            previewPlane.canvas_block.style.height = "100%";
+            previewPlane.canvas_block.style.position = "relative";
 
-            const previewRoot = $grid({
-                rows: "100%",
-                columns: "100%",
-                children: [previewPlane.canvas_block],
-            });
-            previewRoot.div.style.width = "100%";
-            previewRoot.div.style.height = "100%";
+            const previewRoot = document.createElement("div");
+            previewRoot.style.width = "100%";
+            previewRoot.style.height = "100%";
+            previewRoot.append(previewPlane.canvas_block);
 
             if (!silent) {
                 popup = new PopupWindow({
@@ -303,7 +299,7 @@ export class DrawingBrowser {
                 stage.style.width = "100%";
                 stage.style.height = "100%";
                 stage.style.position = "relative";
-                stage.append(previewRoot.div);
+                stage.append(previewRoot);
                 popup.content.append(stage);
             }
             else {
@@ -313,7 +309,7 @@ export class DrawingBrowser {
                 hiddenHost.style.top = "-9999px";
                 hiddenHost.style.width = "960px";
                 hiddenHost.style.height = "480px";
-                hiddenHost.append(previewRoot.div);
+                hiddenHost.append(previewRoot);
                 document.body.append(hiddenHost);
             }
 
@@ -808,18 +804,15 @@ export class DrawingBrowser {
 
             const previewPlane = new Plane(targetEnv);
             previewPlane.editMode = false;
-            previewPlane.canvas_block.div.style.width = "100%";
-            previewPlane.canvas_block.div.style.height = "100%";
-            previewPlane.canvas_block.div.style.position = "relative";
+            previewPlane.canvas_block.style.width = "100%";
+            previewPlane.canvas_block.style.height = "100%";
+            previewPlane.canvas_block.style.position = "relative";
 
-            const previewRoot = $grid({
-                rows: "100%",
-                columns: "100%",
-                children: [previewPlane.canvas_block],
-            });
-            previewRoot.div.style.width = "100%";
-            previewRoot.div.style.height = "100%";
-            stage.append(previewRoot.div);
+            const previewRoot = document.createElement("div");
+            previewRoot.style.width = "100%";
+            previewRoot.style.height = "100%";
+            previewRoot.append(previewPlane.canvas_block);
+            stage.append(previewRoot);
 
             await initPlane(targetEnv, previewPlane, previewRoot);
             initRelations(targetEnv);

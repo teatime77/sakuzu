@@ -64,9 +64,17 @@ function makeEl(tag = "div") {
                 el.parentNode.removeChild(el);
             }
         },
-        show() {},
-        showModal() {},
-        close() {},
+        open: false,
+        show() {
+            el.open = true;
+        },
+        showModal() {
+            el.open = true;
+        },
+        close() {
+            el.open = false;
+        },
+        querySelector: () => null,
         getElementsByClassName(cls) {
             const out = [];
             const walk = (node) => {
@@ -127,11 +135,16 @@ export async function loadPlaneRuntime(options = {}) {
         const aliases = {
             "@plane": path.join(ROOT_DIR, "plane/ts/index.ts"),
             "@i18n": path.join(ROOT_DIR, "i18n/ts/index.ts"),
-            "@layout": path.join(ROOT_DIR, "layout/ts/index.ts"),
         };
 
         if (globalThis.window === undefined) {
             globalThis.window = globalThis;
+        }
+        if (globalThis.HTMLElement === undefined) {
+            globalThis.HTMLElement = class HTMLElement {};
+        }
+        if (globalThis.HTMLButtonElement === undefined) {
+            globalThis.HTMLButtonElement = class HTMLButtonElement extends globalThis.HTMLElement {};
         }
         if (globalThis.getComputedStyle === undefined) {
             globalThis.getComputedStyle = () => ({
@@ -249,9 +262,6 @@ export async function loadPlaneRuntime(options = {}) {
         }
 
         const i18n = await import("@i18n");
-        const layout = await import("@layout");
-        layout.Layout.root = { updateRootLayout: () => {} };
-
         const plane = await import("@plane");
         const { View } = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/ui/view.ts")).href);
         const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/interaction/selection_dialog.ts")).href);
@@ -370,7 +380,7 @@ export async function createHeadlessEnv(runtime, drawingsDir = path.join(ROOT_DI
     env.modalHost = document.createElement("div");
     env.pointer = document.createElement("img");
     const canvas = document.createElement("canvas");
-    pl.canvas_block.div.append(canvas);
+    pl.canvas_block.append(canvas);
     const view = new View(env, canvas);
     view.setMinMax(new i18n.Vec2(-6, -3), new i18n.Vec2(6, 3));
     plane.initRelations(env);

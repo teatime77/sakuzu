@@ -4,11 +4,9 @@
  */
 import type { Env } from "../core/env";
 import { msg, PlayMode, unique, Vec2 } from "@i18n";
-import type { UI } from "@layout";
-import { bgColor, fgColor } from "@layout";
 import { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { isPseudoEquation, PseudoEquation } from "../deduction/pseudo_equation";
-import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "../core/display_settings";
+import { Angle__radius1Pix, bgColor, defaultLineWidth, fgColor, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "../core/display_settings";
 import { LineKind, ShapeMode } from "../core/enums";
 import { linear } from "../core/geometry_math";
 import type { MathEntity } from "../core/json";
@@ -39,7 +37,7 @@ export class UndoData {
     /**
      * @brief 図形履歴の表示部品。
      */
-    historyUIs   : UI[] = [];
+    historyUIs   : HTMLElement[] = [];
 }
 
 /**
@@ -269,8 +267,6 @@ export class View extends AbstractCanvas {
         this.env.tempPoints = [];
         this.env.capturedShape = undefined;
         this.env.usedReasons.clear();
-        this.env.usedPropertyNames.clear();
-        this.env.plane.property_block.clear();
         this.env.theorem.startOperationIndex = undefined;
         this.env.theorem.conclusionShapes.clear();
         if(!this.env.caseTree.isSwitching && !this.env.playback.View__isPlayBack){
@@ -466,7 +462,7 @@ export class View extends AbstractCanvas {
         this.repaint();
         this.env.entity.Polygon__colorIndex = 0;
 
-        this.grid.showGrid(this.env.plane!.show_axis.checked(), this.env.plane!.show_grid.checked());
+        this.grid.showGrid(this.env.plane!.show_axis.checked, this.env.plane!.show_grid.checked);
 
         const shapes = this.allRealShapes();
         const visible_shapes = shapes.filter(
@@ -526,7 +522,7 @@ export class View extends AbstractCanvas {
              */
             c => c.draw());
 
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             this.grid.showPointer();
         }
 
@@ -566,7 +562,7 @@ export class View extends AbstractCanvas {
             return;
         }
 
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             position = this.grid.snap(position);
         }
 
@@ -705,7 +701,7 @@ export class View extends AbstractCanvas {
         }
 
         let position = this.getPositionInCanvas(event);
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             position = this.grid.snap(position);
         }
 
@@ -723,7 +719,7 @@ export class View extends AbstractCanvas {
         event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             position = this.grid.snap(position);
         }
 
@@ -756,7 +752,7 @@ export class View extends AbstractCanvas {
 
         this.movePos = position;
 
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             const prev_snap_position = this.grid.snapPosition;
             this.grid.setSnapPosition();
             if(! prev_snap_position.equals(this.grid.snapPosition)){
@@ -776,7 +772,7 @@ export class View extends AbstractCanvas {
         }
 
         let position = this.getPositionInCanvas(event);
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             position = this.grid.snap(position);
         }
 
@@ -792,7 +788,7 @@ export class View extends AbstractCanvas {
         event.preventDefault();
 
         let position = this.getPositionInCanvas(event);
-        if(this.env.plane!.snap_to_grid.checked()){
+        if(this.env.plane!.snap_to_grid.checked){
             position = this.grid.snap(position);
         }
 

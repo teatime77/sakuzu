@@ -3,11 +3,11 @@
  * @brief 512x512統合画面のクリックルーティング・定理候補キュー・却下リスト・自動結合グラフマッチング・仮定検証付き自動適用・ターゲットマップ生成を管理する。
  */
 import { PlayMode, Vec2 } from "@i18n";
-import { $grid } from "@layout";
 import {
     AI_CANCEL_BUTTON_RECT,
     AI_FRAME_SIZE,
     AI_TOOLBAR_HEIGHT,
+    AI_TOOL_SPECS,
     AbstractLine,
     Angle,
     applyAxiomConclusions,
@@ -33,6 +33,7 @@ import {
     Point,
     Polygon,
     pruneProofOperations,
+    PSEUDO_EQ_HIT_KIND,
     PseudoEquationKind,
     renderAiTheoremTemplate,
     renderAiWorkspace,
@@ -384,11 +385,27 @@ export interface AiReplaySessionResult {
 }
 
 /**
- * @brief メニュー選択が必要なツール名一覧。
+ * @brief メニュー選択が必要なツール名一覧（AI_TOOL_SPECS から導出）。
  */
-const MENU_REQUIRED_TOOLS = new Set<string>([
-    "PseudoEquationBuilder",
-]);
+const MENU_REQUIRED_TOOLS = new Set<string>(
+    Object.entries(AI_TOOL_SPECS)
+        .filter(
+            /**
+             * @brief メニュー列挙値を持つツールか判定する。
+             * @param entry ツール名と定義の組。
+             * @return 列挙値が1件以上あればtrue。
+             */
+            entry => (entry[1].menuEnumValues?.length ?? 0) > 0
+        )
+        .map(
+            /**
+             * @brief ツール名を取り出す。
+             * @param entry ツール名と定義の組。
+             * @return ツール名。
+             */
+            entry => entry[0]
+        )
+);
 
 /**
  * @brief 点(px, py)が矩形内に含まれるか判定する。
@@ -757,18 +774,15 @@ async function buildOffscreenEnv(
 
     const tempPlane = new Plane(tempEnv);
     tempPlane.editMode = false;
-    tempPlane.canvas_block.div.style.width = "100%";
-    tempPlane.canvas_block.div.style.height = "100%";
-    tempPlane.canvas_block.div.style.position = "relative";
+    tempPlane.canvas_block.style.width = "100%";
+    tempPlane.canvas_block.style.height = "100%";
+    tempPlane.canvas_block.style.position = "relative";
 
-    const tempRoot = $grid({
-        rows: "100%",
-        columns: "100%",
-        children: [tempPlane.canvas_block],
-    });
-    tempRoot.div.style.width = "100%";
-    tempRoot.div.style.height = "100%";
-    host.append(tempRoot.div);
+    const tempRoot = document.createElement("div");
+    tempRoot.style.width = "100%";
+    tempRoot.style.height = "100%";
+    tempRoot.append(tempPlane.canvas_block);
+    host.append(tempRoot);
     document.body.append(host);
 
     await initPlane(tempEnv, tempPlane, tempRoot);
@@ -1049,7 +1063,35 @@ function findHitPolygonInViewport(
 }
 
 /**
- * @brief 通常モードのアクティブツールに応じて、AIビューポート基準でクリック座標と図形IDを解決する。
+ * @brief 角度・長さ・多角形の優先順で計測可能図形をヒット検出する。
+ * @param env 作図環境。
+ * @param vp ビューポート。
+ * @param px クリックX座標（px）。
+ * @param py クリックY座標（px）。
+ * @param drawPos 作図座標。
+ * @return 解決後のクリック結果。
+ */
+function resolveAnyMeasureClick(
+    env: Env,
+    vp: AiRectViewport,
+    px: number,
+    py: number,
+    drawPos: Vec2
+): ResolvedCanvasClick {
+    const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
+    if (hitAngle !== undefined) {
+        return { pos: drawPos, shapeId: hitAngle.id };
+    }
+    const hitLen = findHitMatchableShape(env, vp, px, py, "length");
+    if (hitLen !== undefined) {
+        return { pos: drawPos, shapeId: hitLen.id };
+    }
+    const hitPoly = findHitPolygonInViewport(env, vp, px, py);
+    return { pos: drawPos, shapeId: hitPoly?.id };
+}
+
+/**
+ * @brief 通常モードのアクティブツールに応じて、AI_TOOL_SPECS 基準でクリック座標と図形IDを解決する。
  * @param env 作図環境。
  * @param vp メインキャンバスのAIビューポート。
  * @param px クリックX座標（px）。
@@ -1065,43 +1107,41 @@ function resolveNormalCanvasClick(
     activeTool: string
 ): ResolvedCanvasClick {
     const drawPos = aiPixelToDrawing(vp, px, py);
+    const hitMode = AI_TOOL_SPECS[activeTool]?.hit ?? "none";
 
-    switch (activeTool) {
-        case "LengthSymbolBuilder": {
-            const pt = findHitPointInViewport(env, vp, px, py, 18);
-            if (pt !== undefined) {
-                return { pos: pt.position, shapeId: pt.id };
-            }
-            return { pos: drawPos, shapeId: undefined };
+    switch (hitMode) {
+        case "point16":
+        case "point18": {
+            const pt = findHitPointInViewport(env, vp, px, py, hitMode === "point18" ? 18 : 16);
+            return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
         }
-        case "LineSegmentBuilder":
-        case "PolygonBuilder":
-        case "CircleByPointBuilder":
-        case "ArcByPointBuilder": {
-            const pt = findHitPointInViewport(env, vp, px, py, 16);
-            if (pt !== undefined) {
-                return { pos: pt.position, shapeId: pt.id };
-            }
-            return { pos: drawPos, shapeId: undefined };
+        case "line18": {
+            const line = findHitCurveInViewport(env, vp, px, py, 18, false);
+            return { pos: drawPos, shapeId: line?.id };
         }
-        case "CircleByRadiusBuilder": {
+        case "curve14":
+        case "curve18": {
+            const curve = findHitCurveInViewport(env, vp, px, py, hitMode === "curve14" ? 14 : 18, true);
+            return { pos: drawPos, shapeId: curve?.id };
+        }
+        case "polygon": {
+            const poly = findHitPolygonInViewport(env, vp, px, py);
+            return { pos: drawPos, shapeId: poly?.id };
+        }
+        case "any_measure": {
+            return resolveAnyMeasureClick(env, vp, px, py, drawPos);
+        }
+        case "circle_radius": {
             const builder = env.tool.Builder__tool as { center?: Point } | undefined;
             if (builder?.center === undefined) {
                 const pt = findHitPointInViewport(env, vp, px, py, 16);
-                if (pt !== undefined) {
-                    return { pos: pt.position, shapeId: pt.id };
-                }
-                return { pos: drawPos, shapeId: undefined };
+                return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
             }
             const sym = findHitMatchableShape(env, vp, px, py, "length");
             return { pos: drawPos, shapeId: sym?.id };
         }
-        case "ArcByRadiusBuilder": {
-            const builder = env.tool.Builder__tool as {
-                lengthSymbol?: LengthSymbol;
-                circle?: CircleArc;
-                center?: Point;
-            } | undefined;
+        case "arc_radius": {
+            const builder = env.tool.Builder__tool as { lengthSymbol?: LengthSymbol; circle?: CircleArc } | undefined;
             if (builder?.lengthSymbol === undefined && builder?.circle === undefined) {
                 const sym = findHitMatchableShape(env, vp, px, py, "length");
                 if (sym !== undefined) {
@@ -1112,36 +1152,18 @@ function resolveNormalCanvasClick(
                     return { pos: pt.position, shapeId: pt.id };
                 }
                 const curve = findHitCurveInViewport(env, vp, px, py, 16, true);
-                if (curve instanceof CircleArc) {
-                    return { pos: drawPos, shapeId: curve.id };
-                }
-                return { pos: drawPos, shapeId: undefined };
+                return { pos: drawPos, shapeId: curve instanceof CircleArc ? curve.id : undefined };
             }
             const pt = findHitPointInViewport(env, vp, px, py, 16);
-            if (pt !== undefined) {
-                return { pos: pt.position, shapeId: pt.id };
-            }
-            return { pos: drawPos, shapeId: undefined };
+            return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
         }
-        case "PointBuilder": {
-            const curve = findHitCurveInViewport(env, vp, px, py, 14, true);
-            return { pos: drawPos, shapeId: curve?.id };
-        }
-        case "ParallelLineBuilder":
-        case "PerpendicularLineBuilder": {
-            const builder = env.tool.Builder__tool as {
-                line?: AbstractLine;
-                point?: Point;
-                pointA?: Point;
-            } | undefined;
+        case "line_or_point": {
+            const builder = env.tool.Builder__tool as { line?: AbstractLine; point?: Point; pointA?: Point } | undefined;
             const hasLine = builder?.line !== undefined;
             const hasPoint = builder?.point !== undefined || builder?.pointA !== undefined;
             if (hasLine && !hasPoint) {
                 const pt = findHitPointInViewport(env, vp, px, py, 18);
-                if (pt !== undefined) {
-                    return { pos: pt.position, shapeId: pt.id };
-                }
-                return { pos: drawPos, shapeId: undefined };
+                return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
             }
             if (hasPoint && !hasLine) {
                 const line = findHitCurveInViewport(env, vp, px, py, 18, false);
@@ -1154,69 +1176,19 @@ function resolveNormalCanvasClick(
             const line = findHitCurveInViewport(env, vp, px, py, 18, false);
             return { pos: drawPos, shapeId: line?.id };
         }
-        case "AngleBuilder":
-        case "ParallelConstraintBuilder":
-        case "PerpendicularConstraintBuilder": {
-            const line = findHitCurveInViewport(env, vp, px, py, 18, false);
-            return { pos: drawPos, shapeId: line?.id };
-        }
-        case "IntersectionBuilder":
-        case "CaseSplitBuilder": {
-            const curve = findHitCurveInViewport(env, vp, px, py, 18, true);
-            return { pos: drawPos, shapeId: curve?.id };
-        }
-        case "AlgebraBuilder": {
-            const poly = findHitPolygonInViewport(env, vp, px, py);
-            return { pos: drawPos, shapeId: poly?.id };
-        }
-        case "PseudoEquationBuilder": {
+        case "pseudo_eq": {
             const builder = env.tool.Builder__tool as { kind?: number } | undefined;
             const eqKind = typeof builder?.kind === "number" ? builder.kind : PseudoEquationKind.none;
-            if (
-                eqKind === PseudoEquationKind.angle_sum_pi
-                || eqKind === PseudoEquationKind.angle_sum_right
-                || eqKind === PseudoEquationKind.angle_sum_2pi
-                || eqKind === PseudoEquationKind.angle_sum_equal
-            ) {
-                const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
-                return { pos: drawPos, shapeId: hitAngle?.id };
+            const hitKind = PSEUDO_EQ_HIT_KIND[eqKind];
+            if (hitKind === "angle" || hitKind === "length") {
+                const hit = findHitMatchableShape(env, vp, px, py, hitKind);
+                return { pos: drawPos, shapeId: hit?.id };
             }
-            if (
-                eqKind === PseudoEquationKind.length_sum_equal
-                || eqKind === PseudoEquationKind.length_ratio
-            ) {
-                const hitLen = findHitMatchableShape(env, vp, px, py, "length");
-                return { pos: drawPos, shapeId: hitLen?.id };
-            }
-            if (
-                eqKind === PseudoEquationKind.area_sum_equal
-                || eqKind === PseudoEquationKind.area_half_equal
-            ) {
+            if (hitKind === "polygon") {
                 const hitPoly = findHitPolygonInViewport(env, vp, px, py);
                 return { pos: drawPos, shapeId: hitPoly?.id };
             }
-            const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
-            if (hitAngle !== undefined) {
-                return { pos: drawPos, shapeId: hitAngle.id };
-            }
-            const hitLen = findHitMatchableShape(env, vp, px, py, "length");
-            if (hitLen !== undefined) {
-                return { pos: drawPos, shapeId: hitLen.id };
-            }
-            const hitPoly = findHitPolygonInViewport(env, vp, px, py);
-            return { pos: drawPos, shapeId: hitPoly?.id };
-        }
-        case "EqualityConstraintBuilder": {
-            const hitAngle = findHitMatchableShape(env, vp, px, py, "angle");
-            if (hitAngle !== undefined) {
-                return { pos: drawPos, shapeId: hitAngle.id };
-            }
-            const hitLen = findHitMatchableShape(env, vp, px, py, "length");
-            if (hitLen !== undefined) {
-                return { pos: drawPos, shapeId: hitLen.id };
-            }
-            const hitPoly = findHitPolygonInViewport(env, vp, px, py);
-            return { pos: drawPos, shapeId: hitPoly?.id };
+            return resolveAnyMeasureClick(env, vp, px, py, drawPos);
         }
         default: {
             return { pos: drawPos, shapeId: undefined };

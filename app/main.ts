@@ -3,7 +3,6 @@
  * @brief 独立した作図画面を起動し、ローカル教材・JSONファイル・再生操作を接続する。
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
-import { $button, $flex, $grid, Layout } from "@layout";
 import { Env, Sys, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, Plane, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
 import { isPlaying, replay, runPlayback, stop } from "./playback-control";
@@ -21,8 +20,24 @@ function reportError(error: unknown): void {
 }
 
 /**
+ * @brief 操作バー用のテキストボタン要素を生成する。
+ * @param text ボタン表示文字列。
+ * @param onClick クリック時の処理。
+ * @return 生成したボタン要素。
+ */
+function makeControlButton(text: string, onClick: () => void | Promise<void>): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click", () => {
+        void onClick();
+    });
+    return button;
+}
+
+/**
  * @brief 作図画面・翻訳・音声・教材一覧を順に初期化する。
- * @details 既存の画面部品を並べ、初期化後にローカル教材のグラフを表示する。
+ * @details CSSグリッドで画面部品を配置し、初期化後に操作イベントを接続する。
  */
 async function start(): Promise<void> {
     const url = new URL(location.href);
@@ -38,177 +53,128 @@ async function start(): Promise<void> {
     const env = new Env();
     const plane = new Plane(env);
     const drawings = new DrawingBrowser(env, reportError);
-    plane.theorem_start_button.click = async () => {
+    plane.theorem_start_button.addEventListener("click", () => {
         if (isPlaying()) {
             return;
         }
         env.theorem.startOperationIndex = env.view.operations.length;
         env.theorem.conclusionShapes.clear();
         env.showPrompt("定理開始を記録しました。");
-    };
-    plane.theorem_finish_button.click = async () => {
+    });
+    plane.theorem_finish_button.addEventListener("click", () => {
         if (isPlaying()) {
             return;
         }
         setTheoremConclusionSelectionTool(env);
         env.showPrompt("定理の主張となる図形をクリックして選択してください。");
-    };
-    plane.drawing_list_button.click = async () => {
+    });
+    plane.drawing_list_button.addEventListener("click", async () => {
         await drawings.show();
-    };
-    plane.theorem_list_button.click = async () => {
+    });
+    plane.theorem_list_button.addEventListener("click", async () => {
         await drawings.showForPopup();
-    };
-    const openFile = document.getElementById("open-file") as HTMLInputElement;
-    const controls = $flex({
-        children: [
-            $button({
-                text: "Open JSON",
-                /**
-                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                 */
-                click: async () => {
-                    if (!isPlaying()) {
-                        openFile.click();
-                    }
-                }
-            }),
-            $button({
-                text: "作図を保存",
-                /**
-                 * @brief 現在の操作履歴に名前を付けてJSONファイルとして保存する。
-                 */
-                click: async () => {
-                    if (isPlaying()) {
-                        return;
-                    }
-                    try {
-                        await saveDrawing(env);
-                    }
-                    catch (error) {
-                        reportError(error);
-                    }
-                }
-            }),
-            $button({
-                text: "Play",
-                /**
-                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                 */
-                click: async () => {
-                    try {
-                        await replay(env, PlayMode.normal);
-                    }
-                    catch (error) {
-                        reportError(error);
-                    }
-                }
-            }),
-            $button({
-                text: "Fast forward",
-                /**
-                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                 */
-                click: async () => {
-                    if (Sys.playbackEnv === env) {
-                        env.setPlayMode(PlayMode.fastForward);
-                        return;
-                    }
-                    if (isPlaying()) {
-                        return;
-                    }
-                    try {
-                        await replay(env, PlayMode.fastForward);
-                    }
-                    catch (error) {
-                        reportError(error);
-                    }
-                }
-            }),
-            $button({
-                text: "Stop",
-                /**
-                 * @brief クリックした図形と位置を入力途中の状態へ反映する。
-                 */
-                click: async () => {
-                    stop(env);
-                }
-            }),
-            ...makeLanguageButtons()
-        ]
     });
-    const root = $grid({
-        rows: "36px 720px 96px 40px",
-        children: [
-            plane.menu_block,
-            $grid({
-                columns: "80px 960px 44px 300px",
-                children: [
-                    plane.tool_block,
-                    plane.canvas_block,
-                    plane.shapes_block,
-                    plane.property_block
-                ]
-            }),
-            plane.narration_box,
-            controls
-        ]
-    });
-    Layout.initLayout(root);
-    await initPlane(env, plane, root);
-    initSpeech();
-    initRelations(env);
 
-    openFile.addEventListener("change",
-        /**
-         * @brief changeイベントを受け取り、対応する状態・表示を更新する。
-         */
-        async () => {
-            const file = openFile.files?.[0];
-            if (file === undefined || isPlaying() || env.getPlayMode() !== PlayMode.stop) {
+    const openFile = document.getElementById("open-file") as HTMLInputElement;
+    const controls = document.createElement("div");
+    controls.className = "plane-controls";
+    controls.append(
+        makeControlButton("Open JSON", () => {
+            if (!isPlaying()) {
+                openFile.click();
+            }
+        }),
+        makeControlButton("作図を保存", async () => {
+            if (isPlaying()) {
                 return;
             }
             try {
-                await runPlayback(env,
-                    /**
-                     * @brief runPlaybackからの呼出しに応じて対象の状態を更新する。
-                     * @param shouldStop 停止要求の有無を調べる処理。
-                     */
-                    async shouldStop => {
-                        const data = JSON.parse(await file.text());
-                        if (shouldStop()) {
-                            return;
-                        }
-                        const operations = await loadOperationsJSON(env, data);
-                        if (shouldStop()) {
-                            return;
-                        }
-                        for (const operation of operations) {
-                            env.view.addOperation(operation);
-                        }
-                        env.playback.PlayBack__startIndex = NaN;
-                        await playBack(env, PlayMode.fastForward);
-                    });
+                await saveDrawing(env);
             }
             catch (error) {
                 reportError(error);
             }
-            finally {
-                openFile.value = "";
+        }),
+        makeControlButton("Play", async () => {
+            try {
+                await replay(env, PlayMode.normal);
             }
-        });
-    window.addEventListener("pagehide",
-        /**
-         * @brief pagehideイベントを受け取り、対応する状態・表示を更新する。
-         */
-        () => {
+            catch (error) {
+                reportError(error);
+            }
+        }),
+        makeControlButton("Fast forward", async () => {
+            if (Sys.playbackEnv === env) {
+                env.setPlayMode(PlayMode.fastForward);
+                return;
+            }
+            if (isPlaying()) {
+                return;
+            }
+            try {
+                await replay(env, PlayMode.fastForward);
+            }
+            catch (error) {
+                reportError(error);
+            }
+        }),
+        makeControlButton("Stop", () => {
             stop(env);
-            for (const instance of [...Sys.envs]) {
-                instance.dispose();
-            }
-            disposeSpeech();
-            Layout.dispose();
-        }, { once: true });
+        }),
+        ...makeLanguageButtons()
+    );
+
+    const workspace = document.createElement("div");
+    workspace.className = "plane-workspace";
+    workspace.append(plane.tool_block, plane.canvas_block, plane.shapes_block);
+
+    const root = document.createElement("div");
+    root.className = "plane-root";
+    root.append(plane.menu_block, workspace, plane.narration_box, controls);
+    document.body.append(root);
+
+    await initPlane(env, plane, root);
+    initSpeech();
+    initRelations(env);
+
+    openFile.addEventListener("change", async () => {
+        const file = openFile.files?.[0];
+        if (file === undefined || isPlaying() || env.getPlayMode() !== PlayMode.stop) {
+            return;
+        }
+        try {
+            await runPlayback(env, async shouldStop => {
+                const data = JSON.parse(await file.text());
+                if (shouldStop()) {
+                    return;
+                }
+                const operations = await loadOperationsJSON(env, data);
+                if (shouldStop()) {
+                    return;
+                }
+                for (const operation of operations) {
+                    env.view.addOperation(operation);
+                }
+                env.playback.PlayBack__startIndex = NaN;
+                await playBack(env, PlayMode.fastForward);
+            });
+        }
+        catch (error) {
+            reportError(error);
+        }
+        finally {
+            openFile.value = "";
+        }
+    });
+
+    window.addEventListener("pagehide", () => {
+        stop(env);
+        for (const instance of [...Sys.envs]) {
+            instance.dispose();
+        }
+        disposeSpeech();
+    }, { once: true });
+
     document.documentElement.dataset.sakuzuReady = "true";
 }
 
