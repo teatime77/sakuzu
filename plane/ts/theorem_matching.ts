@@ -85,7 +85,39 @@ export interface MatchLengthSymbol {
 }
 
 /**
- * @brief 点と直線の結合関係を持つ図形グラフを表す。
+ * @brief マッチング対象の円・円弧を表す。
+ */
+export interface MatchCircle {
+    /**
+     * @brief 円・円弧を識別するID。
+     */
+    readonly id: string;
+    /**
+     * @brief 中心点のID。
+     */
+    readonly centerId: string;
+    /**
+     * @brief 円周上に属する点のID一覧（中心点は除く）。
+     */
+    readonly pointIds: string[];
+}
+
+/**
+ * @brief マッチング対象の多角形を表す。
+ */
+export interface MatchPolygon {
+    /**
+     * @brief 多角形を識別するID。
+     */
+    readonly id: string;
+    /**
+     * @brief 頂点IDの周回順一覧。
+     */
+    readonly vertexIds: string[];
+}
+
+/**
+ * @brief 点・直線・円・多角形の結合関係を持つ図形グラフを表す。
  */
 export interface MatchGraph {
     /**
@@ -96,6 +128,14 @@ export interface MatchGraph {
      * @brief グラフに含まれる直線の一覧。
      */
     readonly lines: MatchLine[];
+    /**
+     * @brief グラフに含まれる円・円弧の一覧（省略時は空配列扱い）。
+     */
+    readonly circles?: MatchCircle[];
+    /**
+     * @brief グラフに含まれる多角形の一覧（省略時は空配列扱い）。
+     */
+    readonly polygons?: MatchPolygon[];
 }
 
 /**
@@ -127,13 +167,21 @@ export interface TheoremMatchInput {
      */
     readonly linePairs?: [string, string][];
     /**
+     * @brief ユーザーが事前または追加で対応付けた円・円弧のIDペア。
+     */
+    readonly circlePairs?: [string, string][];
+    /**
+     * @brief 2連結成分が同一頂点集合へ異なる頂点順で写る自己対称写像（例：△ABC≡△ACB）を許容する場合はtrue。
+     */
+    readonly allowSelfSymmetry?: boolean;
+    /**
      * @brief 探索で保持する解の上限数。
      */
     readonly maxSolutions?: number;
 }
 
 /**
- * @brief 1つの完全な点・直線の1:1対応解を表す。
+ * @brief 1つの完全な点・直線・円の1:1対応解を表す。
  */
 export interface TheoremMatchSolution {
     /**
@@ -144,6 +192,10 @@ export interface TheoremMatchSolution {
      * @brief GAの直線IDからGBの直線IDへの対応。
      */
     readonly lineMap: Map<string, string>;
+    /**
+     * @brief GAの円・円弧IDからGBの円・円弧IDへの対応。
+     */
+    readonly circleMap?: Map<string, string>;
 }
 
 /**
@@ -166,6 +218,10 @@ export interface TheoremMatchResult {
      * @brief すべての解で共通している直線のIDペア。
      */
     readonly commonLinePairs: [string, string][];
+    /**
+     * @brief すべての解で共通している円・円弧のIDペア。
+     */
+    readonly commonCirclePairs?: [string, string][];
 }
 
 /**
@@ -188,6 +244,22 @@ interface IndexedGraph {
      * @brief 点IDからその点を通る直線一覧への対応。
      */
     readonly linesOnPoint: Map<string, MatchLine[]>;
+    /**
+     * @brief 円IDから円データへの対応。
+     */
+    readonly circleById: Map<string, MatchCircle>;
+    /**
+     * @brief 円IDからその円周上の点ID集合への対応。
+     */
+    readonly circlePointSet: Map<string, Set<string>>;
+    /**
+     * @brief 点IDからその点が中心または円周上に属する円一覧への対応。
+     */
+    readonly circlesOnPoint: Map<string, MatchCircle[]>;
+    /**
+     * @brief 多角形の頂点集合キー一覧（高速照合用）。
+     */
+    readonly polygonKeySet: Set<string>;
 }
 
 /**
@@ -211,6 +283,14 @@ interface MatchState {
      */
     reverseLineMap: Map<string, string>;
     /**
+     * @brief GAの円IDからGBの円IDへの対応。
+     */
+    circleMap: Map<string, string>;
+    /**
+     * @brief GBの円IDからGAの円IDへの逆対応。
+     */
+    reverseCircleMap: Map<string, string>;
+    /**
      * @brief 対応済み直線におけるGAの方向ベクトルに対するGB側の向き符号（1または-1）。
      */
     lineDirSign: Map<string, 1 | -1>;
@@ -228,14 +308,16 @@ const EPSILON = 1e-6;
 /**
  * @brief 図形グラフから結合関係の索引を構築する。
  * @param graph 元の図形グラフ。
- * @return 点・直線の双方向索引。
+ * @return 点・直線・円・多角形の双方向索引。
  */
 function buildIndexedGraph(graph: MatchGraph): IndexedGraph {
     const pointById = new Map<string, MatchPoint>();
     const linesOnPoint = new Map<string, MatchLine[]>();
+    const circlesOnPoint = new Map<string, MatchCircle[]>();
     for (const p of graph.points) {
         pointById.set(p.id, p);
         linesOnPoint.set(p.id, []);
+        circlesOnPoint.set(p.id, []);
     }
 
     const lineById = new Map<string, MatchLine>();
@@ -253,7 +335,39 @@ function buildIndexedGraph(graph: MatchGraph): IndexedGraph {
         pointsOnLine.set(l.id, pts);
     }
 
-    return { pointById, lineById, pointsOnLine, linesOnPoint };
+    const circleById = new Map<string, MatchCircle>();
+    const circlePointSet = new Map<string, Set<string>>();
+    for (const c of graph.circles ?? []) {
+        circleById.set(c.id, c);
+        const pset = new Set<string>(c.pointIds);
+        circlePointSet.set(c.id, pset);
+        if (circlesOnPoint.has(c.centerId)) {
+            circlesOnPoint.get(c.centerId)!.push(c);
+        }
+        for (const pid of c.pointIds) {
+            if (pid !== c.centerId && circlesOnPoint.has(pid)) {
+                circlesOnPoint.get(pid)!.push(c);
+            }
+        }
+    }
+
+    const polygonKeySet = new Set<string>();
+    for (const poly of graph.polygons ?? []) {
+        if (poly.vertexIds.length >= 3) {
+            polygonKeySet.add(poly.vertexIds.slice().sort().join(","));
+        }
+    }
+
+    return {
+        pointById,
+        lineById,
+        pointsOnLine,
+        linesOnPoint,
+        circleById,
+        circlePointSet,
+        circlesOnPoint,
+        polygonKeySet,
+    };
 }
 
 /**
@@ -307,16 +421,18 @@ function cloneState(state: MatchState): MatchState {
         reversePointMap: new Map(state.reversePointMap),
         lineMap: new Map(state.lineMap),
         reverseLineMap: new Map(state.reverseLineMap),
+        circleMap: new Map(state.circleMap),
+        reverseCircleMap: new Map(state.reverseCircleMap),
         lineDirSign: new Map(state.lineDirSign),
         compOrientation: new Map(state.compOrientation),
     };
 }
 
 /**
- * @brief GA図形グラフの連結成分番号（点ID・直線IDごと）を計算する。
+ * @brief GA図形グラフの連結成分番号（点・直線・円IDごと）を計算する。
  * @param graphA GA側の索引付き図形グラフ。
  * @param rawGraphA GA側の元図形グラフ。
- * @return 点・直線ごとの連結成分IDと総成分数。
+ * @return 点・直線・円ごとの連結成分IDと総成分数。
  */
 function computeGraphComponents(
     graphA: IndexedGraph,
@@ -324,10 +440,12 @@ function computeGraphComponents(
 ): {
     readonly pointComponent: Map<string, number>;
     readonly lineComponent: Map<string, number>;
+    readonly circleComponent: Map<string, number>;
     readonly componentCount: number;
 } {
     const pointComponent = new Map<string, number>();
     const lineComponent = new Map<string, number>();
+    const circleComponent = new Map<string, number>();
     let nextComp = 0;
 
     for (const startP of rawGraphA.points) {
@@ -350,6 +468,21 @@ function computeGraphComponents(
                     }
                 }
             }
+            for (const c of graphA.circlesOnPoint.get(pid) ?? []) {
+                if (!circleComponent.has(c.id)) {
+                    circleComponent.set(c.id, compId);
+                    if (graphA.pointById.has(c.centerId) && !pointComponent.has(c.centerId)) {
+                        pointComponent.set(c.centerId, compId);
+                        queueP.push(c.centerId);
+                    }
+                    for (const cpid of c.pointIds) {
+                        if (graphA.pointById.has(cpid) && !pointComponent.has(cpid)) {
+                            pointComponent.set(cpid, compId);
+                            queueP.push(cpid);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -359,7 +492,36 @@ function computeGraphComponents(
         }
     }
 
-    return { pointComponent, lineComponent, componentCount: nextComp };
+    for (const startC of rawGraphA.circles ?? []) {
+        if (!circleComponent.has(startC.id)) {
+            circleComponent.set(startC.id, nextComp++);
+        }
+    }
+
+    return { pointComponent, lineComponent, circleComponent, componentCount: nextComp };
+}
+
+/**
+ * @brief 同一連結成分内の1:1制約を検査しながら円の対応を追加する。
+ * @param state 更新対象の探索状態。
+ * @param cAId GA側の円ID。
+ * @param cBId GB側の円ID。
+ * @param compId GA側円の連結成分ID。
+ * @return 矛盾なく追加または既存と一致すればtrue、矛盾すればfalse。
+ */
+function assignCircle(state: MatchState, cAId: string, cBId: string, compId: number): boolean {
+    const existingB = state.circleMap.get(cAId);
+    if (existingB !== undefined) {
+        return existingB === cBId;
+    }
+    const revKey = `${compId}:${cBId}`;
+    const existingA = state.reverseCircleMap.get(revKey);
+    if (existingA !== undefined) {
+        return existingA === cAId;
+    }
+    state.circleMap.set(cAId, cBId);
+    state.reverseCircleMap.set(revKey, cAId);
+    return true;
 }
 
 /**
@@ -600,14 +762,20 @@ function checkCyclicLineOrder(
  */
 export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult {
     const maxSolutions = input.maxSolutions ?? 64;
+    const circlesA = input.graphA.circles ?? [];
+    const circlesB = input.graphB.circles ?? [];
+    const polygonsA = input.graphA.polygons ?? [];
     const graphA = buildIndexedGraph(input.graphA);
     const graphB = buildIndexedGraph(input.graphB);
-    const { pointComponent, lineComponent, componentCount } = computeGraphComponents(graphA, input.graphA);
+    const { pointComponent, lineComponent, circleComponent, componentCount } = computeGraphComponents(graphA, input.graphA);
     const assignPt = (state: MatchState, pAId: string, pBId: string): boolean => {
         return assignPoint(state, pAId, pBId, pointComponent.get(pAId) ?? 0);
     };
     const assignLn = (state: MatchState, lAId: string, lBId: string, dirSign?: 1 | -1): boolean => {
         return assignLine(state, lAId, lBId, lineComponent.get(lAId) ?? 0, dirSign);
+    };
+    const assignCir = (state: MatchState, cAId: string, cBId: string): boolean => {
+        return assignCircle(state, cAId, cBId, circleComponent.get(cAId) ?? 0);
     };
     const isPtUsedInComp = (state: MatchState, pAId: string, pBId: string): boolean => {
         const compId = pointComponent.get(pAId) ?? 0;
@@ -616,6 +784,10 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
     const isLnUsedInComp = (state: MatchState, lAId: string, lBId: string): boolean => {
         const compId = lineComponent.get(lAId) ?? 0;
         return state.reverseLineMap.has(`${compId}:${lBId}`);
+    };
+    const isCirUsedInComp = (state: MatchState, cAId: string, cBId: string): boolean => {
+        const compId = circleComponent.get(cAId) ?? 0;
+        return state.reverseCircleMap.has(`${compId}:${cBId}`);
     };
 
     /**
@@ -650,6 +822,43 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
             const compId = pointComponent.get(pAId) ?? 0;
             if (!checkCyclicLineOrder(state, lsA, graphB, compId)) {
                 return false;
+            }
+        }
+        // 対応済み円の中心点・円周上点の結合整合性を検査する。
+        for (const [cAId, cBId] of state.circleMap.entries()) {
+            const cA = graphA.circleById.get(cAId)!;
+            const cB = graphB.circleById.get(cBId)!;
+            const mappedCenterB = state.pointMap.get(cA.centerId);
+            if (mappedCenterB !== undefined && mappedCenterB !== cB.centerId) {
+                return false;
+            }
+            const cBPts = graphB.circlePointSet.get(cBId)!;
+            for (const pAId of cA.pointIds) {
+                const pBId = state.pointMap.get(pAId);
+                if (pBId !== undefined && !cBPts.has(pBId)) {
+                    return false;
+                }
+            }
+        }
+        // 多角形制約が与えられている場合、全頂点確定時にGB側の多角形存在を検証する。
+        if (polygonsA.length > 0 && graphB.polygonKeySet.size > 0) {
+            for (const polyA of polygonsA) {
+                const mappedVerts: string[] = [];
+                let allMapped = true;
+                for (const vId of polyA.vertexIds) {
+                    const bId = state.pointMap.get(vId);
+                    if (bId === undefined) {
+                        allMapped = false;
+                        break;
+                    }
+                    mappedVerts.push(bId);
+                }
+                if (allMapped) {
+                    const key = mappedVerts.slice().sort().join(",");
+                    if (!graphB.polygonKeySet.has(key)) {
+                        return false;
+                    }
+                }
             }
         }
         return true;
@@ -749,6 +958,65 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                 }
             }
 
+            // 円の対応から中心点を自動確定し、既知の点集合から一意な円を自動確定する。
+            for (const [cAId, cBId] of Array.from(state.circleMap.entries())) {
+                const cA = graphA.circleById.get(cAId)!;
+                const cB = graphB.circleById.get(cBId)!;
+                if (graphA.pointById.has(cA.centerId) && !state.pointMap.has(cA.centerId)) {
+                    if (!graphB.pointById.has(cB.centerId) || !assignPt(state, cA.centerId, cB.centerId)) {
+                        return false;
+                    }
+                    changed = true;
+                }
+            }
+
+            for (const cA of circlesA) {
+                if (state.circleMap.has(cA.id)) {
+                    continue;
+                }
+                const mappedCenterB = state.pointMap.get(cA.centerId);
+                const mappedCircumB: string[] = [];
+                for (const pid of cA.pointIds) {
+                    const bId = state.pointMap.get(pid);
+                    if (bId !== undefined) {
+                        mappedCircumB.push(bId);
+                    }
+                }
+                const matchedPointCount = (mappedCenterB !== undefined ? 1 : 0) + mappedCircumB.length;
+                if (matchedPointCount < 2) {
+                    continue;
+                }
+                const cCandidates: MatchCircle[] = [];
+                for (const cB of circlesB) {
+                    if (isCirUsedInComp(state, cA.id, cB.id)) {
+                        continue;
+                    }
+                    if (mappedCenterB !== undefined && cB.centerId !== mappedCenterB) {
+                        continue;
+                    }
+                    const psetB = graphB.circlePointSet.get(cB.id)!;
+                    let allOn = true;
+                    for (const bId of mappedCircumB) {
+                        if (!psetB.has(bId)) {
+                            allOn = false;
+                            break;
+                        }
+                    }
+                    if (allOn) {
+                        cCandidates.push(cB);
+                    }
+                }
+                if (cCandidates.length === 0) {
+                    return false;
+                }
+                if (cCandidates.length === 1) {
+                    if (!assignCir(state, cA.id, cCandidates[0].id)) {
+                        return false;
+                    }
+                    changed = true;
+                }
+            }
+
             if (!isConsistent(state)) {
                 return false;
             }
@@ -761,31 +1029,42 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         reversePointMap: new Map(),
         lineMap: new Map(),
         reverseLineMap: new Map(),
+        circleMap: new Map(),
+        reverseCircleMap: new Map(),
         lineDirSign: new Map(),
         compOrientation: new Map(),
     };
 
     for (const [pAId, pBId] of input.pointPairs) {
         if (!graphA.pointById.has(pAId) || !graphB.pointById.has(pBId)) {
-            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
         }
         if (!assignPt(initialState, pAId, pBId)) {
-            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
         }
     }
 
     for (const [lAId, lBId] of input.linePairs ?? []) {
         if (!graphA.lineById.has(lAId) || !graphB.lineById.has(lBId)) {
-            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
         }
         if (!assignLn(initialState, lAId, lBId)) {
-            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
+        }
+    }
+
+    for (const [cAId, cBId] of input.circlePairs ?? []) {
+        if (!graphA.circleById.has(cAId) || !graphB.circleById.has(cBId)) {
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
+        }
+        if (!assignCir(initialState, cAId, cBId)) {
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
         }
     }
 
     for (const [angleA, angleB] of input.anglePairs) {
         if (!assignPt(initialState, angleA.intersectionId, angleB.intersectionId)) {
-            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [] };
+            return { status: "none", solutions: [], commonPointPairs: [], commonLinePairs: [], commonCirclePairs: [] };
         }
     }
 
@@ -865,7 +1144,9 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         }
         const seenKeys = new Set<string>();
         for (const list of compImages.values()) {
-            const key = list.slice().sort().join(",");
+            const key = input.allowSelfSymmetry === true
+                ? list.join(",")
+                : list.slice().sort().join(",");
             if (seenKeys.has(key)) {
                 return false;
             }
@@ -886,13 +1167,16 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
             return;
         }
 
-        if (state.pointMap.size === input.graphA.points.length && state.lineMap.size === input.graphA.lines.length) {
+        if (state.pointMap.size === input.graphA.points.length
+            && state.lineMap.size === input.graphA.lines.length
+            && state.circleMap.size === circlesA.length) {
             if (!componentsHaveDistinctImages(state)) {
                 return;
             }
             solutions.push({
                 pointMap: new Map(state.pointMap),
                 lineMap: new Map(state.lineMap),
+                circleMap: new Map(state.circleMap),
             });
             return;
         }
@@ -1037,7 +1321,71 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
             }
         }
 
-        // 4. 連結していない未対応の点・直線が残っている場合のフォールバック分岐。
+        // 3.5. GAの対応済み円上にある未対応の点、または対応済み点に接する未対応の円を探す。
+        for (const [cAId, cBId] of state.circleMap.entries()) {
+            const cA = graphA.circleById.get(cAId)!;
+            const cB = graphB.circleById.get(cBId)!;
+            const unmatchedPAId = cA.pointIds.find(
+                /**
+                 * @brief 未対応の円周上点かを判定する。
+                 * @param pid 点ID。
+                 * @return 未対応ならtrue。
+                 */
+                pid => {
+                    return graphA.pointById.has(pid) && !state.pointMap.has(pid);
+                }
+            );
+            if (unmatchedPAId !== undefined) {
+                for (const pBId of cB.pointIds) {
+                    if (!graphB.pointById.has(pBId) || isPtUsedInComp(state, unmatchedPAId, pBId)) {
+                        continue;
+                    }
+                    const nextState = cloneState(state);
+                    if (assignPt(nextState, unmatchedPAId, pBId)) {
+                        search(nextState);
+                    }
+                    if (solutions.length >= maxSolutions) {
+                        return;
+                    }
+                }
+                return;
+            }
+        }
+
+        for (const [pAId, pBId] of state.pointMap.entries()) {
+            const csA = graphA.circlesOnPoint.get(pAId) ?? [];
+            const unmatchedCA = csA.find(
+                /**
+                 * @brief 未対応の円かを判定する。
+                 * @param c 円データ。
+                 * @return 未対応ならtrue。
+                 */
+                c => {
+                    return !state.circleMap.has(c.id);
+                }
+            );
+            if (unmatchedCA !== undefined) {
+                const csB = graphB.circlesOnPoint.get(pBId) ?? [];
+                for (const cB of csB) {
+                    if (isCirUsedInComp(state, unmatchedCA.id, cB.id)) {
+                        continue;
+                    }
+                    if (unmatchedCA.centerId === pAId && cB.centerId !== pBId) {
+                        continue;
+                    }
+                    const nextState = cloneState(state);
+                    if (assignCir(nextState, unmatchedCA.id, cB.id)) {
+                        search(nextState);
+                    }
+                    if (solutions.length >= maxSolutions) {
+                        return;
+                    }
+                }
+                return;
+            }
+        }
+
+        // 4. 連結していない未対応の点・直線・円が残っている場合のフォールバック分岐。
         const remainingPA = input.graphA.points.find(
             /**
              * @brief 未対応の点かどうかを判定する。
@@ -1081,6 +1429,32 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
                     return;
                 }
             }
+            return;
+        }
+
+        const remainingCA = circlesA.find(
+            /**
+             * @brief 未対応の円かどうかを判定する。
+             * @param c 判定対象の円。
+             * @return 未対応であればtrue。
+             */
+            c => {
+                return !state.circleMap.has(c.id);
+            }
+        );
+        if (remainingCA !== undefined) {
+            for (const cB of circlesB) {
+                if (isCirUsedInComp(state, remainingCA.id, cB.id)) {
+                    continue;
+                }
+                const nextState = cloneState(state);
+                if (assignCir(nextState, remainingCA.id, cB.id)) {
+                    search(nextState);
+                }
+                if (solutions.length >= maxSolutions) {
+                    return;
+                }
+            }
         }
     };
 
@@ -1092,6 +1466,7 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
             solutions: [],
             commonPointPairs: [],
             commonLinePairs: [],
+            commonCirclePairs: [],
         };
     }
 
@@ -1131,10 +1506,29 @@ export function matchTheoremShapes(input: TheoremMatchInput): TheoremMatchResult
         }
     }
 
+    const commonCirclePairs: [string, string][] = [];
+    for (const cA of circlesA) {
+        const firstB = solutions[0].circleMap?.get(cA.id);
+        if (firstB === undefined) {
+            continue;
+        }
+        let allSame = true;
+        for (let i = 1; i < solutions.length; i++) {
+            if (solutions[i].circleMap?.get(cA.id) !== firstB) {
+                allSame = false;
+                break;
+            }
+        }
+        if (allSame) {
+            commonCirclePairs.push([cA.id, firstB]);
+        }
+    }
+
     return {
         status: solutions.length === 1 ? "unique" : "multiple",
         solutions,
         commonPointPairs,
         commonLinePairs,
+        commonCirclePairs,
     };
 }

@@ -3,12 +3,13 @@
  * @brief 確定した1:1対応（仮定＋主張）に基づき、述語レジストリ経由で定理の仮定検証と主張適用を行う。
  */
 import type { Reading } from "@i18n";
-import { Angle, LengthSymbol } from "./dimension_symbol";
+import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
+import { Angle, Angle__setEqualAngleMarks, LengthSymbol, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
 import { buildEnvEntityIndex, TheoremEntityMapper } from "./entity_mapping";
 import type { Env } from "./env";
 import type { MathEntity } from "./json";
-import type { PredicateExtractOptions } from "./predicate_types";
+import type { AxiomConclusionSpec, PredicateExtractOptions } from "./predicate_types";
 import {
     APPLY_PREDICATE_CODECS,
     equalAngleCodec,
@@ -20,7 +21,16 @@ import {
     pointOnCircleCodec,
     rightAngleCodec,
 } from "./predicates";
-import { addPointOnCircleArcs } from "./relations";
+import {
+    addAreaSum,
+    addEqualAngles,
+    addEqualAreas,
+    addEqualLengths,
+    addLengthRatio,
+    addParallelLines,
+    addPerpendicularPairs,
+    addPointOnCircleArcs,
+} from "./relations";
 import { AbstractLine, CircleArc, Point, Polygon, Shape } from "./shape";
 import { Statement } from "./statement";
 import type { TheoremMatchSolution } from "./theorem_matching";
@@ -576,4 +586,131 @@ export function applyTheorem(input: ApplyTheoremInput): ApplyTheoremResult {
     envB.view.dirty = true;
 
     return { appliedCount };
+}
+
+/**
+ * @brief 公理JSONのaxiomConclusions宣言を解析し、公理側環境(envA)の幾何関係へ直接登録する。
+ * @param envA 公理側の作図環境。
+ * @param rawConclusions JSONから読み込んだaxiomConclusions配列。
+ * @return 登録された公理主張の件数。
+ */
+export function applyAxiomConclusions(envA: Env, rawConclusions: unknown): number {
+    if (!Array.isArray(rawConclusions)) {
+        return 0;
+    }
+    let count = 0;
+    for (const raw of rawConclusions) {
+        if (raw === null || typeof raw !== "object") {
+            continue;
+        }
+        const spec = raw as AxiomConclusionSpec;
+        switch (spec.kind) {
+            case "equal_angle": {
+                const a1 = envA.idMap.get(spec.ids[0]);
+                const a2 = envA.idMap.get(spec.ids[1]);
+                if (a1 instanceof Angle && a2 instanceof Angle) {
+                    addEqualAngles(envA, a1, a2);
+                    Angle__setEqualAngleMarks(envA, [a1, a2]);
+                    a1.color = provedColor;
+                    a2.color = provedColor;
+                    count++;
+                }
+                break;
+            }
+            case "equal_length": {
+                const s1 = envA.idMap.get(spec.ids[0]);
+                const s2 = envA.idMap.get(spec.ids[1]);
+                if (s1 instanceof LengthSymbol && s2 instanceof LengthSymbol) {
+                    addEqualLengths(envA, s1, s2);
+                    LengthSymbol__setEqualLengthKinds(envA, [s1, s2]);
+                    s1.color = provedColor;
+                    s2.color = provedColor;
+                    count++;
+                }
+                break;
+            }
+            case "parallel": {
+                const l1 = envA.idMap.get(spec.ids[0]);
+                const l2 = envA.idMap.get(spec.ids[1]);
+                if (l1 instanceof AbstractLine && l2 instanceof AbstractLine) {
+                    addParallelLines(envA, l1, l2);
+                    l1.color = provedColor;
+                    l2.color = provedColor;
+                    count++;
+                }
+                break;
+            }
+            case "perpendicular": {
+                const l1 = envA.idMap.get(spec.ids[0]);
+                const l2 = envA.idMap.get(spec.ids[1]);
+                if (l1 instanceof AbstractLine && l2 instanceof AbstractLine) {
+                    addPerpendicularPairs(envA, l1, l2);
+                    l1.color = provedColor;
+                    l2.color = provedColor;
+                    count++;
+                }
+                break;
+            }
+            case "equal_area": {
+                const p1 = envA.idMap.get(spec.ids[0]);
+                const p2 = envA.idMap.get(spec.ids[1]);
+                if (p1 instanceof Polygon && p2 instanceof Polygon) {
+                    addEqualAreas(envA, p1, p2);
+                    Polygon__setEqualAreaMarks(envA, [p1, p2]);
+                    p1.color = provedColor;
+                    p2.color = provedColor;
+                    count++;
+                }
+                break;
+            }
+            case "area_sum": {
+                const terms: Polygon[] = [];
+                for (const tid of spec.termIds) {
+                    const p = envA.idMap.get(tid);
+                    if (p instanceof Polygon) {
+                        terms.push(p);
+                    }
+                }
+                const total = envA.idMap.get(spec.totalId);
+                if (terms.length === spec.termIds.length && terms.length > 0 && total instanceof Polygon) {
+                    addAreaSum(envA, { terms, total });
+                    for (const p of terms) {
+                        p.color = provedColor;
+                    }
+                    total.color = provedColor;
+                    count++;
+                }
+                break;
+            }
+            case "length_ratio": {
+                const resolveSyms = (ids: readonly string[]): LengthSymbol[] | undefined => {
+                    const out: LengthSymbol[] = [];
+                    for (const id of ids) {
+                        const s = envA.idMap.get(id);
+                        if (!(s instanceof LengthSymbol)) {
+                            return undefined;
+                        }
+                        out.push(s);
+                    }
+                    return out.length > 0 ? out : undefined;
+                };
+                const leftNum = resolveSyms(spec.leftNumIds);
+                const leftDen = resolveSyms(spec.leftDenIds);
+                const rightNum = resolveSyms(spec.rightNumIds);
+                const rightDen = resolveSyms(spec.rightDenIds);
+                if (leftNum !== undefined && leftDen !== undefined && rightNum !== undefined && rightDen !== undefined) {
+                    addLengthRatio(envA, { leftNum, leftDen, rightNum, rightDen });
+                    for (const s of [...leftNum, ...leftDen, ...rightNum, ...rightDen]) {
+                        s.color = provedColor;
+                    }
+                    count++;
+                }
+                break;
+            }
+            default: {
+                break;
+            }
+        }
+    }
+    return count;
 }

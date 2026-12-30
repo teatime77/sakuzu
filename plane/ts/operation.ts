@@ -374,6 +374,10 @@ export class TheoremApply extends Operation {
      */
     lineMap : Record<string, string>;
     /**
+     * @brief 定理側(GA)の円・円弧IDから作図側(GB)の円・円弧IDへの対応表。
+     */
+    circleMap : Record<string, string>;
+    /**
      * @brief 定理側(GA)と作図側(GB)の角度IDペア一覧。
      */
     anglePairs : [string, string][];
@@ -401,6 +405,10 @@ export class TheoremApply extends Operation {
          */
         lineMap : Record<string, string>,
         /**
+         * @brief 円・円弧IDの対応表。
+         */
+        circleMap? : Record<string, string>,
+        /**
          * @brief 角度IDの対応ペア一覧。
          */
         anglePairs? : [string, string][],
@@ -412,6 +420,7 @@ export class TheoremApply extends Operation {
         this.theoremFile = obj.theoremFile;
         this.pointMap = { ...obj.pointMap };
         this.lineMap = { ...obj.lineMap };
+        this.circleMap = { ...(obj.circleMap ?? {}) };
         this.anglePairs = (obj.anglePairs ?? []).map(
             /**
              * @brief ペアを複製する。
@@ -441,7 +450,7 @@ export class TheoremApply extends Operation {
      * @return 保存用オブジェクト。
      */
     toJson() : any {
-        return {
+        const out: any = {
             op : "theorem",
             theoremFile : this.theoremFile,
             pointMap : { ...this.pointMap },
@@ -461,6 +470,10 @@ export class TheoremApply extends Operation {
                  */
                 p => [p[0], p[1]]),
         };
+        if(Object.keys(this.circleMap).length > 0){
+            out.circleMap = { ...this.circleMap };
+        }
+        return out;
     }
 }
 
@@ -526,6 +539,7 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
                     theoremFile : opData.theoremFile,
                     pointMap : opData.pointMap ?? {},
                     lineMap : opData.lineMap ?? {},
+                    circleMap : opData.circleMap ?? {},
                     anglePairs : opData.anglePairs ?? [],
                     lengthSymbolPairs : opData.lengthSymbolPairs ?? [],
                 });

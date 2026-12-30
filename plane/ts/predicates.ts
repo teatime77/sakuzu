@@ -1187,7 +1187,7 @@ export const areaSumCodec: GeometricPredicateCodec<
     Extract<TheoremGoal, { readonly kind: "area_sum" }>
 > = {
     kind: "area_sum",
-    capabilities: { hypothesis: false, apply: false, goal: true, discovery: false },
+    capabilities: { hypothesis: false, apply: true, goal: true, discovery: false },
 
     extractFacts(index: EnvEntityIndex, options?: PredicateExtractOptions): AreaSumFact[] {
         const result: AreaSumFact[] = [];
@@ -1216,6 +1216,26 @@ export const areaSumCodec: GeometricPredicateCodec<
         return `${fact.terms.map(p => p.id).sort().join(",")}=${fact.total.id}`;
     },
 
+    mapFact(factA: AreaSumFact, mapper: TheoremEntityMapperLike): AreaSumFact | undefined {
+        const mappedTerms: Polygon[] = [];
+        for (const p of factA.terms) {
+            const mp = mapper.mapPolygon(p);
+            if (mp === undefined) {
+                return undefined;
+            }
+            mappedTerms.push(mp);
+        }
+        const mappedTotal = mapper.mapPolygon(factA.total);
+        if (mappedTerms.length === 0 || mappedTotal === undefined) {
+            return undefined;
+        }
+        return {
+            kind: "area_sum",
+            terms: mappedTerms,
+            total: mappedTotal,
+        };
+    },
+
     verifyLogical(env: Env, fact: AreaSumFact): boolean {
         const eq = (x: Polygon, y: Polygon): boolean => {
             return areasEquivalentLogical(env, x, y);
@@ -1226,6 +1246,29 @@ export const areaSumCodec: GeometricPredicateCodec<
             }
         }
         return false;
+    },
+
+    applyToEnv(envB: Env, factB: AreaSumFact): PredicateApplyResult {
+        const allShapes: MathEntity[] = [...factB.terms, factB.total];
+        const pseudoEq = new PseudoEquation(envB, {
+            kind: PseudoEquationKind.area_sum_equal,
+            areaTerms: factB.terms,
+            areaTotal: factB.total,
+            shapes: allShapes,
+        });
+        if (hasEquivalentPseudoEquation(envB, pseudoEq)) {
+            return emptyApplyResult();
+        }
+        pseudoEq.setRelations();
+        for (const p of factB.terms) {
+            p.color = provedColor;
+        }
+        factB.total.color = provedColor;
+        return {
+            applied: true,
+            createdShapes: [pseudoEq],
+            affectedShapes: allShapes,
+        };
     },
 
     toGoal(_index: EnvEntityIndex, fact: AreaSumFact): Extract<TheoremGoal, { readonly kind: "area_sum" }> {
@@ -1721,6 +1764,7 @@ export const APPLY_PREDICATE_CODECS: readonly GeometricPredicateCodec<any, any>[
     perpendicularCodec,
     equalAreaCodec,
     angleSumCodec,
+    areaSumCodec,
     lengthRatioCodec,
     congruentTrianglesCodec,
     similarTrianglesCodec,

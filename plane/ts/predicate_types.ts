@@ -861,3 +861,40 @@ export interface GeometricPredicateCodec<
      */
     evaluateGoal?(index: EnvEntityIndex, goal: TGoal): boolean;
 }
+
+/**
+ * @brief 公理JSON（version 4）のaxiomConclusions配列における1件の主張宣言を表す。
+ */
+export type AxiomConclusionSpec =
+    | {
+        readonly kind: "equal_angle";   ///< 等角主張。
+        readonly ids: [string, string]; ///< 2つのAngle ID。
+    }
+    | {
+        readonly kind: "equal_length";  ///< 等長主張。
+        readonly ids: [string, string]; ///< 2つのLengthSymbol ID。
+    }
+    | {
+        readonly kind: "parallel";      ///< 平行主張。
+        readonly ids: [string, string]; ///< 2つのAbstractLine ID。
+    }
+    | {
+        readonly kind: "perpendicular"; ///< 垂直主張。
+        readonly ids: [string, string]; ///< 2つのAbstractLine ID。
+    }
+    | {
+        readonly kind: "equal_area";    ///< 等積主張。
+        readonly ids: [string, string]; ///< 2つのPolygon ID。
+    }
+    | {
+        readonly kind: "area_sum";      ///< 面積の和主張。
+        readonly termIds: string[];     ///< 左辺多角形ID一覧。
+        readonly totalId: string;       ///< 右辺全体多角形ID。
+    }
+    | {
+        readonly kind: "length_ratio";  ///< 比例式主張。
+        readonly leftNumIds: string[];  ///< 左辺分子のLengthSymbol ID一覧。
+        readonly leftDenIds: string[];  ///< 左辺分母のLengthSymbol ID一覧。
+        readonly rightNumIds: string[]; ///< 右辺分子のLengthSymbol ID一覧。
+        readonly rightDenIds: string[]; ///< 右辺分母のLengthSymbol ID一覧。
+    };

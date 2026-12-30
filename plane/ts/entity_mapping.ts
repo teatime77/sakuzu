@@ -2,6 +2,7 @@
  * @file plane/ts/entity_mapping.ts
  * @brief 作図環境の事前索引、座標フォールバック付き参照（Goal*Ref）の生成・解決、および定理側(GA)から作図側(GB)への図形写像を提供する。
  */
+import type { Vec2 } from "@i18n";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import type { Env } from "./env";
 import type {
@@ -15,8 +16,8 @@ import type {
     TheoremEntityMapperLike,
 } from "./predicate_types";
 import { getPointsFromLine, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "./relations";
-import { AbstractLine, CircleArc, Point, Polygon, Triangle } from "./shape";
-import type { TheoremMatchSolution } from "./theorem_matching";
+import { AbstractLine, CircleArc, Point, Polygon, Shape, Triangle } from "./shape";
+import type { MatchCircle, MatchGraph, MatchPolygon, TheoremMatchSolution } from "./theorem_matching";
 
 /**
  * @brief 座標近傍照合の許容誤差。
@@ -816,11 +817,18 @@ export class TheoremEntityMapper implements TheoremEntityMapperLike {
     }
 
     /**
-     * @brief GA側の円・円弧に対応するGB側の円・円弧を中心点と円周上点の対応から検索する。
+     * @brief GA側の円・円弧に対応するGB側の円・円弧をcircleMap優先、次いで中心点と円周上点の対応から検索する。
      * @param circleA GA側の円・円弧。
      * @return 対応するGB側の円・円弧。見つからなければundefined。
      */
     mapCircleArc(circleA: CircleArc): CircleArc | undefined {
+        const directIdB = this.solution.circleMap?.get(circleA.id);
+        if (directIdB !== undefined) {
+            const directEnt = this.envB.idMap.get(directIdB);
+            if (directEnt instanceof CircleArc) {
+                return directEnt;
+            }
+        }
         let searchCircles = this.indexB.circles;
         const centerBId = this.solution.pointMap.get(circleA.center.id);
         if (centerBId !== undefined) {
@@ -908,4 +916,133 @@ export class TheoremEntityMapper implements TheoremEntityMapperLike {
         }
         return ptsB.length === 3 ? new Triangle(this.envB, { points: ptsB, lines: linesB }) : undefined;
     }
+}
+
+/**
+ * @brief buildMatchGraphFromEnvの生成オプションを表す。
+ */
+export interface BuildMatchGraphOptions {
+    /**
+     * @brief 円・円弧ノードを含める場合はtrue（既定: false）。
+     */
+    readonly includeCircles?: boolean;
+    /**
+     * @brief 多角形ノードを含める場合はtrue（既定: false）。
+     */
+    readonly includePolygons?: boolean;
+}
+
+/**
+ * @brief 作図環境と対象図形集合から定理マッチング用の結合グラフ（点・直線・円・多角形）を構築する。
+ * @param env 対象の作図環境。
+ * @param shapes グラフに含める図形一覧。省略時は表示中の全実図形を使用する。
+ * @param mapVec 座標・方向ベクトルの変換関数。省略時は恒等変換を使用する。
+ * @param options 円・多角形ノードを含めるかどうかの設定。
+ * @return マッチング用グラフ。
+ */
+export function buildMatchGraphFromEnv(
+    env: Env,
+    shapes?: readonly Shape[],
+    mapVec?: (v: Vec2) => Vec2,
+    options?: BuildMatchGraphOptions
+): MatchGraph {
+    const includeCircles = options?.includeCircles === true;
+    const includePolygons = options?.includePolygons === true;
+    const transform = mapVec ?? ((v: Vec2): Vec2 => {
+        return v;
+    });
+    const sourceShapes = shapes ?? (env.view !== undefined
+        ? env.view.allRealShapes().filter(
+            /**
+             * @brief 表示中の図形のみを残す。
+             * @param s 判定対象の図形。
+             * @return 表示中ならtrue。
+             */
+            s => {
+                return s.visible;
+            }
+        )
+        : []);
+
+    const points: Point[] = [];
+    const lines: AbstractLine[] = [];
+    const circleEntities: CircleArc[] = [];
+    const polygonEntities: Polygon[] = [];
+    const pointIdSet = new Set<string>();
+
+    for (const s of sourceShapes) {
+        if (s instanceof Point) {
+            points.push(s);
+            pointIdSet.add(s.id);
+        }
+        else if (s instanceof AbstractLine) {
+            lines.push(s);
+        }
+        else if (includeCircles && s instanceof CircleArc) {
+            circleEntities.push(s);
+        }
+        else if (includePolygons && s instanceof Polygon) {
+            polygonEntities.push(s);
+        }
+    }
+
+    const matchCircles: MatchCircle[] = [];
+    if (includeCircles) {
+        for (const c of circleEntities) {
+            const cPointIds: string[] = [];
+            for (const p of points) {
+                if (p !== c.center && c.includesPoint(p)) {
+                    cPointIds.push(p.id);
+                }
+            }
+            matchCircles.push({
+                id: c.id,
+                centerId: c.center.id,
+                pointIds: cPointIds,
+            });
+        }
+    }
+
+    const matchPolygons: MatchPolygon[] = [];
+    if (includePolygons) {
+        for (const poly of polygonEntities) {
+            if (poly.points.every(p => pointIdSet.has(p.id))) {
+                matchPolygons.push({
+                    id: poly.id,
+                    vertexIds: poly.points.map(p => p.id),
+                });
+            }
+        }
+    }
+
+    return {
+        points: points.map(
+            /**
+             * @brief 点データを変換済み座標で生成する。
+             * @param p 対象の点。
+             * @return 変換済み点データ。
+             */
+            p => {
+                return { id: p.id, position: transform(p.position) };
+            }
+        ),
+        lines: lines.map(
+            /**
+             * @brief 直線データを変換済み方向ベクトルと所属点IDで生成する。
+             * @param l 対象の直線。
+             * @return 変換済み直線データ。
+             */
+            l => {
+                return {
+                    id: l.id,
+                    e: transform(l.e),
+                    pointIds: Array.from(getPointsFromLine(env, l))
+                        .filter(p => pointIdSet.has(p.id))
+                        .map(p => p.id),
+                };
+            }
+        ),
+        circles: matchCircles.length > 0 ? matchCircles : undefined,
+        polygons: matchPolygons.length > 0 ? matchPolygons : undefined,
+    };
 }

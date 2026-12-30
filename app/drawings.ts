@@ -5,8 +5,8 @@
 import type { AbstractSpeech } from "@i18n";
 import { PlayMode, sleep, Vec2 } from "@i18n";
 import { $grid } from "@layout";
-import { AbstractLine, Angle, applyTheorem, Env, getPointsFromLine, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
-import type { MatchAngle, MatchGraph, MatchLengthSymbol, TheoremHypothesisSnapshot, TheoremMatchSolution } from "@plane";
+import { AbstractLine, Angle, applyAxiomConclusions, applyTheorem, buildMatchGraphFromEnv, CircleArc, Env, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, Plane, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
+import type { MatchAngle, MatchLengthSymbol, TheoremHypothesisSnapshot, TheoremMatchSolution } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local-files";
 import { isPlaying, runPlayback } from "./playback-control";
 import { PopupWindow } from "./popup_window";
@@ -328,6 +328,9 @@ export class DrawingBrowser {
             while (!pb.done()) {
                 await pb.stepSilent();
             }
+            if (Array.isArray(data.axiomConclusions)) {
+                applyAxiomConclusions(targetEnv, data.axiomConclusions);
+            }
             targetEnv.playback.View__isPlayBack = false;
             targetEnv.setPlayMode(PlayMode.stop);
             targetEnv.view.resetMode();
@@ -390,6 +393,9 @@ export class DrawingBrowser {
                 solution: {
                     pointMap: new Map<string, string>(Object.entries(operation.pointMap)),
                     lineMap: new Map<string, string>(Object.entries(operation.lineMap)),
+                    circleMap: Object.keys(operation.circleMap).length > 0
+                        ? new Map<string, string>(Object.entries(operation.circleMap))
+                        : undefined,
                 },
                 anglePairs,
                 lengthSymbolPairs,
@@ -851,6 +857,9 @@ export class DrawingBrowser {
                         if (hypothesisSnapshot === undefined) {
                             hypothesisSnapshot = snapshotTheoremHypotheses(targetEnv);
                         }
+                        if (Array.isArray(data.axiomConclusions)) {
+                            applyAxiomConclusions(targetEnv, data.axiomConclusions);
+                        }
                         targetEnv.playback.View__isPlayBack = false;
                         targetEnv.setPlayMode(PlayMode.stop);
                         targetEnv.view.resetMode();
@@ -862,6 +871,11 @@ export class DrawingBrowser {
                         }
                         targetEnv.playback.PlayBack__startIndex = NaN;
                         await playBack(targetEnv, PlayMode.fastForward, true);
+                        if (Array.isArray(data.axiomConclusions)) {
+                            hypothesisSnapshot = snapshotTheoremHypotheses(targetEnv);
+                            applyAxiomConclusions(targetEnv, data.axiomConclusions);
+                            targetEnv.view.renderNow();
+                        }
                     }
                 });
             if (!targetEnv.disposed) {
@@ -1079,8 +1093,8 @@ export class DrawingBrowser {
                         if (targetEnv.disposed) {
                             return;
                         }
-                        const gaPointSet = new Set<Point>();
-                        const gaLineSet = new Set<AbstractLine>();
+                        const gaShapes = new Set<Shape>();
+                        let hasGaCircles = false;
                         // B方針: ポップアップに表示されている仮定＋主張の図形全体をマッチング対象にする。
                         const sourceEntities = targetEnv.view.allRealShapes().filter(
                             /**
@@ -1090,99 +1104,30 @@ export class DrawingBrowser {
                              */
                             s => s.visible);
                         for (const entity of sourceEntities) {
-                            if (entity instanceof Point) {
-                                gaPointSet.add(entity);
+                            if (entity instanceof Point || entity instanceof AbstractLine) {
+                                gaShapes.add(entity);
                             }
-                            else if (entity instanceof AbstractLine) {
-                                gaLineSet.add(entity);
+                            else if (entity instanceof CircleArc) {
+                                gaShapes.add(entity);
+                                gaShapes.add(entity.center);
+                                hasGaCircles = true;
                             }
                         }
                         for (const [angleA] of anglePairs) {
-                            gaPointSet.add(angleA.intersection);
-                            gaLineSet.add(angleA.lineA);
-                            gaLineSet.add(angleA.lineB);
+                            gaShapes.add(angleA.intersection);
+                            gaShapes.add(angleA.lineA);
+                            gaShapes.add(angleA.lineB);
                         }
                         for (const [symA] of lengthSymbolPairs) {
-                            gaPointSet.add(symA.pointA);
-                            gaPointSet.add(symA.pointB);
+                            gaShapes.add(symA.pointA);
+                            gaShapes.add(symA.pointB);
                         }
                         for (const [pointA] of pointPairs) {
-                            gaPointSet.add(pointA);
+                            gaShapes.add(pointA);
                         }
                         for (const [lineA] of linePairs) {
-                            gaLineSet.add(lineA);
+                            gaShapes.add(lineA);
                         }
-
-                        const pointsB: Point[] = [];
-                        const linesB: AbstractLine[] = [];
-                        for (const shape of this.env.view.allRealShapes()) {
-                            if (!shape.visible) {
-                                continue;
-                            }
-                            if (shape instanceof Point) {
-                                pointsB.push(shape);
-                            }
-                            else if (shape instanceof AbstractLine) {
-                                linesB.push(shape);
-                            }
-                        }
-
-                        /**
-                         * @brief 指定した点・直線からマッチング用の変換済み図形グラフを作成する。
-                         * @param env 対象の作図環境。
-                         * @param points グラフに含める点の配列。
-                         * @param lines グラフに含める直線の配列。
-                         * @param mapVec 座標・方向ベクトルに適用する変換関数。
-                         * @return マッチング用の図形グラフ。
-                         */
-                        const buildGraph = (
-                            env: Env,
-                            points: Point[],
-                            lines: AbstractLine[],
-                            mapVec: (v: Vec2) => Vec2
-                        ): MatchGraph => {
-                            const pointIdSet = new Set(points.map(
-                                /**
-                                 * @brief 点のIDを取得する。
-                                 * @param p 対象の点。
-                                 * @return 点ID。
-                                 */
-                                p => p.id));
-                            return {
-                                points: points.map(
-                                    /**
-                                     * @brief 点データを変換済み座標で生成する。
-                                     * @param p 対象の点。
-                                     * @return 変換済みの点データ。
-                                     */
-                                    p => ({ id: p.id, position: mapVec(p.position) })),
-                                lines: lines.map(
-                                    /**
-                                     * @brief 直線データを変換済み方向ベクトルと所属点IDで生成する。
-                                     * @param l 対象の直線。
-                                     * @return 変換済みの直線データ。
-                                     */
-                                    l => ({
-                                        id: l.id,
-                                        e: mapVec(l.e),
-                                        pointIds: Array.from(getPointsFromLine(env, l))
-                                            .filter(
-                                                /**
-                                                 * @brief グラフ対象の点のみ残す。
-                                                 * @param p 判定対象の点。
-                                                 * @return 対象に含まれればtrue。
-                                                 */
-                                                p => pointIdSet.has(p.id))
-                                            .map(
-                                                /**
-                                                 * @brief 点のIDを取得する。
-                                                 * @param p 対象の点。
-                                                 * @return 点ID。
-                                                 */
-                                                p => p.id),
-                                    })),
-                            };
-                        };
 
                         /**
                          * @brief 角度からマッチング用の変換済み角度データを作成する。
@@ -1232,8 +1177,8 @@ export class DrawingBrowser {
                         };
 
                         const result = matchTheoremShapes({
-                            graphA: buildGraph(targetEnv, Array.from(gaPointSet), Array.from(gaLineSet), mapVecA),
-                            graphB: buildGraph(this.env, pointsB, linesB, mapVecB),
+                            graphA: buildMatchGraphFromEnv(targetEnv, Array.from(gaShapes), mapVecA, { includeCircles: hasGaCircles }),
+                            graphB: buildMatchGraphFromEnv(this.env, undefined, mapVecB, { includeCircles: hasGaCircles }),
                             anglePairs: anglePairs.map(
                                 /**
                                  * @brief 角度ペアを変換済みデータへ変換する。
@@ -1372,6 +1317,9 @@ export class DrawingBrowser {
                                 theoremFile: fileName,
                                 pointMap: Object.fromEntries(matchedSolution.pointMap),
                                 lineMap: Object.fromEntries(matchedSolution.lineMap),
+                                circleMap: matchedSolution.circleMap !== undefined
+                                    ? Object.fromEntries(matchedSolution.circleMap)
+                                    : undefined,
                                 anglePairs: anglePairs.map(
                                     /**
                                      * @brief 角度ペアをIDペアへ変換する。

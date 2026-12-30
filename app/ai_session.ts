@@ -10,9 +10,11 @@ import {
     AI_TOOLBAR_HEIGHT,
     AbstractLine,
     Angle,
+    applyAxiomConclusions,
     applyTheorem,
     aiPixelToDrawing,
     buildClickTargetsForShape,
+    buildMatchGraphFromEnv,
     CircleArc,
     computeAiTargetHeatmap,
     drawingToAiPixel,
@@ -793,6 +795,12 @@ async function buildOffscreenEnv(
     }
     if (hasStart && hypothesisSnapshot === undefined && limitSteps === undefined) {
         hypothesisSnapshot = snapshotTheoremHypotheses(tempEnv);
+    }
+    if (limitSteps === undefined && Array.isArray(data.axiomConclusions)) {
+        if (hypothesisSnapshot === undefined) {
+            hypothesisSnapshot = snapshotTheoremHypotheses(tempEnv);
+        }
+        applyAxiomConclusions(tempEnv, data.axiomConclusions);
     }
 
     tempEnv.playback.View__isPlayBack = false;
@@ -1735,9 +1743,13 @@ export class AiProofSession {
                 gaPointSet.add(pt);
             }
         }
+        const gaCircleSet = new Set<CircleArc>();
         for (const entity of targetEnv.view.allRealShapes()) {
-            if (entity.visible && entity instanceof CircleArc && (lineDegree.get(entity.center.id) ?? 0) >= 1) {
-                gaPointSet.add(entity.center);
+            if (entity.visible && entity instanceof CircleArc) {
+                gaCircleSet.add(entity);
+                if ((lineDegree.get(entity.center.id) ?? 0) >= 1 || gaPointSet.has(entity.center)) {
+                    gaPointSet.add(entity.center);
+                }
             }
         }
         for (const [angleA] of tm.anglePairs) {
@@ -1756,46 +1768,12 @@ export class AiProofSession {
             gaLineSet.add(lineA);
         }
 
-        const pointsB: Point[] = [];
-        const linesB: AbstractLine[] = [];
-        for (const shape of this.env.view.allRealShapes()) {
-            if (!shape.visible) {
-                continue;
-            }
-            if (shape instanceof Point) {
-                pointsB.push(shape);
-            }
-            else if (shape instanceof AbstractLine) {
-                linesB.push(shape);
-            }
-        }
-
-        /**
-         * @brief 指定点・直線からマッチング用グラフを構築する。
-         * @param graphEnv 対象環境。
-         * @param pts 点一覧。
-         * @param lns 直線一覧。
-         * @param mapVec 座標・方向変換関数。
-         * @return マッチング用グラフ。
-         */
-        const buildGraph = (
-            graphEnv: Env,
-            pts: Point[],
-            lns: AbstractLine[],
-            mapVec: (v: Vec2) => Vec2
-        ): MatchGraph => {
-            const ptSet = new Set<string>(pts.map(p => p.id));
-            return {
-                points: pts.map(p => ({ id: p.id, position: mapVec(p.position) })),
-                lines: lns.map(l => ({
-                    id: l.id,
-                    e: mapVec(l.e),
-                    pointIds: Array.from(getPointsFromLine(graphEnv, l))
-                        .filter(p => ptSet.has(p.id))
-                        .map(p => p.id),
-                })),
-            };
-        };
+        const hasGaCircles = gaCircleSet.size > 0;
+        const gaShapes: Shape[] = [
+            ...Array.from(gaPointSet),
+            ...Array.from(gaLineSet),
+            ...Array.from(gaCircleSet),
+        ];
 
         const mapVecA = (v: Vec2): Vec2 => transformMathVector(v, tm.angleDeg, tm.flipH, tm.flipV);
         const mapVecB = (v: Vec2): Vec2 => v;
@@ -1816,8 +1794,8 @@ export class AiProofSession {
         });
 
         const result = matchTheoremShapes({
-            graphA: buildGraph(targetEnv, Array.from(gaPointSet), Array.from(gaLineSet), mapVecA),
-            graphB: buildGraph(this.env, pointsB, linesB, mapVecB),
+            graphA: buildMatchGraphFromEnv(targetEnv, gaShapes, mapVecA, { includeCircles: hasGaCircles }),
+            graphB: buildMatchGraphFromEnv(this.env, undefined, mapVecB, { includeCircles: hasGaCircles }),
             anglePairs: tm.anglePairs.map(([a, b]): [MatchAngle, MatchAngle] => [
                 toMatchAngle(a, mapVecA),
                 toMatchAngle(b, mapVecB),
@@ -1879,6 +1857,9 @@ export class AiProofSession {
             theoremFile: tm.candidate.theoremFile,
             pointMap: Object.fromEntries(solution.pointMap),
             lineMap: Object.fromEntries(solution.lineMap),
+            circleMap: solution.circleMap !== undefined
+                ? Object.fromEntries(solution.circleMap)
+                : undefined,
             anglePairs: tm.anglePairs.map(pair => [pair[0].id, pair[1].id] as [string, string]),
             lengthSymbolPairs: tm.lengthSymbolPairs.map(pair => [pair[0].id, pair[1].id] as [string, string]),
         });
