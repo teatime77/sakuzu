@@ -665,15 +665,15 @@ const {
     initializePlaneServices,
     loadOperationsJSON,
 } = await import("@plane");
-const { View } = await import(pathToFileURL(path.join(ROOT, "plane/ts/view.ts")).href);
-const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT, "plane/ts/selection_dialog.ts")).href);
-const { LineKind } = await import(pathToFileURL(path.join(ROOT, "plane/ts/enums.ts")).href);
+const { View } = await import(pathToFileURL(path.join(ROOT, "plane/ts/ui/view.ts")).href);
+const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT, "plane/ts/interaction/selection_dialog.ts")).href);
+const { LineKind } = await import(pathToFileURL(path.join(ROOT, "plane/ts/core/enums.ts")).href);
 const {
     getParallelLines,
     isEqualAngle,
     isEqualLength,
     isPerpendicular,
-} = await import(pathToFileURL(path.join(ROOT, "plane/ts/relations.ts")).href);
+} = await import(pathToFileURL(path.join(ROOT, "plane/ts/relations/relations.ts")).href);
 
 initializePlaneServices();
 

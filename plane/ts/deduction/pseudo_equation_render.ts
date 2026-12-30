@@ -4,10 +4,10 @@
  */
 import { assert, range, unique, Vec2 } from "@i18n";
 import { bgColor, fgColor } from "@layout";
-import type { Angle } from "../dimension_symbol";
-import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../display_settings";
-import { PseudoEquationKind, ShapeMode } from "../enums";
-import type { Point, Polygon } from "../shape";
+import type { Angle } from "../entities/dimension_symbol";
+import { Angle__numMarks, Angle__outerAngleScale, defaultLineWidth } from "../core/display_settings";
+import { PseudoEquationKind, ShapeMode } from "../core/enums";
+import type { Point, Polygon } from "../entities/shape";
 import type { PseudoEquation } from "./pseudo_equation";
 
 /**

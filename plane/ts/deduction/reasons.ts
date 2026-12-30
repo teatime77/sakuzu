@@ -3,7 +3,7 @@
  * @brief 理由コードから説明文・画像・参照教材への対応を提供する。
  */
 import { MyError, TT } from "@i18n";
-import { PseudoEquationKind } from "../enums";
+import { PseudoEquationKind } from "../core/enums";
 
 /**
  * @brief 理由コードと現在の字幕言語の説明文を対応付ける。

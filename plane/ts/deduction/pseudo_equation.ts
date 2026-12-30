@@ -4,14 +4,14 @@
  */
 import type { Reading, Vec2 } from "@i18n";
 import { TT } from "@i18n";
-import type { Angle, LengthSymbol } from "../dimension_symbol";
-import { PseudoEquationKind } from "../enums";
-import type { Env } from "../env";
-import type { MathEntity } from "../json";
-import type { AngleSumRelation, AreaSumRelation, LengthRatioRelation, LengthSumRelation } from "../relations";
-import { addAngleSum, addAreaSum, addLengthRatio, addLengthSum } from "../relations";
-import type { Polygon } from "../shape";
-import { Statement } from "../statement";
+import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
+import { PseudoEquationKind } from "../core/enums";
+import type { Env } from "../core/env";
+import type { MathEntity } from "../core/json";
+import type { AngleSumRelation, AreaSumRelation, LengthRatioRelation, LengthSumRelation } from "../relations/relations";
+import { addAngleSum, addAreaSum, addLengthRatio, addLengthSum } from "../relations/relations";
+import type { Polygon } from "../entities/shape";
+import { Statement } from "../entities/statement";
 import type { PseudoEquationCardRect } from "./pseudo_equation_render";
 import { drawPseudoEquationCard, getPseudoEquationCardRect, isNearPseudoEquationCard } from "./pseudo_equation_render";
 

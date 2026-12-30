@@ -463,8 +463,8 @@ const {
     snapshotTheoremHypotheses,
     verifyTheoremHypotheses,
 } = await import("@plane");
-const { View } = await import(pathToFileURL(path.join(ROOT, "plane/ts/view.ts")).href);
-const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT, "plane/ts/selection_dialog.ts")).href);
+const { View } = await import(pathToFileURL(path.join(ROOT, "plane/ts/ui/view.ts")).href);
+const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT, "plane/ts/interaction/selection_dialog.ts")).href);
 const {
     findAngle,
     getCommonLineOfPoints,
@@ -473,7 +473,7 @@ const {
     isEqualArea,
     isEqualLength,
     isParallel,
-} = await import(pathToFileURL(path.join(ROOT, "plane/ts/relations.ts")).href);
+} = await import(pathToFileURL(path.join(ROOT, "plane/ts/relations/relations.ts")).href);
 const {
     deduceAngleEqualityFromPseudoEquations,
     deduceAreaEqualityFromPseudoEquations,
@@ -482,7 +482,7 @@ const {
 const {
     LineKind,
     PseudoEquationKind,
-} = await import(pathToFileURL(path.join(ROOT, "plane/ts/enums.ts")).href);
+} = await import(pathToFileURL(path.join(ROOT, "plane/ts/core/enums.ts")).href);
 
 initializePlaneServices();
 

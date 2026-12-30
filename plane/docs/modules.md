@@ -8,32 +8,20 @@
 
 ## 機能の配置
 
-| 機能 | ファイル |
+| 機能 | フォルダ / ファイル |
 |---|---|
-| 図形とその生成・型判定 | `shape.ts` |
-| 座標・角度の計算と点の周回順 | `geometry_math.ts` |
-| 幾何関係の登録・検索・補角の登録 | `relations.ts` |
-| 汎用同値類・二部同値類ストア | `equivalence_store.ts` |
-| 関係の変更記録とundo/redo用コレクション | `relation_history.ts` |
-| 幾何述語レジストリ・共通型・図形写像と参照解決 | `predicate_types.ts`、`entity_mapping.ts`、`predicates.ts` |
-| 定理の仮定検証・主張適用・証明目標抽出と評価 | `theorem_matching.ts`、`theorem_apply.ts`、`theorem_goal.ts` |
-| 制約、角と長さの表示記号 | `constraint.ts`、`dimension_symbol.ts` |
-| 疑似数式・量代数推論（生成・代数消去・描画） | `deduction/pseudo_equation*.ts`、`deduction/algebra_deduction.ts` |
-| 疑似数式種別の説明・画像対応 | `deduction/reasons.ts` |
-| 文字・数式の要素と編集イベント・DOM・スタイル | `json.ts`、`text_block.ts` |
-| 属性の編集部品・属性表示・編集ダイアログ | `property.ts` |
-| 属性の状態・接続口・setter呼び出し | `property_context.ts` |
-| 作図履歴の表示と選択 | `shape_history.ts` |
-| ツール本体・選択・解除・リセット・クラス一覧 | `tool.ts` |
-| ツールの状態・検索・選択ボタン・履歴からの接続 | `tool_context.ts` |
-| 推論理由の選択 | `selection_dialog.ts` |
-| 操作記録の形式・JSON読込・保存 | `operation.ts` |
-| 操作記録の再生と要素の読み上げ・強調 | `playback.ts` |
-| 再生状態・ポインター・待機 | `playback_context.ts` |
-| 作図ごとの環境と、再生モード・案内・入力・再生対象の管理 | `env.ts` |
-| 画面の構成・起動・イベント接続 | `plane_ui.ts`、`bootstrap.ts` |
+| 公開API・初期化配線 | `index.ts`、`bootstrap.ts` |
+| 基盤・環境・定数・基底・2D数学 | `core/`（`env.ts`、`enums.ts`、`display_settings.ts`、`json.ts`、`matrix.ts`、`geometry_math.ts`） |
+| 幾何関係・同値類ストア・変更履歴 | `relations/`（`relations.ts`、`equivalence_store.ts`、`relation_history.ts`） |
+| 図形・派生図形・寸法記号・記述・制約・場合分け | `entities/`（`shape.ts`、`geometry.ts`、`dimension_symbol.ts`、`statement.ts`、`constraint.ts`、`case_tree.ts`） |
+| 疑似数式・量代数推論（生成・代数消去・描画・理由説明） | `deduction/`（`pseudo_equation.ts`、`pseudo_equation_deduction.ts`、`pseudo_equation_render.ts`、`algebra_deduction.ts`、`reasons.ts`） |
+| 幾何述語レジストリ・定理照合/適用・証明目標評価 | `theorem/`（`predicate_types.ts`、`entity_mapping.ts`、`predicates.ts`、`theorem_matching.ts`、`theorem_apply.ts`、`theorem_goal.ts`） |
+| 不変性質発見・ランダム幾何問題生成 | `discovery/`（`property_discovery.ts`、`random_problem_generator.ts`） |
+| 操作記録・再生・ツール・理由選択ダイアログ | `interaction/`（`operation.ts`、`playback_context.ts`、`playback.ts`、`tool_context.ts`、`tool.ts`、`selection_dialog.ts`） |
+| Canvas描画ビュー・画面部品・属性/履歴パネル | `ui/`（`view.ts`、`plane_ui.ts`、`property_context.ts`、`property.ts`、`shape_history.ts`） |
+| AI専用ワークスペース描画・ターゲット変換・ヒント | `ai/`（`ai_render.ts`、`ai_target_map.ts`、`ai_workspace.ts`） |
 
-型判定関数は対象のクラスと同じファイルにある。例えば`isAngle()`は`dimension_symbol.ts`、`isToolSelection()`は`operation.ts`、`isShapeEquationBuilder()`は`tool.ts`からimportする。
+型判定関数は対象のクラスと同じファイルにある。例えば`isAngle()`は`entities/dimension_symbol.ts`、`isToolSelection()`は`interaction/operation.ts`、`isPseudoEquationBuilder()`は`interaction/tool.ts`からimportする。
 
 ## 状態の配置
 

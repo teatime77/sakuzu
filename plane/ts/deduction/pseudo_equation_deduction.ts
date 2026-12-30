@@ -3,14 +3,14 @@
  * @brief 疑似数式の統一的な和等式推論と、角・長さ・面積・比例の各ドメインの生成および導出ロジックを提供する。
  */
 import { lastItem, msg, MyError, permutation, range, TT, unique } from "@i18n";
-import type { Angle, LengthSymbol } from "../dimension_symbol";
-import { isAngle, isLengthSymbol } from "../dimension_symbol";
-import { PseudoEquationKind } from "../enums";
-import type { Env } from "../env";
-import type { AngleSumRelation, LengthRatioRelation } from "../relations";
-import { getCommonLineOfPoints, getParallelLines, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations";
-import type { Point, Shape } from "../shape";
-import { pairKey, Polygon } from "../shape";
+import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
+import { isAngle, isLengthSymbol } from "../entities/dimension_symbol";
+import { PseudoEquationKind } from "../core/enums";
+import type { Env } from "../core/env";
+import type { AngleSumRelation, LengthRatioRelation } from "../relations/relations";
+import { getCommonLineOfPoints, getParallelLines, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations/relations";
+import type { Point, Shape } from "../entities/shape";
+import { pairKey, Polygon } from "../entities/shape";
 import type { SumEquation } from "./pseudo_equation";
 import { PseudoEquation } from "./pseudo_equation";
 

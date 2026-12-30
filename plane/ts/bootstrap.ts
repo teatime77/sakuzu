@@ -2,24 +2,24 @@
  * @file plane/ts/bootstrap.ts
  * @brief 作図機能間の接続口を初期化し、所属Envの画面と入力イベントを接続する。
  */
-import type { Env } from "./env";
+import type { Env } from "./core/env";
 import { msg, PlayMode } from "@i18n";
-import { Sys } from "./env";
+import { Sys } from "./core/env";
 import type { Grid, RadioButton, UI } from "@layout";
-import { isAngle } from "./dimension_symbol";
-import { loadOperationsJSON, ToolFinish } from "./operation";
-import type { Plane } from "./plane_ui";
-import { makeCanvas } from "./plane_ui";
-import { PlayBack, playBack } from "./playback";
-import { initPlay } from "./playback_context";
-import { showProperty, showPropertyDlg } from "./property";
-import { setPropertyServices } from "./property_context";
-import { setRelationTypes } from "./relations";
-import { makeSelectionDlg } from "./selection_dialog";
-import { isTriangle } from "./shape";
-import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isPseudoEquationBuilder } from "./tool";
-import { setToolActions } from "./tool_context";
-import { View } from "./view";
+import { isAngle } from "./entities/dimension_symbol";
+import { loadOperationsJSON, ToolFinish } from "./interaction/operation";
+import type { Plane } from "./ui/plane_ui";
+import { makeCanvas } from "./ui/plane_ui";
+import { PlayBack, playBack } from "./interaction/playback";
+import { initPlay } from "./interaction/playback_context";
+import { showProperty, showPropertyDlg } from "./ui/property";
+import { setPropertyServices } from "./ui/property_context";
+import { setRelationTypes } from "./relations/relations";
+import { makeSelectionDlg } from "./interaction/selection_dialog";
+import { isTriangle } from "./entities/shape";
+import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isPseudoEquationBuilder } from "./interaction/tool";
+import { setToolActions } from "./interaction/tool_context";
+import { View } from "./ui/view";
 
 /**
  * @brief ツール一覧・属性・文字表示・型判定の接続口を登録する。

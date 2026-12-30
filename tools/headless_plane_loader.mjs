@@ -253,10 +253,10 @@ export async function loadPlaneRuntime(options = {}) {
         layout.Layout.root = { updateRootLayout: () => {} };
 
         const plane = await import("@plane");
-        const { View } = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/view.ts")).href);
-        const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/selection_dialog.ts")).href);
-        const relations = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/relations.ts")).href);
-        const enums = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/enums.ts")).href);
+        const { View } = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/ui/view.ts")).href);
+        const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/interaction/selection_dialog.ts")).href);
+        const relations = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/relations/relations.ts")).href);
+        const enums = await import(pathToFileURL(path.join(ROOT_DIR, "plane/ts/core/enums.ts")).href);
 
         plane.initializePlaneServices();
 

@@ -4,15 +4,15 @@
  */
 import type { Reading } from "@i18n";
 import { TT } from "@i18n";
-import type { Angle, LengthSymbol } from "../dimension_symbol";
-import { Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "../dimension_symbol";
-import { provedColor } from "../display_settings";
-import type { Env } from "../env";
-import type { MathEntity } from "../json";
-import { addEqualAngles, addEqualAreas, addEqualLengths } from "../relations";
-import type { Polygon } from "../shape";
-import { Polygon__setEqualAreaMarks } from "../shape";
-import { Statement } from "../statement";
+import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
+import { Angle__setEqualAngleMarks, LengthSymbol__setEqualLengthKinds } from "../entities/dimension_symbol";
+import { provedColor } from "../core/display_settings";
+import type { Env } from "../core/env";
+import type { MathEntity } from "../core/json";
+import { addEqualAngles, addEqualAreas, addEqualLengths } from "../relations/relations";
+import type { Polygon } from "../entities/shape";
+import { Polygon__setEqualAreaMarks } from "../entities/shape";
+import { Statement } from "../entities/statement";
 import type { PseudoEquation } from "./pseudo_equation";
 import {
     deduceAngleEqualityFromPseudoEquations,
