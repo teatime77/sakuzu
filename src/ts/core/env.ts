@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/core/env.ts
+ * @file src/ts/core/env.ts
  * @brief 一つの作図に属するモデル・関係・画面・編集・再生の状態と寿命を管理する。
  */
 import type { AbstractSpeech } from "@i18n";
@@ -51,7 +51,7 @@ export class Env {
      */
     readonly entity = new EntityState();
     /**
-     * @brief 要素IDと所属するWidgetとの対応。
+     * @brief 要素IDと所属するMathEntityとの対応。
      */
     readonly idMap = new Map<string, MathEntity>();
     /**

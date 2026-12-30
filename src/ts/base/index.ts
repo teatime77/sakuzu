@@ -1,5 +1,5 @@
 /**
- * @file i18n/ts/index.ts
+ * @file src/ts/base/index.ts
  * @brief 翻訳、音声、二次元ベクトル、UI配置計算の共通APIを公開する。
  */
 

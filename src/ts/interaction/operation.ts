@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/interaction/operation.ts
+ * @file src/ts/interaction/operation.ts
  * @brief 操作記録のデータ形式を定義し、JSONの読込・保存を行う。
  */
 import type { Env } from "../core/env";
@@ -71,7 +71,7 @@ export abstract class Operation {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ログ表示用の操作文字列。
      */
     abstract toString() : string;
     /**
@@ -128,7 +128,7 @@ export class ClickShape extends Operation {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ログ表示用の操作文字列。
      */
     toString() : string {
         let shape_str = "";
@@ -205,7 +205,7 @@ export class ToolSelection extends Operation {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ログ表示用の操作文字列。
      */
     toString() : string {
         return `tool  ${this.toolName}`;
@@ -241,7 +241,7 @@ export class ToolFinish extends Operation {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ログ表示用の操作文字列。
      */
     toString() : string {
         return `finish  ${this.toolName}`;
@@ -277,7 +277,7 @@ export class EnumSelection extends Operation {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ログ表示用の操作文字列。
      */
     toString() : string {
         return `enum  ${this.value}`;
@@ -326,7 +326,7 @@ export class PropertySetting extends Operation {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ログ表示用の操作文字列。
      */
     toString() : string {
         if(typeof this.value == "string"){

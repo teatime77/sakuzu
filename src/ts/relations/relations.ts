@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/relations/relations.ts
+ * @file src/ts/relations/relations.ts
  * @brief 幾何関係を所属Envへ登録し、所属・等長・等角・対応頂点を検索する。
  */
 import type { Env } from "../core/env";

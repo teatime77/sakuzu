@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * @file tools/node_env_worker.mjs
+ * @file src/mjs/node_env_worker.mjs
  * @brief Chromium / Playwright なしで AiProofSession を常駐実行する JSON-Lines RPC ワーカー（Phase R5-1）。
  *
  * 描画バックエンド優先順位:
@@ -18,14 +18,26 @@ import readline from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 
+/**
+ * @brief このスクリプトのファイルパス。
+ */
 const __filename = fileURLToPath(import.meta.url);
+/**
+ * @brief このスクリプトの所属ディレクトリ。
+ */
 const __dirname = path.dirname(__filename);
+/**
+ * @brief リポジトリのルートディレクトリ絶対パス。
+ */
 const ROOT_DIR = path.resolve(__dirname, "../..");
 
 // ---------------------------------------------------------------------------
 // ゼロ依存フォールバック用 RGBA ラスタライザ & PNG エンコーダ
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief PNGチャンク検証用のCRC32ルックアップテーブル。
+ */
 const CRC32_TABLE = (() => {
     const t = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -38,6 +50,11 @@ const CRC32_TABLE = (() => {
     return t;
 })();
 
+/**
+ * @brief バイト列のCRC32チェックサムを計算する。
+ * @param {Buffer | Uint8Array} buf 対象バイト列。
+ * @return {number} 符号なし32ビットCRC値。
+ */
 function crc32(buf) {
     let c = 0xffffffff;
     for (let i = 0; i < buf.length; i++) {
@@ -46,6 +63,12 @@ function crc32(buf) {
     return (c ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * @brief PNG仕様に従うチャンクバイナリを構築する。
+ * @param {string} type 4文字のチャンク種別（IHDR/IDAT/IEND等）。
+ * @param {Buffer} data チャンク本体データ。
+ * @return {Buffer} 長さ・種別・本体・CRCを連結したチャンク。
+ */
 function makePngChunk(type, data) {
     const lenBuf = Buffer.alloc(4);
     lenBuf.writeUInt32BE(data.length, 0);
@@ -56,6 +79,13 @@ function makePngChunk(type, data) {
     return Buffer.concat([lenBuf, body, crcBuf]);
 }
 
+/**
+ * @brief RGBAピクセルバッファをBase64データURL形式のPNGへエンコードする。
+ * @param {Buffer} rgba 8bit RGBAピクセルバッファ。
+ * @param {number} width 画像幅（px）。
+ * @param {number} height 画像高さ（px）。
+ * @return {string} data:image/png;base64,... 文字列。
+ */
 function encodeRgbaToPngBase64(rgba, width, height) {
     const stride = width * 4;
     const raw = Buffer.alloc((stride + 1) * height);
@@ -80,6 +110,11 @@ function encodeRgbaToPngBase64(rgba, width, height) {
     return "data:image/png;base64," + png.toString("base64");
 }
 
+/**
+ * @brief CSS色文字列をRGBA 0-255配列へ変換する。
+ * @param {string} colorStr CSS色表現（#RGB, #RRGGBB, rgb/rgba, 主要色名）。
+ * @return {[number, number, number, number]} RGBA値配列。
+ */
 function parseCssColor(colorStr) {
     if (typeof colorStr !== "string") {
         return [0, 0, 0, 255];
@@ -125,6 +160,12 @@ function parseCssColor(colorStr) {
     return named[s] ?? [30, 41, 59, 255];
 }
 
+/**
+ * @brief ネイティブCanvas未導入時に使用するゼロ依存ソフトウェア描画Canvasを生成する。
+ * @param {number} width 初期幅（px）。
+ * @param {number} height 初期高さ（px）。
+ * @return {object} HTMLCanvasElement互換のスタブオブジェクト。
+ */
 function createFallbackCanvas(width = 512, height = 512) {
     let w = Math.max(1, Math.round(width));
     let h = Math.max(1, Math.round(height));
@@ -394,7 +435,13 @@ function createFallbackCanvas(width = 512, height = 512) {
 // ネイティブ Canvas（@napi-rs/canvas / canvas）自動検出 & DOM シム差し替え
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief 検出されたネイティブCanvasバックエンド種別。
+ */
 let nativeCanvasKind = "fallback_js";
+/**
+ * @brief ネイティブCanvas生成関数（未導入時はnull）。
+ */
 let nativeCreateCanvas = null;
 for (const pkg of ["@napi-rs/canvas", "canvas"]) {
     try {
@@ -410,7 +457,13 @@ for (const pkg of ["@napi-rs/canvas", "canvas"]) {
     }
 }
 
+/**
+ * @brief ヘッドレス実行ランタイムヘルパ群。
+ */
 const { loadPlaneRuntime, createHeadlessEnv } = await import("./headless_plane_loader.mjs");
+/**
+ * @brief ロード済みの作図ランタイム一式。
+ */
 const runtime = await loadPlaneRuntime({ verbose: false });
 if (typeof globalThis.addEventListener !== "function") {
     globalThis.addEventListener = () => {};
@@ -420,6 +473,9 @@ if (typeof globalThis.removeEventListener !== "function") {
 }
 
 // document.createElement("canvas") を実描画可能なキャンバスへフックする
+/**
+ * @brief 差し替え前のdocument.createElement関数。
+ */
 const origCreateElement = globalThis.document.createElement;
 globalThis.document.createElement = (tag = "div") => {
     if (String(tag).toLowerCase() === "canvas") {
@@ -441,16 +497,42 @@ globalThis.document.createElement = (tag = "div") => {
 };
 
 // AiProofSession を TypeScript のまま直接ロードする
+/**
+ * @brief AI証明セッション管理クラス。
+ */
 const { AiProofSession } = await import(pathToFileURL(path.join(ROOT_DIR, "src/ts/ai/ai_session.ts")).href);
+/**
+ * @brief 定理・公理JSONの基準ディレクトリ。
+ */
 const DRAWINGS_DIR = path.join(ROOT_DIR, "public/drawings");
 
+/**
+ * @brief 常駐ワーカーが使用するヘッドレス作図環境ハンドル。
+ */
 const handle = await createHeadlessEnv(runtime, DRAWINGS_DIR);
+/**
+ * @brief 常駐作図環境インスタンス。
+ */
 const { env } = handle;
+/**
+ * @brief ロード済みplane/i18nモジュール参照。
+ */
 const { plane, i18n } = runtime;
 
+/**
+ * @brief ツール選択直後に理由選択メニュー入力を伴うツール名集合。
+ */
 const MENU_REQUIRED_TOOLS = new Set(["PseudoEquationBuilder"]);
+/**
+ * @brief 理由選択enum操作と対にして再生するため保留中のtool操作。
+ */
 let pendingMenuToolOp = undefined;
 
+/**
+ * @brief JSON形式の単一操作を常駐作図環境で再生実行する。
+ * @param {object} opData 操作JSONオブジェクト。
+ * @return {Promise<{ ok: boolean, error?: string }>} 実行成否。
+ */
 async function executeSingleOp(opData) {
     try {
         const ops = [];
@@ -515,8 +597,14 @@ async function executeSingleOp(opData) {
     }
 }
 
+/**
+ * @brief RPC経由で操作される常駐AI証明セッション。
+ */
 const aiSession = new AiProofSession(env, executeSingleOp);
 
+/**
+ * @brief JSON-Lines RPCで公開するメソッドテーブル。
+ */
 const rpcMethods = {
     ping: () => ({ ok: true, canvasBackend: nativeCanvasKind }),
     initAiProofSession: (drawingJson) => {
@@ -549,6 +637,12 @@ const rpcMethods = {
     },
 };
 
+/**
+ * @brief RPC応答オブジェクトから循環参照や内部環境参照を除き、JSON直列化可能な値へ正規化する。
+ * @param {unknown} value 変換対象の値。
+ * @param {Set<object>} active 循環参照検出用の訪問中オブジェクト集合。
+ * @return {unknown} JSON直列化可能な値。
+ */
 function sanitizeRpcResult(value, active = new Set()) {
     if (value === null || value === undefined || typeof value !== "object") {
         return value;
@@ -589,9 +683,15 @@ function sanitizeRpcResult(value, active = new Set()) {
 }
 
 // JSON-Lines RPC サーバーループ（stdout はプロトコル専用、内部ログは抑制済み）
+/**
+ * @brief プロトコル応答専用の標準出力書き込み関数。
+ */
 const origWrite = process.stdout.write.bind(process.stdout);
 console.log = () => {};
 
+/**
+ * @brief 標準入力から1行ずつRPCリクエストを読み取るインターフェース。
+ */
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", async (line) => {
     const trimmed = line.trim();

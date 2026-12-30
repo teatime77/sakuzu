@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/interaction/selection_dialog.ts
+ * @file src/ts/interaction/selection_dialog.ts
  * @brief 理由を選ぶダイアログを生成し、選択値の記録と再生入力を扱う。
  */
 import type { Env } from "../core/env";

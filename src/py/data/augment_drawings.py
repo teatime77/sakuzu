@@ -10,14 +10,14 @@ public/drawings や public/exercises 以下の作図・定理・演習JSON（ver
     --input を複数指定した場合は、各入力ディレクトリ名のサブフォルダ配下へ統合出力する。
 
 使い方:
-    1. 39定理から各5パターン（計234ファイル ≒ 約7,000〜8,000ステップ）を生成:
-         python tools/augment_drawings.py --input public/drawings --output drawings_augmented --variants 5
+    1. 39定理から各5パターンを生成:
+         python src/py/data/augment_drawings.py --input public/drawings --output work/drawings_augmented --variants 5
     2. 定理集＋演習問題集を統合して生成:
-         python tools/augment_drawings.py --input public/drawings --input public/exercises --output drawings_augmented --variants 5
-    3. Playwright で AI向け画像を生成:
-         python tools/generate_dataset.py --input drawings_augmented --output dataset_ai_aug --ai-view
-    4. 純粋視覚生徒AI（VisualGeometryNet）で学習:
-         python tools/train_visual_student.py --dataset-dir dataset_ai_aug --output-dir checkpoints/visual_student
+         python src/py/data/augment_drawings.py --input public/drawings --input public/exercises --output work/drawings_augmented --variants 5
+    3. Node Skia で AI向け画像を生成:
+         python src/py/data/generate_dataset.py --input work/drawings_augmented --output work/dataset_ai_aug
+    4. 統合モデル（UnifiedAlphaZeroNet）で学習:
+         python src/py/train/train_alphazero.py --dataset-dir work/dataset_ai_aug --output-dir work/checkpoints/unified
 """
 
 from __future__ import annotations

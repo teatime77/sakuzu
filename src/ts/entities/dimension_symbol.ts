@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/entities/dimension_symbol.ts
+ * @file src/ts/entities/dimension_symbol.ts
  * @brief 角・長さ・寸法の表示記号を定義し、記号の表示と幾何関係を更新する。
  */
 import type { Env } from "../core/env";

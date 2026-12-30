@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/relations/relation_history.ts
+ * @file src/ts/relations/relation_history.ts
  * @brief 幾何関係のコレクションと、変更時に所属Viewへ追加する記録を定義する。
  */
 import type { Env } from "../core/env";

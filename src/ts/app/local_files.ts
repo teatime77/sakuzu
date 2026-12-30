@@ -1,5 +1,5 @@
 /**
- * @file app/local-files.ts
+ * @file src/ts/app/local_files.ts
  * @brief Vite開発サーバーを実行しているPCの、プロジェクト内のファイルを扱う。
  */
 /**
@@ -65,7 +65,11 @@ export async function writeTextFile(filePath: string, text: string): Promise<voi
     });
 }
 
-/** UTF-8ファイルを新規作成する。同名ファイルはHTTP 409で拒否し、上書きしない。 */
+/**
+ * @brief UTF-8ファイルを新規作成する。同名ファイルはHTTP 409で拒否し、上書きしない。
+ * @param filePath 新規作成するファイルのパス。
+ * @param text 書き込む文字列。
+ */
 export async function createTextFile(filePath: string, text: string): Promise<void> {
     await requestFile("text", filePath, {
         method: "PUT",

@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/relations/equivalence_store.ts
+ * @file src/ts/relations/equivalence_store.ts
  * @brief 変更履歴（relationLogs）に対応した汎用同値類ストアと二部同値類ストアを提供する。
  */
 import type { Env } from "../core/env";
@@ -21,7 +21,7 @@ export interface BipartiteLocation<T> {
 
 /**
  * @brief 変更履歴に対応した汎用同値類ストアを表す。
- * @details 内部表現として既存のMyArray<TrackedSet<T>>を所有し、Undo/Redo記録と既存参照の互換性を維持する。
+ * @details 内部表現としてTrackedArray<TrackedSet<T>>を所有し、Undo/Redo記録と既存参照の互換性を維持する。
  */
 export class EquivalenceStore<T> {
     /**
@@ -180,7 +180,7 @@ export class EquivalenceStore<T> {
 
 /**
  * @brief 対立関係（垂直・補角）と同値関係（平行・等角）を同時に管理する二部同値類ストアを表す。
- * @details 内部表現として既存のMyArray<[TrackedSet<T>, TrackedSet<T>]>を所有し、2つの独立した二部ペア間のマージにも対応する。
+ * @details 内部表現としてTrackedArray<[TrackedSet<T>, TrackedSet<T>]>を所有し、2つの独立した二部ペア間のマージにも対応する。
  */
 export class BipartiteEquivalenceStore<T> {
     /**

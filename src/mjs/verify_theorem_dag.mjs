@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 /**
- * @file tools/verify_theorem_dag.mjs
- * @brief Phase R2: 公理分離・定理依存DAG（循環証明ゼロ）・全件往復目標達成を一括検証し、theorem_dag.jsonを出力する。
+ * @file src/mjs/verify_theorem_dag.mjs
+ * @brief 公理分離・定理依存DAG（循環証明ゼロ）・全件往復目標達成を一括検証し、theorem_dag.jsonを出力する。
  *
  * Usage:
- *   node tools/verify_theorem_dag.mjs
- *   node tools/verify_theorem_dag.mjs --export-dag tmp/theorem_dag.json
- *   node tools/verify_theorem_dag.mjs --check-goals --exercises-dir public/exercises
+ *   node src/mjs/verify_theorem_dag.mjs
+ *   node src/mjs/verify_theorem_dag.mjs --export-dag work/theorem_dag.json
+ *   node src/mjs/verify_theorem_dag.mjs --check-goals --exercises-dir public/exercises
  */
 import fs from "node:fs";
 import path from "node:path";
 import { collectJsonFiles, loadPlaneRuntime, replayDrawingData, ROOT_DIR } from "./headless_plane_loader.mjs";
 
+/**
+ * @brief コマンドライン引数を解析する。
+ * @param {string[]} argv 引数配列。
+ * @return {{ drawingsDir: string, exercisesDir: string, exportDag: string | null, checkGoals: boolean, verbose: boolean }} 解析結果。
+ */
 function parseArgs(argv) {
     let drawingsDir = path.join(ROOT_DIR, "public/drawings");
     let exercisesDir = path.join(ROOT_DIR, "public/exercises");
@@ -52,6 +57,12 @@ function parseArgs(argv) {
     return { drawingsDir, exercisesDir, exportDag, checkGoals, verbose };
 }
 
+/**
+ * @brief 絶対パスを基準ディレクトリからのPOSIX相対パスへ変換する。
+ * @param {string} rootDir 基準ディレクトリ。
+ * @param {string} absPath 変換対象の絶対パス。
+ * @return {string} スラッシュ区切りの相対パス。
+ */
 function toPosixRel(rootDir, absPath) {
     return path.relative(rootDir, absPath).split(path.sep).join("/");
 }
@@ -141,6 +152,9 @@ function buildAllowedCandidatesMap(nodes, deps) {
     return allowed;
 }
 
+/**
+ * @brief 公理分離・定理依存DAG検証・任意目標検証を実行するエントリポイント。
+ */
 async function main() {
     const args = parseArgs(process.argv.slice(2));
     const drawingFiles = collectJsonFiles(args.drawingsDir);

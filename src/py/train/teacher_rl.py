@@ -40,6 +40,7 @@ class TeacherPolicyNet:
     """16次元構造特徴 -> 64隠れ層 (tanh) -> 13離散行動の軽量ポリシーネットワーク。"""
 
     def __init__(self, hidden_dim: int = 64, seed: int = 42) -> None:
+        """隠れ層次元と乱数シードを指定して教師方策MLPを初期化する。"""
         rng = np.random.default_rng(seed)
         self.hidden_dim = int(hidden_dim)
         self.w1 = (rng.standard_normal((OBS_DIM, self.hidden_dim)) * math.sqrt(1.0 / OBS_DIM)).astype(np.float32)
@@ -63,6 +64,7 @@ class TeacherPolicyNet:
         return probs.astype(np.float32), h.astype(np.float32)
 
     def sample_action(self, obs: list[float], mask: list[bool], rng: np.random.Generator) -> tuple[int, float]:
+        """観測と行動マスクから離散行動と対数確率をサンプリングする。"""
         obs_arr = np.asarray(obs, dtype=np.float32)
         probs, _ = self.forward_probs(obs_arr, mask)
         act = int(rng.choice(ACT_DIM, p=probs))
@@ -74,6 +76,7 @@ class TeacherPolicyNet:
         return 1.0 / math.sqrt(1.0 + c)
 
     def record_signature(self, signature: str) -> None:
+        """生成された構造シグネチャの出現回数を1増やす。"""
         self.signature_counts[signature] = int(self.signature_counts.get(signature, 0)) + 1
 
     def grpo_update(
@@ -133,6 +136,7 @@ class TeacherPolicyNet:
         return {"mean_reward": round(mean_r, 4), "std_reward": round(std_r, 4), "steps": float(step_total)}
 
     def save(self, path: Path) -> None:
+        """方策パラメータとシグネチャ統計をJSONファイルへ保存する。"""
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "hidden_dim": self.hidden_dim,
@@ -147,6 +151,7 @@ class TeacherPolicyNet:
 
     @classmethod
     def load(cls, path: Path, seed: int = 42) -> "TeacherPolicyNet":
+        """保存済みJSONから教師方策を読み込む（未存在時は新規初期化する）。"""
         if not path.is_file():
             return cls(seed=seed)
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -185,9 +190,10 @@ def compute_paired_reward(
 
 
 class TeacherWorkerClient:
-    """tools/teacher_problem_worker.mjs と JSON-Lines RPC 通信するクライアント。"""
+    """src/mjs/teacher_problem_worker.mjs と JSON-Lines RPC 通信するクライアント。"""
 
     def __init__(self, cwd: Path = ROOT_DIR) -> None:
+        """Node.js教師問題生成ワーカープロセスを起動する。"""
         self._proc = subprocess.Popen(
             ["node", str(cwd / "src/mjs/teacher_problem_worker.mjs")],
             cwd=str(cwd),
@@ -200,6 +206,7 @@ class TeacherWorkerClient:
         self._req_id = 0
 
     def _call(self, method: str, *params: Any) -> Any:
+        """ワーカーへJSON-Lines RPCリクエストを送信し応答結果を返す。"""
         assert self._proc.stdin is not None and self._proc.stdout is not None
         self._req_id += 1
         self._proc.stdin.write(json.dumps({"id": self._req_id, "method": method, "params": list(params)}) + "\n")
@@ -220,12 +227,15 @@ class TeacherWorkerClient:
             return resp["result"]
 
     def reset(self, seed: int, max_steps: int) -> dict[str, Any]:
+        """新しいシードと最大手数で問題生成エピソードをリセットする。"""
         return self._call("reset", int(seed), int(max_steps))
 
     def step(self, action_id: int) -> dict[str, Any]:
+        """指定した離散行動IDをワーカー上で1ステップ実行する。"""
         return self._call("step", int(action_id))
 
     def close(self) -> None:
+        """ワーカーへ終了通知を送りプロセスを閉じる。"""
         if self._proc.poll() is None:
             try:
                 self._call("shutdown")
@@ -238,9 +248,11 @@ class TeacherWorkerClient:
                 self._proc.kill()
 
     def __enter__(self) -> "TeacherWorkerClient":
+        """with文のコンテキスト開始時に自身を返す。"""
         return self
 
     def __exit__(self, *_exc: object) -> None:
+        """with文のコンテキスト終了時にワーカープロセスを閉じる。"""
         self.close()
 
 
@@ -360,6 +372,7 @@ def update_teacher_from_student_eval(
 
 
 def main() -> None:
+    """コマンドライン引数を解析して問題バッチ生成またはPAIRED方策更新を実行する。"""
     parser = argparse.ArgumentParser(description="PAIRED Teacher RL geometry problem generator (Phase R5)")
     parser.add_argument("--policy-path", default="work/checkpoints/teacher_policy.json")
     parser.add_argument("--output-dir", default="work/datasets/teacher_problems")

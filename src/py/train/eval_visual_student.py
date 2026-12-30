@@ -6,7 +6,7 @@ Phase R3-4:
       エンジン `run_mcts_episode` へ一本化。
     - 手書きビームスコア（score_beam_node）・対応付けボーナス・章番号比較フィルタ
       （extract_chapter_index / is_allowed_theorem_candidate）を完全撤廃。
-    - `SakuzuEnv`（tools/sakuzu_env.py）と `TheoremDag`（tools/theorem_dag.py）を使用。
+    - `SakuzuEnv`（src/py/env/sakuzu_env.py）と `TheoremDag`（src/py/env/theorem_dag.py）を使用。
     - 報酬は最小スパース報酬（完了時 1 - 0.1 * steps / max_steps、未完了 0）へ統一。
 """
 
@@ -238,6 +238,7 @@ def load_backplay_index(trace_dir: Path | None) -> dict[str, Path]:
     idx: dict[str, Path] = {}
 
     def register_key(raw_key: Any, tp: Path) -> None:
+        """問題キーを正規化してトレースJSONパス索引へ登録する。"""
         if not isinstance(raw_key, str) or not raw_key.strip():
             return
         nk = norm_nfc(raw_key.strip())
@@ -383,6 +384,7 @@ class MctsNode:
 
     @property
     def q_value(self) -> float:
+        """このMCTSノードの平均価値推定値Q(s)を返す。"""
         return self.value_sum / max(1, self.visits)
 
 
@@ -396,6 +398,7 @@ class VisualPolicyRunner:
         *,
         value_weight: float = 2.0,
     ) -> None:
+        """チェックポイントを読み込み、方策・価値・定理検出推論ランナーを初期化する。"""
         import torch
 
         self.torch = torch
@@ -428,11 +431,13 @@ class VisualPolicyRunner:
         self._unified_theorem_cache: dict[str, dict[str, Any]] = {}
 
     def _infer_ctx(self) -> Any:
+        """CUDA利用時はFP16 autocast、CPU時は空コンテキストを返す。"""
         if self.device.type == "cuda":
             return self.torch.amp.autocast("cuda", dtype=self.torch.float16)
         return contextlib.nullcontext()
 
     def _img_to_tensor(self, img: Any, size: int) -> Any:
+        """PIL画像をリサイズして[0, 1]正規化CHWテンソルへ変換する。"""
         from PIL import Image
 
         if img.size != (size, size):
@@ -529,6 +534,7 @@ class VisualPolicyRunner:
 
 
 def _hash_data_url(data_url: str) -> str:
+    """画像データURLのSHA-256ハッシュを計算し、状態変化検知に用いる。"""
     return hashlib.sha256(data_url.encode("ascii", errors="ignore")).hexdigest()
 
 
@@ -579,6 +585,7 @@ def run_mcts_episode(
     best_node: MctsNode = root
 
     def build_candidates_for_node(node: MctsNode) -> list[dict[str, Any]]:
+        """指定MCTSノードで方策ピークと定理検出候補から行動候補列を構築する。"""
         if node.pending_candidates is not None:
             return node.pending_candidates
 
@@ -628,6 +635,7 @@ def run_mcts_episode(
         return cands
 
     def expand_one_candidate(node: MctsNode, cand: dict[str, Any]) -> MctsNode | None:
+        """指定ノードから1候補行動を環境で実行し、子ノードを生成して返す。"""
         nonlocal expansions
         env.restore_state(node.actions)
         expansions += 1
@@ -707,11 +715,13 @@ def run_mcts_episode(
         )
 
     def backpropagate(path: list[MctsNode], leaf_value: float) -> None:
+        """葉ノードの評価値を探索経路上の全祖先ノードへ逆伝播する。"""
         for n in path:
             n.visits += 1
             n.value_sum += leaf_value
 
     def select_puct_child(node: MctsNode) -> MctsNode | None:
+        """PUCTスコアが最大となる未終了の子ノードを選択する。"""
         active = [ch for ch in node.children if not ch.terminal]
         if not active:
             return None
@@ -890,6 +900,7 @@ def run_mcts_episode(
 
 
 def _run_eval_worker(payload: dict[str, Any]) -> dict[str, Any]:
+    """並列評価ワーカーのエントリポイントとして担当問題群を評価する。"""
     args = argparse.Namespace(**payload["args"])
     entries = [(int(i), Path(p), str(rel)) for i, p, rel in payload["entries"]]
     return _eval_entries_on_worker(args, entries)
@@ -899,6 +910,7 @@ def _eval_entries_on_worker(
     args: argparse.Namespace,
     entries: list[tuple[int, Path, str]],
 ) -> dict[str, Any]:
+    """単一ワーカー内でモデルと環境を初期化し、割り当て問題列を順次評価する。"""
     raw_mode = str(getattr(args, "search_mode", "auto"))
     if raw_mode == "auto":
         mode = "mcts" if int(args.beam_width) > 1 else "greedy"
@@ -1175,6 +1187,7 @@ def run_eval(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """コマンドライン引数を解析して視覚生徒モデルの評価を実行する。"""
     parser = argparse.ArgumentParser(description="Unified PUCT MCTS evaluator for PureClickGeometryNet + TheoremDetectorNet")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--drawing", action="append", required=True, help="対象JSONファイルまたはディレクトリ（複数可）")

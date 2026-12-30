@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/ui/property_context.ts
+ * @file src/ts/interaction/property_context.ts
  * @brief 名前からsetterを解決する属性設定を担当する。
  */
 

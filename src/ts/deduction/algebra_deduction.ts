@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/deduction/algebra_deduction.ts
+ * @file src/ts/deduction/algebra_deduction.ts
  * @brief 疑似数式カード同士の純粋な代数消去から等角・等長・等積・比例式を統一的に導出する。
  */
 import type { Reading } from "@i18n";

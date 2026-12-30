@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/bootstrap.ts
+ * @file src/ts/core/bootstrap.ts
  * @brief 作図機能間の接続口を初期化し、所属Envの画面と入力イベントを接続する。
  */
 import type { Env } from "./env";

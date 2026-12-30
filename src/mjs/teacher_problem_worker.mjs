@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * @file tools/teacher_problem_worker.mjs
+ * @file src/mjs/teacher_problem_worker.mjs
  * @brief 教師 RL エージェント（PAIRED / Asymmetric Self-Play）が 1 手ずつ作図・拘束を
  *        実行し、矛盾検出＋不変性質発見＋往復目標検証で version 4 問題を生成する常駐ワーカー（Phase R5-2）。
  *
@@ -17,14 +17,38 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @brief このスクリプトのファイルパス。
+ */
 const __filename = fileURLToPath(import.meta.url);
+/**
+ * @brief このスクリプトの所属ディレクトリ。
+ */
 const __dirname = path.dirname(__filename);
+/**
+ * @brief リポジトリのルートディレクトリ絶対パス。
+ */
 const ROOT_DIR = path.resolve(__dirname, "../..");
+/**
+ * @brief 定理・公理JSONの基準ディレクトリ。
+ */
 const DRAWINGS_DIR = path.join(ROOT_DIR, "public/drawings");
 
+/**
+ * @brief ヘッドレス実行ランタイムヘルパ群。
+ */
 const { loadPlaneRuntime, createHeadlessEnv } = await import("./headless_plane_loader.mjs");
+/**
+ * @brief ロード済みの作図ランタイム一式。
+ */
 const runtime = await loadPlaneRuntime({ verbose: false });
+/**
+ * @brief ロード済みplane/i18nモジュール参照。
+ */
 const { plane, i18n } = runtime;
+/**
+ * @brief 問題生成・検証に使用する作図APIシンボル群。
+ */
 const {
     AbstractLine,
     Angle,
@@ -42,8 +66,16 @@ const {
     loadOperationsJSON,
 } = plane;
 
+/**
+ * @brief 教師RLエージェントの離散行動数。
+ */
 const ACTION_COUNT = 13;
 
+/**
+ * @brief Mulberry32による再現可能な擬似乱数生成器を作成する。
+ * @param {number} seed 乱数シード。
+ * @return {() => number} [0, 1)の一様乱数を返す関数。
+ */
 function createRng(seed) {
     let s = (seed >>> 0) || 1;
     return () => {
@@ -54,10 +86,20 @@ function createRng(seed) {
     };
 }
 
+/**
+ * @brief 数値を小数第4位で丸める。
+ * @param {number} n 対象数値。
+ * @return {number} 丸め後の数値。
+ */
 function round4(n) {
     return Number(Number(n).toFixed(4));
 }
 
+/**
+ * @brief 図形種別に応じた代表的なクリック座標を求める。
+ * @param {object} shape 対象の作図要素。
+ * @return {object} 代表位置のVec2。
+ */
 function clickPosForShape(shape) {
     if (shape instanceof Point) {
         return shape.position;
@@ -84,6 +126,13 @@ function clickPosForShape(shape) {
     return new i18n.Vec2(0, 0);
 }
 
+/**
+ * @brief 操作列バッチを環境で実行し、状態変化があれば記録列へ追記する。
+ * @param {object} env 作図環境。
+ * @param {object[]} recordedOps 記録済み操作JSON配列。
+ * @param {object[]} batchJson 今回実行する操作JSON配列。
+ * @return {Promise<boolean>} 図形または関係が増加した場合はtrue。
+ */
 async function runOpsOnEnv(env, recordedOps, batchJson) {
     const ops = batchJson.map((o) => {
         if (o.op === "tool") {
@@ -119,6 +168,11 @@ async function runOpsOnEnv(env, recordedOps, batchJson) {
     return changed;
 }
 
+/**
+ * @brief 発見された不変性質候補から目標マーカー操作列と主張図形IDを生成する。
+ * @param {object} candidate 不変性質候補オブジェクト。
+ * @return {{ ops: object[], conclusionIds: string[] } | null} 生成結果。未対応種別はnull。
+ */
 function buildGoalMarkerOps(candidate) {
     switch (candidate.kind) {
         case "equal_angle": {
@@ -190,6 +244,12 @@ function buildGoalMarkerOps(candidate) {
     }
 }
 
+/**
+ * @brief 生成問題JSONを仮定時点と完了時点で往復再生し、非自明かつ達成可能な目標か検証する。
+ * @param {object} drawingJson 検証対象の問題JSON。
+ * @param {string} expectedKind 期待する目標述語種別。
+ * @return {Promise<boolean>} 往復検証に合格した場合はtrue。
+ */
 async function verifyRoundTripProblem(drawingJson, expectedKind) {
     const hStart = await createHeadlessEnv(runtime, DRAWINGS_DIR);
     const hEnd = await createHeadlessEnv(runtime, DRAWINGS_DIR);
@@ -236,7 +296,13 @@ async function verifyRoundTripProblem(drawingJson, expectedKind) {
     }
 }
 
+/**
+ * @brief 教師RLエージェントの1問題生成エピソード状態を管理するクラス。
+ */
 class TeacherEpisode {
+    /**
+     * @brief エピソード管理状態を初期化する。
+     */
     constructor() {
         this.handle = null;
         this.rng = createRng(1);
@@ -248,6 +314,9 @@ class TeacherEpisode {
         this.lastFailed = 0;
     }
 
+    /**
+     * @brief 保持中のヘッドレス作図環境を破棄する。
+     */
     dispose() {
         if (this.handle) {
             this.handle.dispose();
@@ -255,6 +324,12 @@ class TeacherEpisode {
         }
     }
 
+    /**
+     * @brief 新しいシードと最大手数でエピソードを初期化する。
+     * @param {number} seed 乱数シード。
+     * @param {number} maxSteps 最大ステップ数。
+     * @return {Promise<{ obs: number[], actionMask: boolean[] }>} 初期観測と行動マスク。
+     */
     async reset(seed = 42, maxSteps = 14) {
         this.dispose();
         this.seed = Number(seed) >>> 0;
@@ -268,6 +343,10 @@ class TeacherEpisode {
         return { obs: this.getObs(), actionMask: this.getActionMask() };
     }
 
+    /**
+     * @brief 現在の可視図形を種別ごとに分類して取得する。
+     * @return {{ points: object[], lines: object[], circles: object[], angles: object[], lengths: object[] }} 種別別図形一覧。
+     */
     entities() {
         const all = this.handle.view.allRealShapes().filter((s) => s.visible);
         return {
@@ -279,6 +358,10 @@ class TeacherEpisode {
         };
     }
 
+    /**
+     * @brief 教師方策ネットワーク用の16次元観測ベクトルを生成する。
+     * @return {number[]} 正規化済み観測ベクトル。
+     */
     getObs() {
         const e = this.entities();
         const ptN = e.points.length;
@@ -307,6 +390,10 @@ class TeacherEpisode {
         ];
     }
 
+    /**
+     * @brief 現在の図形状態から実行可能な行動マスクを生成する。
+     * @return {boolean[]} 長さ13の行動許可フラグ配列。
+     */
     getActionMask() {
         const e = this.entities();
         const ptN = e.points.length;
@@ -332,10 +419,19 @@ class TeacherEpisode {
         return mask;
     }
 
+    /**
+     * @brief 配列から擬似乱数で1要素を選択する。
+     * @param {Array} arr 選択元配列。
+     * @return {unknown} 選択された要素。
+     */
     pick(arr) {
         return arr[Math.floor(this.rng() * arr.length)];
     }
 
+    /**
+     * @brief 点座標の有限性・範囲・最小間隔および論理矛盾の有無を検査する。
+     * @return {boolean} 幾何状態が健全であればtrue。
+     */
     isGeometryHealthy() {
         const { points } = this.entities();
         for (const p of points) {
@@ -356,6 +452,11 @@ class TeacherEpisode {
         return !hasContradiction(this.handle.env);
     }
 
+    /**
+     * @brief 交差する直線ペアへの角記号および線分への長さ記号を自動で追加する。
+     * @param {number} maxAdd 追加する最大件数目安。
+     * @return {Promise<boolean>} 1件以上追加できた場合はtrue。
+     */
     async addAutoProbes(maxAdd = 3) {
         const { env } = this.handle;
         const e = this.entities();
@@ -400,6 +501,10 @@ class TeacherEpisode {
         return added > 0;
     }
 
+    /**
+     * @brief エピソードを終了し、不変性質発見と往復検証により問題JSONを生成する。
+     * @return {Promise<object>} 終了観測・妥当性・生成問題を含む結果オブジェクト。
+     */
     async finishAndDiscover() {
         await this.addAutoProbes(4);
         if (!this.isGeometryHealthy()) {
@@ -459,6 +564,11 @@ class TeacherEpisode {
         return { obs: this.getObs(), actionMask: this.getActionMask(), done: true, valid: false, degenerate: false, problem: null };
     }
 
+    /**
+     * @brief 指定された離散行動IDを1ステップ実行する。
+     * @param {number} actionId 0〜12の離散行動ID。
+     * @return {Promise<object>} ステップ後の観測・行動マスク・終了状態。
+     */
     async step(actionId) {
         this.stepCount++;
         const act = Number(actionId);
@@ -612,10 +722,19 @@ class TeacherEpisode {
     }
 }
 
+/**
+ * @brief 常駐ワーカーが保持する現在の教師エピソードインスタンス。
+ */
 const episode = new TeacherEpisode();
+/**
+ * @brief プロトコル応答専用の標準出力書き込み関数。
+ */
 const origWrite = process.stdout.write.bind(process.stdout);
 console.log = () => {};
 
+/**
+ * @brief 標準入力から1行ずつRPCリクエストを読み取るインターフェース。
+ */
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", async (line) => {
     const trimmed = line.trim();

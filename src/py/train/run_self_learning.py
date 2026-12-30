@@ -48,6 +48,7 @@ class TaskStats:
 
     @property
     def key(self) -> str:
+        """問題ID・残り手数・ヒント強度を一意に識別するタスクキーを返す。"""
         return f"{self.problem_id}|n={self.remaining_clicks}|h={self.hint_strength:.2f}"
 
 
@@ -70,6 +71,7 @@ class PrioritizedLevelReplay:
         temperature: float = 0.5,
         ema_alpha: float = 0.35,
     ) -> None:
+        """タスク統計辞書とスコア重み・温度パラメータでPLRサンプラを初期化する。"""
         self.tasks = tasks
         self.w_val = float(w_val)
         self.w_lp = float(w_lp)
@@ -167,12 +169,14 @@ class DiscountedExp3Bandit:
         discount: float = 0.85,
         log_weights: list[float] | None = None,
     ) -> None:
+        """アーム一覧と探索率・割引率でDiscounted EXP3コントローラを初期化する。"""
         self.arms = arms
         self.gamma = float(gamma)
         self.discount = float(discount)
         self.log_weights = list(log_weights) if log_weights is not None else [0.0 for _ in arms]
 
     def probabilities(self) -> list[float]:
+        """現在の対数重みから各アームの選択確率分布を計算する。"""
         n = len(self.arms)
         max_lw = max(self.log_weights)
         ws = [math.exp(lw - max_lw) for lw in self.log_weights]
@@ -180,6 +184,7 @@ class DiscountedExp3Bandit:
         return [(1.0 - self.gamma) * (w / w_sum) + self.gamma / n for w in ws]
 
     def select(self, rng: random.Random) -> tuple[int, MetaArm, float]:
+        """現在の選択確率分布に従って1アームをサンプリングする。"""
         probs = self.probabilities()
         idx = rng.choices(range(len(self.arms)), weights=probs, k=1)[0]
         return idx, self.arms[idx], probs[idx]
@@ -203,6 +208,7 @@ def build_initial_tasks(
     n_levels: list[int],
     hint_levels: list[float],
 ) -> dict[str, TaskStats]:
+    """問題ID・残り手数レベル・ヒント強度の直積から初期PLRタスク辞書を構築する。"""
     tasks: dict[str, TaskStats] = {}
     for pid in problem_ids:
         for n in n_levels:
@@ -218,6 +224,7 @@ def load_or_init_state(
     n_levels: list[int],
     hint_levels: list[float],
 ) -> dict[str, Any]:
+    """既存の自己学習状態JSONを読み込むか、未存在時は初期状態を生成する。"""
     if state_path.is_file():
         loaded = json.loads(state_path.read_text(encoding="utf-8"))
         valid_pids = set(problem_ids)
@@ -241,6 +248,7 @@ def load_or_init_state(
 
 
 def run_cmd(cmd: list[str], *, dry_run: bool) -> None:
+    """サブプロセスコマンドをログ出力して実行する（dry_run時は表示のみ）。"""
     print("[run_self_learning] CMD:", " ".join(cmd), flush=True)
     if dry_run:
         return
@@ -516,6 +524,7 @@ def run_self_learning(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """コマンドライン引数を解析してPLR×EXP3自己学習ループを実行する。"""
     parser = argparse.ArgumentParser(description="PLR x Discounted EXP3 self-learning orchestrator (Phase R4)")
     parser.add_argument("--work-dir", default="work/runs/self_learning")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")

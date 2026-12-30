@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/ui/shape_history.ts
+ * @file src/ts/ui/shape_history.ts
  * @brief 生成した図形・記述を履歴ボタンへ対応付け、選択と再生開始位置を接続する。
  */
 import type { Env } from "../core/env";

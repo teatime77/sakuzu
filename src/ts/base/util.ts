@@ -1,5 +1,5 @@
 /**
- * @file i18n/ts/util.ts
+ * @file src/ts/base/util.ts
  * @brief 再生モード、DOM取得、配列・集合、待機、URL解析の共通処理を提供する。
  */
 

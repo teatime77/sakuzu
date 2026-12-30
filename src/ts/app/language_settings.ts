@@ -1,5 +1,5 @@
 /**
- * @file app/language-settings.ts
+ * @file src/ts/app/language_settings.ts
  * @brief 音声と字幕の言語選択を共有し、URLとCookieから設定を復元する。
  */
 import { langCodeList, loadTranslationMap, setTextLanguageCode, setVoiceLanguageCode, textLanguageCode, voiceLanguageCode } from "@i18n";

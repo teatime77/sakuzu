@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/core/geometry_math.ts
+ * @file src/ts/core/geometry_math.ts
  * @brief 座標・角度の計算を担当する。図形を参照する計算でも登録状態や画面を変更しない。
  */
 import { assert, SakuzuError, Vec2 } from "@i18n";

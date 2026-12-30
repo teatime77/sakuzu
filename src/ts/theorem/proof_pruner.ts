@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/proof_pruner.ts
+ * @file src/ts/theorem/proof_pruner.ts
  * @brief 証明完了後の依存グラフをゴール図形から逆向きBFSで辿り、不要な作図・空振り・無関係な定理適用を除去する。
  */
 import type { Env } from "../core/env";

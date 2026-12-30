@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/theorem_apply.ts
+ * @file src/ts/theorem/theorem_apply.ts
  * @brief 確定した1:1対応（仮定＋主張）に基づき、述語レジストリ経由で定理の仮定検証と主張適用を行う。
  */
 import type { Reading } from "@i18n";

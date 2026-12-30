@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/theorem_matching.ts
+ * @file src/ts/theorem/theorem_matching.ts
  * @brief 同一座標系へ変換済みの定理側図形(GA)と作図側図形(GB)をバックトラックで1:1対応付けする。
  */
 import type { Vec2 } from "@i18n";

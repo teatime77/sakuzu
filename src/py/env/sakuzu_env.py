@@ -142,34 +142,76 @@ def collect_drawing_entries(
 class SakuzuBackend(Protocol):
     """作図環境バックエンドが満たすべき最小プロトコル。"""
 
-    def init_proof_session(self, drawing_json: dict[str, Any]) -> dict[str, Any]: ...
-    def capture_workspace(self, options: dict[str, Any] | None = None) -> dict[str, Any]: ...
-    def execute_click(self, u: float, v: float) -> dict[str, Any]: ...
+    def init_proof_session(self, drawing_json: dict[str, Any]) -> dict[str, Any]:
+        """問題JSONから証明セッションを初期化する。"""
+        ...
+
+    def capture_workspace(self, options: dict[str, Any] | None = None) -> dict[str, Any]:
+        """現在の512x512ワークスペース画像と状態メタデータを取得する。"""
+        ...
+
+    def execute_click(self, u: float, v: float) -> dict[str, Any]:
+        """正規化座標 (u, v) の1クリックを実行する。"""
+        ...
+
     def submit_theorem_candidates(
         self,
         candidates: list[dict[str, Any]],
         disable_on_empty: bool = False,
-    ) -> dict[str, Any]: ...
-    def replay_actions(self, actions: list[dict[str, Any]]) -> dict[str, Any]: ...
-    def prune_current_proof(self) -> dict[str, Any]: ...
+    ) -> dict[str, Any]:
+        """検出された定理OBB候補リストを適用候補として送信する。"""
+        ...
+
+    def replay_actions(self, actions: list[dict[str, Any]]) -> dict[str, Any]:
+        """記録済みセッション行動列を先頭から高速再生する。"""
+        ...
+
+    def prune_current_proof(self) -> dict[str, Any]:
+        """現在成立済みの証明から冗長手順を剪定する。"""
+        ...
+
     def compute_target_map_for_op(
         self,
         op_json: dict[str, Any],
         options: dict[str, Any] | None = None,
-    ) -> dict[str, Any]: ...
-    def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None: ...
-    def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]: ...
-    def evaluate_theorem_goals(self, goal_set: dict[str, Any]) -> dict[str, Any]: ...
-    def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]: ...
-    def get_state_summary(self) -> dict[str, Any]: ...
-    def reset(self) -> None: ...
-    def close(self) -> None: ...
+    ) -> dict[str, Any]:
+        """指定操作に対応する教師クリックヒートマップを計算する。"""
+        ...
+
+    def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None:
+        """指定図形ID群を囲む正規化バウンディングボックスを計算する。"""
+        ...
+
+    def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]:
+        """定理の仮定・結論テンプレートPNGを生成する。"""
+        ...
+
+    def evaluate_theorem_goals(self, goal_set: dict[str, Any]) -> dict[str, Any]:
+        """現在の環境状態に対する証明目標の達成状況を評価する。"""
+        ...
+
+    def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]:
+        """単一のJSON操作を直接実行する。"""
+        ...
+
+    def get_state_summary(self) -> dict[str, Any]:
+        """現在の図形数・関係数・記述数のサマリーを返す。"""
+        ...
+
+    def reset(self) -> None:
+        """セッションとキャンバス状態を初期化する。"""
+        ...
+
+    def close(self) -> None:
+        """バックエンドプロセスや接続資源を解放する。"""
+        ...
 
 
 class NodeWorkerSakuzuBackend:
     """Chromium / Vite 不要の Node.js 常駐 JSON-Lines RPC バックエンド（Phase R5-1）。"""
 
     def __init__(self, *, cwd: str | Path | None = None, node_bin: str = "node") -> None:
+        """Node.js常駐ワーカープロセスを起動し、描画バックエンド種別を確認する。"""
         root = Path(cwd) if cwd is not None else Path(__file__).resolve().parents[3]
         worker_script = root / "src/mjs/node_env_worker.mjs"
         self._proc = subprocess.Popen(
@@ -185,6 +227,7 @@ class NodeWorkerSakuzuBackend:
         self.canvas_backend = str(self._call("ping").get("canvasBackend", "unknown"))
 
     def _call(self, method: str, *params: Any) -> Any:
+        """JSON-Lines RPCリクエストを送信し、対応する応答結果を返す。"""
         assert self._proc.stdin is not None and self._proc.stdout is not None
         self._req_id += 1
         req = {"id": self._req_id, "method": method, "params": list(params)}
@@ -206,12 +249,15 @@ class NodeWorkerSakuzuBackend:
             return resp.get("result")
 
     def init_proof_session(self, drawing_json: dict[str, Any]) -> dict[str, Any]:
+        """問題JSONから証明セッションを初期化する。"""
         return self._call("initAiProofSession", drawing_json)
 
     def capture_workspace(self, options: dict[str, Any] | None = None) -> dict[str, Any]:
+        """現在のワークスペース画像と状態メタデータを取得する。"""
         return self._call("captureAiWorkspace", options) if options is not None else self._call("captureAiWorkspace")
 
     def execute_click(self, u: float, v: float) -> dict[str, Any]:
+        """正規化座標 (u, v) の1クリックを実行する。"""
         return self._call("executeAiClick", float(u), float(v))
 
     def submit_theorem_candidates(
@@ -219,12 +265,15 @@ class NodeWorkerSakuzuBackend:
         candidates: list[dict[str, Any]],
         disable_on_empty: bool = False,
     ) -> dict[str, Any]:
+        """検出された定理OBB候補リストを送信する。"""
         return self._call("submitTheoremCandidates", candidates, {"disableOnEmpty": bool(disable_on_empty)})
 
     def replay_actions(self, actions: list[dict[str, Any]]) -> dict[str, Any]:
+        """記録済みセッション行動列を再生する。"""
         return self._call("replayAiSessionActions", actions)
 
     def prune_current_proof(self) -> dict[str, Any]:
+        """現在の証明から冗長手順を剪定する。"""
         return self._call("pruneCurrentProof")
 
     def compute_target_map_for_op(
@@ -232,27 +281,35 @@ class NodeWorkerSakuzuBackend:
         op_json: dict[str, Any],
         options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """指定操作に対応する教師クリックヒートマップを計算する。"""
         return self._call("computeAiTargetMapForOp", op_json, options or {})
 
     def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None:
+        """指定図形ID群を囲む正規化バウンディングボックスを計算する。"""
         return self._call("computeWorkspaceBboxForShapeIds", shape_ids)
 
     def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]:
+        """定理の仮定・結論テンプレートPNGを生成する。"""
         return self._call("captureTheoremTemplate", theorem_json, int(size))
 
     def evaluate_theorem_goals(self, goal_set: dict[str, Any]) -> dict[str, Any]:
+        """現在の環境状態に対する証明目標の達成状況を評価する。"""
         return self._call("evaluateTheoremGoals", goal_set)
 
     def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]:
+        """単一のJSON操作を直接実行する。"""
         return self._call("executeOperation", op_json)
 
     def get_state_summary(self) -> dict[str, Any]:
+        """現在の図形数・関係数・記述数のサマリーを取得する。"""
         return self._call("getStateSummary")
 
     def reset(self) -> None:
+        """セッションとキャンバス状態を初期化する。"""
         self._call("reset")
 
     def close(self) -> None:
+        """ワーカープロセスへ終了通知を送り、プロセスを終了させる。"""
         if self._proc.poll() is None:
             try:
                 self._call("shutdown")
@@ -283,12 +340,15 @@ class EnvSnapshot:
 
     @property
     def completed(self) -> bool:
+        """すべての証明目標が達成済みであればTrueを返す。"""
         return bool(self.goal_eval.get("completed", False))
 
     def curr_image(self) -> Image.Image:
+        """現在盤面チャネルのPIL画像をデコードして返す。"""
         return decode_data_url_png(self.curr_data_url)
 
     def goal_image(self) -> Image.Image:
+        """目標盤面チャネルのPIL画像をデコードして返す。"""
         return decode_data_url_png(self.goal_data_url)
 
 
@@ -302,6 +362,7 @@ class SakuzuEnv:
         drawings_root: str | Path = "public/drawings",
         dag_json_path: str | Path | None = None,
     ) -> None:
+        """指定バックエンドと定理DAGを用いてSakuzuEnvを初期化する。"""
         self.backend = backend
         self.drawings_root = Path(drawings_root)
         self.dag = TheoremDag.load(self.drawings_root, dag_json_path)
@@ -319,6 +380,7 @@ class SakuzuEnv:
         dag_json_path: str | Path | None = None,
         cwd: str | Path | None = None,
     ) -> "SakuzuEnv":
+        """Node.js常駐ワーカーバックエンドでSakuzuEnvを生成する。"""
         backend = NodeWorkerSakuzuBackend(cwd=cwd)
         return cls(backend=backend, drawings_root=drawings_root, dag_json_path=dag_json_path)
 
@@ -333,16 +395,20 @@ class SakuzuEnv:
         headed: bool = False,
         cwd: str | Path | None = None,
     ) -> "SakuzuEnv":
+        """互換引数を受け取りNode.js常駐ワーカー版SakuzuEnvを生成する。"""
         del backend, url, headed
         return cls.from_node_worker(drawings_root=drawings_root, dag_json_path=dag_json_path, cwd=cwd)
 
     def __enter__(self) -> "SakuzuEnv":
+        """with文のコンテキスト開始時に自身を返す。"""
         return self
 
     def __exit__(self, *_exc: object) -> None:
+        """with文のコンテキスト終了時にバックエンドを閉じる。"""
         self.close()
 
     def close(self) -> None:
+        """配下のバックエンド資源を解放する。"""
         self.backend.close()
 
     def load_theorem_json(self, theorem_rel: str) -> dict[str, Any]:

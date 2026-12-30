@@ -6,7 +6,7 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
 ヒントメタ情報（targets）を並列生成する。
 
 使い方:
-    python tools/generate_dataset.py \
+    python src/py/data/generate_dataset.py \
         --input public/drawings --input public/exercises \
         --drawings-root public/drawings \
         --output dataset_workspace --workers 4 --skip-existing
@@ -122,6 +122,7 @@ def process_drawing_ai_workspace(
     sample_idx = 0
 
     def record_sample(op_payload: dict[str, Any], op_kind: str) -> dict[str, Any]:
+        """現在盤面のターゲットヒートマップを計算し、1ステップ分の学習サンプルPNGとJSONL行を書き出す。"""
         nonlocal sample_idx
         res = env.backend.compute_target_map_for_op(
             op_payload,
@@ -350,6 +351,7 @@ def _run_dataset_worker(payload: dict[str, Any]) -> list[tuple[int, dict[str, An
 
 
 def main() -> None:
+    """コマンドライン引数を解析して学習用データセット生成を実行する。"""
     parser = argparse.ArgumentParser(description="Node Skia workspace dataset generator for sakuzu")
     parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可）")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理・公理ルートディレクトリ")

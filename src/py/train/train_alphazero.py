@@ -2,8 +2,7 @@
 """UnifiedAlphaZeroNet 向け単一マルチタスクトレーナー（Policy + Value + Theorem OBB + KL-GRPO）。
 
 Phase R4-3 + 高速化:
-    - 旧 3 本の学習スクリプト（train_visual_student.py / train_theorem_detector.py /
-      train_grpo.py）を 1 本へ統合し、`tools/dataset_utils.py` のみへ依存する。
+    - 旧世代の個別学習スクリプトを 1 本へ統合し、`src/py/env/dataset_utils.py` のみへ依存する。
     - Policy+Value・合成/実フィードバック Theorem OBB・検証ローダーをすべて
       マルチワーカー `DataLoader(num_workers, pin_memory, persistent_workers)` で
       非同期先読みし、L4/A100 GPU での CPU 律速を解消する。
@@ -256,6 +255,7 @@ def _build_datasets() -> tuple[Any, Any]:
             apply_hint: bool,
             base_seed: int,
         ) -> None:
+            """サンプル行リストと解像度・ヒント強度設定でPolicy/Valueデータセットを初期化する。"""
             self.rows = rows
             self.img_size = int(img_size)
             self.hm_size = int(hm_size)
@@ -264,9 +264,11 @@ def _build_datasets() -> tuple[Any, Any]:
             self.base_seed = int(base_seed)
 
         def __len__(self) -> int:
+            """データセットの総サンプル数を返す。"""
             return len(self.rows)
 
         def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+            """指定インデックスの6ch画像・方策ターゲット・価値ターゲット・重みを返す。"""
             r = self.rows[idx]
             with Image.open(r["curr_image"]) as c_raw:
                 c_img = c_raw.convert("RGB")
@@ -326,6 +328,7 @@ def _build_datasets() -> tuple[Any, Any]:
             length: int,
             base_seed: int,
         ) -> None:
+            """定理テンプレートと実フィードバック一覧から定理OBB学習データセットを初期化する。"""
             self.templates = templates
             self.template_paths = template_paths
             self.fb_pos = fb_pos
@@ -338,6 +341,7 @@ def _build_datasets() -> tuple[Any, Any]:
             self._loaded_rgba: dict[int, tuple[Any, Any]] | None = None
 
         def _ensure_rgba(self) -> dict[int, tuple[Any, Any]]:
+            """各ワーカープロセス内でテンプレートRGBA画像を遅延ロードしてキャッシュする。"""
             if self._loaded_rgba is None:
                 cache: dict[int, tuple[Any, Any]] = {}
                 for tid, (hyp_p, goal_p) in self.template_paths.items():
@@ -353,12 +357,14 @@ def _build_datasets() -> tuple[Any, Any]:
             return self._loaded_rgba
 
         def __len__(self) -> int:
+            """1エポックあたりの合成・実サンプル総数を返す。"""
             return self.length
 
         def __getitem__(
             self,
             idx: int,
         ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+            """合成画像またはフィードバック画像から6ch入力とOBB教師テンソル群を返す。"""
             rng = random.Random(self.base_seed + idx * 7919 + random.randint(0, 10**6))
             roll = rng.random()
             if self.fb_pos and roll < 0.25:
@@ -769,6 +775,7 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main() -> None:
+    """コマンドライン引数を解析して3ヘッド統合モデルの学習またはテンプレート出力を実行する。"""
     parser = argparse.ArgumentParser(description="Unified 3-head AlphaZero trainer (Policy + Value + Theorem OBB + KL-GRPO)")
     parser.add_argument("--export-templates", action="store_true", help="Node Skia 経由で全公理・定理テンプレート PNG を出力して終了する")
     parser.add_argument("--template-size", type=int, default=256, help="テンプレート画像の 1 辺ピクセル数")

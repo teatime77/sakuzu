@@ -24,6 +24,7 @@ def build_unified_model_class() -> Any:
     import torch.nn.functional as F
 
     def gn(channels: int) -> nn.GroupNorm:
+        """チャネル数を割り切る最大8以下のグループ数でGroupNormを生成する。"""
         groups = 8
         while groups > 1 and channels % groups != 0:
             groups //= 2
@@ -33,6 +34,7 @@ def build_unified_model_class() -> Any:
         """Conv2d + GroupNorm + SiLU の 2 層残差ブロック。"""
 
         def __init__(self, in_ch: int, out_ch: int) -> None:
+            """入出力チャネル数を指定して残差畳み込みブロックを初期化する。"""
             super().__init__()
             self.conv1 = nn.Conv2d(in_ch, out_ch, 3, padding=1, bias=False)
             self.gn1 = gn(out_ch)
@@ -42,6 +44,7 @@ def build_unified_model_class() -> Any:
             self.skip = nn.Conv2d(in_ch, out_ch, 1, bias=False) if in_ch != out_ch else nn.Identity()
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
+            """残差接続付きの2層畳み込みを順伝播する。"""
             h = self.act(self.gn1(self.conv1(x)))
             h = self.gn2(self.conv2(h))
             return self.act(h + self.skip(x))
@@ -50,6 +53,7 @@ def build_unified_model_class() -> Any:
         """2D 正弦波位置エンコーディング付き Multi-Head Self-Attention ブロック。"""
 
         def __init__(self, dim: int, num_heads: int = 8) -> None:
+            """埋め込み次元とヘッド数を指定して空間アテンションブロックを初期化する。"""
             super().__init__()
             self.norm1 = nn.LayerNorm(dim)
             self.attn = nn.MultiheadAttention(dim, num_heads, dropout=0.1, batch_first=True)
@@ -62,6 +66,7 @@ def build_unified_model_class() -> Any:
 
         @staticmethod
         def _build_2d_sincos_pos(h: int, w: int, dim: int, device: torch.device) -> torch.Tensor:
+            """高さh・幅wの2次元正弦波位置エンコーディングテンソルを生成する。"""
             half = dim // 2
             quarter = half // 2
             omega = torch.exp(
@@ -80,6 +85,7 @@ def build_unified_model_class() -> Any:
             return pe.unsqueeze(0)
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
+            """2D特徴マップへ自己注意とFFNを適用して返す。"""
             b, c, h, w = x.shape
             tokens = x.flatten(2).transpose(1, 2)
             pos = self._build_2d_sincos_pos(h, w, c, x.device)
@@ -93,6 +99,7 @@ def build_unified_model_class() -> Any:
         """1 回の順伝播で Click Policy / Theorem OBB / Value を同時推論する統合モデル。"""
 
         def __init__(self, num_theorem_classes: int = 0, base_ch: int = 32) -> None:
+            """定理クラス数と基本チャネル数を指定して3ヘッド統合ネットワークを初期化する。"""
             super().__init__()
             self.num_theorem_classes = int(num_theorem_classes)
             self.base_ch = int(base_ch)
@@ -127,6 +134,7 @@ def build_unified_model_class() -> Any:
 
             # Head 2: Theorem/Axiom OBB Detector (64x64)
             def make_det_head(out_ch: int) -> nn.Sequential:
+                """64x64特徴マップから指定チャネル数のOBB検出出力を作る畳み込みヘッドを生成する。"""
                 return nn.Sequential(
                     nn.Conv2d(c * 4, c * 2, 3, padding=1, bias=False),
                     gn(c * 2),

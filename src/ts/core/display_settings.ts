@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/core/display_settings.ts
+ * @file src/ts/core/display_settings.ts
  * @brief 図形・記号の既定寸法、線幅、強調状態に対応する表示色を定義する。
  */
 import type { Env } from "./env";

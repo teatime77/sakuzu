@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/entity_mapping.ts
+ * @file src/ts/theorem/entity_mapping.ts
  * @brief 作図環境の事前索引、座標フォールバック付き参照（Goal*Ref）の生成・解決、および定理側(GA)から作図側(GB)への図形写像を提供する。
  */
 import type { Vec2 } from "@i18n";

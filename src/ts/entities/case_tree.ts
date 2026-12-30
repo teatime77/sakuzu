@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/entities/case_tree.ts
+ * @file src/ts/entities/case_tree.ts
  * @brief 場合分けの木構造モデル、状態集約、およびキャンバス右上への描画・ヒットテストを管理する。
  */
 import { Vec2 } from "@i18n";

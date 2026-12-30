@@ -1,5 +1,5 @@
 /**
- * @file i18n/ts/vector.ts
+ * @file src/ts/base/vector.ts
  * @brief 二次元の座標・方向を表し、幾何計算に使うベクトル演算を提供する。
  */
 
@@ -69,7 +69,7 @@ export class Vec2 {
 
     /**
      * @brief 対象をログ表示用の文字列へ変換する。
-     * @return function toString() { [native code] }
+     * @return ベクトル成分の整形済み文字列表現。
      */
     toString() : string {
         return `(${this.x.toFixed(1)}, ${this.y.toFixed(1)})`;

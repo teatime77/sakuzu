@@ -42,6 +42,7 @@ class TheoremDag:
         axioms: set[str] | None = None,
         theorems: set[str] | None = None,
     ) -> None:
+        """依存辺辞書と公理・定理集合からDAGと到達可能性表を構築する。"""
         self.deps: dict[str, set[str]] = {
             normalize_rel_path(k): {normalize_rel_path(v) for v in vs}
             for k, vs in deps.items()

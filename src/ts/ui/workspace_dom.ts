@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/ui/plane_ui.ts
+ * @file src/ts/ui/workspace_dom.ts
  * @brief 作図画面のメニュー・領域・表示設定とCanvasを生成する。
  */
 import type { Env } from "../core/env";

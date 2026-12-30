@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/predicates.ts
+ * @file src/ts/theorem/predicates.ts
  * @brief 全幾何述語の抽出・写像・論理検証・適用・目標評価を一元化する述語レジストリを提供する。
  */
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "../entities/constraint";

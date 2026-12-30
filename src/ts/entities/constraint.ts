@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/entities/constraint.ts
+ * @file src/ts/entities/constraint.ts
  * @brief 登録済みの制約を点へ適用し、等長・等角・平行・垂直の関係を登録する。
  */
 import type { Env } from "../core/env";

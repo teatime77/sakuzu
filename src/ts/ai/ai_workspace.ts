@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/ai/ai_workspace.ts
+ * @file src/ts/ai/ai_workspace.ts
  * @brief 512x512固定レイアウトのAI専用統合画面（ツールバー・キャンバス・理由選択・定理2分割・ステータスバー・ヒント・goalチャネル）を描画し、ヒット領域とターゲット変換を提供する。
  */
 import { Vec2 } from "@i18n";

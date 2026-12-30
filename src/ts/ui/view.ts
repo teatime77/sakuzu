@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/ui/view.ts
+ * @file src/ts/ui/view.ts
  * @brief Canvasの座標変換・描画・近傍選択・入力と、操作履歴・再計算を管理する。
  */
 import type { Env } from "../core/env";

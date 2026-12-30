@@ -1,5 +1,5 @@
 /**
- * @file app/main.ts
+ * @file src/ts/app/main.ts
  * @brief 独立した作図画面を起動し、ローカル教材・JSONファイル・再生操作を接続する。
  */
 import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";

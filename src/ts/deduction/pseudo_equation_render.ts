@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/deduction/pseudo_equation_render.ts
+ * @file src/ts/deduction/pseudo_equation_render.ts
  * @brief 疑似数式（局所図カード）の配置計算・当たり判定・Canvas 2D描画を担当する。
  */
 import { assert, range, unique, Vec2 } from "@i18n";

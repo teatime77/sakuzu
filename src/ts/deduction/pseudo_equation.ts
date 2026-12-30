@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/deduction/pseudo_equation.ts
+ * @file src/ts/deduction/pseudo_equation.ts
  * @brief 数式を使わずに幾何関係を局所図カード（疑似数式）として保持し、幾何関係へ登録する本体クラスを提供する。
  */
 import type { Reading, Vec2 } from "@i18n";

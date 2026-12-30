@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/interaction/playback_context.ts
+ * @file src/ts/interaction/playback_context.ts
  * @brief 再生位置とポインターを管理し、再生中の移動・文字入力表示を補助する。
  */
 import type { Env } from "../core/env";

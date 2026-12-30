@@ -5,7 +5,7 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
 各問題の証明操作列を 1 クリック単位の click_steps と AiSessionReplayAction 配列へ展開・検証する。
 
 使い方:
-    python tools/build_backplay_traces.py \
+    python src/py/data/build_backplay_traces.py \
         --input public/drawings --input public/exercises \
         --drawings-root public/drawings \
         --output backplay_traces --workers 4 --skip-existing
@@ -34,10 +34,12 @@ from src.py.env.sakuzu_env import SakuzuEnv
 
 
 def _norm_path_nfc(path: Path) -> Path:
+    """パス文字列をUnicode NFCへ正規化してPathで返す。"""
     return Path(unicodedata.normalize("NFC", str(path)))
 
 
 def iso_now() -> str:
+    """現在のUTC時刻をISO 8601文字列で返す。"""
     return datetime.now(timezone.utc).isoformat()
 
 
@@ -111,12 +113,14 @@ def hydrate_replay_actions(
 
 
 def _ccw_span(start_rad: float, end_rad: float) -> float:
+    """start_radからend_radまでの反時計回りの角度幅（ラジアン）を返す。"""
     two_pi = 2.0 * math.pi
     span = ((end_rad - start_rad) % two_pi + two_pi) % two_pi
     return span if span > 1e-9 else two_pi
 
 
 def _point_from_target(target: dict[str, Any]) -> tuple[float, float] | None:
+    """クリックターゲット定義から代表ピクセル座標(px, py)を1点求める。"""
     kind = str(target.get("kind", ""))
     if kind == "button":
         return float(target["x"]) + float(target["width"]) * 0.5, float(target["y"]) + float(target["height"]) * 0.5
@@ -148,6 +152,7 @@ def _project_point_to_target(
     ref_px: float,
     ref_py: float,
 ) -> tuple[float, float, float] | None:
+    """参照ピクセル座標(ref_px, ref_py)をターゲット図形上へ射影し、最近点と距離を返す。"""
     kind = str(target.get("kind", ""))
     if kind == "segment":
         x1, y1, x2, y2 = float(target["x1"]), float(target["y1"]), float(target["x2"]), float(target["y2"])
@@ -188,12 +193,14 @@ def _project_point_to_target(
 
 
 def _world_to_canvas_px(wx: float, wy: float, vp: dict[str, Any]) -> tuple[float, float]:
+    """作図座標(wx, wy)をビューポート内のキャンバスピクセル座標へ変換する。"""
     px = float(vp["x"]) + float(vp["width"]) * 0.5 + (wx - float(vp["centerX"])) * float(vp["scale"])
     py = float(vp["y"]) + float(vp["height"]) * 0.5 - (wy - float(vp["centerY"])) * float(vp["scale"])
     return px, py
 
 
 def _in_viewport(px: float, py: float, vp: dict[str, Any] | None, frame_size: float = 512.0) -> bool:
+    """ピクセル座標(px, py)がビューポート境界の内側にあるか判定する。"""
     if isinstance(vp, dict):
         vx, vy, vw, vh = float(vp["x"]), float(vp["y"]), float(vp["width"]), float(vp["height"])
         return vx + 2.0 <= px <= vx + vw - 2.0 and vy + 2.0 <= py <= vy + vh - 2.0
@@ -205,10 +212,12 @@ def _sample_points_from_target(
     vp: dict[str, Any] | None,
     frame_size: float = 512.0,
 ) -> list[tuple[float, float]]:
+    """ターゲット図形上からクリック試行用の候補ピクセル座標列をサンプリングする。"""
     kind = str(target.get("kind", ""))
     pts: list[tuple[float, float]] = []
 
     def add(px: float, py: float) -> None:
+        """有効範囲内であれば候補ピクセル座標を追加する。"""
         if kind == "button":
             if 0.0 <= px <= frame_size and 0.0 <= py <= frame_size:
                 pts.append((px, py))
@@ -270,6 +279,7 @@ def build_safe_click_candidates(
     candidates: list[tuple[float, float]] = []
 
     def add_px(px: float, py: float) -> None:
+        """ピクセル座標を正規化座標へ変換し、重複を除いて候補リストへ追加する。"""
         u = max(0.0, min(1.0, px / frame_size))
         v = max(0.0, min(1.0, py / frame_size))
         if not any(abs(eu - u) < 1e-4 and abs(ev - v) < 1e-4 for eu, ev in candidates):
@@ -377,6 +387,7 @@ def build_trace_for_drawing(
     goal_eval_final: dict[str, Any] | None = None
 
     def compute_peak(op_payload: dict[str, Any]) -> dict[str, Any]:
+        """現在局面で指定操作のターゲットヒートマップを計算して返す。"""
         cap = env.backend.capture_workspace()
         res = env.backend.compute_target_map_for_op(
             op_payload,
@@ -402,6 +413,7 @@ def build_trace_for_drawing(
         }
 
     def read_selected_and_state() -> tuple[list[str], dict[str, Any]]:
+        """現在選択中の図形ID一覧と盤面サマリーを取得する。"""
         cap = env.backend.capture_workspace()
         prog = (cap.get("render") or {}).get("progress") or {}
         sel_ids = [
@@ -422,6 +434,7 @@ def build_trace_for_drawing(
         extra_actions: list[dict[str, Any]] | None = None,
         mode_after_override: str | None = None,
     ) -> dict[str, Any]:
+        """成功した1クリックの記録をclick_stepsとreplay_actionsへ追記する。"""
         step_idx = len(click_steps)
         replay_actions.append({"kind": "click", "u": round(float(u), 6), "v": round(float(v), 6)})
         if extra_actions:
@@ -481,6 +494,7 @@ def build_trace_for_drawing(
                     before_st = res.get("stateSummary") or {}
 
                     def is_accepted(cr: dict[str, Any]) -> bool:
+                        """クリック結果が期待する図形選択・状態変化を満たすか判定する。"""
                         if not cr.get("ok"):
                             return False
                         if expected_id is None:
@@ -753,6 +767,7 @@ def build_trace_for_drawing(
 
 
 def _run_trace_worker(payload: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """並列ワーカープロセス内で割り当て問題群のBackplayトレースを構築する。"""
     w_id = int(payload["worker_id"])
     out_dir = Path(payload["out_dir"])
     drawings_root = Path(payload["drawings_root"])
@@ -788,6 +803,7 @@ def _run_trace_worker(payload: dict[str, Any]) -> list[tuple[int, dict[str, Any]
 
 
 def main() -> None:
+    """コマンドライン引数を解析してBackplayトレース群を一括生成する。"""
     parser = argparse.ArgumentParser(description="Node Skia 1-click Backplay trace builder for sakuzu")
     parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可）")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理・公理ルートディレクトリ")

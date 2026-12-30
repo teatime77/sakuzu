@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/interaction/playback.ts
+ * @file src/ts/interaction/playback.ts
  * @brief 操作列から作図を再構成し、生成した要素の説明・音声・強調を再生する。
  */
 import type { Env } from "../core/env";

@@ -5,7 +5,7 @@ Phase R3-5:
     - 旧 `structural_prune_units` / ブロック単位アブレーション（UI 種別依存の複雑な
       ルール群）を廃止し、`SakuzuEnv.prune_proof()`（TypeScript 側の `dependencies()`
       有向グラフ逆探索 BFS）へ置き換え。
-    - Playwright / 画像デコード / リプレイ制御を `SakuzuEnv`（tools/sakuzu_env.py）へ集約。
+    - 描画・画像デコード・リプレイ制御を `SakuzuEnv`（src/py/env/sakuzu_env.py）へ集約。
     - 出力形式（`workspace_samples.json` + `.f16z` + `distill_summary.json` +
       `--export-theorem-feedback`）は既存トレーナー・自己学習ループと完全互換。
 """
@@ -43,6 +43,7 @@ from src.py.env.sakuzu_env import (
 
 
 def sanitize_tag(text: str) -> str:
+    """ファイル名に安全に使える文字だけを残したタグ文字列へ整形する。"""
     return re.sub(r"[^0-9A-Za-z_\u3040-\u30ff\u4e00-\u9fff-]+", "_", text).strip("_") or "ep"
 
 
@@ -459,6 +460,7 @@ def distill_one_episode(
 
 
 def _run_distill_worker(payload: dict[str, Any]) -> dict[str, int]:
+    """並列ワーカープロセス内で担当エピソード群の剪定とデータ蒸留を実行する。"""
     args = argparse.Namespace(**payload["args"])
     items = [(Path(ep), Path(sp)) for ep, sp in payload["items"]]
     out_root = Path(args.output)
@@ -564,6 +566,7 @@ def distill_all(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """コマンドライン引数を解析して探索軌跡の剪定・蒸留を実行する。"""
     parser = argparse.ArgumentParser(description="Dependency-graph proof pruner & trajectory distiller (Phase R3)")
     parser.add_argument("--eval-dir", action="append", required=True)
     parser.add_argument("--output", default="work/runs/distilled")

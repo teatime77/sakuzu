@@ -1,5 +1,5 @@
 /**
- * @file app/playback-control.ts
+ * @file src/ts/app/playback_control.ts
  * @brief アプリ全体の再生の排他制御と、対象Envの停止・再生世代を管理する。
  */
 import { cancelSpeech, PlayMode } from "@i18n";

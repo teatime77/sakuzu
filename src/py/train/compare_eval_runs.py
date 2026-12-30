@@ -10,18 +10,18 @@ eval_visual_student.py が出力した評価ディレクトリ群（summary.json
 
 使い方:
     # 既存の複数評価ディレクトリを比較
-    python tools/compare_eval_runs.py \
-        eval_runs/5b_greedy \
-        eval_runs/5b_beam4 \
-        eval_runs/5b_mcts
+    python src/py/train/compare_eval_runs.py \
+        work/eval_runs/5b_greedy \
+        work/eval_runs/5b_beam4 \
+        work/eval_runs/5b_mcts
 
     # ラベル明示＋Markdown/CSV出力
-    python tools/compare_eval_runs.py \
-        greedy=eval_runs/5b_greedy \
-        beam4=eval_runs/5b_beam4 \
-        mcts=eval_runs/5b_mcts \
-        --markdown eval_runs/compare_5b.md \
-        --csv eval_runs/compare_5b.csv
+    python src/py/train/compare_eval_runs.py \
+        greedy=work/eval_runs/5b_greedy \
+        beam4=work/eval_runs/5b_beam4 \
+        mcts=work/eval_runs/5b_mcts \
+        --markdown work/eval_runs/compare_5b.md \
+        --csv work/eval_runs/compare_5b.csv
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 /**
- * @file i18n/ts/reading.ts
+ * @file src/ts/base/reading.ts
  * @brief 翻訳表と置換を含む読み上げ文を管理し、発話内の文字位置を対応付ける。
  */
 

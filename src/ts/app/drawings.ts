@@ -1,5 +1,5 @@
 /**
- * @file app/drawings.ts
+ * @file src/ts/app/drawings.ts
  * @brief 名前付き作図（操作履歴JSON）の保存、一覧からの読込・復元、および定理一覧からのポップアップ表示を管理する。
  */
 import type { AbstractSpeech } from "@i18n";

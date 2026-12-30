@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/interaction/tool.ts
+ * @file src/ts/interaction/tool.ts
  * @brief 入力途中の作図状態を保持し、クリック・ドラッグから図形・制約・推論を生成する。
  */
 import type { Env } from "../core/env";

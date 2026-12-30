@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/discovery/property_discovery.ts
+ * @file src/ts/theorem/property_discovery.ts
  * @brief 図形の性質候補（等角・等長・平行・垂直・直角）の探索、点の微小移動、および移動後の不変性検証をまとめて提供する。
  */
 import { Vec2 } from "@i18n";

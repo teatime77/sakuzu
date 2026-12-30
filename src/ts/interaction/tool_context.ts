@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/interaction/tool_context.ts
+ * @file src/ts/interaction/tool_context.ts
  * @brief 登録されたツールを名前で検索し、ツールボタンを生成する。
  */
 import type { Env } from "../core/env";

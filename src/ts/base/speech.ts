@@ -1,5 +1,5 @@
 /**
- * @file i18n/ts/speech.ts
+ * @file src/ts/base/speech.ts
  * @brief ブラウザーの音声合成と早送り時の境界通知を扱い、音声言語を切り替える。
  */
 

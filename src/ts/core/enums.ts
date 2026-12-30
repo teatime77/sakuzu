@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/core/enums.ts
+ * @file src/ts/core/enums.ts
  * @brief 図形の表示状態、線の種類、残る推論理由の数値を定義する。
  */
 

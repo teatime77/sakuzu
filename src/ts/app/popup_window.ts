@@ -1,5 +1,5 @@
 /**
- * @file app/popup_window.ts
+ * @file src/ts/app/popup_window.ts
  * @brief ドラッグ移動・左上リサイズ・閉じる操作を備えたポップアップウインドウを提供する。
  */
 

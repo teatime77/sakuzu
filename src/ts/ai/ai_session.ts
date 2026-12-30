@@ -1,5 +1,5 @@
 /**
- * @file app/ai_session.ts
+ * @file src/ts/ai/ai_session.ts
  * @brief 512x512統合画面のクリックルーティング・定理候補キュー・却下リスト・自動結合グラフマッチング・仮定検証付き自動適用・ターゲットマップ生成を管理する。
  */
 import { PlayMode, Vec2 } from "@i18n";

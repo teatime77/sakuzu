@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/deduction/pseudo_equation_deduction.ts
+ * @file src/ts/deduction/pseudo_equation_deduction.ts
  * @brief 疑似数式の統一的な和等式推論と、角・長さ・面積・比例の各ドメインの生成および導出ロジックを提供する。
  */
 import { lastItem, msg, SakuzuError, permutation, range, TT, unique } from "@i18n";

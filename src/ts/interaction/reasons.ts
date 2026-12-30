@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/deduction/reasons.ts
+ * @file src/ts/interaction/reasons.ts
  * @brief 理由コードから説明文・画像・参照教材への対応を提供する。
  */
 import { SakuzuError, TT } from "@i18n";

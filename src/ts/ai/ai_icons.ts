@@ -169,6 +169,14 @@ const ENUM_ICON_OPS: Readonly<Record<number, readonly IconDrawOp[]>> = {
     [PseudoEquationKind.length_ratio]: [["P", [-26, 16, -12, -18, 2, 16], undefined, "fg"], ["P", [8, 16, 16, -4, 26, 16], undefined, "fg"]],
 };
 
+/**
+ * @brief ツールボタン用の非言語ベクターアイコンを描画する。
+ * @param ctx 描画コンテキスト。
+ * @param toolName 描画対象のツール名。
+ * @param rect ボタン矩形。
+ * @param progress 現在のツール進行状況。
+ * @param disabled 無効状態として描画する場合はtrue。
+ */
 export function drawToolIconVector(
     ctx: CanvasRenderingContext2D,
     toolName: string,

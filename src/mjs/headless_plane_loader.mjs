@@ -1,5 +1,5 @@
 /**
- * @file tools/headless_plane_loader.mjs
+ * @file src/mjs/headless_plane_loader.mjs
  * @brief Node.js上でplane/tsをヘッドレス実行するための共通DOMシム・TypeScriptローダ・Env生成・定理再生ヘルパ。
  */
 import fs from "node:fs";
@@ -7,10 +7,22 @@ import path from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+/**
+ * @brief このスクリプトのファイルパス。
+ */
 const __filename = fileURLToPath(import.meta.url);
+/**
+ * @brief このスクリプトの所属ディレクトリ。
+ */
 const __dirname = path.dirname(__filename);
+/**
+ * @brief リポジトリのルートディレクトリ絶対パス。
+ */
 export const ROOT_DIR = path.resolve(__dirname, "../..");
 
+/**
+ * @brief 初期化済みランタイムPromiseのキャッシュ。
+ */
 let runtimePromise = null;
 
 /**

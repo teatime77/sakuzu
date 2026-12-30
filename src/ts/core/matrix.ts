@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/core/matrix.ts
+ * @file src/ts/core/matrix.ts
  * @brief 二次元幾何の連立計算に使う行列と逆行列の演算を提供する。
  */
 import { range, Vec2 } from "@i18n";

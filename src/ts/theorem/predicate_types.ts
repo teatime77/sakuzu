@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/predicate_types.ts
+ * @file src/ts/theorem/predicate_types.ts
  * @brief 幾何述語・証明目標・性質候補・エンティティ索引に共通する型定義を提供する。
  */
 import type { Angle, LengthSymbol } from "../entities/dimension_symbol";

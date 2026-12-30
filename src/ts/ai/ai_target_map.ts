@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/ai/ai_target_map.ts
+ * @file src/ts/ai/ai_target_map.ts
  * @brief 距離場ベース（点＝ガウス円、線分/半直線＝カプセル、円＝円環、角記号＝弧近傍、ボタン＝矩形）の損失計算用ターゲットマップ生成と入力ヒント描画を提供する。
  */
 

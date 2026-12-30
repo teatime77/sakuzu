@@ -1,5 +1,5 @@
 /**
- * @file plane/ts/theorem/theorem_goal.ts
+ * @file src/ts/theorem/theorem_goal.ts
  * @brief 述語レジストリを用いて定理の主張（証明目標）を仮定状態と完了状態の差分から抽出し、任意の作図環境で自動判定する。
  */
 import { buildEnvEntityIndex, makeLengthRef, unorderedPairKey } from "./entity_mapping";

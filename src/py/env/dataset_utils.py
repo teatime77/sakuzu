@@ -439,6 +439,7 @@ def synthesize_detection_sample(
         target_side = max(72, int(round(canvas_h * scale)))
 
         def transform_template(src: Any) -> Any:
+            """テンプレート画像に拡大縮小・反転・回転を適用して返す。"""
             img = src.resize((target_side, target_side), Image.BILINEAR)
             if flip_h:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
@@ -575,6 +576,7 @@ def export_theorem_templates(
     catalog: list[dict[str, Any]] = []
 
     def decode_b64_png(data_url: str) -> bytes:
+        """data:image/png;base64,... 文字列からPNGバイト列をデコードする。"""
         prefix = "base64,"
         idx = data_url.find(prefix)
         return base64.b64decode(data_url[idx + len(prefix) :] if idx >= 0 else data_url)
