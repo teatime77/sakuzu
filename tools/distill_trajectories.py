@@ -230,10 +230,7 @@ def distill_one_episode(
                         }
                     )
                 # 次の操作へ進める
-                env.backend.page.evaluate(  # type: ignore[attr-defined]
-                    "(op) => window.__sakuzuAutomation.executeOperation(op)",
-                    op_json,
-                )
+                env.backend.execute_operation(op_json)
         else:
             # Backplay 末尾のみ、または剪定無効時はクリック行動列を順にリプレイして蒸留する
             snap = env.reset(
@@ -477,7 +474,11 @@ def _run_distill_worker(payload: dict[str, Any]) -> dict[str, int]:
         "theorem_feedback_hard_negatives": 0,
         "pruned_units": 0,
     }
-    with SakuzuEnv.from_playwright(url=args.url, drawings_root=args.drawings_root) as env:
+    with SakuzuEnv.create(
+        backend=str(getattr(args, "backend", "playwright")),
+        url=args.url,
+        drawings_root=args.drawings_root,
+    ) as env:
         for eval_path, source_path in items:
             ev = json.loads(eval_path.read_text(encoding="utf-8"))
             c = distill_one_episode(
@@ -570,6 +571,7 @@ def main() -> None:
     parser.add_argument("--eval-dir", action="append", required=True)
     parser.add_argument("--output", default="dataset_distilled")
     parser.add_argument("--url", default="http://127.0.0.1:5173/plane/")
+    parser.add_argument("--backend", choices=("playwright", "node"), default="playwright")
     parser.add_argument("--drawings-root", default="public/drawings")
     parser.add_argument("--extra-drawings-root", action="append", default=["public/exercises"])
     parser.add_argument("--grid-size", type=int, default=128)

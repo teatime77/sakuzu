@@ -15,6 +15,7 @@ import io
 import json
 from pathlib import Path
 import struct
+import subprocess
 from typing import Any, Protocol
 import unicodedata
 import zlib
@@ -132,6 +133,7 @@ class SakuzuBackend(Protocol):
     ) -> dict[str, Any]: ...
     def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None: ...
     def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]: ...
+    def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]: ...
     def get_state_summary(self) -> dict[str, Any]: ...
     def reset(self) -> None: ...
     def close(self) -> None: ...
@@ -220,6 +222,12 @@ class PlaywrightSakuzuBackend:
             [theorem_json, int(size)],
         )
 
+    def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]:
+        return self.page.evaluate(
+            "(op) => window.__sakuzuAutomation.executeOperation(op)",
+            op_json,
+        )
+
     def get_state_summary(self) -> dict[str, Any]:
         return self.page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
 
@@ -239,6 +247,102 @@ class PlaywrightSakuzuBackend:
             self._pw.stop()
         except Exception:
             pass
+
+
+class NodeWorkerSakuzuBackend:
+    """Chromium / Vite 不要の Node.js 常駐 JSON-Lines RPC バックエンド（Phase R5-1）。"""
+
+    def __init__(self, *, cwd: str | Path | None = None, node_bin: str = "node") -> None:
+        root = Path(cwd) if cwd is not None else Path(__file__).resolve().parent.parent
+        worker_script = root / "tools/node_env_worker.mjs"
+        self._proc = subprocess.Popen(
+            [node_bin, str(worker_script)],
+            cwd=str(root),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+        self._req_id = 0
+        self.canvas_backend = str(self._call("ping").get("canvasBackend", "unknown"))
+
+    def _call(self, method: str, *params: Any) -> Any:
+        assert self._proc.stdin is not None and self._proc.stdout is not None
+        self._req_id += 1
+        req = {"id": self._req_id, "method": method, "params": list(params)}
+        self._proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
+        self._proc.stdin.flush()
+        while True:
+            line = self._proc.stdout.readline()
+            if not line:
+                err_txt = self._proc.stderr.read() if self._proc.stderr else ""
+                raise RuntimeError(f"node_env_worker exited unexpectedly: {err_txt[:400]}")
+            stripped = line.strip()
+            if not stripped.startswith("{"):
+                continue
+            resp = json.loads(stripped)
+            if resp.get("id") != self._req_id:
+                continue
+            if not resp.get("ok", False):
+                raise RuntimeError(f"node_env_worker [{method}] failed: {resp.get('error')}")
+            return resp.get("result")
+
+    def init_proof_session(self, drawing_json: dict[str, Any]) -> dict[str, Any]:
+        return self._call("initAiProofSession", drawing_json)
+
+    def capture_workspace(self, options: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._call("captureAiWorkspace", options) if options is not None else self._call("captureAiWorkspace")
+
+    def execute_click(self, u: float, v: float) -> dict[str, Any]:
+        return self._call("executeAiClick", float(u), float(v))
+
+    def submit_theorem_candidates(
+        self,
+        candidates: list[dict[str, Any]],
+        disable_on_empty: bool = False,
+    ) -> dict[str, Any]:
+        return self._call("submitTheoremCandidates", candidates, {"disableOnEmpty": bool(disable_on_empty)})
+
+    def replay_actions(self, actions: list[dict[str, Any]]) -> dict[str, Any]:
+        return self._call("replayAiSessionActions", actions)
+
+    def prune_current_proof(self) -> dict[str, Any]:
+        return self._call("pruneCurrentProof")
+
+    def compute_target_map_for_op(
+        self,
+        op_json: dict[str, Any],
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._call("computeAiTargetMapForOp", op_json, options or {})
+
+    def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None:
+        return self._call("computeWorkspaceBboxForShapeIds", shape_ids)
+
+    def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]:
+        return self._call("captureTheoremTemplate", theorem_json, int(size))
+
+    def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]:
+        return self._call("executeOperation", op_json)
+
+    def get_state_summary(self) -> dict[str, Any]:
+        return self._call("getStateSummary")
+
+    def reset(self) -> None:
+        self._call("reset")
+
+    def close(self) -> None:
+        if self._proc.poll() is None:
+            try:
+                self._call("shutdown")
+            except Exception:
+                pass
+            try:
+                self._proc.terminate()
+                self._proc.wait(timeout=3)
+            except Exception:
+                self._proc.kill()
 
 
 # ---------------------------------------------------------------------------
@@ -298,6 +402,36 @@ class SakuzuEnv:
     ) -> "SakuzuEnv":
         backend = PlaywrightSakuzuBackend(url=url, headed=headed)
         return cls(backend=backend, drawings_root=drawings_root, dag_json_path=dag_json_path)
+
+    @classmethod
+    def from_node_worker(
+        cls,
+        *,
+        drawings_root: str | Path = "public/drawings",
+        dag_json_path: str | Path | None = None,
+        cwd: str | Path | None = None,
+    ) -> "SakuzuEnv":
+        backend = NodeWorkerSakuzuBackend(cwd=cwd)
+        return cls(backend=backend, drawings_root=drawings_root, dag_json_path=dag_json_path)
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        backend: str = "playwright",
+        url: str = "http://127.0.0.1:5173/plane/",
+        drawings_root: str | Path = "public/drawings",
+        dag_json_path: str | Path | None = None,
+        headed: bool = False,
+    ) -> "SakuzuEnv":
+        if backend == "node" and not headed:
+            return cls.from_node_worker(drawings_root=drawings_root, dag_json_path=dag_json_path)
+        return cls.from_playwright(
+            url=url,
+            drawings_root=drawings_root,
+            dag_json_path=dag_json_path,
+            headed=headed,
+        )
 
     def __enter__(self) -> "SakuzuEnv":
         return self

@@ -3,7 +3,7 @@
  * @brief 証明完了後の依存グラフをゴール図形から逆向きBFSで辿り、不要な作図・空振り・無関係な定理適用を除去する。
  */
 import type { Env } from "../core/env";
-import type { MathEntity } from "../core/json";
+import { MathEntity } from "../core/json";
 import { isPseudoEquation } from "../deduction/pseudo_equation";
 import { isStatement } from "../entities/statement";
 import type { Operation } from "../interaction/operation";
@@ -441,7 +441,7 @@ export function pruneProofOperations(
         while (queue.length > 0) {
             const sid = queue.shift()!;
             const entity = env.idMap.get(sid);
-            if (entity !== undefined) {
+            if (entity instanceof MathEntity) {
                 const deps = new Set<string>();
                 collectEntityDependencyIds(entity, deps);
                 for (const dId of deps) {
