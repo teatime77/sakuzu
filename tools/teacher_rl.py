@@ -361,8 +361,8 @@ def update_teacher_from_student_eval(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="PAIRED Teacher RL geometry problem generator (Phase R5)")
-    parser.add_argument("--policy-path", default="checkpoints/teacher_policy.json")
-    parser.add_argument("--output-dir", default="public/exercises_teacher")
+    parser.add_argument("--policy-path", default="work/checkpoints/teacher_policy.json")
+    parser.add_argument("--output-dir", default="work/datasets/teacher_problems")
     parser.add_argument("--count", type=int, default=8)
     parser.add_argument("--max-attempts", type=int, default=32)
     parser.add_argument("--max-steps", type=int, default=14)

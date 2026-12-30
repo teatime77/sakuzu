@@ -782,7 +782,7 @@ def main() -> None:
     parser.add_argument("--drawings-root", default="public/drawings", help="公理・定理クラス一覧の既定ルート")
     parser.add_argument("--init-from", default=None, help="転移初期化チェックポイント（Unified または旧 best.pt）")
     parser.add_argument("--ref-checkpoint", default=None, help="GRPO 参照モデル（省略時は --init-from）")
-    parser.add_argument("--output-dir", default="checkpoints/unified_alphazero")
+    parser.add_argument("--output-dir", default="work/checkpoints/unified_alphazero")
     parser.add_argument("--img-size", type=int, default=512)
     parser.add_argument("--hm-size", type=int, default=128)
     parser.add_argument("--base-ch", type=int, default=32)
@@ -805,7 +805,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.export_templates:
-        tpl_dir = Path(args.template_dir or "theorem_templates")
+        tpl_dir = Path(args.template_dir or "work/templates")
         export_theorem_templates(
             Path(args.drawings_root),
             tpl_dir,

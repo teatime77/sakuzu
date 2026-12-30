@@ -517,7 +517,7 @@ def run_self_learning(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="PLR x Discounted EXP3 self-learning orchestrator (Phase R4)")
-    parser.add_argument("--work-dir", default="self_learning_runs/default")
+    parser.add_argument("--work-dir", default="work/runs/self_learning")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--problem-generator", choices=("teacher",), default="teacher", help="互換フラグ（PAIRED 教師 RL 固定）")
     parser.add_argument("--drawings-root", default="public/drawings")

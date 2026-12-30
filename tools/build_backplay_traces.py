@@ -791,7 +791,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Node Skia 1-click Backplay trace builder for sakuzu")
     parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可）")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理・公理ルートディレクトリ")
-    parser.add_argument("--output", default="backplay_traces", help="出力ディレクトリ")
+    parser.add_argument("--output", default="work/traces", help="出力ディレクトリ")
     parser.add_argument("--theorem", default=None, help="対象絞り込みキーワード")
     parser.add_argument("--grid-size", type=int, default=128)
     parser.add_argument("--sigma-px", type=float, default=10.0)

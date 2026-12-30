@@ -1187,7 +1187,7 @@ def main() -> None:
     parser.add_argument("--detector-top-k", type=int, default=10)
     parser.add_argument("--auto-theorem-detect", action="store_true")
     parser.add_argument("--auto-detect-threshold", type=float, default=0.55)
-    parser.add_argument("--output", default="eval_runs/two_mode_latest")
+    parser.add_argument("--output", default="work/runs/eval_latest")
     parser.add_argument("--drawings-root", default="public/drawings")
     parser.add_argument("--dag-json", default="tmp/theorem_dag.json", help="定理依存DAG JSON（無ければ drawings-root から構築）")
     parser.add_argument("--max-steps", type=int, default=60)

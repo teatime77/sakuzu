@@ -353,7 +353,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Node Skia workspace dataset generator for sakuzu")
     parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可）")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理・公理ルートディレクトリ")
-    parser.add_argument("--output", default="dataset_workspace", help="出力ディレクトリ")
+    parser.add_argument("--output", default="work/datasets/base", help="出力ディレクトリ")
     parser.add_argument("--theorem", default=None, help="対象絞り込みキーワード")
     parser.add_argument("--ai-workspace", action="store_true", help="互換フラグ（常に workspace 形式で出力）")
     parser.add_argument("--grid-size", type=int, default=128)

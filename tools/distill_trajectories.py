@@ -568,7 +568,7 @@ def distill_all(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Dependency-graph proof pruner & trajectory distiller (Phase R3)")
     parser.add_argument("--eval-dir", action="append", required=True)
-    parser.add_argument("--output", default="dataset_distilled")
+    parser.add_argument("--output", default="work/runs/distilled")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--drawings-root", default="public/drawings")
     parser.add_argument("--extra-drawings-root", action="append", default=["public/exercises"])
