@@ -267,8 +267,10 @@ globalThis.location = {
     pathname: "/plane/",
 };
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+const origSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, _ms, ...rest) => origSetTimeout(fn, 0, ...rest);
 globalThis.requestAnimationFrame = (cb) => {
-    const id = setTimeout(() => cb(Date.now()), 0);
+    const id = origSetTimeout(() => cb(Date.now()), 0);
     id.unref();
     return id;
 };
@@ -448,6 +450,7 @@ const {
     PseudoEquation,
     TheoremApply,
     ToolSelection,
+    applyAxiomConclusions,
     applyTheorem,
     evaluateTheoremGoals,
     extractTheoremGoals,
@@ -456,11 +459,26 @@ const {
     initializePlaneServices,
     loadOperationsJSON,
     matchTheoremShapes,
+    pairKey,
     snapshotTheoremHypotheses,
     verifyTheoremHypotheses,
 } = await import("@plane");
 const { View } = await import(pathToFileURL(path.join(ROOT, "plane/ts/view.ts")).href);
 const { makeSelectionDlg } = await import(pathToFileURL(path.join(ROOT, "plane/ts/selection_dialog.ts")).href);
+const {
+    findAngle,
+    getCommonLineOfPoints,
+    getCommonPoint,
+    isEqualAngle,
+    isEqualArea,
+    isEqualLength,
+    isParallel,
+} = await import(pathToFileURL(path.join(ROOT, "plane/ts/relations.ts")).href);
+const {
+    deduceAngleEqualityFromPseudoEquations,
+    deduceAreaEqualityFromPseudoEquations,
+    deduceLengthEqualityFromPseudoEquations,
+} = await import(pathToFileURL(path.join(ROOT, "plane/ts/deduction/pseudo_equation_deduction.ts")).href);
 const {
     AngleEqualityReason,
     AreaEqualityReason,
@@ -472,6 +490,23 @@ const {
 initializePlaneServices();
 
 const DRAWINGS_ROOT = path.join(ROOT, "public/drawings");
+
+const LEGACY_THEOREM_PATH_REWRITE = {
+    "02_三角形・四角形/平行線と面積.json": "00_公理/平行線と面積.json",
+};
+
+const AXIOM_CONGRUENCE_SSS = "00_公理/三角形の合同_SSS.json";
+const AXIOM_CONGRUENCE_SAS = "00_公理/三角形の合同_SAS.json";
+const AXIOM_CONGRUENCE_ASA = "00_公理/三角形の合同_ASA.json";
+const AXIOM_SIMILARITY_AA = "00_公理/三角形の相似_AA.json";
+const AXIOM_COMMON_CIRCLE = "00_公理/同円の半径は等しい.json";
+const AXIOM_PARALLEL_AREA = "00_公理/平行線と面積.json";
+const AXIOM_PARALLELOGRAM_HALF = "00_公理/平行四辺形の半分.json";
+
+const TRI_AXIOM_POINT_IDS_A = ["2", "3", "5"];
+const TRI_AXIOM_POINT_IDS_B = ["8", "9", "11"];
+const TRI_AXIOM_LINE_IDS_A = ["4", "6", "7"];
+const TRI_AXIOM_LINE_IDS_B = ["10", "12", "13"];
 
 // ---------------------------------------------------------------------------
 // Enum maps matching docs/exercise_generation_prompt.md
@@ -532,13 +567,15 @@ async function createHeadlessEnv() {
         const destEnv = operation.env;
         const thHandle = await loadTheoremOffscreenEnv(operation.theoremFile);
         try {
-            const pointMap = new Map(Object.entries(operation.pointMap));
-            const lineMap = new Map(Object.entries(operation.lineMap));
-            const anglePairs = operation.anglePairs.map(([aId, bId]) => [
+            const pointMap = new Map(Object.entries(operation.pointMap ?? {}));
+            const lineMap = new Map(Object.entries(operation.lineMap ?? {}));
+            const circleEntries = Object.entries(operation.circleMap ?? {});
+            const circleMap = circleEntries.length > 0 ? new Map(circleEntries) : undefined;
+            const anglePairs = (operation.anglePairs ?? []).map(([aId, bId]) => [
                 thHandle.env.idMap.get(aId),
                 destEnv.idMap.get(bId),
             ]);
-            const lengthSymbolPairs = operation.lengthSymbolPairs.map(([aId, bId]) => [
+            const lengthSymbolPairs = (operation.lengthSymbolPairs ?? []).map(([aId, bId]) => [
                 thHandle.env.idMap.get(aId),
                 destEnv.idMap.get(bId),
             ]);
@@ -546,7 +583,7 @@ async function createHeadlessEnv() {
                 theoremFile: operation.theoremFile,
                 envA: thHandle.env,
                 envB: destEnv,
-                solution: { pointMap, lineMap },
+                solution: { pointMap, lineMap, circleMap },
                 anglePairs,
                 lengthSymbolPairs,
                 theoremConclusionShapeIds: thHandle.conclusionIds,
@@ -570,7 +607,8 @@ async function createHeadlessEnv() {
  * Load a canonical theorem JSON from public/drawings into an offscreen Env.
  */
 const theoremJsonCache = new Map();
-async function loadTheoremOffscreenEnv(theoremRelPath) {
+async function loadTheoremOffscreenEnv(rawRelPath) {
+    const theoremRelPath = LEGACY_THEOREM_PATH_REWRITE[rawRelPath] ?? rawRelPath;
     let data = theoremJsonCache.get(theoremRelPath);
     if (!data) {
         const fullPath = path.join(DRAWINGS_ROOT, theoremRelPath);
@@ -603,6 +641,9 @@ async function loadTheoremOffscreenEnv(theoremRelPath) {
     }
     if (idx <= startIndex) {
         hypothesisSnapshot = snapshotTheoremHypotheses(handle.env);
+    }
+    if (Array.isArray(data.axiomConclusions)) {
+        applyAxiomConclusions(handle.env, data.axiomConclusions);
     }
     handle.env.playback.View__isPlayBack = false;
     handle.env.setPlayMode(PlayMode.stop);
@@ -664,9 +705,10 @@ function instantiateOp(env, opData) {
         }
         case "theorem": {
             return new TheoremApply(env, {
-                theoremFile: opData.theoremFile,
+                theoremFile: LEGACY_THEOREM_PATH_REWRITE[opData.theoremFile] ?? opData.theoremFile,
                 pointMap: opData.pointMap ?? {},
                 lineMap: opData.lineMap ?? {},
+                circleMap: opData.circleMap ?? {},
                 anglePairs: opData.anglePairs ?? [],
                 lengthSymbolPairs: opData.lengthSymbolPairs ?? [],
             });
@@ -878,8 +920,8 @@ function angleMatchesUnderSolution(angleA, angleB, pointMap, lineMap) {
 /**
  * Resolve `apply_theorem` using matchTheoremShapes + verifyTheoremHypotheses + applyTheorem.
  */
-async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
-    const theoremFile = step.theorem;
+async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step, compileState) {
+    const theoremFile = LEGACY_THEOREM_PATH_REWRITE[step.theorem] ?? step.theorem;
     const anchorIds = Array.isArray(step.anchors) ? step.anchors : [];
     const anchorShapes = anchorIds.map((aid) => {
         const sh = dslMap.get(aid);
@@ -1232,6 +1274,9 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
         theoremOp.relationLogsLength = view.relationLogs.length;
         view.addOperation(theoremOp);
         recordedOps.push(theoremOpJson);
+        if (compileState && theoremFile === "02_三角形・四角形/直角三角形の合同条件.json") {
+            compileState.appliedTriangleAxioms.push({ kind: "congruent", axiomOp: theoremOpJson });
+        }
     }
     finally {
         thHandle.dispose();
@@ -1239,9 +1284,299 @@ async function resolveAndApplyTheorem(env, view, recordedOps, dslMap, step) {
 }
 
 /**
+ * @brief 2つの三角形の既知関係から、適用すべき合同/相似公理と整列済み頂点順を決定しTheoremApply JSONを組み立てる。
+ */
+function buildTriangleAxiomOp(env, kind, rawPtsA, rawPtsB) {
+    const sideEq = (idx) => {
+        const keyA = pairKey(rawPtsA[idx], rawPtsA[(idx + 1) % 3]);
+        const keyB = pairKey(rawPtsB[idx], rawPtsB[(idx + 1) % 3]);
+        const sA = env.relations.pointsToLengthSymbol.get(keyA);
+        const sB = env.relations.pointsToLengthSymbol.get(keyB);
+        return Boolean(sA && sB && isEqualLength(env, sA, sB));
+    };
+    const angleEq = (vIdx) => {
+        const prev = (vIdx + 2) % 3;
+        const next = (vIdx + 1) % 3;
+        const aA = findAngle(env, [rawPtsA[prev], rawPtsA[vIdx], rawPtsA[next]]);
+        const aB = findAngle(env, [rawPtsB[prev], rawPtsB[vIdx], rawPtsB[next]]);
+        return Boolean(aA && aB && isEqualAngle(env, aA, aB));
+    };
+    const rotate = (arr, shift) => [arr[shift % 3], arr[(shift + 1) % 3], arr[(shift + 2) % 3]];
+
+    let theoremFile = null;
+    let shift = 0;
+    if (kind === "congruent") {
+        if (sideEq(0) && sideEq(1) && sideEq(2)) {
+            theoremFile = AXIOM_CONGRUENCE_SSS;
+            shift = 0;
+        }
+        else {
+            for (let s = 0; s < 3; s++) {
+                if (sideEq(s) && sideEq((s + 1) % 3) && angleEq((s + 1) % 3)) {
+                    theoremFile = AXIOM_CONGRUENCE_SAS;
+                    shift = s;
+                    break;
+                }
+            }
+            if (!theoremFile) {
+                for (let s = 0; s < 3; s++) {
+                    if (sideEq(s) && angleEq(s) && angleEq((s + 1) % 3)) {
+                        theoremFile = AXIOM_CONGRUENCE_ASA;
+                        shift = s;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    else if (kind === "similar") {
+        for (let s = 0; s < 3; s++) {
+            if (angleEq(s) && angleEq((s + 1) % 3)) {
+                theoremFile = AXIOM_SIMILARITY_AA;
+                shift = s;
+                break;
+            }
+        }
+    }
+
+    if (!theoremFile) {
+        return null;
+    }
+
+    const ptsA = rotate(rawPtsA, shift);
+    const ptsB = rotate(rawPtsB, shift);
+    const pointMap = {};
+    const lineMap = {};
+    for (let i = 0; i < 3; i++) {
+        pointMap[TRI_AXIOM_POINT_IDS_A[i]] = ptsA[i].id;
+        pointMap[TRI_AXIOM_POINT_IDS_B[i]] = ptsB[i].id;
+        const lA = getCommonLineOfPoints(env, ptsA[i], ptsA[(i + 1) % 3]);
+        const lB = getCommonLineOfPoints(env, ptsB[i], ptsB[(i + 1) % 3]);
+        if (!lA || !lB) {
+            return null;
+        }
+        lineMap[TRI_AXIOM_LINE_IDS_A[i]] = lA.id;
+        lineMap[TRI_AXIOM_LINE_IDS_B[i]] = lB.id;
+    }
+    return {
+        op: "theorem",
+        theoremFile,
+        pointMap,
+        lineMap,
+        anglePairs: [],
+        lengthSymbolPairs: [],
+    };
+}
+
+/**
+ * @brief 同円の半径等長（common_circle）から 00_公理/同円の半径は等しい.json のTheoremApply JSONを組み立てる。
+ */
+function buildCommonCircleAxiomOp(env, symA, symB, circle) {
+    const triple = getCommonPoint(symA, symB);
+    if (!triple) {
+        return null;
+    }
+    const [center, ptA, ptB] = triple;
+    const lineA = symA.line ?? getCommonLineOfPoints(env, center, ptA);
+    const lineB = symB.line ?? getCommonLineOfPoints(env, center, ptB);
+    if (!lineA || !lineB) {
+        return null;
+    }
+    return {
+        op: "theorem",
+        theoremFile: AXIOM_COMMON_CIRCLE,
+        pointMap: { "2": center.id, "3": ptA.id, "5": ptB.id },
+        lineMap: { "6": lineA.id, "7": lineB.id },
+        circleMap: { "4": circle.id },
+        anglePairs: [],
+        lengthSymbolPairs: [["8", symA.id], ["9", symB.id]],
+    };
+}
+
+/**
+ * @brief 底辺共有＋平行線による三角形等積（same_base_parallel）から 00_公理/平行線と面積.json のTheoremApply JSONを組み立てる。
+ */
+function buildParallelAreaAxiomOp(env, polyA, polyB) {
+    if (polyA.points.length !== 3 || polyB.points.length !== 3) {
+        return null;
+    }
+    const common = polyA.points.filter((p) => polyB.points.includes(p));
+    if (common.length !== 2) {
+        return null;
+    }
+    const [baseA, baseB] = common;
+    const topA = polyA.points.find((p) => p !== baseA && p !== baseB);
+    const topB = polyB.points.find((p) => p !== baseA && p !== baseB);
+    if (!topA || !topB) {
+        return null;
+    }
+    const baseLine = getCommonLineOfPoints(env, baseA, baseB);
+    const topLine = getCommonLineOfPoints(env, topA, topB);
+    const lineAC = getCommonLineOfPoints(env, baseA, topA);
+    const lineBC = getCommonLineOfPoints(env, baseB, topA);
+    const lineAD = getCommonLineOfPoints(env, baseA, topB);
+    const lineBD = getCommonLineOfPoints(env, baseB, topB);
+    if (!baseLine || !topLine || !lineAC || !lineBC || !lineAD || !lineBD) {
+        return null;
+    }
+    return {
+        op: "theorem",
+        theoremFile: AXIOM_PARALLEL_AREA,
+        pointMap: { "2": baseA.id, "3": baseB.id, "5": topA.id, "7": topB.id },
+        lineMap: {
+            "4": baseLine.id,
+            "6": topLine.id,
+            "8": lineAC.id,
+            "9": lineBC.id,
+            "10": lineAD.id,
+            "11": lineBD.id,
+        },
+        anglePairs: [],
+        lengthSymbolPairs: [],
+    };
+}
+
+/**
+ * @brief 平行四辺形とその対角線分割三角形から 00_公理/平行四辺形の半分.json のTheoremApply JSONを組み立てる。
+ */
+function buildParallelogramHalfAxiomOp(env, triPoly, quadPoly) {
+    if (!(triPoly instanceof Polygon) || !(quadPoly instanceof Polygon)) {
+        return null;
+    }
+    if (triPoly.points.length !== 3 || quadPoly.points.length !== 4) {
+        return null;
+    }
+    const triSet = new Set(triPoly.points);
+    const q = quadPoly.points;
+    for (let start = 0; start < 4; start++) {
+        for (const dir of [1, -1]) {
+            const pA = q[start];
+            const pB = q[(start + dir + 4) % 4];
+            const pC = q[(start + 2 * dir + 4) % 4];
+            const pD = q[(start + 3 * dir + 4) % 4];
+            if (!triSet.has(pA) || !triSet.has(pB) || !triSet.has(pC)) {
+                continue;
+            }
+            const lAB = getCommonLineOfPoints(env, pA, pB);
+            const lBC = getCommonLineOfPoints(env, pB, pC);
+            const lCD = getCommonLineOfPoints(env, pC, pD);
+            const lDA = getCommonLineOfPoints(env, pD, pA);
+            const lAC = getCommonLineOfPoints(env, pA, pC);
+            if (!lAB || !lBC || !lCD || !lDA || !lAC) {
+                continue;
+            }
+            if (isParallel(env, lAB, lCD) && isParallel(env, lBC, lDA)) {
+                return {
+                    op: "theorem",
+                    theoremFile: AXIOM_PARALLELOGRAM_HALF,
+                    pointMap: { "2": pA.id, "3": pB.id, "5": pC.id, "7": pD.id },
+                    lineMap: { "4": lAB.id, "6": lBC.id, "8": lCD.id, "9": lDA.id, "10": lAC.id },
+                    anglePairs: [],
+                    lengthSymbolPairs: [],
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * @brief 4つの長さ記号 [a, b, c, d] (a/b = c/d) と同値な既存の比例式カードを検索する。
+ */
+function findExistingRatioCard(env, view, syms) {
+    if (syms.length !== 4) {
+        return undefined;
+    }
+    const [a, b, c, d] = syms;
+    const eqL = (x, y) => x === y || isEqualLength(env, x, y);
+    const pairEq = (p1, p2) => (eqL(p1[0], p2[0]) && eqL(p1[1], p2[1])) || (eqL(p1[0], p2[1]) && eqL(p1[1], p2[0]));
+    const cards = view.allRealShapes().filter(
+        (s) => s instanceof PseudoEquation && s.visible && s.kind === PseudoEquationKind.length_ratio
+    );
+    for (const eq of cards) {
+        if ((eq.ratioLeftNum?.length ?? 0) !== 1 || (eq.ratioLeftDen?.length ?? 0) !== 1
+            || (eq.ratioRightNum?.length ?? 0) !== 1 || (eq.ratioRightDen?.length ?? 0) !== 1) {
+            continue;
+        }
+        const c1 = [eq.ratioLeftNum[0], eq.ratioRightDen[0]];
+        const c2 = [eq.ratioRightNum[0], eq.ratioLeftDen[0]];
+        if ((pairEq([a, d], c1) && pairEq([b, c], c2)) || (pairEq([a, d], c2) && pairEq([b, c], c1))) {
+            return eq;
+        }
+    }
+    return undefined;
+}
+
+/**
+ * @brief AlgebraBuilderで目標の等値ペア（a, b）を導出できる疑似数式カード組（1枚自己簡約または2枚組）を検索する。
+ */
+function findAlgebraCardPair(env, view, dslMap, step, targetKind, targetA, targetB) {
+    const matchTarget = (pair) => {
+        if (!pair) {
+            return false;
+        }
+        const [x, y] = pair;
+        if (targetKind === "length") {
+            return (isEqualLength(env, x, targetA) && isEqualLength(env, y, targetB))
+                || (isEqualLength(env, x, targetB) && isEqualLength(env, y, targetA));
+        }
+        if (targetKind === "angle") {
+            return (isEqualAngle(env, x, targetA) && isEqualAngle(env, y, targetB))
+                || (isEqualAngle(env, x, targetB) && isEqualAngle(env, y, targetA));
+        }
+        if (targetKind === "area") {
+            return (isEqualArea(env, x, targetA) && isEqualArea(env, y, targetB))
+                || (isEqualArea(env, x, targetB) && isEqualArea(env, y, targetA));
+        }
+        return false;
+    };
+    const deduce = (eq1, eq2) => {
+        if (targetKind === "length") {
+            return deduceLengthEqualityFromPseudoEquations(env, eq1, eq2);
+        }
+        if (targetKind === "angle") {
+            return deduceAngleEqualityFromPseudoEquations(env, eq1, eq2);
+        }
+        if (targetKind === "area") {
+            return deduceAreaEqualityFromPseudoEquations(env, eq1, eq2);
+        }
+        return undefined;
+    };
+
+    if (Array.isArray(step.from) && step.from.length >= 1) {
+        const fromCards = step.from.map((fid) => dslMap.get(fid)).filter((s) => s instanceof PseudoEquation);
+        if (fromCards.length === 1 && matchTarget(deduce(fromCards[0], fromCards[0]))) {
+            return [fromCards[0], fromCards[0]];
+        }
+        if (fromCards.length >= 2 && matchTarget(deduce(fromCards[0], fromCards[1]))) {
+            return [fromCards[0], fromCards[1]];
+        }
+    }
+
+    const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation && s.visible);
+    // 1. 単一比例式カードでの自己簡約を優先確認（重心の2:1等）
+    if (targetKind === "length") {
+        for (const eq of eqs) {
+            if (matchTarget(deduce(eq, eq))) {
+                return [eq, eq];
+            }
+        }
+    }
+    // 2. 2枚の疑似数式カード組で目標ペアを導出できる組み合わせを検索
+    for (let i = 0; i < eqs.length; i++) {
+        for (let j = i + 1; j < eqs.length; j++) {
+            if (matchTarget(deduce(eqs[i], eqs[j]))) {
+                return [eqs[i], eqs[j]];
+            }
+        }
+    }
+    return null;
+}
+
+/**
  * Compile a single DSL step onto (env, view, recordedOps, dslMap).
  */
-async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
+async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, compileState) {
     const cmd = step.cmd;
     const requireId = (id, expectedCtor, expectedName) => {
         const sh = dslMap.get(id);
@@ -1549,20 +1884,18 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
         }
         case "congruent_triangles":
         case "similar_triangles": {
-            const toolName = cmd === "congruent_triangles" ? "TriangleCongruenceBuilder" : "TriangleSimilarityBuilder";
-            const pts = [...(step.tri1 || []), ...(step.tri2 || [])].map((pid) => requireId(pid, Point, "Point"));
-            if (pts.length !== 6) {
+            const triKind = cmd === "congruent_triangles" ? "congruent" : "similar";
+            const ptsA = (step.tri1 || []).map((pid) => requireId(pid, Point, "Point"));
+            const ptsB = (step.tri2 || []).map((pid) => requireId(pid, Point, "Point"));
+            if (ptsA.length !== 3 || ptsB.length !== 3) {
                 throw new Error(`${phaseLabel} [${cmd}]: tri1 and tri2 must each have 3 point IDs`);
             }
-            const relBefore = view.relationLogs.length;
-            const batch = [{ op: "tool", name: toolName }];
-            for (const pt of pts) {
-                batch.push({ op: "click", x: round4(pt.position.x), y: round4(pt.position.y), shapeId: pt.id });
+            const axiomOp = buildTriangleAxiomOp(env, triKind, ptsA, ptsB);
+            if (!axiomOp) {
+                throw new Error(`${phaseLabel} [${cmd}]: could not determine v4 congruence/similarity axiom (check prerequisites)`);
             }
-            await runOps(env, view, recordedOps, batch);
-            if (view.relationLogs.length === relBefore) {
-                throw new Error(`${phaseLabel} [${cmd}]: sakuzu did not accept congruence/similarity (check prerequisites)`);
-            }
+            await runOps(env, view, recordedOps, [axiomOp]);
+            compileState.appliedTriangleAxioms.push({ kind: triKind, axiomOp, ptsA, ptsB });
             return;
         }
         case "equal_length": {
@@ -1572,40 +1905,23 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
             }
             const a = requireId(step.a, LengthSymbol, "LengthSymbol");
             const b = requireId(step.b, LengthSymbol, "LengthSymbol");
-            const relBefore = view.relationLogs.length;
-            let batch;
-            if (reason === LengthEqualityReason.pseudo_equation) {
-                const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation);
-                const eqHas = (eq, sym) => (eq.lengthTerms || []).includes(sym) || eq.lengthTotal === sym
-                    || (eq.ratioLeftNum || []).includes(sym) || (eq.ratioLeftDen || []).includes(sym)
-                    || (eq.ratioRightNum || []).includes(sym) || (eq.ratioRightDen || []).includes(sym);
-                let pair = null;
-                for (let i = 0; i < eqs.length && !pair; i++) {
-                    for (let j = i + 1; j < eqs.length && !pair; j++) {
-                        if ((eqHas(eqs[i], a) && eqHas(eqs[j], b)) || (eqHas(eqs[i], b) && eqHas(eqs[j], a))) {
-                            pair = [eqs[i], eqs[j]];
+            if (reason === LengthEqualityReason.congruent_triangles || reason === LengthEqualityReason.equivalence_class) {
+                if (isEqualLength(env, a, b)) {
+                    return;
+                }
+                if (reason === LengthEqualityReason.congruent_triangles) {
+                    for (let i = compileState.appliedTriangleAxioms.length - 1; i >= 0; i--) {
+                        const entry = compileState.appliedTriangleAxioms[i];
+                        if (entry.kind !== "congruent") {
+                            continue;
+                        }
+                        await runOps(env, view, recordedOps, [entry.axiomOp]);
+                        if (isEqualLength(env, a, b)) {
+                            return;
                         }
                     }
                 }
-                if (!pair) {
-                    throw new Error(`${phaseLabel} [equal_length]: could not find two PseudoEquations referencing "${step.a}" and "${step.b}"`);
-                }
-                batch = [
-                    { op: "tool", name: "LengthEqualityBuilder" },
-                    { op: "enum", value: reason },
-                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
-                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
-                ];
-            }
-            else {
-                const pa = clickPosForShape(a);
-                const pb = clickPosForShape(b);
-                batch = [
-                    { op: "tool", name: "LengthEqualityBuilder" },
-                    { op: "enum", value: reason },
-                    { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
-                    { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
-                ];
+                throw new Error(`${phaseLabel} [equal_length]: relation not established with reason "${step.reason}"`);
             }
             if (reason === LengthEqualityReason.common_circle) {
                 let circle = step.circle ? requireId(step.circle, CircleArc, "CircleArc") : undefined;
@@ -1632,14 +1948,32 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
                 if (!circle) {
                     throw new Error(`${phaseLabel} [equal_length]: common_circle requires a circle centered at the shared endpoint`);
                 }
-                const pc = clickPosForShape(circle);
-                batch.push({ op: "click", x: round4(pc.x), y: round4(pc.y), shapeId: circle.id });
+                const axiomOp = buildCommonCircleAxiomOp(env, a, b, circle);
+                if (!axiomOp) {
+                    throw new Error(`${phaseLabel} [equal_length]: failed to build common_circle axiom op`);
+                }
+                await runOps(env, view, recordedOps, [axiomOp]);
+                if (!isEqualLength(env, a, b)) {
+                    throw new Error(`${phaseLabel} [equal_length]: common_circle axiom did not establish equal_length`);
+                }
+                return;
             }
-            await runOps(env, view, recordedOps, batch);
-            if (view.relationLogs.length === relBefore && view.shapes.length === shapesBefore) {
-                throw new Error(`${phaseLabel} [equal_length]: relation not established with reason "${step.reason}"`);
+            if (reason === LengthEqualityReason.pseudo_equation) {
+                const pair = findAlgebraCardPair(env, view, dslMap, step, "length", a, b);
+                if (!pair) {
+                    throw new Error(`${phaseLabel} [equal_length]: could not find PseudoEquation pair deducing "${step.a}" == "${step.b}"`);
+                }
+                await runOps(env, view, recordedOps, [
+                    { op: "tool", name: "AlgebraBuilder" },
+                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
+                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
+                ]);
+                if (!isEqualLength(env, a, b)) {
+                    throw new Error(`${phaseLabel} [equal_length]: AlgebraBuilder did not establish equal_length`);
+                }
+                return;
             }
-            return;
+            throw new Error(`${phaseLabel} [equal_length]: unsupported v4 reason "${step.reason}"`);
         }
         case "equal_angle": {
             const reason = ANGLE_REASON_MAP[step.reason];
@@ -1648,53 +1982,49 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
             }
             const a = requireId(step.a, Angle, "Angle");
             const b = requireId(step.b, Angle, "Angle");
-            const relBefore = view.relationLogs.length;
-            let batch;
-            if (reason === AngleEqualityReason.pseudo_equation) {
-                const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation);
-                const eqHas = (eq, ang) => (eq.terms || []).includes(ang) || eq.total === ang;
-                let pair = null;
-                for (let i = 0; i < eqs.length && !pair; i++) {
-                    for (let j = i + 1; j < eqs.length && !pair; j++) {
-                        if ((eqHas(eqs[i], a) && eqHas(eqs[j], b)) || (eqHas(eqs[i], b) && eqHas(eqs[j], a))) {
-                            pair = [eqs[i], eqs[j]];
+            if (
+                reason === AngleEqualityReason.congruent_triangles
+                || reason === AngleEqualityReason.similar_triangles
+                || reason === AngleEqualityReason.equivalence_class
+            ) {
+                if (isEqualAngle(env, a, b)) {
+                    return;
+                }
+                const targetKind = reason === AngleEqualityReason.congruent_triangles
+                    ? "congruent"
+                    : reason === AngleEqualityReason.similar_triangles
+                        ? "similar"
+                        : null;
+                if (targetKind) {
+                    for (let i = compileState.appliedTriangleAxioms.length - 1; i >= 0; i--) {
+                        const entry = compileState.appliedTriangleAxioms[i];
+                        if (entry.kind !== targetKind) {
+                            continue;
+                        }
+                        await runOps(env, view, recordedOps, [entry.axiomOp]);
+                        if (isEqualAngle(env, a, b)) {
+                            return;
                         }
                     }
                 }
-                if (!pair) {
-                    throw new Error(`${phaseLabel} [equal_angle]: could not find two PseudoEquations referencing "${step.a}" and "${step.b}"`);
-                }
-                batch = [
-                    { op: "tool", name: "AngleEqualityBuilder" },
-                    { op: "enum", value: reason },
-                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
-                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
-                ];
-            }
-            else {
-                const pa = clickPosForShape(a);
-                const pb = clickPosForShape(b);
-                batch = [
-                    { op: "tool", name: "AngleEqualityBuilder" },
-                    { op: "enum", value: reason },
-                    { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
-                    { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
-                ];
-            }
-            await runOps(env, view, recordedOps, batch);
-            if (view.relationLogs.length === relBefore && view.shapes.length === shapesBefore) {
-                if (verboseMode && reason === AngleEqualityReason.pseudo_equation) {
-                    const eqs = view.allRealShapes().filter((s) => s instanceof PseudoEquation);
-                    origLog(
-                        "[verbose] PseudoEquations:",
-                        eqs.map((e) => ({ id: e.id, kind: e.kind, terms: (e.terms || []).map((x) => x.id), total: e.total?.id })),
-                        "target:",
-                        { a: a.id, b: b.id }
-                    );
-                }
                 throw new Error(`${phaseLabel} [equal_angle]: relation not established with reason "${step.reason}"`);
             }
-            return;
+            if (reason === AngleEqualityReason.pseudo_equation) {
+                const pair = findAlgebraCardPair(env, view, dslMap, step, "angle", a, b);
+                if (!pair) {
+                    throw new Error(`${phaseLabel} [equal_angle]: could not find PseudoEquation pair deducing "${step.a}" == "${step.b}"`);
+                }
+                await runOps(env, view, recordedOps, [
+                    { op: "tool", name: "AlgebraBuilder" },
+                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
+                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
+                ]);
+                if (!isEqualAngle(env, a, b)) {
+                    throw new Error(`${phaseLabel} [equal_angle]: AlgebraBuilder did not establish equal_angle`);
+                }
+                return;
+            }
+            throw new Error(`${phaseLabel} [equal_angle]: unsupported v4 reason "${step.reason}"`);
         }
         case "equal_area": {
             const reason = AREA_REASON_MAP[step.reason];
@@ -1703,19 +2033,51 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
             }
             const a = requireId(step.a, Polygon, "Polygon");
             const b = requireId(step.b, Polygon, "Polygon");
-            const pa = clickPosForShape(a);
-            const pb = clickPosForShape(b);
-            const relBefore = view.relationLogs.length;
-            await runOps(env, view, recordedOps, [
-                { op: "tool", name: "AreaEqualityBuilder" },
-                { op: "enum", value: reason },
-                { op: "click", x: round4(pa.x), y: round4(pa.y), shapeId: a.id },
-                { op: "click", x: round4(pb.x), y: round4(pb.y), shapeId: b.id },
-            ]);
-            if (view.relationLogs.length === relBefore && view.shapes.length === shapesBefore) {
+            if (reason === AreaEqualityReason.congruent_triangles || reason === AreaEqualityReason.equivalence_class) {
+                if (isEqualArea(env, a, b)) {
+                    return;
+                }
+                if (reason === AreaEqualityReason.congruent_triangles) {
+                    for (let i = compileState.appliedTriangleAxioms.length - 1; i >= 0; i--) {
+                        const entry = compileState.appliedTriangleAxioms[i];
+                        if (entry.kind !== "congruent") {
+                            continue;
+                        }
+                        await runOps(env, view, recordedOps, [entry.axiomOp]);
+                        if (isEqualArea(env, a, b)) {
+                            return;
+                        }
+                    }
+                }
                 throw new Error(`${phaseLabel} [equal_area]: relation not established with reason "${step.reason}"`);
             }
-            return;
+            if (reason === AreaEqualityReason.same_base_parallel) {
+                const axiomOp = buildParallelAreaAxiomOp(env, a, b);
+                if (!axiomOp) {
+                    throw new Error(`${phaseLabel} [equal_area]: failed to build 平行線と面積 axiom op`);
+                }
+                await runOps(env, view, recordedOps, [axiomOp]);
+                if (!isEqualArea(env, a, b)) {
+                    throw new Error(`${phaseLabel} [equal_area]: 平行線と面積 axiom did not establish equal_area`);
+                }
+                return;
+            }
+            if (reason === AreaEqualityReason.pseudo_equation) {
+                const pair = findAlgebraCardPair(env, view, dslMap, step, "area", a, b);
+                if (!pair) {
+                    throw new Error(`${phaseLabel} [equal_area]: could not find PseudoEquation pair deducing "${step.a}" == "${step.b}"`);
+                }
+                await runOps(env, view, recordedOps, [
+                    { op: "tool", name: "AlgebraBuilder" },
+                    { op: "click", x: 0, y: 0, shapeId: pair[0].id },
+                    { op: "click", x: 0, y: 0, shapeId: pair[1].id },
+                ]);
+                if (!isEqualArea(env, a, b)) {
+                    throw new Error(`${phaseLabel} [equal_area]: AlgebraBuilder did not establish equal_area`);
+                }
+                return;
+            }
+            throw new Error(`${phaseLabel} [equal_area]: unsupported v4 reason "${step.reason}"`);
         }
         case "pseudo_equation": {
             const kind = PSEUDO_EQ_MAP[step.kind];
@@ -1727,6 +2089,69 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
                 ids.push(step.total);
             }
             const shapes = ids.map((id) => requireId(id, null, "Shape"));
+
+            // v4: 2枚の疑似方程式カードの合成は AlgebraBuilder へ置換。
+            if (shapes.length === 2 && shapes.every((s) => s instanceof PseudoEquation)) {
+                const relBefore = view.relationLogs.length;
+                await runOps(env, view, recordedOps, [
+                    { op: "tool", name: "AlgebraBuilder" },
+                    { op: "click", x: 0, y: 0, shapeId: shapes[0].id },
+                    { op: "click", x: 0, y: 0, shapeId: shapes[1].id },
+                ]);
+                if (view.relationLogs.length === relBefore && view.shapes.length === shapesBefore) {
+                    throw new Error(`${phaseLabel} [pseudo_equation ${step.kind}]: AlgebraBuilder did not commit`);
+                }
+                if (step.id) {
+                    const added = view.shapes.slice(shapesBefore);
+                    if (added.length > 0) {
+                        dslMap.set(step.id, added[added.length - 1]);
+                    }
+                }
+                return;
+            }
+
+            // v4: 4本の長さ記号からの比例式は 三角形の相似_AA 公理が生成するカードを再利用（必要なら再適用）。
+            if (kind === PseudoEquationKind.length_ratio && shapes.length === 4 && shapes.every((s) => s instanceof LengthSymbol)) {
+                let existing = findExistingRatioCard(env, view, shapes);
+                if (!existing) {
+                    for (let i = compileState.appliedTriangleAxioms.length - 1; i >= 0; i--) {
+                        const entry = compileState.appliedTriangleAxioms[i];
+                        if (entry.kind !== "similar") {
+                            continue;
+                        }
+                        await runOps(env, view, recordedOps, [entry.axiomOp]);
+                        existing = findExistingRatioCard(env, view, shapes);
+                        if (existing) {
+                            break;
+                        }
+                    }
+                }
+                if (existing) {
+                    if (step.id) {
+                        dslMap.set(step.id, existing);
+                    }
+                    return;
+                }
+            }
+
+            // v4: 平行四辺形の半分は可能なら 00_公理/平行四辺形の半分.json へ置換。
+            if (kind === PseudoEquationKind.area_half_equal && shapes.length === 2) {
+                const halfOp = buildParallelogramHalfAxiomOp(env, shapes[0], shapes[1]);
+                if (halfOp) {
+                    const relBefore = view.relationLogs.length;
+                    await runOps(env, view, recordedOps, [halfOp]);
+                    if (view.relationLogs.length > relBefore || view.shapes.length > shapesBefore) {
+                        if (step.id) {
+                            const added = view.shapes.slice(shapesBefore).filter((s) => s instanceof PseudoEquation);
+                            if (added.length > 0) {
+                                dslMap.set(step.id, added[added.length - 1]);
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+
             const relBefore = view.relationLogs.length;
             const batch = [
                 { op: "tool", name: "PseudoEquationBuilder" },
@@ -1749,7 +2174,7 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel) {
             return;
         }
         case "apply_theorem": {
-            await resolveAndApplyTheorem(env, view, recordedOps, dslMap, step);
+            await resolveAndApplyTheorem(env, view, recordedOps, dslMap, step, compileState);
             if (step.id) {
                 const added = view.shapes.slice(shapesBefore).filter((s) => s instanceof PseudoEquation);
                 if (added.length > 0) {
@@ -1834,18 +2259,19 @@ async function compileExercise(ex) {
     try {
         const recordedOps = [];
         const dslMap = new Map();
+        const compileState = { appliedTriangleAxioms: [] };
 
         const assumptions = Array.isArray(ex.assumptions) ? ex.assumptions : [];
         const proof = Array.isArray(ex.proof) ? ex.proof : [];
         const conclusions = Array.isArray(ex.conclusions) ? ex.conclusions : [];
 
         for (let i = 0; i < assumptions.length; i++) {
-            await compileStep(handle.env, handle.view, recordedOps, dslMap, assumptions[i], `assumptions[${i}]`);
+            await compileStep(handle.env, handle.view, recordedOps, dslMap, assumptions[i], `assumptions[${i}]`, compileState);
         }
         const theoremStartIndex = recordedOps.length;
 
         for (let i = 0; i < proof.length; i++) {
-            await compileStep(handle.env, handle.view, recordedOps, dslMap, proof[i], `proof[${i}]`);
+            await compileStep(handle.env, handle.view, recordedOps, dslMap, proof[i], `proof[${i}]`, compileState);
         }
 
         const theoremConclusionShapeIds = conclusions.map((cid) => {
@@ -1857,7 +2283,7 @@ async function compileExercise(ex) {
         });
 
         const drawingJson = {
-            version: 3,
+            version: 4,
             operations: recordedOps,
             theoremStartIndex,
             theoremConclusionShapeIds,

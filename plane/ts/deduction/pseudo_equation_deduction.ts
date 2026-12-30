@@ -1081,6 +1081,25 @@ function matchRatioPair(env: Env, p1 : [LengthSymbol, LengthSymbol], p2 : [Lengt
 }
 
 /**
+ * @brief 4項の比例関係（a:b = c:d）から、通常形と合比入替形（a:c = b:d）の比ペア表現を列挙する。
+ * @param r 検査対象の比例関係。
+ * @return 4項比例であれば2通りの比ペア表現、それ以外は空配列。
+ */
+function ratioPairForms(r : LengthRatioRelation) : [[LengthSymbol, LengthSymbol], [LengthSymbol, LengthSymbol]][] {
+    if(r.leftNum.length != 1 || r.leftDen.length != 1 || r.rightNum.length != 1 || r.rightDen.length != 1){
+        return [];
+    }
+    const a = r.leftNum[0];
+    const b = r.leftDen[0];
+    const c = r.rightNum[0];
+    const d = r.rightDen[0];
+    return [
+        [[a, b], [c, d]],
+        [[a, c], [b, d]],
+    ];
+}
+
+/**
  * @brief 二枚の比例式カードから推移律または合成（掛け算・約分）で新しい比例カードを生成する。
  * @param env 状態と表示を所有する作図環境。
  * @param eq1 一方の比例式カード。
@@ -1097,31 +1116,33 @@ export function deduceLengthRatioFromPseudoEquations(env: Env, eq1 : PseudoEquat
         return undefined;
     }
 
-    // 1. 通常の2線分比同士なら、まず推移律（a:b = c:d, c:d = e:f => a:b = e:f）を試す。
-    if(r1.leftNum.length == 1 && r1.leftDen.length == 1 && r1.rightNum.length == 1 && r1.rightDen.length == 1
-        && r2.leftNum.length == 1 && r2.leftDen.length == 1 && r2.rightNum.length == 1 && r2.rightDen.length == 1){
-        const pairs1 : [LengthSymbol, LengthSymbol][] = [[r1.leftNum[0], r1.leftDen[0]], [r1.rightNum[0], r1.rightDen[0]]];
-        const pairs2 : [LengthSymbol, LengthSymbol][] = [[r2.leftNum[0], r2.leftDen[0]], [r2.rightNum[0], r2.rightDen[0]]];
-
-        for(let i = 0; i < 2; i++){
-            for(let j = 0; j < 2; j++){
-                const m = matchRatioPair(env, pairs1[i], pairs2[j]);
-                if(m != 0){
-                    const outLeft = pairs1[1 - i];
-                    const rawRight = pairs2[1 - j];
-                    const outRight : [LengthSymbol, LengthSymbol] = m == 1 ? rawRight : [rawRight[1], rawRight[0]];
-                    if(matchRatioPair(env, outLeft, outRight) != 0){
-                        continue;
+    // 1. 通常の2線分比同士なら、まず推移律（a:b = c:d, c:d = e:f => a:b = e:f、入れ替え形含む）を試す。
+    const forms1 = ratioPairForms(r1);
+    const forms2 = ratioPairForms(r2);
+    if(forms1.length > 0 && forms2.length > 0){
+        for(const pairs1 of forms1){
+            for(const pairs2 of forms2){
+                for(let i = 0; i < 2; i++){
+                    for(let j = 0; j < 2; j++){
+                        const m = matchRatioPair(env, pairs1[i], pairs2[j]);
+                        if(m != 0){
+                            const outLeft = pairs1[1 - i];
+                            const rawRight = pairs2[1 - j];
+                            const outRight : [LengthSymbol, LengthSymbol] = m == 1 ? rawRight : [rawRight[1], rawRight[0]];
+                            if(matchRatioPair(env, outLeft, outRight) != 0){
+                                continue;
+                            }
+                            return new PseudoEquation(env, {
+                                kind : PseudoEquationKind.length_ratio,
+                                ratioLeftNum : [outLeft[0]],
+                                ratioLeftDen : [outLeft[1]],
+                                ratioRightNum : [outRight[0]],
+                                ratioRightDen : [outRight[1]],
+                                shapes : [outLeft[0], outLeft[1], outRight[0], outRight[1]],
+                                auxiliaryShapes : [eq1, eq2],
+                            });
+                        }
                     }
-                    return new PseudoEquation(env, {
-                        kind : PseudoEquationKind.length_ratio,
-                        ratioLeftNum : [outLeft[0]],
-                        ratioLeftDen : [outLeft[1]],
-                        ratioRightNum : [outRight[0]],
-                        ratioRightDen : [outRight[1]],
-                        shapes : [outLeft[0], outLeft[1], outRight[0], outRight[1]],
-                        auxiliaryShapes : [eq1, eq2],
-                    });
                 }
             }
         }
@@ -1208,23 +1229,31 @@ export function deduceLengthEqualityFromSingleRatio(env: Env, eq : PseudoEquatio
     const c = r.rightNum[0];
     const d = r.rightDen[0];
 
+    const candidates : [LengthSymbol, LengthSymbol][] = [];
     if(isEqualLength(env, b, d) && a != c){
-        return [a, c];
+        candidates.push([a, c]);
     }
     if(isEqualLength(env, a, c) && b != d){
-        return [b, d];
+        candidates.push([b, d]);
     }
     if(isEqualLength(env, a, b) && c != d){
-        return [c, d];
+        candidates.push([c, d]);
     }
     if(isEqualLength(env, c, d) && a != b){
-        return [a, b];
+        candidates.push([a, b]);
     }
-    return undefined;
+    const novel = candidates.find(
+        /**
+         * @brief 未証明の等長ペアか調べる。
+         * @param pair 候補ペア。
+         * @return まだ等長でない場合はtrue。
+         */
+        pair => !isEqualLength(env, pair[0], pair[1]));
+    return novel ?? candidates[0];
 }
 
 /**
- * @brief 二つの比例関係（a:b = c:d, e:b = c:d）から共通比の推移により等長を導出する。
+ * @brief 二つの比例関係（a:b = c:d, e:b = c:d 等、入替形含む）から共通比の推移により等長を導出する。
  * @param env 状態と表示を所有する作図環境。
  * @param r1 一方の比例関係。
  * @param r2 他方の比例関係。
@@ -1235,30 +1264,44 @@ function deduceLengthEqualityFromRatioPair(
     r1 : LengthRatioRelation,
     r2 : LengthRatioRelation
 ) : [LengthSymbol, LengthSymbol] | undefined {
-    if(r1.leftNum.length != 1 || r1.leftDen.length != 1 || r1.rightNum.length != 1 || r1.rightDen.length != 1
-        || r2.leftNum.length != 1 || r2.leftDen.length != 1 || r2.rightNum.length != 1 || r2.rightDen.length != 1){
+    const forms1 = ratioPairForms(r1);
+    const forms2 = ratioPairForms(r2);
+    if(forms1.length == 0 || forms2.length == 0){
         return undefined;
     }
 
-    const pairs1 : [LengthSymbol, LengthSymbol][] = [[r1.leftNum[0], r1.leftDen[0]], [r1.rightNum[0], r1.rightDen[0]]];
-    const pairs2 : [LengthSymbol, LengthSymbol][] = [[r2.leftNum[0], r2.leftDen[0]], [r2.rightNum[0], r2.rightDen[0]]];
-    for(let i = 0; i < 2; i++){
-        for(let j = 0; j < 2; j++){
-            const m = matchRatioPair(env, pairs1[i], pairs2[j]);
-            if(m != 0){
-                const [a, b] = pairs1[1 - i];
-                const raw = pairs2[1 - j];
-                const [c, d] : [LengthSymbol, LengthSymbol] = m == 1 ? raw : [raw[1], raw[0]];
-                if(isEqualLength(env, b, d) && a != c){
-                    return [a, c];
-                }
-                if(isEqualLength(env, a, c) && b != d){
-                    return [b, d];
+    let fallback : [LengthSymbol, LengthSymbol] | undefined = undefined;
+    for(const pairs1 of forms1){
+        for(const pairs2 of forms2){
+            for(let i = 0; i < 2; i++){
+                for(let j = 0; j < 2; j++){
+                    const m = matchRatioPair(env, pairs1[i], pairs2[j]);
+                    if(m != 0){
+                        const [a, b] = pairs1[1 - i];
+                        const raw = pairs2[1 - j];
+                        const [c, d] : [LengthSymbol, LengthSymbol] = m == 1 ? raw : [raw[1], raw[0]];
+                        if(isEqualLength(env, b, d) && a != c){
+                            if(!isEqualLength(env, a, c)){
+                                return [a, c];
+                            }
+                            if(fallback == undefined){
+                                fallback = [a, c];
+                            }
+                        }
+                        if(isEqualLength(env, a, c) && b != d){
+                            if(!isEqualLength(env, b, d)){
+                                return [b, d];
+                            }
+                            if(fallback == undefined){
+                                fallback = [b, d];
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    return undefined;
+    return fallback;
 }
 
 // ============================================================================
