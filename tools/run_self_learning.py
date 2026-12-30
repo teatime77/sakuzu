@@ -297,57 +297,36 @@ def run_self_learning(args: argparse.Namespace) -> None:
             flush=True,
         )
 
-        # 1. 自己問題生成（メタ腕が要求した場合：教師 RL またはランダム結合グラフ）
+        # 1. 自己問題生成（メタ腕が要求した場合：PAIRED 教師 RL）
         round_auto_dir = auto_dir / f"round_{r_idx:04d}"
         teacher_policy_path = work_dir / "teacher_policy.json"
         if arm.auto_gen_count > 0:
-            if args.problem_generator == "teacher":
-                run_cmd(
-                    [
-                        sys.executable,
-                        "-u",
-                        "tools/teacher_rl.py",
-                        "--policy-path",
-                        str(teacher_policy_path),
-                        "--output-dir",
-                        str(round_auto_dir),
-                        "--count",
-                        str(arm.auto_gen_count),
-                        "--max-attempts",
-                        str(max(arm.auto_gen_count * 4, 16)),
-                        "--seed",
-                        str(int(args.seed) + r_idx * 101),
-                        "--bootstrap-update",
-                    ],
-                    dry_run=bool(args.dry_run),
-                )
-            else:
-                run_cmd(
-                    [
-                        "node",
-                        "tools/generate_self_problems.mjs",
-                        "--count",
-                        str(arm.auto_gen_count),
-                        "--output-dir",
-                        str(round_auto_dir),
-                        "--seed",
-                        str(int(args.seed) + r_idx * 101),
-                        "--jobs",
-                        str(max(1, int(args.workers))),
-                    ],
-                    dry_run=bool(args.dry_run),
-                )
+            run_cmd(
+                [
+                    sys.executable,
+                    "-u",
+                    "tools/teacher_rl.py",
+                    "--policy-path",
+                    str(teacher_policy_path),
+                    "--output-dir",
+                    str(round_auto_dir),
+                    "--count",
+                    str(arm.auto_gen_count),
+                    "--max-attempts",
+                    str(max(arm.auto_gen_count * 4, 16)),
+                    "--seed",
+                    str(int(args.seed) + r_idx * 101),
+                    "--bootstrap-update",
+                ],
+                dry_run=bool(args.dry_run),
+            )
 
-        # 2. 統一 PUCT MCTS 探索
+        # 2. 統一 PUCT MCTS 探索（Node Skia 常駐ワーカー）
         eval_dir = round_dir / "eval"
         eval_cmd = [
             sys.executable,
             "-u",
             "tools/eval_visual_student.py",
-            "--backend",
-            args.backend,
-            "--url",
-            args.url,
             "--drawings-root",
             args.drawings_root,
             "--checkpoint",
@@ -372,7 +351,7 @@ def run_self_learning(args: argparse.Namespace) -> None:
         ]
         for d in args.drawing:
             eval_cmd += ["--drawing", str(d)]
-        if args.problem_generator == "teacher" and round_auto_dir.exists():
+        if round_auto_dir.exists():
             eval_cmd += ["--drawing", str(round_auto_dir)]
         if args.trace_dir:
             eval_cmd += ["--backplay-trace-dir", str(args.trace_dir)]
@@ -380,7 +359,7 @@ def run_self_learning(args: argparse.Namespace) -> None:
 
         # 2b. 教師 RL（PAIRED 共進化）：生徒の評価結果で教師ポリシーを更新
         teacher_batch_meta = round_auto_dir / "teacher_batch.json"
-        if args.problem_generator == "teacher" and (teacher_batch_meta.is_file() or args.dry_run):
+        if teacher_batch_meta.is_file() or args.dry_run:
             run_cmd(
                 [
                     sys.executable,
@@ -396,17 +375,13 @@ def run_self_learning(args: argparse.Namespace) -> None:
                 dry_run=bool(args.dry_run),
             )
 
-        # 3. 依存グラフ逆探索剪定＋蒸留
+        # 3. 依存グラフ逆探索剪定＋蒸留（Node Skia 常駐ワーカー）
         round_distill = round_dir / "distilled"
         round_fb = round_dir / "theorem_fb"
         distill_cmd = [
             sys.executable,
             "-u",
             "tools/distill_trajectories.py",
-            "--backend",
-            args.backend,
-            "--url",
-            args.url,
             "--drawings-root",
             args.drawings_root,
             "--eval-dir",
@@ -487,10 +462,6 @@ def run_self_learning(args: argparse.Namespace) -> None:
                     sys.executable,
                     "-u",
                     "tools/eval_visual_student.py",
-                    "--backend",
-                    args.backend,
-                    "--url",
-                    args.url,
                     "--drawings-root",
                     args.drawings_root,
                     "--drawing",
@@ -547,9 +518,8 @@ def run_self_learning(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="PLR x Discounted EXP3 self-learning orchestrator (Phase R4)")
     parser.add_argument("--work-dir", default="self_learning_runs/default")
-    parser.add_argument("--backend", choices=("playwright", "node"), default="node", help="環境バックエンド（既定: node Chromiumレス）")
-    parser.add_argument("--problem-generator", choices=("teacher", "random"), default="teacher", help="自己問題生成器（teacher: PAIRED教師RL / random: ランダム結合グラフ）")
-    parser.add_argument("--url", default="http://127.0.0.1:5173/plane/")
+    parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
+    parser.add_argument("--problem-generator", choices=("teacher",), default="teacher", help="互換フラグ（PAIRED 教師 RL 固定）")
     parser.add_argument("--drawings-root", default="public/drawings")
     parser.add_argument("--drawing", action="append", required=True, help="学習対象問題ディレクトリ（複数可）")
     parser.add_argument("--holdout-drawing", default=None, help="メタ報酬評価用の固定ホールドアウトディレクトリ")

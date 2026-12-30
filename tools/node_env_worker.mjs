@@ -448,26 +448,42 @@ const handle = await createHeadlessEnv(runtime, DRAWINGS_DIR);
 const { env } = handle;
 const { plane, i18n } = runtime;
 
+const MENU_REQUIRED_TOOLS = new Set(["PseudoEquationBuilder"]);
+let pendingMenuToolOp = undefined;
+
 async function executeSingleOp(opData) {
     try {
         const ops = [];
         switch (opData.op) {
             case "click":
+                pendingMenuToolOp = undefined;
                 ops.push(new plane.ClickShape(env, new i18n.Vec2(opData.x, opData.y), opData.shapeId));
                 break;
             case "tool":
+                if (MENU_REQUIRED_TOOLS.has(opData.name)) {
+                    pendingMenuToolOp = opData;
+                    return { ok: true };
+                }
+                pendingMenuToolOp = undefined;
                 ops.push(new plane.ToolSelection(env, opData.name));
                 break;
             case "finish":
+                pendingMenuToolOp = undefined;
                 ops.push(new plane.ToolFinish(env, opData.name));
                 break;
             case "enum":
+                if (pendingMenuToolOp !== undefined) {
+                    ops.push(new plane.ToolSelection(env, pendingMenuToolOp.name));
+                    pendingMenuToolOp = undefined;
+                }
                 ops.push(new plane.EnumSelection(env, opData.value));
                 break;
             case "property":
+                pendingMenuToolOp = undefined;
                 ops.push(new plane.PropertySetting(env, opData.id, opData.name, opData.value));
                 break;
             case "theorem":
+                pendingMenuToolOp = undefined;
                 ops.push(new plane.TheoremApply(env, {
                     theoremFile: opData.theoremFile,
                     pointMap: opData.pointMap ?? {},
@@ -503,15 +519,22 @@ const aiSession = new AiProofSession(env, executeSingleOp);
 
 const rpcMethods = {
     ping: () => ({ ok: true, canvasBackend: nativeCanvasKind }),
-    initAiProofSession: (drawingJson) => aiSession.initProofSession(drawingJson),
+    initAiProofSession: (drawingJson) => {
+        pendingMenuToolOp = undefined;
+        return aiSession.initProofSession(drawingJson);
+    },
     captureAiWorkspace: (options) => aiSession.captureWorkspace(options),
     executeAiClick: (u, v) => aiSession.executeAiClick(u, v),
     submitTheoremCandidates: (candidates, options) => aiSession.submitTheoremCandidates(candidates, options),
-    replayAiSessionActions: (actions) => aiSession.replaySessionActions(actions),
+    replayAiSessionActions: (actions) => {
+        pendingMenuToolOp = undefined;
+        return aiSession.replaySessionActions(actions);
+    },
     pruneCurrentProof: () => aiSession.pruneCurrentProof(),
     computeAiTargetMapForOp: (opJson, options) => aiSession.computeTargetForOperation(opJson, options),
     computeWorkspaceBboxForShapeIds: (shapeIds) => aiSession.computeWorkspaceBboxForShapeIds(shapeIds),
     captureTheoremTemplate: (theoremJson, size) => aiSession.captureTheoremTemplate(theoremJson, size),
+    evaluateTheoremGoals: (goalSet) => plane.evaluateTheoremGoals(env, goalSet),
     executeOperation: (opJson) => executeSingleOp(opJson),
     getStateSummary: () => ({
         shapeCount: env.view.shapes.length,
@@ -519,6 +542,7 @@ const rpcMethods = {
         statementCount: env.view.shapes.filter((s) => s instanceof plane.Statement).length,
     }),
     reset: () => {
+        pendingMenuToolOp = undefined;
         aiSession.reset();
         env.view.clearCanvas();
         return { ok: true };

@@ -926,12 +926,9 @@ def _eval_entries_on_worker(
     rows: list[tuple[int, dict[str, Any]]] = []
     rollout_groups: list[tuple[int, dict[str, Any]]] = []
 
-    with SakuzuEnv.create(
-        backend=str(getattr(args, "backend", "playwright")),
-        url=args.url,
+    with SakuzuEnv.from_node_worker(
         drawings_root=args.drawings_root,
         dag_json_path=args.dag_json,
-        headed=bool(args.headed),
     ) as env:
         for orig_idx, drawing_path, rel_posix in entries:
             drawing_data = json.loads(drawing_path.read_text(encoding="utf-8"))
@@ -1181,8 +1178,7 @@ def run_eval(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified PUCT MCTS evaluator for PureClickGeometryNet + TheoremDetectorNet")
-    parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="作図アプリのURL")
-    parser.add_argument("--backend", choices=("playwright", "node"), default="playwright", help="環境バックエンド（node で Chromium レス常駐実行）")
+    parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--drawing", action="append", required=True, help="対象JSONファイルまたはディレクトリ（複数可）")
     parser.add_argument("--theorem", default=None, help="問題名の部分一致フィルタ")
     parser.add_argument("--checkpoint", required=True, help="通常モード AI チェックポイント（best.pt）")

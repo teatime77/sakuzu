@@ -475,9 +475,7 @@ def _run_distill_worker(payload: dict[str, Any]) -> dict[str, int]:
         "theorem_feedback_hard_negatives": 0,
         "pruned_units": 0,
     }
-    with SakuzuEnv.create(
-        backend=str(getattr(args, "backend", "playwright")),
-        url=args.url,
+    with SakuzuEnv.from_node_worker(
         drawings_root=args.drawings_root,
     ) as env:
         for eval_path, source_path in items:
@@ -571,8 +569,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Dependency-graph proof pruner & trajectory distiller (Phase R3)")
     parser.add_argument("--eval-dir", action="append", required=True)
     parser.add_argument("--output", default="dataset_distilled")
-    parser.add_argument("--url", default="http://127.0.0.1:5173/plane/")
-    parser.add_argument("--backend", choices=("playwright", "node"), default="playwright")
+    parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--drawings-root", default="public/drawings")
     parser.add_argument("--extra-drawings-root", action="append", default=["public/exercises"])
     parser.add_argument("--grid-size", type=int, default=128)

@@ -28,8 +28,6 @@ export { APPLY_PREDICATE_CODECS, GOAL_PREDICATE_CODECS, PREDICATE_REGISTRY, getP
 export type { AxiomConclusionSpec, EnvEntityIndex, GeometricPredicateCodec, PredicateApplyResult, PredicateExtractOptions, PredicateFact, PredicateKind } from "./theorem/predicate_types";
 export { discoverInvariantProperties, findPropertyCandidates, getMovablePoints, getRegisteredConstraints, holdsConstraint, holdsPropertyCandidate, perturbMovablePoints, restorePointPositions, snapshotPointPositions, verifyAllConstraintsHold, verifyPropertyInvariance } from "./discovery/property_discovery";
 export type { EqualAngleCandidate, EqualLengthCandidate, GeometricPropertyKind, LengthRatioCandidate, ParallelCandidate, PerpendicularCandidate, PerturbPointsOptions, PropertyCandidate, PropertyToleranceOptions, PropertyVerificationResult, RightAngleCandidate, VerifyInvarianceOptions } from "./discovery/property_discovery";
-export { generateRandomGraphProblemsAttempt, RANDOM_GRAPH_DIFFICULTY_PRESETS } from "./discovery/random_problem_generator";
-export type { ConcreteRandomGraphDifficulty, GeneratedRandomProblem, RandomGraphAttemptOptions, RandomGraphAttemptResult, RandomGraphDifficulty, RandomGraphDifficultyPreset, RandomGraphEnvHandle, RandomGraphOperationJson } from "./discovery/random_problem_generator";
 export { AbstractLine, CircleArc, pairKey, Point, Polygon, Shape } from "./entities/shape";
 export { Statement } from "./entities/statement";
 export { applyAxiomConclusions, applyTheorem, snapshotTheoremHypotheses, verifyTheoremHypotheses } from "./theorem/theorem_apply";

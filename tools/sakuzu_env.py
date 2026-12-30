@@ -159,120 +159,11 @@ class SakuzuBackend(Protocol):
     ) -> dict[str, Any]: ...
     def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None: ...
     def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]: ...
+    def evaluate_theorem_goals(self, goal_set: dict[str, Any]) -> dict[str, Any]: ...
     def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]: ...
     def get_state_summary(self) -> dict[str, Any]: ...
     def reset(self) -> None: ...
     def close(self) -> None: ...
-
-
-class PlaywrightSakuzuBackend:
-    """Playwright + window.__sakuzuAutomation を用いた標準バックエンド実装。"""
-
-    def __init__(
-        self,
-        url: str = "http://127.0.0.1:5173/plane/",
-        *,
-        headed: bool = False,
-        timeout_ms: int = 30000,
-    ) -> None:
-        from playwright.sync_api import sync_playwright
-
-        self.url = url
-        self.headed = headed
-        self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.launch(headless=not headed)
-        self._context = self._browser.new_context(viewport={"width": 1440, "height": 900})
-        self.page = self._context.new_page()
-        self.page.set_default_timeout(timeout_ms)
-        self.page.goto(url, wait_until="domcontentloaded")
-        self.page.wait_for_function("() => Boolean(window.__sakuzuAutomation)", timeout=timeout_ms)
-
-    def init_proof_session(self, drawing_json: dict[str, Any]) -> dict[str, Any]:
-        return self.page.evaluate(
-            "(d) => window.__sakuzuAutomation.initAiProofSession(d)",
-            drawing_json,
-        )
-
-    def capture_workspace(self, options: dict[str, Any] | None = None) -> dict[str, Any]:
-        if options is None:
-            return self.page.evaluate("() => window.__sakuzuAutomation.captureAiWorkspace()")
-        return self.page.evaluate(
-            "(opt) => window.__sakuzuAutomation.captureAiWorkspace(opt)",
-            options,
-        )
-
-    def execute_click(self, u: float, v: float) -> dict[str, Any]:
-        return self.page.evaluate(
-            "([u, v]) => window.__sakuzuAutomation.executeAiClick(u, v)",
-            [float(u), float(v)],
-        )
-
-    def submit_theorem_candidates(
-        self,
-        candidates: list[dict[str, Any]],
-        disable_on_empty: bool = False,
-    ) -> dict[str, Any]:
-        return self.page.evaluate(
-            "([cands, opt]) => window.__sakuzuAutomation.submitTheoremCandidates(cands, opt)",
-            [candidates, {"disableOnEmpty": bool(disable_on_empty)}],
-        )
-
-    def replay_actions(self, actions: list[dict[str, Any]]) -> dict[str, Any]:
-        return self.page.evaluate(
-            "(acts) => window.__sakuzuAutomation.replayAiSessionActions(acts)",
-            actions,
-        )
-
-    def prune_current_proof(self) -> dict[str, Any]:
-        return self.page.evaluate("() => window.__sakuzuAutomation.pruneCurrentProof()")
-
-    def compute_target_map_for_op(
-        self,
-        op_json: dict[str, Any],
-        options: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        return self.page.evaluate(
-            "([op, opt]) => window.__sakuzuAutomation.computeAiTargetMapForOp(op, opt)",
-            [op_json, options or {}],
-        )
-
-    def compute_bbox_for_shape_ids(self, shape_ids: list[str]) -> dict[str, Any] | None:
-        return self.page.evaluate(
-            "(ids) => window.__sakuzuAutomation.computeWorkspaceBboxForShapeIds(ids)",
-            shape_ids,
-        )
-
-    def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]:
-        return self.page.evaluate(
-            "([d, sz]) => window.__sakuzuAutomation.captureTheoremTemplate(d, sz)",
-            [theorem_json, int(size)],
-        )
-
-    def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]:
-        return self.page.evaluate(
-            "(op) => window.__sakuzuAutomation.executeOperation(op)",
-            op_json,
-        )
-
-    def get_state_summary(self) -> dict[str, Any]:
-        return self.page.evaluate("() => window.__sakuzuAutomation.getStateSummary()")
-
-    def reset(self) -> None:
-        self.page.evaluate("() => window.__sakuzuAutomation.reset()")
-
-    def close(self) -> None:
-        try:
-            self._context.close()
-        except Exception:
-            pass
-        try:
-            self._browser.close()
-        except Exception:
-            pass
-        try:
-            self._pw.stop()
-        except Exception:
-            pass
 
 
 class NodeWorkerSakuzuBackend:
@@ -349,6 +240,9 @@ class NodeWorkerSakuzuBackend:
     def capture_theorem_template(self, theorem_json: dict[str, Any], size: int = 256) -> dict[str, Any]:
         return self._call("captureTheoremTemplate", theorem_json, int(size))
 
+    def evaluate_theorem_goals(self, goal_set: dict[str, Any]) -> dict[str, Any]:
+        return self._call("evaluateTheoremGoals", goal_set)
+
     def execute_operation(self, op_json: dict[str, Any]) -> dict[str, Any]:
         return self._call("executeOperation", op_json)
 
@@ -418,18 +312,6 @@ class SakuzuEnv:
         self._theorem_json_cache: dict[str, dict[str, Any]] = {}
 
     @classmethod
-    def from_playwright(
-        cls,
-        url: str = "http://127.0.0.1:5173/plane/",
-        *,
-        drawings_root: str | Path = "public/drawings",
-        dag_json_path: str | Path | None = None,
-        headed: bool = False,
-    ) -> "SakuzuEnv":
-        backend = PlaywrightSakuzuBackend(url=url, headed=headed)
-        return cls(backend=backend, drawings_root=drawings_root, dag_json_path=dag_json_path)
-
-    @classmethod
     def from_node_worker(
         cls,
         *,
@@ -444,20 +326,15 @@ class SakuzuEnv:
     def create(
         cls,
         *,
-        backend: str = "playwright",
-        url: str = "http://127.0.0.1:5173/plane/",
+        backend: str = "node",
+        url: str = "",
         drawings_root: str | Path = "public/drawings",
         dag_json_path: str | Path | None = None,
         headed: bool = False,
+        cwd: str | Path | None = None,
     ) -> "SakuzuEnv":
-        if backend == "node" and not headed:
-            return cls.from_node_worker(drawings_root=drawings_root, dag_json_path=dag_json_path)
-        return cls.from_playwright(
-            url=url,
-            drawings_root=drawings_root,
-            dag_json_path=dag_json_path,
-            headed=headed,
-        )
+        del backend, url, headed
+        return cls.from_node_worker(drawings_root=drawings_root, dag_json_path=dag_json_path, cwd=cwd)
 
     def __enter__(self) -> "SakuzuEnv":
         return self

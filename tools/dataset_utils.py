@@ -562,10 +562,8 @@ def export_theorem_templates(
     template_dir: Path,
     *,
     template_size: int = 256,
-    backend: str = "node",
-    url: str = "http://127.0.0.1:5173/plane/",
 ) -> None:
-    """SakuzuEnv（Node Skia または Playwright）経由で全公理・定理のテンプレート PNG を書き出す。"""
+    """SakuzuEnv（Node Skia）経由で全公理・定理のテンプレート PNG を書き出す。"""
     import base64
     from tools.sakuzu_env import SakuzuEnv
 
@@ -581,11 +579,7 @@ def export_theorem_templates(
         idx = data_url.find(prefix)
         return base64.b64decode(data_url[idx + len(prefix) :] if idx >= 0 else data_url)
 
-    env = (
-        SakuzuEnv.from_node_worker(drawings_root=drawings_dir)
-        if backend == "node"
-        else SakuzuEnv.from_playwright(url=url, drawings_root=drawings_dir)
-    )
+    env = SakuzuEnv.from_node_worker(drawings_root=drawings_dir)
     try:
         for idx, jf in enumerate(json_files):
             rel = jf.relative_to(drawings_dir).as_posix()

@@ -772,9 +772,7 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified 3-head AlphaZero trainer (Policy + Value + Theorem OBB + KL-GRPO)")
-    parser.add_argument("--export-templates", action="store_true", help="全公理・定理テンプレート PNG を出力して終了する")
-    parser.add_argument("--backend", choices=("node", "playwright"), default="node", help="--export-templates 時のバックエンド（既定: node）")
-    parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="--export-templates --backend playwright 時の URL")
+    parser.add_argument("--export-templates", action="store_true", help="Node Skia 経由で全公理・定理テンプレート PNG を出力して終了する")
     parser.add_argument("--template-size", type=int, default=256, help="テンプレート画像の 1 辺ピクセル数")
     parser.add_argument("--dataset-dir", default=None, help="基本ワークスペースデータセットディレクトリ")
     parser.add_argument("--extra-dataset-dir", action="append", default=[], help="追加蒸留データセット（複数可）")
@@ -812,8 +810,6 @@ def main() -> None:
             Path(args.drawings_root),
             tpl_dir,
             template_size=int(args.template_size),
-            backend=args.backend,
-            url=args.url,
         )
         return
 
