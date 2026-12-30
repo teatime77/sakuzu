@@ -899,16 +899,16 @@ export class ParallelLine extends AbstractLine {
 }
 
 /**
- * @brief 中心点を持つ曲線の共通部分を表す。
+ * @brief 円と円弧の共通部分を表す。
  */
-export abstract class CircleArcEllipse extends Shape {
+export abstract class CircleArc extends Shape {
     /**
      * @brief 中心点または中央の座標。
      */
     center : Point;
 
     /**
-     * @brief 中心点を持つ曲線の共通部分を初期化する。
+     * @brief 円と円弧の共通部分を初期化する。
      * @param env 状態と表示を所有する作図環境。
      * @param obj 変換・探索・復元する値。
      */
@@ -920,7 +920,6 @@ export abstract class CircleArcEllipse extends Shape {
         super(env, obj);
         this.center = obj.center;
     }
-
 
     /**
      * @brief この要素と構成要素を指定配列へ追加する。
@@ -938,12 +937,7 @@ export abstract class CircleArcEllipse extends Shape {
     dependencies() : MathEntity[] {
         return [ this.center ];
     }
-}
 
-/**
- * @brief 円と円弧の共通部分を表す。
- */
-export abstract class CircleArc extends CircleArcEllipse {
     /**
      * @brief 現在の定義から半径を求める。
      * @return 取得・生成した数値。
@@ -1164,85 +1158,6 @@ export class CircleByRadius extends Circle {
         if(this.lengthSymbol.circle != undefined){
             addEqualCircleArcs(this.env, this, this.lengthSymbol.circle);
         }
-    }
-}
-
-/**
- * @brief 中心・軸上点・第二半径で定義する楕円を表す。
- */
-export class Ellipse extends CircleArcEllipse {
-    /**
-     * @brief 楕円の第一軸を指定する点。
-     */
-    xPoint  : Point;
-    /**
-     * @brief 楕円の第二半径。
-     */
-    radiusY : number;
-
-    /**
-     * @brief 中心・軸上点・第二半径で定義する楕円を初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param obj 変換・探索・復元する値。
-     */
-    constructor(env: Env, obj : {
-        /**
-         * @brief 中心点または中央の座標。
-         */
-        center : Point,
-        /**
-         * @brief 楕円の第一軸を指定する点。
-         */
-        xPoint : Point,
-        /**
-         * @brief 楕円の第二半径。
-         */
-        radiusY : number }){
-        super(env, obj);
-        this.xPoint  = obj.xPoint;
-        this.radiusY = obj.radiusY;
-    }
-
-
-    /**
-     * @brief 楕円の第二半径を変更する。
-     * @param radiusY 楕円の第二半径。
-     */
-    setRadiusY(radiusY : number){
-        this.radiusY = radiusY;
-        this.env.view!.dirty = true;
-    }
-
-    /**
-     * @brief この要素と構成要素を指定配列へ追加する。
-     * @param shapes 構成要素を追加する出力配列。
-     */
-    getAllShapes(shapes : MathEntity[]){
-        super.getAllShapes(shapes);
-        shapes.push(this.xPoint);
-    }
-
-    /**
-     * @brief 再計算で先に評価する依存先の要素を列挙する。
-     * @return 取得・生成した表示と再計算の対象となる作図要素の配列。
-     */
-    dependencies() : MathEntity[] {
-        return super.dependencies().concat([ this.center, this.xPoint ]);
-    }
-
-    /**
-     * @brief 現在の形状と表示属性に従って描画する。
-     */
-    draw() : void {
-        const radius_x = this.xPoint.position.distance(this.center.position);
-
-        const center_to_x = this.xPoint.sub(this.center)
-        const rotation = Math.atan2(- center_to_x.y, center_to_x.x);
-
-        const color = this.modeColor();
-        const line_width = (this.isOver || this.mode != ShapeMode.none ? 3 : 1);
-
-        this.env.view!.drawEllipse(this.center.position, radius_x, this.radiusY, rotation, color, line_width);
     }
 }
 
@@ -1989,12 +1904,6 @@ export class Triangle extends Polygon {
             x => `${x.id}`).join(":");
     }
 
-}
-
-/**
- * @brief 四角形を表す。
- */
-export class Quadrilateral extends Polygon {
 }
 
 console.log(`Loaded: shape`);

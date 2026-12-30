@@ -76,11 +76,33 @@ def strip_theorem_json(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _should_skip_drawing_file(path: Path, rel: str, *, exclude_axioms: bool) -> bool:
+    """問題 JSON として不適（非作図 JSON・公理ファイル）なら True を返す。"""
+    rel_parts = norm_nfc(rel).split("/")
+    if exclude_axioms and ("00_公理" in rel_parts or "00_公理" in norm_nfc(path.as_posix()).split("/")):
+        return True
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return True
+    if not isinstance(data, dict) or not isinstance(data.get("operations"), list):
+        return True
+    if exclude_axioms and bool(data.get("isAxiom")):
+        return True
+    return False
+
+
 def collect_drawing_entries(
     drawing_args: list[str],
     theorem_filter: str | None = None,
+    *,
+    exclude_axioms: bool = True,
 ) -> list[tuple[Path, str]]:
-    """指定ファイル/ディレクトリ群から問題 JSON の (絶対パス, 基準相対パス) 一覧を収集する。"""
+    """指定ファイル/ディレクトリ群から証明対象の問題 JSON の (絶対パス, 基準相対パス) 一覧を収集する。
+
+    既定では公理ファイル（`isAxiom: true` または `00_公理/` 配下）および
+    `operations` を持たないメタ JSON（`teacher_batch.json` 等）を除外する。
+    """
     entries: list[tuple[Path, str]] = []
     seen: set[Path] = set()
     kw = norm_nfc(theorem_filter) if theorem_filter else None
@@ -90,7 +112,9 @@ def collect_drawing_entries(
         if p.is_file():
             if p not in seen:
                 rel = norm_nfc(p.name)
-                if kw is None or kw in rel:
+                if (kw is None or kw in rel) and not _should_skip_drawing_file(
+                    p, rel, exclude_axioms=exclude_axioms
+                ):
                     entries.append((p, rel))
                     seen.add(p)
         elif p.is_dir():
@@ -100,6 +124,8 @@ def collect_drawing_entries(
                     continue
                 rel = norm_nfc(jf.relative_to(p).as_posix())
                 if kw is not None and kw not in rel:
+                    continue
+                if _should_skip_drawing_file(resolved, rel, exclude_axioms=exclude_axioms):
                     continue
                 entries.append((resolved, rel))
                 seen.add(resolved)

@@ -10,7 +10,6 @@ import type { MathEntity, Widget } from "./json";
 import type { TheoremApply } from "../interaction/operation";
 import type { PlayBack } from "../interaction/playback";
 import type { Plane } from "../ui/plane_ui";
-import type { ShapesProperty } from "../ui/property";
 import { Relations } from "../relations/relations";
 import type { menuDialogType } from "../entities/statement";
 import type { Point, Shape } from "../entities/shape";
@@ -135,10 +134,6 @@ export class Env {
         Builder__toolName: undefined as string | undefined,
         Builder__tool: undefined as Builder | undefined,
     };
-    /**
-     * @brief 図形一覧を編集する属性部品の状態。
-     */
-    property = { ShapesProperty__one: undefined as ShapesProperty | undefined };
     /**
      * @brief 再生開始位置・再生中の状態・操作消費器。
      */

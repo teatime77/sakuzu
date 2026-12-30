@@ -10,7 +10,6 @@ import { reasonMsg } from "../deduction/reasons";
 import type { Angle } from "../entities/dimension_symbol";
 import { isAngle } from "../entities/dimension_symbol";
 import { Angle__numMarks } from "../core/display_settings";
-import { Motion } from "../entities/geometry";
 import type { MathEntity, Widget } from "../core/json";
 import { isMathEntity, isWidget } from "../core/json";
 import { isPropertySetting, PropertySetting } from "../interaction/operation";
@@ -19,7 +18,6 @@ import { setProperty } from "./property_context";
 import { waitForClick } from "../interaction/selection_dialog";
 import type { AbstractLine } from "../entities/shape";
 import { makeShapeButton } from "./shape_history";
-import { isMotionBuilder } from "../interaction/tool";
 /**
  * @brief 複数要素に共通する属性編集を表す。
  */
@@ -57,14 +55,7 @@ export abstract class Property {
         msg(`set value:${this.name} ${newValue}`);
 
         for(const widget of this.widgets){
-
-            const obj = widget as any;
-            const oldValue = obj[this.name];
             setProperty(widget, this.name, newValue);
-
-            if(isMotionBuilder(this.env.tool.Builder__tool) && !(widget instanceof Motion)){
-                this.env.tool.Builder__tool.animation.addPropertyChange(widget, this.name, oldValue, newValue);
-            }
         }
 
         this.env.view!.dirty = true;
@@ -457,11 +448,6 @@ export class ShapesProperty extends Property {
      */
     constructor(widgets : Widget[], name : string, value : MathEntity[]){
         super(widgets, name);
-
-        if(name == "selectedShapes"){
-
-            this.env.property.ShapesProperty__one = this;
-        }
 
         const buttons = value.map(
             /**

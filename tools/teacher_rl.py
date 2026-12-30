@@ -274,7 +274,10 @@ def generate_teacher_batch(
                 mask = st["actionMask"]
                 act, log_p = policy.sample_action(obs, mask, rng)
                 traj.append({"obs": obs, "mask": mask, "action": act, "log_prob": log_p})
-                final_res = worker.step(act)
+                try:
+                    final_res = worker.step(act)
+                except RuntimeError:
+                    final_res = {"done": True, "valid": False, "degenerate": True, "problem": None}
                 st = final_res
                 done = bool(final_res.get("done", False))
 

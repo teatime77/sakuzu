@@ -4,7 +4,7 @@
  */
 import type { Env } from "../core/env";
 import { last, msg, MyError, TT, Vec2 } from "@i18n";
-import { fgColor, Grid } from "@layout";
+import { fgColor } from "@layout";
 import { lastItem } from "@i18n";
 import type { Constraint, ParallelPerpendicularConstraint } from "../entities/constraint";
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "../entities/constraint";
@@ -15,16 +15,14 @@ import { Angle, isAngle, isLengthSymbol, LengthSymbol } from "../entities/dimens
 import type { CaseBranchSpec } from "../entities/case_tree";
 import { defaultLineWidth, dependColor, NotationState } from "../core/display_settings";
 import { LineKind, PseudoEquationKind, ShapeMode } from "../core/enums";
-import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, Motion, PerpendicularLine } from "../entities/geometry";
-import { calcFootFrom2Pos, calcLineLineIntersection, MinMaxXY } from "../core/geometry_math";
+import { ArcArcIntersection, LineArcIntersection, LineLineIntersection, PerpendicularLine } from "../entities/geometry";
+import { calcFootFrom2Pos, calcLineLineIntersection } from "../core/geometry_math";
 import type { MathEntity } from "../core/json";
 import { isClickShape, isToolSelection, ToolSelection } from "./operation";
 import { propertyServices } from "../ui/property_context";
 import { addShapeSetRelations, getCommonLineOfPoints, getCommonPointOfLines, isPerpendicular } from "../relations/relations";
 import { showMenu } from "./selection_dialog";
-import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, Ellipse, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, sortShape } from "../entities/shape";
-import { makeShapeButton } from "../ui/shape_history";
-import { Statement } from "../entities/statement";
+import { AbstractLine, Arc__getAngles, ArcByCircle, ArcByLengthSymbol, ArcByPoint, CircleArc, CircleByPoint, CircleByRadius, isAbstractLine, isCircle, isCircleArc, isPoint, LineByPoints, makeLineSegment, makeRay, ParallelLine, Point, Point__fromArgs, Polygon, Shape, sortShape } from "../entities/shape";
 import { makeToolByType, setToolList } from "./tool_context";
 import type { View } from "../ui/view";
 /**
@@ -34,15 +32,6 @@ import type { View } from "../ui/view";
  */
 export function isPseudoEquationBuilder(obj : any) : obj is PseudoEquationBuilder {
     return obj instanceof PseudoEquationBuilder;
-}
-
-/**
- * @brief 対象が点の変更を記録するアニメーションツールかどうか調べる。
- * @param obj 変換・探索・復元する値。
- * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
- */
-export function isMotionBuilder(obj : any) : obj is MotionBuilder {
-    return obj instanceof MotionBuilder;
 }
 
 /**
@@ -216,10 +205,6 @@ export class SelectionTool extends Builder {
      * @brief 移動開始時の表示範囲の上限。
      */
     maxSave : Vec2 | undefined;
-    /**
-     * @brief 移動開始前の点の座標。
-     */
-    oldPosition? : Vec2;
 
     /**
      * @brief クリックした図形と位置を入力途中の状態へ反映する。
@@ -255,10 +240,6 @@ export class SelectionTool extends Builder {
         if(shape != undefined){
 
             shape.shapePointerdown(position);
-
-            if( isPoint(shape)){
-                this.oldPosition = shape.position;
-            }
         }
     }
 
@@ -304,10 +285,6 @@ export class SelectionTool extends Builder {
      */
     pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
         msg(`selection pointerup:${position}`);
-        if(this instanceof MotionBuilder &&  isPoint(this.selectedShape) && !this.selectedShape.position.equals(this.oldPosition!)){
-            msg(`position changed:`)
-            this.animation.addPropertyChange(this.selectedShape, "position", this.oldPosition, this.selectedShape.position);
-        }
 
         this.downOffset    = undefined;
         this.selectedShape = undefined;
@@ -625,106 +602,6 @@ export function setTheoremConclusionSelectionTool(env: Env): TheoremConclusionSe
 }
 
 /**
- * @brief 矩形による点の範囲選択を表す。
- */
-export class RangeTool extends Builder {
-    /**
-     * @brief 範囲選択した作図要素。
-     */
-    selections : Shape[] = [];
-    /**
-     * @brief ポインターを押した作図座標。
-     */
-    downPosition? : Vec2;
-    /**
-     * @brief 移動中のポインターの作図座標。
-     */
-    movePosition? : Vec2;
-
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        msg("range click");
-    }
-
-    /**
-     * @brief ポインター押下時の作図入力を開始する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerdown(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        msg("range down");
-        this.resetTool(undefined);
-        this.downPosition = position;
-        this.movePosition = undefined;
-        this.selections = [];
-    }
-
-    /**
-     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        msg(`move ${event.buttons}`)
-        if(this.downPosition == undefined || event.buttons != 1){
-            return;
-        }
-
-        this.movePosition = position;
-
-        const [ min_x, min_y, max_x, max_y ] = MinMaxXY(this.downPosition, this.movePosition);
-        this.selections = [];
-        for(const shape of this.env.view!.allShapes()){
-            if( isPoint(shape)){
-                const pos = shape.position;
-                if(min_x <= pos.x && pos.x <= max_x && min_y <= pos.y && pos.y <= max_y){
-                    this.selections.push(shape);
-                    shape.setMode(ShapeMode.depend);
-                }
-            }
-        }
-
-        view.dirty = true;
-    }
-
-    /**
-     * @brief ポインター解放時の作図入力を確定する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointerup(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        msg("range up");
-        if(this.selections.length != 0){
-
-            propertyServices.showProperty(this.env, this.selections, 0);
-        }
-    }
-
-    /**
-     * @brief 入力途中の図形や選択状態をプレビュー表示する。
-     * @param view 描画・入力・履歴を管理する表示。
-     */
-    drawTool(view: View): void {
-        if(this.downPosition == undefined || this.movePosition == undefined){
-            return;
-        }
-
-        this.env.view!.drawRect(undefined, this.downPosition, this.movePosition);
-    }
-}
-
-/**
  * @brief 点の作成ツールを表す。
  */
 export class PointBuilder extends Builder {
@@ -878,83 +755,6 @@ export class CircleByRadiusBuilder extends Builder {
             const radius = this.center.position.distance(this.position!);
             this.env.view!.drawCircleRaw(this.center.position, radius, fgColor, defaultLineWidth);
         }
-    }
-}
-
-/**
- * @brief 中心と軸から楕円を作るツールを表す。
- */
-export class EllipseBuilder extends Builder {
-    /**
-     * @brief 中心点または中央の座標。
-     */
-    center : Point | undefined;
-    /**
-     * @brief 楕円の第一軸を指定する点。
-     */
-    xPoint : Point | undefined;
-    /**
-     * @brief 楕円の第二半径。
-     */
-    radiusY = 0;
-
-    /**
-     * @brief クリックした図形と位置を入力途中の状態へ反映する。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(this.center == undefined){
-
-            this.center = this.makePointOnClick(view, position, shape);
-            this.center.setMode(ShapeMode.depend);
-        }
-        else if(this.xPoint == undefined){
-            this.xPoint = this.makePointOnClick(view, position, shape);
-            this.xPoint.setMode(ShapeMode.depend);
-
-        }
-        else{
-            this.radiusY = this.getRadiusY(position);
-            const ellipse = new Ellipse(this.env, { center : this.center, xPoint : this.xPoint, radiusY : this.radiusY });
-            addShapeSetRelations(view, ellipse);
-
-
-            this.resetTool(ellipse);
-            this.center = undefined;
-            this.xPoint = undefined;
-        }
-    }
-
-    /**
-     * @brief ポインター移動を入力中の座標とプレビューへ反映する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    pointermove(event : PointerEvent, view : View, position : Vec2, shape : Shape | undefined){
-        if(this.center != undefined && this.xPoint != undefined){
-            this.radiusY = this.getRadiusY(position);
-        }
-    }
-
-    /**
-     * @brief 現行の軸への射影式を使って楕円の第二半径を求める。
-     * @param position 位置を表す二次元座標。
-     * @return 取得・生成した数値。
-     * @details xPoint.positionを方向に使う現行の計算。中心相対の単位方向へ変換してから射影する実装ではない。
-     */
-    getRadiusY(position : Vec2) : number {
-        if(this.center == undefined || this.xPoint == undefined){
-            throw new MyError();
-        }
-
-        const foot = calcFootFrom2Pos(position, this.center.position, this.xPoint.position);
-        const radius_y = foot.distance(position);
-
-        return radius_y;
     }
 }
 
@@ -1628,101 +1428,6 @@ export class LengthSymbolBuilder extends LineByPointsBuilder {
 }
 
 /**
- * @brief 記述の対象一覧を編集するツールを表す。
- */
-export class StatementBuilder extends Builder {
-    /**
-     * @brief 編集している記述。
-     */
-    statement : Statement;
-    /**
-     * @brief 明示的に指定した対象一覧。
-     */
-    specifiedShapes : Shape[] = [];
-
-    /**
-     * @brief 記述の対象一覧を編集するツールを初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param statement 編集する記述。
-     */
-    constructor(env: Env, statement? : Statement){
-        super(env);
-
-        if(statement == undefined){
-
-            this.statement = new Statement(env, { shapes : [] });
-
-            env.view!.addShape(this.statement);
-        }
-        else{
-            this.statement = statement;
-        }
-
-        propertyServices.showProperty(env, this.statement, 0);
-    }
-
-    /**
-     * @brief 通常指定とCtrlによる複数指定を記述の対象一覧へ反映する。
-     * @param event 通知された入力イベント。
-     * @param view 描画・入力・履歴を管理する表示。
-     * @param position 位置を表す二次元座標。
-     * @param shape 操作する作図要素。
-     */
-    async clickWithMouseEvent(event : MouseEvent, view : View, position : Vec2, shape : MathEntity | undefined){
-        if(shape != undefined){
-            let selected_shape = shape;
-
-            if(event.ctrlKey){
-
-                if(shape instanceof Shape){
-                    shape.setMode(ShapeMode.depend);
-                    this.specifiedShapes.push(shape);
-                }
-
-                return;
-            }
-            else{
-
-                if(this.specifiedShapes.length != 0){
-
-                    if(shape instanceof Shape){
-
-                        this.specifiedShapes.push(shape);
-
-                        this.statement.selectedShapes.push(... this.specifiedShapes);
-
-                        this.specifiedShapes.forEach(
-                            /**
-                             * @brief 各要素へ表示・状態の更新を適用する。
-                             * @param x X成分または演算の入力値。
-                             */
-                            x => x.setMode(ShapeMode.none));
-                        this.specifiedShapes = [];
-                    }
-                    else{
-                        return;
-                    }
-                }
-                else{
-
-                    this.statement.selectedShapes.push(shape);
-                }
-            }
-
-            const button = makeShapeButton(this.env, selected_shape, false);
-            button.button.style.position = "";
-
-            if(this.env.property.ShapesProperty__one!.buttonsUI instanceof Grid){
-                this.env.property.ShapesProperty__one!.buttonsUI.addChild(button);
-            }
-            else{
-                throw new MyError();
-            }
-        }
-    }
-}
-
-/**
  * @brief 等長または等角の制約を付けるツールを表す。
  */
 export class EqualityConstraintBuilder extends Builder {
@@ -2161,29 +1866,6 @@ export class CaseSplitBuilder extends Builder {
     }
 }
 
-/**
- * @brief 点の変更を記録するアニメーションツールを表す。
- */
-export class MotionBuilder extends SelectionTool {
-    /**
-     * @brief 記録中の属性変更アニメーション。
-     */
-    animation : Motion;
-
-    /**
-     * @brief 点の変更を記録するアニメーションツールを初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     */
-    constructor(env: Env){
-        super(env);
-
-        this.animation = new Motion(env, { propertyChanges : [] });
-        env.view!.addShape(this.animation);
-
-        propertyServices.showProperty(env, this.animation, 0);
-    }
-}
-
 console.log(`Loaded: tool`);
 
 /**
@@ -2221,31 +1903,12 @@ export async function Builder__setToolByName(env: Env, tool_name : string, recor
     env.tool.Builder__tool = makeToolByType(env, tool_name);
 
     if(record_operation){
-        if(tool_name != "SelectionTool" && tool_name != "RangeTool"){
+        if(tool_name != "SelectionTool"){
             env.view!.addOperation(new ToolSelection(env, tool_name))
         }
     }
 
     await env.tool.Builder__tool.init();
-    if(tool_name == "RangeTool"){
-        msg(`dump:\n${env.view!.operations.map(
-            /**
-             * @brief 各要素を出力用の値へ変換する。
-             * @param x X成分または演算の入力値。
-             * @return 取得・生成した文字列。
-             */
-            x => x.dump()).join("\n")}`);
-    }
-}
-
-/**
- * @brief 履歴で選んだ記述の種類に対応する編集ツールへ切り替える。
- * @param env 状態と表示を所有する作図環境。
- * @param shape 操作する作図要素。
- */
-export function Builder__setToolByShape(env: Env, shape : Statement) : void {
-    msg("set Statement Builder");
-    env.tool.Builder__tool = new StatementBuilder(env, shape);
 }
 
 /**
@@ -2274,20 +1937,10 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
 ];
 
 /**
- * @brief 編集時に使えるツールの登録一覧。
- */
-const edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
-    [ RangeTool                 , "range"              , TT("range")              , [  ] ],
-    [ EllipseBuilder            , "ellipse"            , TT("ellipse")            , [ Ellipse ] ],
-    [ StatementBuilder          , "statement"          , TT("statement")          , [ Statement ] ],
-    [ MotionBuilder             , "animation"          , TT("animation")          , [ Motion ] ],
-];
-
-/**
- * @brief 作図画面の生成前に通常用・編集用のツール一覧を登録する。
+ * @brief 作図画面の生成前にツール一覧を登録する。
  * @details クラス名を操作JSONのツール名に使う。登録一覧をtool_context.tsへ接続し、playback.tsと同じ識別子で選択できるようにする。
  * @details ツール一覧の登録は、画面を生成する前に一度行う。
  */
 export function initializeToolCatalog(): void {
-    setToolList(tool_list, edit_tool_list);
+    setToolList(tool_list);
 }

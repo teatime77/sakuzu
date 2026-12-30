@@ -260,7 +260,7 @@ def distill_one_episode(
                             "curr_image": curr_rel,
                             "goal_image": goal_img_rel,
                             "target_map": map_rel,
-                            "targets": [{"kind": "point", "xPx": u * 512.0, "yPx": v * 512.0, "radiusPx": sigma_px}],
+                            "targets": [{"kind": "point", "x": u * 512.0, "y": v * 512.0, "radiusPx": sigma_px}],
                             "op_kind": "click",
                             "mode": snap.mode,
                             "peak_x": u,
@@ -337,7 +337,7 @@ def distill_one_episode(
                     "goal_image": "goal.png",
                     "target_map": map_rel,
                     "targets": [
-                        {"kind": "point", "xPx": u * 512.0, "yPx": v * 512.0, "radiusPx": sigma_px}
+                        {"kind": "point", "x": u * 512.0, "y": v * 512.0, "radiusPx": sigma_px}
                         for u, v, _ in peaks
                     ],
                     "op_kind": "mcts_policy",

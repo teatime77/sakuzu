@@ -4,8 +4,6 @@
  */
 // アプリケーションから利用する作図API。初期化はinitializePlaneServicesで明示的に行う。
 export { initPlane, initializePlaneServices } from "./bootstrap";
-export { renderAiCanvasPngBase64, renderAiCanvasWithViewport } from "./ai/ai_render";
-export type { AiRenderOptions, AiRenderResult, SquareViewport } from "./ai/ai_render";
 export { computeAiTargetHeatmap, computeTargetDistance, drawAiHints } from "./ai/ai_target_map";
 export type { AiAngleArcTarget, AiButtonTarget, AiCircleTarget, AiClickTarget, AiHintOptions, AiLineTarget, AiPointTarget, AiRayTarget, AiSegmentTarget, AiTargetMapOptions, AiTargetMapResult } from "./ai/ai_target_map";
 export { AI_CANCEL_BUTTON_RECT, AI_CANVAS_HEIGHT, AI_CANVAS_Y, AI_FRAME_SIZE, AI_MAIN_CANVAS_RECT, AI_STATUS_HEIGHT, AI_STATUS_Y, AI_THEOREM_LEFT_RECT, AI_THEOREM_RIGHT_RECT, AI_TOOLBAR_HEIGHT, AI_TOOLBAR_TOOL_NAMES, aiPixelToDrawing, buildAiEnumItemLayouts, buildAiToolButtonLayouts, buildClickTargetsForShape, computeSharedRectViewport, drawingToAiPixel, getEnumValuesForTool, inspectToolProgress, renderAiTheoremTemplate, renderAiWorkspace } from "./ai/ai_workspace";

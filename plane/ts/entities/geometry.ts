@@ -1,15 +1,12 @@
 /**
  * @file plane/ts/entities/geometry.ts
- * @brief 垂線・交点の構成図形と、属性変更を補間するアニメーションを定義する。
+ * @brief 垂線・交点の構成図形を定義する。
  */
 import type { Env } from "../core/env";
-import type { AbstractSpeech } from "@i18n";
-import { MyError, PlayMode, Reading, TT, Vec2, msg, sleep } from "@i18n";
+import { MyError, Reading, TT, Vec2 } from "@i18n";
 import type { ShapeMode } from "../core/enums";
 import { calcFootOfPerpendicular, calcLineLineIntersection } from "../core/geometry_math";
-import type { Widget } from "../core/json";
-import { MathEntity } from "../core/json";
-import { setProperty } from "../ui/property_context";
+import type { MathEntity } from "../core/json";
 import { addPerpendicularPairs, addPointOnCircleArcs, addPointOnLines } from "../relations/relations";
 import type { CircleArc } from "./shape";
 import { AbstractLine, Arc, Circle, Point, Shape } from "./shape";
@@ -464,159 +461,4 @@ export class ArcArcIntersection extends Shape {
     }
 }
 
-/**
- * @brief 属性の変更前後の値を表す。
- */
-export class PropertyChange {
-    /**
-     * @brief 属性を変更する対象要素。
-     */
-    widget : Widget;
-    /**
-     * @brief 変更する属性の名前。
-     */
-    propertyName : string;
-    /**
-     * @brief 変更前の値。
-     */
-    oldValue : any;
-    /**
-     * @brief 変更後の値。
-     */
-    newValue : any;
-
-    /**
-     * @brief 属性の変更前後の値を初期化する。
-     * @param obj 変換・探索・復元する値。
-     */
-    constructor(obj : {
-        /**
-         * @brief 属性を変更する対象要素。
-         */
-        widget : Widget,
-        /**
-         * @brief 変更する属性の名前。
-         */
-        propertyName : string,
-        /**
-         * @brief 変更前の値。
-         */
-        oldValue : any,
-        /**
-         * @brief 変更後の値。
-         */
-        newValue : any }){
-        this.widget = obj.widget;
-        this.propertyName = obj.propertyName;
-        this.oldValue = obj.oldValue;
-        this.newValue = obj.newValue;
-    }
-
-
-    /**
-     * @brief 記録した変更前の値を対象属性へ戻す。
-     */
-    restore(){
-        setProperty(this.widget, this.propertyName, this.oldValue);
-    }
-}
-
-/**
- * @brief 点の属性変更を補間するアニメーションを表す。
- */
-export class Motion extends MathEntity {
-    /**
-     * @brief アニメーションで補間する属性変更の列。
-     */
-    propertyChanges : PropertyChange[] = [];
-
-    /**
-     * @brief 点の属性変更を補間するアニメーションを初期化する。
-     * @param env 状態と表示を所有する作図環境。
-     * @param obj 変換・探索・復元する値。
-     */
-    constructor(env: Env, obj : {
-        /**
-         * @brief アニメーションで補間する属性変更の列。
-         */
-        propertyChanges : PropertyChange[] }){
-        super(env, obj);
-        this.propertyChanges = obj.propertyChanges;
-    }
-
-
-    /**
-     * @brief 対象属性の変更前後の値をアニメーションへ追加する。
-     * @param widget 属性を変更する要素。
-     * @param propertyName 変更する属性の名前。
-     * @param oldValue 変更前の値。
-     * @param newValue 変更後の値。
-     */
-    addPropertyChange(widget : Widget, propertyName : string, oldValue : any, newValue : any){
-        msg(`add Property Change ${propertyName} ${oldValue}=>${newValue}`);
-        this.propertyChanges.push( new PropertyChange({ widget, propertyName, oldValue, newValue }) );
-    }
-
-    /**
-     * @brief この要素を説明する読み上げ文を生成する。
-     */
-    reading(): Reading {
-        throw new MyError();
-    }
-
-    /**
-     * @brief 点の位置の変更を経過時間に応じて補間する。
-     * @param speech 説明の読み上げに使う音声。
-     * @details 経過時間を3000msで割った比率で補間し、早送りでは比率を3倍にする。終了時の値を別途newValueへ確定する処理はない。
-     */
-    async animate(speech : AbstractSpeech){
-        const startTime = Date.now();
-        while(true){
-            const endTime = Date.now();
-            let rate = (endTime - startTime) / 3000;
-            if(this.env.getPlayMode() == PlayMode.fastForward){
-                rate *= 3;
-            }
-            if(1 < rate){
-                break;
-            }
-
-            for(const property_change of this.propertyChanges){
-
-                if(property_change.widget instanceof Point && property_change.propertyName == "position"){
-                    const point = property_change.widget;
-
-                    const midway_position = Vec2.interpolate(property_change.oldValue, property_change.newValue, rate);
-                    point.setPosition(midway_position);
-                }
-            }
-
-            this.env.view!.dirty = true;
-            this.env.view!.updateShapes();
-            await sleep(10);
-        }
-    }
-
-    /**
-     * @brief 変更一覧を逆順にして変更前の属性値へ戻す。
-     */
-    restorePropertyChanges(){
-        this.propertyChanges.reverse().forEach(
-            /**
-             * @brief 各要素へ表示・状態の更新を適用する。
-             * @param x X成分または演算の入力値。
-             */
-            x => x.restore());
-    }
-}
-
 console.log(`Loaded: geometry`);
-
-/**
- * @brief 対象が点の属性変更を補間するアニメーションかどうか調べる。
- * @param obj 変換・探索・復元する値。
- * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
- */
-export function isMotion(obj : any) : obj is Motion {
-    return obj instanceof Motion;
-}

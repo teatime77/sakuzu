@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """UnifiedAlphaZeroNet 向け単一マルチタスクトレーナー（Policy + Value + Theorem OBB + KL-GRPO）。
 
-Phase R4-3:
+Phase R4-3 + 高速化:
     - 旧 3 本の学習スクリプト（train_visual_student.py / train_theorem_detector.py /
-      train_grpo.py）を 1 本へ統合する。
-    - 固定ヒント減衰スケジュール（compute_hint_curriculum: 0.20/0.45/0.65）を廃止し、
-      外部カリキュラム（PLR）または CLI 引数 `--hint-strength` で制御する。
-    - 全公理・定理テンプレートのオンザフライ合成 OBB バッチを一定比率で混在学習し、
-      希少定理の破滅的忘却を防ぐ。
-    - 任意で `--rollout-dir` を渡すと参照方策に対する厳密 128x128 KL 正則化付き
-      GRPO 更新を同一ループ内で実行する。
+      train_grpo.py）を 1 本へ統合し、`tools/dataset_utils.py` のみへ依存する。
+    - Policy+Value・合成/実フィードバック Theorem OBB・検証ローダーをすべて
+      マルチワーカー `DataLoader(num_workers, pin_memory, persistent_workers)` で
+      非同期先読みし、L4/A100 GPU での CPU 律速を解消する。
+    - `--export-templates` で Node Skia（または Playwright）による全公理・定理
+      テンプレート出力も単一コマンドで実行できる。
 """
 
 from __future__ import annotations
@@ -30,19 +29,18 @@ if str(ROOT_DIR) not in sys.path:
 if str(ROOT_DIR / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / "tools"))
 
-from tools.theorem_dag import normalize_rel_path
-from tools.unified_model import build_unified_model_class, load_unified_checkpoint
-from train_grpo import load_rollout_samples
-from train_theorem_detector import (
+from tools.dataset_utils import (
+    collect_and_split_datasets,
+    export_theorem_templates,
     flip_flags_to_class,
+    load_rollout_samples,
+    load_target_map_f16z,
+    render_uniform_hints_pil,
     synthesize_detection_sample,
     white_to_transparent_rgba,
 )
-from train_visual_student import (
-    collect_and_split_datasets,
-    load_target_map_f16z,
-    render_uniform_hints_pil,
-)
+from tools.theorem_dag import normalize_rel_path
+from tools.unified_model import build_unified_model_class, load_unified_checkpoint
 
 
 # ---------------------------------------------------------------------------
@@ -61,55 +59,47 @@ def pil_to_tensor(img: Any, size: int) -> Any:
     return raw.view(size, size, 3).permute(2, 0, 1).float() / 255.0
 
 
-def build_theorem_targets_batch(
-    annotations_list: list[list[dict[str, Any]]],
+def build_single_theorem_targets(
+    anns: list[dict[str, Any]],
     num_classes: int,
     grid_size: int = 64,
-    device: Any = None,
-) -> dict[str, Any]:
-    """合成・実 OBB アノテーション群から 64x64 検出学習ターゲットテンソルを構築する。"""
+) -> tuple[Any, Any, Any, Any, Any, Any]:
+    """1 サンプル分の OBB アノテーションから 64x64 CPU ターゲットテンソル群を構築する。"""
     import torch
 
-    bsz = len(annotations_list)
-    cls_tgt = torch.zeros((bsz, num_classes, grid_size, grid_size), dtype=torch.float32, device=device)
-    wh_tgt = torch.zeros((bsz, 2, grid_size, grid_size), dtype=torch.float32, device=device)
-    off_tgt = torch.zeros((bsz, 2, grid_size, grid_size), dtype=torch.float32, device=device)
-    ang_tgt = torch.zeros((bsz, 2, grid_size, grid_size), dtype=torch.float32, device=device)
-    flip_tgt = torch.zeros((bsz, grid_size, grid_size), dtype=torch.long, device=device)
-    pos_mask = torch.zeros((bsz, grid_size, grid_size), dtype=torch.bool, device=device)
+    cls_tgt = torch.zeros((num_classes, grid_size, grid_size), dtype=torch.float32)
+    wh_tgt = torch.zeros((2, grid_size, grid_size), dtype=torch.float32)
+    off_tgt = torch.zeros((2, grid_size, grid_size), dtype=torch.float32)
+    ang_tgt = torch.zeros((2, grid_size, grid_size), dtype=torch.float32)
+    flip_tgt = torch.zeros((grid_size, grid_size), dtype=torch.long)
+    pos_mask = torch.zeros((grid_size, grid_size), dtype=torch.bool)
 
-    for b_idx, anns in enumerate(annotations_list):
-        for ann in anns:
-            cid = int(ann.get("theorem_id", -1))
-            if cid < 0 or cid >= num_classes:
-                continue
-            cx = float(ann["cx_norm"]) * grid_size
-            cy = float(ann["cy_norm"]) * grid_size
-            gx = min(grid_size - 1, max(0, int(cx)))
-            gy = min(grid_size - 1, max(0, int(cy)))
-            dx = max(-0.5, min(0.5, cx - (gx + 0.5)))
-            dy = max(-0.5, min(0.5, cy - (gy + 0.5)))
+    for ann in anns:
+        cid = int(ann.get("theorem_id", -1))
+        if cid < 0 or cid >= num_classes:
+            continue
+        cx = float(ann["cx_norm"]) * grid_size
+        cy = float(ann["cy_norm"]) * grid_size
+        gx = min(grid_size - 1, max(0, int(cx)))
+        gy = min(grid_size - 1, max(0, int(cy)))
+        dx = max(-0.5, min(0.5, cx - (gx + 0.5)))
+        dy = max(-0.5, min(0.5, cy - (gy + 0.5)))
 
-            cls_tgt[b_idx, cid, gy, gx] = 1.0
-            wh_tgt[b_idx, 0, gy, gx] = float(ann["w_norm"])
-            wh_tgt[b_idx, 1, gy, gx] = float(ann["h_norm"])
-            off_tgt[b_idx, 0, gy, gx] = dx
-            off_tgt[b_idx, 1, gy, gx] = dy
-            rad = math.radians(float(ann.get("angle_deg", 0.0)))
-            ang_tgt[b_idx, 0, gy, gx] = math.sin(rad)
-            ang_tgt[b_idx, 1, gy, gx] = math.cos(rad)
-            flip_cls = flip_flags_to_class(bool(ann.get("flip_h", False)), bool(ann.get("flip_v", False)))
-            flip_tgt[b_idx, gy, gx] = flip_cls
-            pos_mask[b_idx, gy, gx] = True
+        cls_tgt[cid, gy, gx] = 1.0
+        wh_tgt[0, gy, gx] = float(ann["w_norm"])
+        wh_tgt[1, gy, gx] = float(ann["h_norm"])
+        off_tgt[0, gy, gx] = dx
+        off_tgt[1, gy, gx] = dy
+        rad = math.radians(float(ann.get("angle_deg", 0.0)))
+        ang_tgt[0, gy, gx] = math.sin(rad)
+        ang_tgt[1, gy, gx] = math.cos(rad)
+        flip_tgt[gy, gx] = flip_flags_to_class(
+            bool(ann.get("flip_h", False)),
+            bool(ann.get("flip_v", False)),
+        )
+        pos_mask[gy, gx] = True
 
-    return {
-        "cls_tgt": cls_tgt,
-        "wh_tgt": wh_tgt,
-        "off_tgt": off_tgt,
-        "ang_tgt": ang_tgt,
-        "flip_tgt": flip_tgt,
-        "pos_mask": pos_mask,
-    }
+    return cls_tgt, wh_tgt, off_tgt, ang_tgt, flip_tgt, pos_mask
 
 
 def compute_theorem_detection_loss(preds: dict[str, Any], targets: dict[str, Any]) -> Any:
@@ -123,7 +113,7 @@ def compute_theorem_detection_loss(preds: dict[str, Any], targets: dict[str, Any
     pos = cls_tgt == 1.0
     neg = ~pos
     pos_loss = -((1.0 - probs) ** 2) * torch.log(probs) * pos.float()
-    neg_loss = -(probs ** 2) * torch.log(1.0 - probs) * neg.float()
+    neg_loss = -(probs**2) * torch.log(1.0 - probs) * neg.float()
     n_pos = pos.float().sum().clamp(min=1.0)
     loss_cls = (pos_loss.sum() + neg_loss.sum()) / n_pos
 
@@ -174,24 +164,25 @@ def compute_policy_and_value_loss(
 # ---------------------------------------------------------------------------
 
 
-def load_theorem_template_catalog(template_dir: Path | None) -> tuple[list[dict[str, Any]], dict[int, tuple[Any, Any]], list[str]]:
-    """theorem_templates/catalog.json と透過済み RGBA テンプレート画像を読み込む。"""
+def load_theorem_template_catalog(
+    template_dir: Path | None,
+) -> tuple[list[dict[str, Any]], dict[int, tuple[str, str]], list[str]]:
+    """theorem_templates/catalog.json からテンプレート定義と画像パス辞書を読み込む（ワーカー共有可能）。"""
     if template_dir is None:
         return [], {}, []
     cat_path = template_dir / "catalog.json"
     if not cat_path.is_file():
         return [], {}, []
-    from PIL import Image
 
     raw = json.loads(cat_path.read_text(encoding="utf-8"))
     if isinstance(raw, dict):
         templates = raw.get("theorems") or raw.get("templates") or []
     else:
         templates = raw
-    loaded_rgba: dict[int, tuple[Any, Any]] = {}
+    template_paths: dict[int, tuple[str, str]] = {}
     theorem_files: list[str] = []
     valid_templates: list[dict[str, Any]] = []
-    for idx, item in enumerate(templates):
+    for item in templates:
         tf = normalize_rel_path(str(item.get("theorem_file", "")))
         hyp_rel = str(item.get("hyp_image") or item.get("hypothesis_image") or "")
         goal_rel = str(item.get("goal_image") or "")
@@ -203,12 +194,9 @@ def load_theorem_template_catalog(template_dir: Path | None) -> tuple[list[dict[
         item_copy["id"] = len(theorem_files)
         item_copy["theorem_file"] = tf
         theorem_files.append(tf)
-        loaded_rgba[item_copy["id"]] = (
-            white_to_transparent_rgba(Image.open(hyp_p).convert("RGB")),
-            white_to_transparent_rgba(Image.open(goal_p).convert("RGB")),
-        )
+        template_paths[item_copy["id"]] = (str(hyp_p), str(goal_p))
         valid_templates.append(item_copy)
-    return valid_templates, loaded_rgba, theorem_files
+    return valid_templates, template_paths, theorem_files
 
 
 def collect_theorem_feedback_samples(
@@ -233,15 +221,199 @@ def collect_theorem_feedback_samples(
                     continue
                 tf = normalize_rel_path(str(meta.get("theorem_file", "")))
                 obb = meta.get("obb") or {}
-                entry = {
-                    "curr_path": curr_p,
-                    "goal_path": goal_p,
-                    "theorem_id": file_to_id.get(tf, -1),
-                    "theorem_file": tf,
-                    "obb": obb,
-                }
-                dest.append(entry)
+                dest.append(
+                    {
+                        "curr_path": str(curr_p),
+                        "goal_path": str(goal_p),
+                        "theorem_id": file_to_id.get(tf, -1),
+                        "theorem_file": tf,
+                        "obb": obb,
+                    }
+                )
     return positives, hard_negs
+
+
+# ---------------------------------------------------------------------------
+# マルチワーカー DataLoader 用 Dataset クラス群
+# ---------------------------------------------------------------------------
+
+
+def _build_datasets() -> tuple[Any, Any]:
+    """PyTorch Dataset サブクラス群を遅延定義して返す。"""
+    import torch
+    import torch.nn.functional as F
+    from torch.utils.data import Dataset
+    from PIL import Image
+
+    class PolicyValueDataset(Dataset):
+        """Policy + Value 学習用サンプルを CPU ワーカーで並列デコードする Dataset。"""
+
+        def __init__(
+            self,
+            rows: list[dict[str, Any]],
+            *,
+            img_size: int,
+            hm_size: int,
+            hint_strength: float,
+            apply_hint: bool,
+            base_seed: int,
+        ) -> None:
+            self.rows = rows
+            self.img_size = int(img_size)
+            self.hm_size = int(hm_size)
+            self.hint_strength = float(hint_strength)
+            self.apply_hint = bool(apply_hint)
+            self.base_seed = int(base_seed)
+
+        def __len__(self) -> int:
+            return len(self.rows)
+
+        def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+            r = self.rows[idx]
+            with Image.open(r["curr_image"]) as c_raw:
+                c_img = c_raw.convert("RGB")
+            with Image.open(r["goal_image"]) as g_raw:
+                g_img = g_raw.convert("RGB")
+
+            if self.apply_hint and self.hint_strength > 0.0 and r.get("targets"):
+                rng = random.Random(self.base_seed + idx * 1009 + random.randint(0, 10**6))
+                if rng.random() < self.hint_strength:
+                    c_img = render_uniform_hints_pil(
+                        c_img,
+                        r["targets"],
+                        frame_size=int(r.get("frame_size", self.img_size)),
+                        size_scale=1.8,
+                        alpha=0.45 * self.hint_strength,
+                    )
+
+            img_pair = torch.cat(
+                [pil_to_tensor(c_img, self.img_size), pil_to_tensor(g_img, self.img_size)],
+                dim=0,
+            )
+            tp = bool(r.get("train_policy", True)) and bool(r.get("target_map"))
+            if tp:
+                src_g = int(r.get("grid_size", self.hm_size))
+                t_vals = load_target_map_f16z(Path(r["target_map"]), src_g)
+                t_arr = torch.tensor(t_vals, dtype=torch.float32).view(src_g, src_g)
+                if t_arr.shape != (self.hm_size, self.hm_size):
+                    t_arr = F.interpolate(
+                        t_arr[None, None],
+                        size=(self.hm_size, self.hm_size),
+                        mode="bilinear",
+                        align_corners=False,
+                    )[0, 0]
+            else:
+                t_arr = torch.zeros((self.hm_size, self.hm_size), dtype=torch.float32)
+
+            return (
+                img_pair,
+                t_arr,
+                torch.tensor(tp, dtype=torch.bool),
+                torch.tensor(float(r.get("value_target", 0.0)), dtype=torch.float32),
+            )
+
+    class TheoremObbDataset(Dataset):
+        """公理・定理 OBB 合成＋実フィードバックサンプルを CPU ワーカーで並列生成する Dataset。"""
+
+        def __init__(
+            self,
+            templates: list[dict[str, Any]],
+            template_paths: dict[int, tuple[str, str]],
+            fb_pos: list[dict[str, Any]],
+            fb_hn: list[dict[str, Any]],
+            *,
+            num_classes: int,
+            img_size: int,
+            grid_size: int,
+            length: int,
+            base_seed: int,
+        ) -> None:
+            self.templates = templates
+            self.template_paths = template_paths
+            self.fb_pos = fb_pos
+            self.fb_hn = fb_hn
+            self.num_classes = int(num_classes)
+            self.img_size = int(img_size)
+            self.grid_size = int(grid_size)
+            self.length = max(1, int(length))
+            self.base_seed = int(base_seed)
+            self._loaded_rgba: dict[int, tuple[Any, Any]] | None = None
+
+        def _ensure_rgba(self) -> dict[int, tuple[Any, Any]]:
+            if self._loaded_rgba is None:
+                cache: dict[int, tuple[Any, Any]] = {}
+                for tid, (hyp_p, goal_p) in self.template_paths.items():
+                    with Image.open(hyp_p) as hr:
+                        hyp_rgb = hr.convert("RGB")
+                    with Image.open(goal_p) as gr:
+                        goal_rgb = gr.convert("RGB")
+                    cache[tid] = (
+                        white_to_transparent_rgba(hyp_rgb),
+                        white_to_transparent_rgba(goal_rgb),
+                    )
+                self._loaded_rgba = cache
+            return self._loaded_rgba
+
+        def __len__(self) -> int:
+            return self.length
+
+        def __getitem__(
+            self,
+            idx: int,
+        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+            rng = random.Random(self.base_seed + idx * 7919 + random.randint(0, 10**6))
+            roll = rng.random()
+            if self.fb_pos and roll < 0.25:
+                item = rng.choice(self.fb_pos)
+                with Image.open(item["curr_path"]) as cr:
+                    c_img = cr.convert("RGB")
+                with Image.open(item["goal_path"]) as gr:
+                    g_img = gr.convert("RGB")
+                obb = item["obb"]
+                anns = (
+                    [
+                        {
+                            "theorem_id": item["theorem_id"],
+                            "cx_norm": float(obb.get("cxNorm", 0.5)),
+                            "cy_norm": float(obb.get("cyNorm", 0.5)),
+                            "w_norm": float(obb.get("wNorm", 0.5)),
+                            "h_norm": float(obb.get("hNorm", 0.5)),
+                            "angle_deg": float(obb.get("angleDeg", 0.0)),
+                            "flip_h": bool(obb.get("flipH", False)),
+                            "flip_v": bool(obb.get("flipV", False)),
+                        }
+                    ]
+                    if item["theorem_id"] >= 0
+                    else []
+                )
+            elif self.fb_hn and roll < 0.40:
+                item = rng.choice(self.fb_hn)
+                with Image.open(item["curr_path"]) as cr:
+                    c_img = cr.convert("RGB")
+                with Image.open(item["goal_path"]) as gr:
+                    g_img = gr.convert("RGB")
+                anns = []
+            else:
+                loaded_rgba = self._ensure_rgba()
+                c_img, g_img, anns = synthesize_detection_sample(
+                    self.templates,
+                    loaded_rgba,
+                    rng,
+                    frame_size=self.img_size,
+                )
+
+            img_pair = torch.cat(
+                [pil_to_tensor(c_img, self.img_size), pil_to_tensor(g_img, self.img_size)],
+                dim=0,
+            )
+            cls_t, wh_t, off_t, ang_t, flip_t, pos_m = build_single_theorem_targets(
+                anns,
+                self.num_classes,
+                grid_size=self.grid_size,
+            )
+            return img_pair, cls_t, wh_t, off_t, ang_t, flip_t, pos_m
+
+    return PolicyValueDataset, TheoremObbDataset
 
 
 # ---------------------------------------------------------------------------
@@ -250,9 +422,10 @@ def collect_theorem_feedback_samples(
 
 
 def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
-    """UnifiedAlphaZeroNet を Policy + Value + Theorem OBB + 任意 GRPO で統合学習する。"""
+    """UnifiedAlphaZeroNet を Policy + Value + Theorem OBB + 任意 GRPO で並列マルチタスク学習する。"""
     import torch
     import torch.nn.functional as F
+    from torch.utils.data import DataLoader
     from PIL import Image
 
     rng = random.Random(int(args.seed))
@@ -276,7 +449,7 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     # 2. 公理・定理テンプレート＆フィードバック収集（Theorem OBB Head）
-    templates, loaded_rgba, theorem_files = load_theorem_template_catalog(
+    templates, template_paths, theorem_files = load_theorem_template_catalog(
         Path(args.template_dir) if args.template_dir else None
     )
     if not theorem_files and args.drawings_root and Path(args.drawings_root).exists():
@@ -298,8 +471,13 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             value_gamma=float(args.value_gamma),
         )
 
+    req_workers = int(args.num_workers)
+    eff_workers = req_workers if req_workers >= 0 else (4 if device.type == "cuda" else 0)
+    pin_mem = device.type == "cuda"
+
     print(
-        f"[train_alphazero] device={device} | policy_train={len(train_rows)}, policy_val={len(val_rows)} "
+        f"[train_alphazero] device={device} (num_workers={eff_workers}) "
+        f"| policy_train={len(train_rows)}, policy_val={len(val_rows)} "
         f"| theorem_classes={len(theorem_files)}, templates={len(templates)}, fb_pos={len(fb_pos)}, fb_hn={len(fb_hn)} "
         f"| grpo_steps={len(grpo_samples)} | hint_strength={float(args.hint_strength):.2f}",
         flush=True,
@@ -352,125 +530,130 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
 
     hint_strength = max(0.0, min(1.0, float(args.hint_strength)))
     bsz = max(1, int(args.batch_size))
+    th_bsz = max(2, bsz // 2)
     best_val_loss = float("inf")
     history: list[dict[str, Any]] = []
 
-    def make_policy_batch(rows: list[dict[str, Any]], apply_hint: bool) -> tuple[Any, Any, Any, Any]:
-        imgs, maps, mask_p, vals = [], [], [], []
-        for r in rows:
-            c_img = Image.open(r["curr_image"]).convert("RGB")
-            g_img = Image.open(r["goal_image"]).convert("RGB")
-            if apply_hint and hint_strength > 0.0 and r.get("targets") and rng.random() < hint_strength:
-                c_img = render_uniform_hints_pil(
-                    c_img,
-                    r["targets"],
-                    frame_size=int(r.get("frame_size", img_size)),
-                    size_scale=1.8,
-                    alpha=0.45 * hint_strength,
-                )
-            imgs.append(torch.cat([pil_to_tensor(c_img, img_size), pil_to_tensor(g_img, img_size)], dim=0))
-            tp = bool(r.get("train_policy", True)) and bool(r.get("target_map"))
-            mask_p.append(tp)
-            if tp:
-                t_vals = load_target_map_f16z(Path(r["target_map"]), int(r.get("grid_size", hm_size)))
-                t_arr = torch.tensor(t_vals, dtype=torch.float32).view(int(r.get("grid_size", hm_size)), -1)
-                if t_arr.shape != (hm_size, hm_size):
-                    t_arr = F.interpolate(t_arr[None, None], size=(hm_size, hm_size), mode="bilinear", align_corners=False)[0, 0]
-                maps.append(t_arr)
-            else:
-                maps.append(torch.zeros((hm_size, hm_size), dtype=torch.float32))
-            vals.append(float(r.get("value_target", 0.0)))
-        return (
-            torch.stack(imgs, dim=0).to(device),
-            torch.stack(maps, dim=0).to(device),
-            torch.tensor(mask_p, dtype=torch.bool, device=device),
-            torch.tensor(vals, dtype=torch.float32, device=device),
-        )
+    PolicyValueDataset, TheoremObbDataset = _build_datasets()
+    dl_kwargs: dict[str, Any] = {
+        "num_workers": eff_workers,
+        "pin_memory": pin_mem,
+        "persistent_workers": eff_workers > 0,
+    }
+    if eff_workers > 0:
+        dl_kwargs["prefetch_factor"] = 2
 
-    def make_theorem_batch(count: int) -> tuple[Any, list[list[dict[str, Any]]]]:
-        imgs, anns_list = [], []
-        for _ in range(count):
-            roll = rng.random()
-            if fb_pos and roll < 0.25:
-                item = rng.choice(fb_pos)
-                c_img = Image.open(item["curr_path"]).convert("RGB")
-                g_img = Image.open(item["goal_path"]).convert("RGB")
-                obb = item["obb"]
-                anns = (
-                    [
-                        {
-                            "theorem_id": item["theorem_id"],
-                            "cx_norm": float(obb.get("cxNorm", 0.5)),
-                            "cy_norm": float(obb.get("cyNorm", 0.5)),
-                            "w_norm": float(obb.get("wNorm", 0.5)),
-                            "h_norm": float(obb.get("hNorm", 0.5)),
-                            "angle_deg": float(obb.get("angleDeg", 0.0)),
-                            "flip_h": bool(obb.get("flipH", False)),
-                            "flip_v": bool(obb.get("flipV", False)),
-                        }
-                    ]
-                    if item["theorem_id"] >= 0
-                    else []
-                )
-            elif fb_hn and roll < 0.40:
-                item = rng.choice(fb_hn)
-                c_img = Image.open(item["curr_path"]).convert("RGB")
-                g_img = Image.open(item["goal_path"]).convert("RGB")
-                anns = []
-            else:
-                c_img, g_img, anns = synthesize_detection_sample(templates, loaded_rgba, rng, frame_size=img_size)
-            imgs.append(torch.cat([pil_to_tensor(c_img, img_size), pil_to_tensor(g_img, img_size)], dim=0))
-            anns_list.append(anns)
-        return torch.stack(imgs, dim=0).to(device), anns_list
+    train_loader: Any = None
+    if train_rows:
+        train_ds = PolicyValueDataset(
+            train_rows,
+            img_size=img_size,
+            hm_size=hm_size,
+            hint_strength=hint_strength,
+            apply_hint=True,
+            base_seed=int(args.seed),
+        )
+        train_loader = DataLoader(train_ds, batch_size=bsz, shuffle=True, **dl_kwargs)
+
+    val_loader: Any = None
+    if val_rows:
+        val_ds = PolicyValueDataset(
+            val_rows,
+            img_size=img_size,
+            hm_size=hm_size,
+            hint_strength=0.0,
+            apply_hint=False,
+            base_seed=int(args.seed) + 17,
+        )
+        val_loader = DataLoader(val_ds, batch_size=bsz, shuffle=False, **dl_kwargs)
+
+    n_policy_batches = len(train_loader) if train_loader is not None else 0
+    n_batches_per_epoch = max(1, n_policy_batches) if train_loader is not None else max(1, int(args.theorem_steps_per_epoch))
+    expected_th_batches = (
+        max(1, int(math.ceil(n_batches_per_epoch * float(args.theorem_mix_ratio))))
+        if (templates and model.cls_head is not None and float(args.theorem_mix_ratio) > 0.0)
+        else 0
+    )
+
+    th_loader: Any = None
+    if expected_th_batches > 0:
+        th_ds = TheoremObbDataset(
+            templates,
+            template_paths,
+            fb_pos,
+            fb_hn,
+            num_classes=len(theorem_files),
+            img_size=img_size,
+            grid_size=64,
+            length=max(expected_th_batches * th_bsz, th_bsz * 2),
+            base_seed=int(args.seed) + 997,
+        )
+        th_loader = DataLoader(th_ds, batch_size=th_bsz, shuffle=False, **dl_kwargs)
+
+    amp_ctx = (lambda: torch.amp.autocast("cuda", dtype=torch.float16)) if device.type == "cuda" else contextlib.nullcontext
 
     for epoch in range(1, int(args.epochs) + 1):
         t0 = time.perf_counter()
         model.train()
-        shuffled = list(train_rows)
-        rng.shuffle(shuffled)
-        n_batches = max(1, math.ceil(len(shuffled) / bsz)) if shuffled else max(1, int(args.theorem_steps_per_epoch))
-
         ep_pol = 0.0
         ep_val = 0.0
         ep_th = 0.0
         ep_grpo = 0.0
         steps = 0
 
-        for b_i in range(n_batches):
+        policy_iter = iter(train_loader) if train_loader is not None else None
+        th_iter = iter(th_loader) if th_loader is not None else None
+
+        for _b_i in range(n_batches_per_epoch):
             optimizer.zero_grad(set_to_none=True)
             total_loss = torch.zeros((), device=device)
 
-            with (torch.amp.autocast("cuda", dtype=torch.float16) if device.type == "cuda" else contextlib.nullcontext()):
-                # (A) Policy + Value バッチ
-                if shuffled:
-                    chunk = shuffled[b_i * bsz : (b_i + 1) * bsz]
-                    if chunk:
-                        bx, bmap, bmask, bval = make_policy_batch(chunk, apply_hint=True)
-                        out = model(bx, compute_theorem=False)
-                        l_pv, l_p, l_v = compute_policy_and_value_loss(
-                            out["policy_logits"],
-                            out["value_logit"],
-                            bmap,
-                            bmask,
-                            bval,
-                            value_weight=float(args.value_weight),
-                        )
-                        total_loss = total_loss + l_pv
-                        ep_pol += float(l_p.item())
-                        ep_val += float(l_v.item())
+            with amp_ctx():
+                # (A) Policy + Value バッチ（非同期並列プリフェッチ済み）
+                if policy_iter is not None:
+                    bx, bmap, bmask, bval = next(policy_iter)
+                    bx = bx.to(device, non_blocking=pin_mem)
+                    bmap = bmap.to(device, non_blocking=pin_mem)
+                    bmask = bmask.to(device, non_blocking=pin_mem)
+                    bval = bval.to(device, non_blocking=pin_mem)
+                    out = model(bx, compute_theorem=False)
+                    l_pv, l_p, l_v = compute_policy_and_value_loss(
+                        out["policy_logits"],
+                        out["value_logit"],
+                        bmap,
+                        bmask,
+                        bval,
+                        value_weight=float(args.value_weight),
+                    )
+                    total_loss = total_loss + l_pv
+                    ep_pol += float(l_p.item())
+                    ep_val += float(l_v.item())
 
-                # (B) 定理/公理 OBB バッチ（希少定理の忘却防止のため一定比率で混在）
-                if templates and model.cls_head is not None and rng.random() < float(args.theorem_mix_ratio):
-                    th_x, th_anns = make_theorem_batch(max(2, bsz // 2))
+                # (B) 定理/公理 OBB バッチ（非同期並列合成済み）
+                if th_iter is not None and (policy_iter is None or rng.random() < float(args.theorem_mix_ratio)):
+                    try:
+                        th_batch = next(th_iter)
+                    except StopIteration:
+                        th_iter = iter(th_loader)
+                        th_batch = next(th_iter)
+                    th_x, cls_t, wh_t, off_t, ang_t, flip_t, pos_m = th_batch
+                    th_x = th_x.to(device, non_blocking=pin_mem)
+                    th_tgts = {
+                        "cls_tgt": cls_t.to(device, non_blocking=pin_mem),
+                        "wh_tgt": wh_t.to(device, non_blocking=pin_mem),
+                        "off_tgt": off_t.to(device, non_blocking=pin_mem),
+                        "ang_tgt": ang_t.to(device, non_blocking=pin_mem),
+                        "flip_tgt": flip_t.to(device, non_blocking=pin_mem),
+                        "pos_mask": pos_m.to(device, non_blocking=pin_mem),
+                    }
                     th_out = model(th_x, compute_theorem=True)
-                    th_tgts = build_theorem_targets_batch(th_anns, len(theorem_files), grid_size=64, device=device)
                     l_th = compute_theorem_detection_loss(th_out["theorem_preds"], th_tgts)
                     total_loss = total_loss + float(args.theorem_weight) * l_th
                     ep_th += float(l_th.item())
 
                 # (C) KL 正則化 GRPO バッチ（任意）
                 if grpo_samples and rng.random() < 0.5:
-                    g_chunk = rng.sample(grpo_samples, k=min(len(grpo_samples), max(2, bsz // 2)))
+                    g_chunk = rng.sample(grpo_samples, k=min(len(grpo_samples), th_bsz))
                     gx = torch.stack(
                         [
                             torch.cat(
@@ -483,7 +666,7 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                             for s in g_chunk
                         ],
                         dim=0,
-                    ).to(device)
+                    ).to(device, non_blocking=pin_mem)
                     g_cells = torch.tensor([s.action_cell for s in g_chunk], dtype=torch.long, device=device)
                     g_old_lp = torch.tensor([s.old_log_prob for s in g_chunk], dtype=torch.float32, device=device)
                     g_adv = torch.tensor([s.advantage for s in g_chunk], dtype=torch.float32, device=device)
@@ -516,18 +699,20 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                 scaler.update()
             steps += 1
 
-        # 検証損失（Policy + Value）
+        # 検証損失（Policy + Value、並列 DataLoader）
         val_loss = ep_pol / max(1, steps)
         val_brier = 0.0
-        if val_rows:
+        if val_loader is not None:
             model.eval()
             v_tot = 0.0
             v_brier = 0.0
             v_n = 0
-            with torch.inference_mode():
-                for v_i in range(0, len(val_rows), bsz):
-                    chunk = val_rows[v_i : v_i + bsz]
-                    bx, bmap, bmask, bval = make_policy_batch(chunk, apply_hint=False)
+            with torch.inference_mode(), amp_ctx():
+                for bx, bmap, bmask, bval in val_loader:
+                    bx = bx.to(device, non_blocking=pin_mem)
+                    bmap = bmap.to(device, non_blocking=pin_mem)
+                    bmask = bmask.to(device, non_blocking=pin_mem)
+                    bval = bval.to(device, non_blocking=pin_mem)
                     out = model(bx, compute_theorem=False)
                     l_pv, _, _ = compute_policy_and_value_loss(
                         out["policy_logits"],
@@ -538,9 +723,10 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                         value_weight=float(args.value_weight),
                     )
                     v_pred = torch.sigmoid(out["value_logit"].float())
-                    v_tot += float(l_pv.item()) * len(chunk)
+                    n_cur = int(bx.shape[0])
+                    v_tot += float(l_pv.item()) * n_cur
                     v_brier += float(((v_pred - bval) ** 2).sum().item())
-                    v_n += len(chunk)
+                    v_n += n_cur
             val_loss = v_tot / max(1, v_n)
             val_brier = v_brier / max(1, v_n)
 
@@ -586,6 +772,10 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unified 3-head AlphaZero trainer (Policy + Value + Theorem OBB + KL-GRPO)")
+    parser.add_argument("--export-templates", action="store_true", help="全公理・定理テンプレート PNG を出力して終了する")
+    parser.add_argument("--backend", choices=("node", "playwright"), default="node", help="--export-templates 時のバックエンド（既定: node）")
+    parser.add_argument("--url", default="http://127.0.0.1:5173/plane/", help="--export-templates --backend playwright 時の URL")
+    parser.add_argument("--template-size", type=int, default=256, help="テンプレート画像の 1 辺ピクセル数")
     parser.add_argument("--dataset-dir", default=None, help="基本ワークスペースデータセットディレクトリ")
     parser.add_argument("--extra-dataset-dir", action="append", default=[], help="追加蒸留データセット（複数可）")
     parser.add_argument("--template-dir", default=None, help="公理・定理テンプレートディレクトリ（catalog.json）")
@@ -600,6 +790,7 @@ def main() -> None:
     parser.add_argument("--base-ch", type=int, default=32)
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--num-workers", type=int, default=-1, help="DataLoader ワーカー数（-1 で CUDA 時 4 / CPU 時 0）")
     parser.add_argument("--lr", type=float, default=2e-4)
     parser.add_argument("--value-weight", type=float, default=0.5)
     parser.add_argument("--theorem-weight", type=float, default=0.5)
@@ -613,7 +804,20 @@ def main() -> None:
     parser.add_argument("--clip-eps", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--dry-run", action="store_true")
-    train_alphazero(parser.parse_args())
+    args = parser.parse_args()
+
+    if args.export_templates:
+        tpl_dir = Path(args.template_dir or "theorem_templates")
+        export_theorem_templates(
+            Path(args.drawings_root),
+            tpl_dir,
+            template_size=int(args.template_size),
+            backend=args.backend,
+            url=args.url,
+        )
+        return
+
+    train_alphazero(args)
 
 
 if __name__ == "__main__":

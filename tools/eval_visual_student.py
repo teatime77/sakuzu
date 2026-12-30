@@ -41,10 +41,9 @@ from tools.sakuzu_env import (
     norm_nfc,
     strip_theorem_json,
 )
+from tools.dataset_utils import decode_theorem_detections
 from tools.theorem_dag import normalize_rel_path
 from tools.unified_model import build_unified_model_class, load_unified_checkpoint
-from train_theorem_detector import build_detector_model_class, decode_theorem_detections
-from train_visual_student import build_model_class, load_pure_click_checkpoint
 
 
 # ---------------------------------------------------------------------------
@@ -239,24 +238,48 @@ def load_backplay_index(trace_dir: Path | None) -> dict[str, Path]:
     if trace_dir is None or not trace_dir.exists():
         return {}
     idx: dict[str, Path] = {}
-    index_json = trace_dir / "backplay_index.json"
+
+    def register_key(raw_key: Any, tp: Path) -> None:
+        if not isinstance(raw_key, str) or not raw_key.strip():
+            return
+        nk = norm_nfc(raw_key.strip())
+        idx.setdefault(nk, tp)
+        for prefix in ("drawings/", "exercises/", "public/drawings/", "public/exercises/"):
+            if nk.startswith(prefix):
+                idx.setdefault(nk[len(prefix) :], tp)
+
+    index_json = trace_dir / "traces_index.json"
+    if not index_json.is_file():
+        index_json = trace_dir / "backplay_index.json"
+
     if index_json.is_file():
         raw = json.loads(index_json.read_text(encoding="utf-8"))
         for row in raw.get("traces", []) or []:
+            if row.get("valid") is False:
+                continue
             tp_rel = row.get("trace_file")
             if not isinstance(tp_rel, str):
                 continue
             tp = (trace_dir / tp_rel).resolve()
             if not tp.is_file():
                 continue
-            for k in (row.get("relative_path"), row.get("theorem"), tp.stem):
-                if isinstance(k, str) and k:
-                    idx[norm_nfc(k)] = tp
+            register_key(row.get("relative_path"), tp)
+            register_key(row.get("theorem_name"), tp)
+            register_key(row.get("theorem"), tp)
+            if tp.name == "trace.json":
+                register_key(tp.parent.name, tp)
+            else:
+                register_key(tp.stem, tp)
     else:
         for tp in sorted(trace_dir.rglob("*.json")):
-            if tp.name == "backplay_index.json":
+            if tp.name in ("traces_index.json", "backplay_index.json"):
                 continue
-            idx[norm_nfc(tp.stem)] = tp.resolve()
+            if tp.name == "trace.json":
+                rel_dir = tp.parent.relative_to(trace_dir).as_posix()
+                register_key(f"{rel_dir}.json", tp.resolve())
+                register_key(tp.parent.name, tp.resolve())
+            else:
+                register_key(tp.stem, tp.resolve())
     return idx
 
 
@@ -288,13 +311,27 @@ def resolve_backplay_prefix(
         return None
 
     trace_data = json.loads(trace_file.read_text(encoding="utf-8"))
+    if trace_data.get("valid") is False:
+        return None
     all_actions = trace_data.get("replay_actions") or trace_data.get("actions") or []
-    total_clicks = len(all_actions)
+    step_ends = trace_data.get("step_action_end_indices")
+    if isinstance(step_ends, list) and len(step_ends) > 0:
+        total_clicks = len(step_ends)
+    else:
+        total_clicks = int(trace_data.get("total_clicks", len(all_actions)))
+    if total_clicks <= 0:
+        return None
+
     if rem <= 0 or rem >= total_clicks:
         prefix_slim: list[dict[str, Any]] = []
         eff_rem = total_clicks
     else:
-        prefix_slim = list(all_actions[: total_clicks - rem])
+        start_click_idx = total_clicks - rem
+        if isinstance(step_ends, list) and len(step_ends) == total_clicks:
+            end_act_idx = int(step_ends[start_click_idx - 1])
+            prefix_slim = list(all_actions[:end_act_idx])
+        else:
+            prefix_slim = list(all_actions[:start_click_idx])
         eff_rem = rem
 
     eff_max_steps = default_max_steps
@@ -372,43 +409,22 @@ class VisualPolicyRunner:
         self.hm_size = int(ckpt.get("hm_size", 128))
         base_ch = int(ckpt.get("base_ch", 32))
 
-        self.is_unified = self.arch == "UnifiedAlphaZeroNet"
+        self.is_unified = True
         self.detector: Any = None
-        self.det_theorem_files: list[str] = []
+        self.det_theorem_files = [normalize_rel_path(str(f)) for f in ckpt.get("theorem_files", [])]
         self.det_img_size = self.img_size
 
-        if self.is_unified:
-            self.det_theorem_files = [normalize_rel_path(str(f)) for f in ckpt.get("theorem_files", [])]
-            net_cls = build_unified_model_class()
-            self.model = net_cls(
-                num_theorem_classes=len(self.det_theorem_files),
-                base_ch=base_ch,
-            ).to(self.device)
-            load_unified_checkpoint(self.model, ckpt, strict=False)
-            self.has_value_head = True
-            self.use_value_head = bool(float(value_weight) > 0.0)
-            self.model.eval()
-            if self.det_theorem_files:
-                self.detector = self.model
-        else:
-            net_cls = build_model_class()
-            self.model = net_cls(base_ch=base_ch).to(self.device)
-            load_info = load_pure_click_checkpoint(self.model, ckpt, strict_policy=True)
-            self.has_value_head = bool(load_info["has_value_head"])
-            self.use_value_head = bool(self.has_value_head and float(value_weight) > 0.0)
-            self.model.eval()
-
-            if detector_checkpoint_path:
-                det_ckpt = torch.load(str(detector_checkpoint_path), map_location=self.device, weights_only=False)
-                self.det_theorem_files = [normalize_rel_path(str(f)) for f in det_ckpt["theorem_files"]]
-                self.det_img_size = int(det_ckpt.get("img_size", 512))
-                det_cls = build_detector_model_class()
-                self.detector = det_cls(
-                    num_classes=len(self.det_theorem_files),
-                    base_ch=int(det_ckpt.get("base_ch", 32)),
-                ).to(self.device)
-                self.detector.load_state_dict(det_ckpt["model_state"])
-                self.detector.eval()
+        net_cls = build_unified_model_class()
+        self.model = net_cls(
+            num_theorem_classes=len(self.det_theorem_files),
+            base_ch=base_ch,
+        ).to(self.device)
+        load_unified_checkpoint(self.model, ckpt, strict=False)
+        self.has_value_head = bool(ckpt.get("has_value_head", True))
+        self.use_value_head = bool(self.has_value_head and float(value_weight) > 0.0)
+        self.model.eval()
+        if self.det_theorem_files:
+            self.detector = self.model
 
         self._policy_cache: dict[str, tuple[list[tuple[float, float, float]], float]] = {}
         self._unified_theorem_cache: dict[str, dict[str, Any]] = {}

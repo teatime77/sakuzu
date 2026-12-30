@@ -10,16 +10,15 @@ import { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { isPseudoEquation, PseudoEquation } from "../deduction/pseudo_equation";
 import { Angle__radius1Pix, defaultLineWidth, getModeColor, modeLineWidth, modePointRadius, Point__radiusPix } from "../core/display_settings";
 import { LineKind, ShapeMode } from "../core/enums";
-import { Motion } from "../entities/geometry";
 import { linear } from "../core/geometry_math";
 import type { MathEntity } from "../core/json";
 import type { Operation } from "../interaction/operation";
 import { ClickShape } from "../interaction/operation";
 import type { RelationLog } from "../relations/relation_history";
 import { getParallelLines, getPerpendicularLines, getPointsFromLine, hasContradiction, initRelations } from "../relations/relations";
-import { AbstractLine, CircleArcEllipse, isShape, Point, Polygon, Shape } from "../entities/shape";
+import { AbstractLine, CircleArc, isShape, Point, Polygon, Shape } from "../entities/shape";
 import { addToShapeHistory, clearShapeList, popShapeList, pushShapeList } from "./shape_history";
-import { SelectionTool, StatementBuilder } from "../interaction/tool";
+import { SelectionTool } from "../interaction/tool";
 
 /**
  * @brief 取り消し時に退避する操作と図形を表す。
@@ -270,7 +269,6 @@ export class View extends AbstractCanvas {
         this.env.tempPoints = [];
         this.env.capturedShape = undefined;
         this.env.usedReasons.clear();
-        this.env.property.ShapesProperty__one = undefined;
         this.env.usedPropertyNames.clear();
         this.env.plane.property_block.clear();
         this.env.theorem.startOperationIndex = undefined;
@@ -596,15 +594,7 @@ export class View extends AbstractCanvas {
         }
         else{
             this.addOperation(new ClickShape(this.env, position, (shape != undefined ? shape.id : undefined)));
-
-            if(this.env.tool.Builder__tool instanceof StatementBuilder){
-
-                await this.env.tool.Builder__tool.clickWithMouseEvent(event, this, position, shape);
-            }
-            else{
-
-                await this.env.tool.Builder__tool!.click(this, position, shape);
-            }
+            await this.env.tool.Builder__tool!.click(this, position, shape);
         }
 
         // 場合分け中の葉ノードで大小関係と等号の矛盾が検出された場合は自動で棄却する。
@@ -959,7 +949,7 @@ export class View extends AbstractCanvas {
              * @param x X成分または演算の入力値。
              * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
              */
-            x => x instanceof CircleArcEllipse).find(
+            x => x instanceof CircleArc).find(
             /**
              * @brief 検索対象の要素が条件を満たすか調べる。
              * @param x X成分または演算の入力値。
@@ -1117,25 +1107,6 @@ export class View extends AbstractCanvas {
             x => pushShapeList(this.env, x));
 
         this.dirty = true;
-    }
-
-    /**
-     * @brief アニメーションの属性変更を変更前の値へ戻す。
-     */
-    restoreView(){
-        const motions = this.shapes.filter(
-            /**
-             * @brief 条件を満たす要素を残す。
-             * @param x X成分または演算の入力値。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            x => x instanceof Motion) as Motion[];
-        motions.reverse().forEach(
-            /**
-             * @brief 各要素へ表示・状態の更新を適用する。
-             * @param x X成分または演算の入力値。
-             */
-            x => x.restorePropertyChanges());
     }
 
     /**
@@ -1500,30 +1471,6 @@ export class View extends AbstractCanvas {
     }
 
     /**
-     * @brief 作図座標の二半径と回転角から楕円を描く。
-     * @param center 中心となる点。
-     * @param radius_x 楕円の第一半径。
-     * @param radius_y 楕円の第二半径。
-     * @param rotation 楕円の回転角。単位はrad。
-     * @param color 設定または描画する色。
-     * @param line_width 描画する線幅。単位はpx。
-     */
-    drawEllipse(center : Vec2, radius_x : number, radius_y : number, rotation : number, color : string, line_width : number){
-
-        const center_pix = this.toPixPosition(center);
-        const radius_x_pix = this.toXPixScale(radius_x);
-        const radius_y_pix = this.toXPixScale(radius_y);
-
-        const ctx = this.ctx;
-
-        ctx.beginPath();
-        ctx.ellipse(center_pix.x, center_pix.y, radius_x_pix, radius_y_pix, rotation, 0, 2 * Math.PI);
-        ctx.lineWidth = line_width;
-        ctx.strokeStyle = color;
-        ctx.stroke();
-    }
-
-    /**
      * @brief 作図座標の位置へ文字を描く。
      * @param position 位置を表す二次元座標。
      * @param text 表示・解析・読み上げに使う文字列。
@@ -1536,31 +1483,6 @@ export class View extends AbstractCanvas {
         ctx.lineWidth = 1;
         ctx.strokeStyle = color;
         ctx.strokeText(text, pos_pix.x, pos_pix.y);
-    }
-
-    /**
-     * @brief 二点で指定された矩形の輪郭を描く。
-     * @param shape 操作する作図要素。
-     * @param p1 一方の位置。
-     * @param p2 他方の位置。
-     */
-    drawRect(shape : Shape | undefined, p1 : Vec2, p2 : Vec2){
-        const [color, line_width] = this.getAttributes(shape);
-
-        const pix1 = this.toPixPosition(p1);
-        const pix2 = this.toPixPosition(p2);
-
-        const x = Math.min(pix1.x, pix2.x);
-        const y = Math.min(pix1.y, pix2.y);
-        const w = Math.abs(pix1.x - pix2.x);
-        const h = Math.abs(pix1.y - pix2.y);
-
-        const ctx = this.ctx;
-        ctx.beginPath();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = line_width;
-        ctx.rect(x, y, w, h);
-        ctx.stroke();
     }
 
 }

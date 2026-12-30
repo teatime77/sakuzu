@@ -17,8 +17,7 @@ import { setPropertyServices } from "./ui/property_context";
 import { setRelationTypes } from "./relations/relations";
 import { makeSelectionDlg } from "./interaction/selection_dialog";
 import { isTriangle } from "./entities/shape";
-import { Builder__builderResetTool, Builder__setToolByName, Builder__setToolByShape, SelectionTool, initializeToolCatalog, isPseudoEquationBuilder } from "./interaction/tool";
-import { setToolActions } from "./interaction/tool_context";
+import { Builder__builderResetTool, Builder__setToolByName, SelectionTool, initializeToolCatalog, isPseudoEquationBuilder } from "./interaction/tool";
 import { View } from "./ui/view";
 
 /**
@@ -29,7 +28,6 @@ import { View } from "./ui/view";
 export function initializePlaneServices(): void {
     initializeToolCatalog();
     setPropertyServices({ showProperty });
-    setToolActions({ setToolByShape: Builder__setToolByShape });
     setRelationTypes({ isTriangle, isAngle });
 }
 
@@ -114,7 +112,6 @@ export async function initPlane(env: Env, plane : Plane, root : Grid){
             env.caseTree.current = target;
             const operations = await loadOperationsJSON(env, { version : 3, operations : target.operationsJson });
             if(wasPlayBack){
-                view.restoreView();
                 view.clearCanvas();
                 const childPb = new PlayBack(env, view, operations);
                 env.playback.playBackOperations = childPb;

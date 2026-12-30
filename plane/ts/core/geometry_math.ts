@@ -140,22 +140,6 @@ export function linear(src_min : number, src_val : number, src_max : number, dst
 }
 
 /**
- * @brief 二点を含む矩形のX・Yの最小値と最大値を求める。
- * @param p1 一方の位置。
- * @param p2 他方の位置。
- * @return [最小X, 最小Y, 最大X, 最大Y]の順の四値。
- */
-export function MinMaxXY(p1 : Vec2, p2 : Vec2) : [number,number,number,number] {
-    const min_x = Math.min(p1.x, p2.x);
-    const min_y = Math.min(p1.y, p2.y);
-
-    const max_x = Math.max(p1.x, p2.x);
-    const max_y = Math.max(p1.y, p2.y);
-
-    return [ min_x, min_y, max_x, max_y ];
-}
-
-/**
  * @brief 負の角度に一周分を加える。
  * @param theta 一度の加算で非負にする角度。単位はrad。
  * @return 負の場合だけ2πを足した角度。

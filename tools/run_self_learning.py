@@ -219,7 +219,16 @@ def load_or_init_state(
     hint_levels: list[float],
 ) -> dict[str, Any]:
     if state_path.is_file():
-        return json.loads(state_path.read_text(encoding="utf-8"))
+        loaded = json.loads(state_path.read_text(encoding="utf-8"))
+        valid_pids = set(problem_ids)
+        raw_tasks = loaded.get("tasks")
+        if isinstance(raw_tasks, dict):
+            loaded["tasks"] = {
+                k: v
+                for k, v in raw_tasks.items()
+                if isinstance(v, dict) and norm_nfc(str(v.get("problem_id", ""))) in valid_pids
+            }
+        return loaded
     tasks = build_initial_tasks(problem_ids, n_levels, hint_levels)
     return {
         "round": 0,
@@ -354,6 +363,11 @@ def run_self_learning(args: argparse.Namespace) -> None:
             "--backplay-plan",
             str(plan_path),
             "--backplay-auto-max-steps",
+            "--auto-theorem-detect",
+            "--detector-threshold",
+            str(float(args.detector_threshold)),
+            "--auto-detect-threshold",
+            str(float(args.auto_detect_threshold)),
             "--no-save-images",
         ]
         for d in args.drawing:
@@ -420,6 +434,10 @@ def run_self_learning(args: argparse.Namespace) -> None:
             str(ckpt_out),
             "--epochs",
             str(int(args.train_epochs)),
+            "--batch-size",
+            str(int(args.train_batch_size)),
+            "--num-workers",
+            str(int(args.train_num_workers)),
             "--lr",
             f"{float(args.base_lr) * arm.lr_scale:.6g}",
             "--kl-beta",
@@ -483,6 +501,11 @@ def run_self_learning(args: argparse.Namespace) -> None:
                     str(h_dir),
                     "--search-mode",
                     "greedy",
+                    "--auto-theorem-detect",
+                    "--detector-threshold",
+                    str(float(args.detector_threshold)),
+                    "--auto-detect-threshold",
+                    str(float(args.auto_detect_threshold)),
                     "--workers",
                     str(max(1, int(args.workers))),
                     "--no-save-images",
@@ -539,7 +562,11 @@ def main() -> None:
     parser.add_argument("--backplay-levels", default="2,4,8,0", help="残りクリック数候補（0=フル証明）")
     parser.add_argument("--hint-levels", default="0.0,0.25,0.5", help="ヒント強度候補")
     parser.add_argument("--train-epochs", type=int, default=4)
+    parser.add_argument("--train-batch-size", type=int, default=16)
+    parser.add_argument("--train-num-workers", type=int, default=4)
     parser.add_argument("--base-lr", type=float, default=1e-4)
+    parser.add_argument("--detector-threshold", type=float, default=0.35)
+    parser.add_argument("--auto-detect-threshold", type=float, default=0.45)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--dry-run", action="store_true")

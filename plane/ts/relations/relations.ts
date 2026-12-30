@@ -3,9 +3,9 @@
  * @brief 幾何関係を所属Envへ登録し、所属・等長・等角・対応頂点を検索する。
  */
 import type { Env } from "../core/env";
-import { MyError, assert, intersection, msg, range } from "@i18n";
+import { MyError, assert, intersection } from "@i18n";
 import type { Angle, LengthSymbol } from "../entities/dimension_symbol";
-import { isClockwise, toClockwisePoints } from "../core/geometry_math";
+import { isClockwise } from "../core/geometry_math";
 import type { MathEntity } from "../core/json";
 import { BipartiteEquivalenceStore, EquivalenceStore } from "./equivalence_store";
 import { MyArray, MyMap, MySet } from "./relation_history";
@@ -308,77 +308,6 @@ export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : Ab
     return undefined;
 }
 
-/**
- * @brief 角記号が内角として一致する三角形を検索する。
- * @param angle 対象の角。
- * @param triangles 探索する三角形の組。
- * @return 取得・生成した三角形の配列。
- */
-export function getTrianglesByAngle(angle : Angle, triangles : MyArray<Triangle>) : Triangle[] {
-    const triangles_with_inner_angle : Triangle[] = [];
-
-    LA : for(const triangle of triangles){
-        const angle_points : Point[] = [ angle.intersection ];
-
-        for(const line of [angle.lineA, angle.lineB]){
-            const points = triangle.points.filter(
-                /**
-                 * @brief 条件を満たす要素を残す。
-                 * @param point 対象の点。
-                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                 */
-                point => line.includesPoint(point));
-            if(points.length != 2){
-                continue LA;
-            }
-
-            if(points[0] == angle.intersection){
-                angle_points.push(points[1]);
-            }
-            else if(points[1] == angle.intersection){
-                angle_points.push(points[0]);
-            }
-            else{
-                continue LA;
-            }
-        }
-        assert(angle_points.length == 3);
-
-        if(isClockwise(angle_points)){
-            triangles_with_inner_angle.push(triangle);
-        }
-    }
-
-    return triangles_with_inner_angle;
-}
-
-/**
- * @brief 長さ記号が辺に対応する三角形を検索する。
- * @param length_symbol 対象の長さ記号。
- * @param triangles 探索する三角形の組。
- * @return 取得・生成した三角形の配列。
- */
-export function getTrianglesByLengthSymbol(length_symbol : LengthSymbol, triangles : MyArray<Triangle>) : Triangle[] {
-    const triangles_with_length_symbol : Triangle[] = [];
-
-    const Length_symbol_points = [ length_symbol.pointA, length_symbol.pointB ];
-
-    for(const triangle of triangles){
-        const points = triangle.points.filter(
-            /**
-             * @brief 条件を満たす要素を残す。
-             * @param point 対象の点。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            point => Length_symbol_points.includes(point) );
-        if(points.length == 2){
-            triangles_with_length_symbol.push(triangle);
-        }
-    }
-
-    return triangles_with_length_symbol;
-}
-
 // Helpers for the relation collections and their change history.
 /**
  * @brief 未登録の集合を空配列として扱い、登録済みの値を列挙する。
@@ -448,75 +377,6 @@ export function isEqualLength(env: Env, lengthSymbolA : LengthSymbol, lengthSymb
  */
 export function angleKey(lineA : AbstractLine, directionA : number, lineB : AbstractLine, directionB : number, intersection : Point) : string {
     return `${lineA.id}:${directionA}:${lineB.id}:${directionB}:${intersection.id}`;
-}
-
-/**
- * @brief 三点の線所属と方向が角記号の内角に一致するか調べる。
- * @param angle 対象の角。
- * @param points 対象の点の配列。
- * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
- */
-export function angleMatches3points(angle : Angle, points : Point[]) : boolean {
-    if(angle.intersection == points[1] && angle.lineA.includesPoint(points[2]) && angle.lineB.includesPoint(points[0])){
-
-        const vB = points[0].sub(points[1]);   // a vector form point1 to point0
-        const vA = points[2].sub(points[1]);   // a vector form point1 to point2
-
-        if(0 < vB.dot(angle.eB) && 0 < vA.dot(angle.eA)){
-            return true;
-        }
-    }
-
-    return false;
-}
-
-/**
- * @brief 指定した三点に一致する一意の角記号を検索する。
- * @param angles 対象の角の配列。
- * @param points 対象の点の配列。
- * @return 取得・生成した二線の向きと共通点で定義する角記号。
- */
-export function findAngleBy3points(angles : Angle[], points : Point[]) : Angle | undefined {
-    const matched_angles = angles.filter(
-        /**
-         * @brief 条件を満たす要素を残す。
-         * @param x X成分または演算の入力値。
-         * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-         */
-        x => angleMatches3points(x, points));
-    if(matched_angles.length == 0){
-        return undefined;
-    }
-    assert(matched_angles.length == 1);
-    return matched_angles[0];
-}
-
-/**
- * @brief 多角形の頂点を周回して既存の内角記号を列挙する。
- * @param env 状態と表示を所有する作図環境。
- * @param points_arg 対象の点の入力列。
- * @return 取得・生成した二線の向きと共通点で定義する角記号の配列。
- */
-export function findAnglesInPolygon(env: Env, points_arg: Point[]) : Angle[] {
-    const all_angles = Array.from(env.relations.angleMap.values());
-    const points = toClockwisePoints(points_arg);
-    const angles : Angle[] = [];
-
-    for(const idx of range(points.length)){
-        const pts = [0, 1, 2].map(
-            /**
-             * @brief 各要素を出力用の値へ変換する。
-             * @param i 対象の添字。
-             * @return 取得・生成した座標と所属先を持つ点。
-             */
-            i => points[(idx + i) % points.length]);
-        const angle = findAngleBy3points(all_angles, pts)!;
-        assert(angle != undefined);
-
-        angles.push(angle);
-    }
-
-    return angles;
 }
 
 /**
@@ -657,47 +517,6 @@ export function isEqualAngle(env: Env, angleA : Angle, angleB : Angle) : boolean
     }
 
     return env.relations.angleEquivStore.areSameSide(angleA, angleB);
-}
-
-/**
- * @brief 二角が同じ頂点番号に対応する三角形の組を検索する。
- * @param angleA 一方の角。
- * @param angleB 他方の角。
- * @param triangles_list 対応順に登録した三角形の組の一覧。
- * @return 宣言した順に結果を並べた組。
- */
-export function findTrianglePairByAngles(angleA : Angle, angleB : Angle, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {
-    for(const triangles of triangles_list){
-        const trianglesA = getTrianglesByAngle(angleA, triangles);
-        if(trianglesA.length == 0){
-            continue;
-        }
-
-        const trianglesB = getTrianglesByAngle(angleB, triangles);
-        if(trianglesB.length == 0){
-            continue;
-        }
-
-        for(const triangleA of trianglesA){
-            const idxA = triangleA.points.indexOf(angleA.intersection);
-            assert(idxA != -1);
-
-            for(const triangleB of trianglesB){
-                const idxB = triangleB.points.indexOf(angleB.intersection);
-                assert(idxB != -1);
-
-                if(idxA == idxB){
-
-                    return [triangleA, triangleB];
-
-                }
-                else{
-                    msg(`make Angle Equality By Congruent Triangles : idx-A:${idxA} != idx-B:${idxB}`);
-                }
-            }
-        }
-    }
-
 }
 
 // Equal lengths and corresponding sides of parallel/congruent/similar shapes.
@@ -948,48 +767,6 @@ export function getCommonPoint(lengthSymbolA : LengthSymbol, lengthSymbolB : Len
         return undefined;
     }
 }
-
-/**
- * @brief 二つの長さ記号が同じ辺番号に対応する三角形の組を検索する。
- * @param lengthSymbolA 一方の長さ記号。
- * @param lengthSymbolB 他方の長さ記号。
- * @param triangles_list 対応順に登録した三角形の組の一覧。
- * @return 宣言した順に結果を並べた組。
- */
-export function findTrianglePairByLengthSymbols(lengthSymbolA : LengthSymbol, lengthSymbolB : LengthSymbol, triangles_list : MyArray<MyArray<Triangle>>) : [Triangle, Triangle] | undefined {
-    for(const triangles of triangles_list){
-        const trianglesA = getTrianglesByLengthSymbol(lengthSymbolA, triangles);
-        if(trianglesA.length == 0){
-            continue;
-        }
-
-        const trianglesB = getTrianglesByLengthSymbol(lengthSymbolB, triangles);
-        if(trianglesB.length == 0){
-            continue;
-        }
-
-        for(const triangleA of trianglesA){
-            const idxA = triangleA.lines.indexOf(lengthSymbolA.line!);
-            assert(idxA != -1);
-
-            for(const triangleB of trianglesB){
-                const idxB = triangleB.lines.indexOf(lengthSymbolB.line!);
-                assert(idxB != -1);
-
-                if(idxA == idxB){
-
-                    return [triangleA, triangleB];
-
-                }
-                else{
-                    msg(`make Angle Equality By Congruent Triangles : idx-A:${idxA} != idx-B:${idxB}`);
-                }
-            }
-        }
-    }
-
-}
-
 
 /**
  * @brief 角の和の関係（直角・平角・周角・分割和）を表す。

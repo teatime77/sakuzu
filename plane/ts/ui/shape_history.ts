@@ -11,9 +11,8 @@ import type { MathEntity } from "../core/json";
 import { PlayBack__setStartIndex } from "../interaction/playback_context";
 import { propertyServices } from "./property_context";
 import { isPolygon } from "../entities/shape";
-import { isStatement } from "../entities/statement";
 import { TheoremApplication } from "../theorem/theorem_apply";
-import { toolActions, availableTools } from "../interaction/tool_context";
+import { availableTools } from "../interaction/tool_context";
 /**
  * @brief 図形・記述に対応する履歴ボタンを生成する。
  * @param env 状態と表示を所有する作図環境。
@@ -65,10 +64,6 @@ export function makeShapeButton(env: Env, shape : MathEntity, in_shape_history :
         async (ev : MouseEvent)=>{
         if(in_shape_history){
             PlayBack__setStartIndex(env, shape);
-
-            if(button.parent == env.plane!.shapes_block && isStatement(shape)){
-                toolActions.setToolByShape(env, shape);
-            }
 
             propertyServices.showProperty(env, shape, 0);
         }

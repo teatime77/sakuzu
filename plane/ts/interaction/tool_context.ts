@@ -1,34 +1,13 @@
 /**
  * @file plane/ts/interaction/tool_context.ts
- * @brief 登録されたツールを名前で検索し、ツールボタンと履歴からの選択を接続する。
+ * @brief 登録されたツールを名前で検索し、ツールボタンを生成する。
  */
 import type { Env } from "../core/env";
-import { appMode, AppMode, MyError, urlBase } from "@i18n";
+import { MyError, urlBase } from "@i18n";
 import type { RadioButton } from "@layout";
 import { $radio } from "@layout";
 import type { MathEntity } from "../core/json";
-import type { Statement } from "../entities/statement";
 import type { Builder } from "./tool";
-
-/**
- * @brief bootstrap.tsから接続するツール操作の呼出先。
- * @details 履歴の選択からツールを切り替える接続。
- */
-export let toolActions: {
-    /**
-     * @brief 選択対象に対応するツールを有効にする。
-     * @param env 状態と表示を所有する作図環境。
-     * @param shape 操作する作図要素。
-     */
-    setToolByShape(env: Env, shape: Statement): void };
-
-/**
- * @brief 履歴からツールを切り替える接続口を登録する。
- * @param actions 上位ツールの操作接続。
- */
-export function setToolActions(actions: typeof toolActions): void {
-    toolActions = actions;
-}
 
 /**
  * @brief 利用できるツール一覧から選択ボタンを生成する。
@@ -78,28 +57,19 @@ export function makeToolByType(env: Env, tool_name: string): Builder {
 export let toolList : [typeof Builder, string, string, (typeof MathEntity)[]][];
 
 /**
- * @brief 下位モジュールが参照する編集ツール一覧。
- */
-export let editToolList : [typeof Builder, string, string, (typeof MathEntity)[]][];
-
-/**
- * @brief アプリのモードに対応するツール一覧を取得する。
- * @return 取得・生成したの配列。
- * @details 画面を追加しても共有一覧を書き換えない。
+ * @brief 利用できるツール一覧を取得する。
+ * @return 登録されたツール一覧の配列。
  */
 export function availableTools(): typeof toolList {
-    return appMode == AppMode.edit ? [...toolList, ...editToolList] : toolList;
+    return toolList;
 }
 
 /**
- * @brief 通常用・編集用のツール一覧を接続口へ登録する。
- * @param tool_list 通常の作図ツールの登録一覧。
- * @param edit_tool_list 編集用ツールの登録一覧。
+ * @brief 作図ツール一覧を接続口へ登録する。
+ * @param tool_list 作図ツールの登録一覧。
  */
 export function setToolList(
-    tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][],
-    edit_tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][]) : void {
+    tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][]) : void {
 
     toolList = tool_list;
-    editToolList = edit_tool_list;
 }

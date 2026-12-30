@@ -100,12 +100,16 @@ async function runOpsOnEnv(env, recordedOps, batchJson) {
     env.setPlayMode(i18n.PlayMode.fastForward);
     const pb = new PlayBack(env, env.view, ops);
     env.playback.playBackOperations = pb;
-    while (!pb.done()) {
-        await pb.stepSilent();
+    try {
+        while (!pb.done()) {
+            await pb.stepSilent();
+        }
     }
-    env.playback.View__isPlayBack = false;
-    env.setPlayMode(i18n.PlayMode.stop);
-    env.playback.playBackOperations = undefined;
+    finally {
+        env.playback.View__isPlayBack = false;
+        env.setPlayMode(i18n.PlayMode.stop);
+        env.playback.playBackOperations = undefined;
+    }
     const changed = env.view.shapes.length > beforeShapes || env.view.relationLogs.length > beforeRels;
     if (changed) {
         for (const o of batchJson) {
@@ -222,6 +226,9 @@ async function verifyRoundTripProblem(drawingJson, expectedKind) {
             return false;
         }
         return evaluateTheoremGoals(hEnd.env, goalSet).completed;
+    }
+    catch {
+        return false;
     }
     finally {
         hStart.dispose();
@@ -456,7 +463,12 @@ class TeacherEpisode {
         this.stepCount++;
         const act = Number(actionId);
         if (act === 12 || this.stepCount >= this.maxSteps) {
-            return await this.finishAndDiscover();
+            try {
+                return await this.finishAndDiscover();
+            }
+            catch {
+                return { obs: this.getObs(), actionMask: this.getActionMask(), done: true, valid: false, degenerate: true, problem: null };
+            }
         }
         const { env } = this.handle;
         const e = this.entities();

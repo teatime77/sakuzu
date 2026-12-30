@@ -7,7 +7,6 @@ import { Sys } from "../core/env";
 import type { AbstractSpeech, Reading } from "@i18n";
 import { assert, msg, MyError, PlayMode, sleep, TT, unique } from "@i18n";
 import { ShapeMode } from "../core/enums";
-import { isMotion } from "../entities/geometry";
 import type { MathEntity } from "../core/json";
 import type { Operation } from "./operation";
 import { ClickShape, EnumSelection, PropertySetting, TheoremApply, ToolFinish, ToolSelection } from "./operation";
@@ -35,7 +34,6 @@ export async function playBack(env: Env, play_mode : PlayMode, silent : boolean 
         const view : View = env.view!;
 
         const operations_copy = view.operations.slice();
-        view.restoreView();
         view.clearCanvas();
 
         if(!isNaN(env.playback.PlayBack__startIndex)){
@@ -49,8 +47,6 @@ export async function playBack(env: Env, play_mode : PlayMode, silent : boolean 
         assert(view.shapes.length == 0);
 
         await env.playback.playBackOperations.play(silent);
-
-        view.restoreView();
 
         view.dirty = true;
         view.updateShapes();
@@ -397,9 +393,6 @@ export async function playShape(env: Env, speech : AbstractSpeech, all_shapes : 
 
     if( isStatement(shape)){
         await shape.showReasonAndStatement(speech);
-    }
-    else if( isMotion(shape)){
-        await shape.animate(speech);
     }
     else{
 
