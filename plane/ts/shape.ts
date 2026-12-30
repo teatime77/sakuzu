@@ -2057,3 +2057,41 @@ export function lastShape<T>(shapes : T[]) : T {
 
     return lastItem(sorted_shapes);
 }
+
+/**
+ * @brief 等積の多角形ペアに共通のハッチングマーク番号を割り当てる。
+ * @param env 状態と表示を所有する作図環境。
+ * @param polygons 対象の多角形配列。
+ */
+export function Polygon__setEqualAreaMarks(env: Env, polygons : Polygon[]) : void {
+    const existingMark = Math.max(...polygons.map(
+        /**
+         * @brief 多角形の現在の面積マーク番号を取得する。
+         * @param p 対象の多角形。
+         * @return 面積マーク番号。
+         */
+        p => p.areaMark));
+    let mark = existingMark;
+    if(mark == 0){
+        const allPolys = env.view!.allRealShapes().filter(
+            /**
+             * @brief Polygonインスタンスのみを残す。
+             * @param x 判定対象の図形。
+             * @return areaMarkを持つ多角形ならtrue。
+             */
+            x => "areaMark" in x) as Polygon[];
+        const maxMark = allPolys.reduce(
+            /**
+             * @brief 最大の面積マーク番号を求める。
+             * @param acc 現在の最大値。
+             * @param p 対象の多角形。
+             * @return 更新後の最大値。
+             */
+            (acc, p) => Math.max(acc, p.areaMark), 0);
+        mark = maxMark + 1;
+    }
+
+    for(const poly of polygons){
+        poly.areaMark = mark;
+    }
+}

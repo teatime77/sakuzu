@@ -4,11 +4,11 @@
  */
 import type { Env } from "./env";
 import type { AbstractSpeech } from "@i18n";
-import { assert, Reading, sleep } from "@i18n";
+import { Reading, sleep } from "@i18n";
 import { reasonMsg } from "./deduction/reasons";
-import { AngleEqualityReason, AreaEqualityReason, LengthEqualityReason, PseudoEquationKind, ShapeMode } from "./enums";
+import { PseudoEquationKind, ShapeMode } from "./enums";
 import type { MathEntity } from "./json";
-import { Shape, Triangle } from "./shape";
+import { Shape } from "./shape";
 /**
  * @brief 対象が理由・対象・補助対象を持つ記述かどうか調べる。
  * @param obj 変換・探索・復元する値。
@@ -21,7 +21,7 @@ export function isStatement(obj : any) : obj is Statement {
 /**
  * @brief 選択ダイアログを識別する理由列挙型を表す。
  */
-export type menuDialogType = typeof LengthEqualityReason | typeof AngleEqualityReason | typeof AreaEqualityReason | typeof PseudoEquationKind;
+export type menuDialogType = typeof PseudoEquationKind;
 
 /**
  * @brief 理由・対象・補助対象を持つ記述を表す。
@@ -157,28 +157,8 @@ export class Statement extends Shape {
      */
     async showReasonAndStatement(speech : AbstractSpeech){
         if(this.reason != 0){
-
             await speakReason(speech, this.reason);
-
-            if([LengthEqualityReason.congruent_triangles, AngleEqualityReason.congruent_triangles].includes(this.reason)){
-                assert( this.auxiliaryShapes.every(
-                    /**
-                     * @brief すべての要素に要求する条件を判定する。
-                     * @param x X成分または演算の入力値。
-                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                     */
-                    x => x instanceof Triangle) );
-
-                for(const [i, shape] of this.auxiliaryShapes.entries()){
-                    shape.setMode(i == 0 ? ShapeMode.target1 : ShapeMode.target2);
-                    await sleep(500);
-                }
-            }
-            else{
-
-                await showAuxiliaryShapes(this.auxiliaryShapes);
-            }
-
+            await showAuxiliaryShapes(this.auxiliaryShapes);
             await speech.waitEnd();
         }
 

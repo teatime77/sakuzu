@@ -8,7 +8,7 @@ import { isAngle, isLengthSymbol } from "../dimension_symbol";
 import { PseudoEquationKind } from "../enums";
 import type { Env } from "../env";
 import type { AngleSumRelation, LengthRatioRelation } from "../relations";
-import { getCommonLineOfPoints, getParallelLines, getTrianglesByLengthSymbol, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations";
+import { getCommonLineOfPoints, getParallelLines, isEqualAngle, isEqualArea, isEqualLength, isPerpendicular } from "../relations";
 import type { Point, Shape } from "../shape";
 import { pairKey, Polygon } from "../shape";
 import type { SumEquation } from "./pseudo_equation";
@@ -990,7 +990,7 @@ function isParallelRatioPair(env: Env, a1 : LengthSymbol, b1 : LengthSymbol, a2 
 }
 
 /**
- * @brief 相似な三角形または平行線から4線分の比例式（a : b = c : d）を生成する。
+ * @brief 平行線と線分の比（タレス型）から4線分の比例式（a : b = c : d）を生成する。
  * @param env 状態と表示を所有する作図環境。
  * @param symbols_arg 選択された4つの長さ記号。
  * @return 成立時は比例式の疑似数式、不成立時はundefined。
@@ -1000,51 +1000,7 @@ export function makeLengthRatioPseudoEquation(env: Env, symbols_arg : LengthSymb
         return undefined;
     }
 
-    // 1. 登録済みの相似三角形（similarTriangles）の対応辺から比例式を生成する。
-    for(const simGroup of env.relations.similarTriangles){
-        for(const [a1, b1, a2, b2] of permutation(symbols_arg)){
-            const trisA1 = getTrianglesByLengthSymbol(a1, simGroup);
-            const trisB1 = getTrianglesByLengthSymbol(b1, simGroup);
-            const trisA2 = getTrianglesByLengthSymbol(a2, simGroup);
-            const trisB2 = getTrianglesByLengthSymbol(b2, simGroup);
-
-            for(const tri1 of trisA1){
-                if(!trisB1.includes(tri1)){
-                    continue;
-                }
-                const lineA1 = a1.line ?? getCommonLineOfPoints(env, a1.pointA, a1.pointB);
-                const lineB1 = b1.line ?? getCommonLineOfPoints(env, b1.pointA, b1.pointB);
-                const idxA1 = lineA1 != undefined ? tri1.lines.indexOf(lineA1) : -1;
-                const idxB1 = lineB1 != undefined ? tri1.lines.indexOf(lineB1) : -1;
-                if(idxA1 == -1 || idxB1 == -1 || idxA1 == idxB1){
-                    continue;
-                }
-
-                for(const tri2 of trisA2){
-                    if(tri2 == tri1 || !trisB2.includes(tri2)){
-                        continue;
-                    }
-                    const lineA2 = a2.line ?? getCommonLineOfPoints(env, a2.pointA, a2.pointB);
-                    const lineB2 = b2.line ?? getCommonLineOfPoints(env, b2.pointA, b2.pointB);
-                    const idxA2 = lineA2 != undefined ? tri2.lines.indexOf(lineA2) : -1;
-                    const idxB2 = lineB2 != undefined ? tri2.lines.indexOf(lineB2) : -1;
-                    if(idxA2 == idxA1 && idxB2 == idxB1){
-                        return new PseudoEquation(env, {
-                            kind : PseudoEquationKind.length_ratio,
-                            ratioLeftNum : [a1],
-                            ratioLeftDen : [b1],
-                            ratioRightNum : [a2],
-                            ratioRightDen : [b2],
-                            shapes : [a1, b1, a2, b2],
-                            auxiliaryShapes : [tri1, tri2],
-                        });
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. 平行線と線分の比（タレス型）から比例式を生成する。
+    // 平行線と線分の比（タレス型）から比例式を生成する。
     for(const [a1, b1, a2, b2] of permutation(symbols_arg)){
         if(isParallelRatioPair(env, a1, b1, a2, b2)){
             return new PseudoEquation(env, {

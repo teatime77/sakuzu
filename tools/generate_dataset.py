@@ -41,13 +41,8 @@ BASE_STEP_DELAY_MS = 400.0
 BASE_THEOREM_DELAY_MS = 1000.0
 
 DEDUCTION_TOOLS = {
-    "AngleEqualityBuilder",
-    "LengthEqualityBuilder",
-    "AreaEqualityBuilder",
-    "TriangleCongruenceBuilder",
-    "TriangleSimilarityBuilder",
-    "ParallelDeductionBuilder",
-    "PerpendicularDeductionBuilder",
+    "AlgebraBuilder",
+    "PseudoEquationBuilder",
     "TheoremApply",
 }
 

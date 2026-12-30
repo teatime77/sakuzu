@@ -385,9 +385,6 @@ export interface AiReplaySessionResult {
  * @brief メニュー選択が必要なツール名一覧。
  */
 const MENU_REQUIRED_TOOLS = new Set<string>([
-    "LengthEqualityBuilder",
-    "AngleEqualityBuilder",
-    "AreaEqualityBuilder",
     "PseudoEquationBuilder",
 ]);
 
@@ -1068,8 +1065,6 @@ function resolveNormalCanvasClick(
     const drawPos = aiPixelToDrawing(vp, px, py);
 
     switch (activeTool) {
-        case "TriangleCongruenceBuilder":
-        case "TriangleSimilarityBuilder":
         case "LengthSymbolBuilder": {
             const pt = findHitPointInViewport(env, vp, px, py, 18);
             if (pt !== undefined) {
@@ -1168,27 +1163,7 @@ function resolveNormalCanvasClick(
             const curve = findHitCurveInViewport(env, vp, px, py, 18, true);
             return { pos: drawPos, shapeId: curve?.id };
         }
-        case "AngleEqualityBuilder": {
-            const angle = findHitMatchableShape(env, vp, px, py, "angle");
-            return { pos: drawPos, shapeId: angle?.id };
-        }
-        case "LengthEqualityBuilder": {
-            const builder = env.tool.Builder__tool as {
-                lengthSymbolA?: LengthSymbol;
-                lengthSymbolB?: LengthSymbol;
-                lengthEqualityReason?: number;
-            } | undefined;
-            // common_circle(102)で2つの長さ記号選択後は3クリック目の円・円弧を優先ヒットする。
-            if (builder?.lengthEqualityReason === 102 && builder.lengthSymbolA !== undefined && builder.lengthSymbolB !== undefined) {
-                const curve = findHitCurveInViewport(env, vp, px, py, 18, true);
-                if (curve instanceof CircleArc) {
-                    return { pos: drawPos, shapeId: curve.id };
-                }
-            }
-            const sym = findHitMatchableShape(env, vp, px, py, "length");
-            return { pos: drawPos, shapeId: sym?.id };
-        }
-        case "AreaEqualityBuilder": {
+        case "AlgebraBuilder": {
             const poly = findHitPolygonInViewport(env, vp, px, py);
             return { pos: drawPos, shapeId: poly?.id };
         }

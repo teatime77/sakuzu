@@ -3,7 +3,6 @@
  * @brief 全幾何述語の抽出・写像・論理検証・適用・目標評価を一元化する述語レジストリを提供する。
  */
 import { AngleEqualityConstraint, LengthEqualityConstraint, ParallelConstraint, PerpendicularConstraint } from "./constraint";
-import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
 import { PseudoEquation } from "./deduction/pseudo_equation";
 import { hasEquivalentPseudoEquation } from "./deduction/pseudo_equation_deduction";
 import { Angle, LengthSymbol } from "./dimension_symbol";
@@ -33,7 +32,6 @@ import type {
     AngleSumFact,
     AreaSumFact,
     CaseSplitProvedFact,
-    CongruentTrianglesFact,
     EnvEntityIndex,
     EqualAngleFact,
     EqualAreaFact,
@@ -51,26 +49,23 @@ import type {
     PredicateKind,
     PropertyCandidate,
     RightAngleFact,
-    SimilarTrianglesFact,
     TheoremEntityMapperLike,
     TheoremGoal,
 } from "./predicate_types";
 import type { LengthRatioRelation } from "./relations";
 import {
-    addCongruentTriangles,
     addEqualAngles,
     addEqualAreas,
     addEqualLengths,
     addParallelLines,
     addPerpendicularPairs,
-    addSimilarTriangles,
     areEqualCircleArcs,
     isEqualArea,
     isEqualLength,
     isParallel,
     isPerpendicular,
 } from "./relations";
-import { AbstractLine, LineByPoints, Point, Polygon, Shape, Triangle } from "./shape";
+import { AbstractLine, LineByPoints, Point, Polygon, Polygon__setEqualAreaMarks, Shape } from "./shape";
 
 /**
  * @brief 図形が抽出オプションの可視性・除外ID条件を満たすか判定する。
@@ -166,66 +161,6 @@ export function matchesLengthRatioLogical(
     const sameOrder = multisetEquals(targetCrossA, relCrossA, eq) && multisetEquals(targetCrossB, relCrossB, eq);
     const swapOrder = multisetEquals(targetCrossA, relCrossB, eq) && multisetEquals(targetCrossB, relCrossA, eq);
     return sameOrder || swapOrder;
-}
-
-/**
- * @brief 指定した2組の三角形頂点列が、対応を保って環境内の合同・相似リストに含まれるか判定する。
- * @param triA 1つ目の三角形の3頂点。
- * @param triB 2つ目の三角形の対応する3頂点。
- * @param groups 合同または相似三角形グループの配列。
- * @return 対応する関係が存在すればtrue。
- */
-function matchesTrianglePairLogical(
-    triA: readonly Point[],
-    triB: readonly Point[],
-    groups: Iterable<Iterable<Triangle>>
-): boolean {
-    if (triA.length !== 3 || triB.length !== 3) {
-        return false;
-    }
-
-    const pairMatches = (
-        t1: Triangle,
-        t2: Triangle,
-        expected1: readonly Point[],
-        expected2: readonly Point[]
-    ): boolean => {
-        const perm: number[] = [];
-        for (let i = 0; i < 3; i++) {
-            const idx = t1.points.findIndex(
-                /**
-                 * @brief 頂点IDの一致を調べる。
-                 * @param p 候補頂点。
-                 * @return 一致すればtrue。
-                 */
-                p => {
-                    return p.id === expected1[i].id;
-                }
-            );
-            if (idx < 0) {
-                return false;
-            }
-            perm.push(idx);
-        }
-        for (let i = 0; i < 3; i++) {
-            if (t2.points[perm[i]].id !== expected2[i].id) {
-                return false;
-            }
-        }
-        return true;
-    };
-
-    for (const group of groups) {
-        const tris = Array.from(group);
-        for (let i = 0; i < tris.length; i++) {
-            for (let j = i + 1; j < tris.length; j++) {
-                if (pairMatches(tris[i], tris[j], triA, triB) || pairMatches(tris[j], tris[i], triA, triB)) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
 }
 
 /**
@@ -1484,175 +1419,7 @@ export const lengthRatioCodec: GeometricPredicateCodec<
 };
 
 /**
- * @brief 13. 三角形合同述語コーデック（Phase R2で直接主張型公理へ移行予定）。
- */
-export const congruentTrianglesCodec: GeometricPredicateCodec<
-    CongruentTrianglesFact,
-    Extract<TheoremGoal, { readonly kind: "congruent_triangles" }>
-> = {
-    kind: "congruent_triangles",
-    capabilities: { hypothesis: false, apply: true, goal: true, discovery: false },
-
-    extractFacts(index: EnvEntityIndex, options?: PredicateExtractOptions): CongruentTrianglesFact[] {
-        const result: CongruentTrianglesFact[] = [];
-        for (const group of index.env.relations.congruentTriangles) {
-            const tris = Array.from(group);
-            for (let i = 0; i < tris.length; i++) {
-                for (let j = i + 1; j < tris.length; j++) {
-                    const triA = tris[i];
-                    const triB = tris[j];
-                    const ids = [...triA.points.map(p => p.id), ...triB.points.map(p => p.id)];
-                    if (!matchesConclusionFilter(ids, options)) {
-                        continue;
-                    }
-                    result.push({ kind: "congruent_triangles", triA, triB });
-                }
-            }
-        }
-        return result;
-    },
-
-    factKey(fact: CongruentTrianglesFact): string {
-        const k1 = fact.triA.points.map(p => p.id).join("-");
-        const k2 = fact.triB.points.map(p => p.id).join("-");
-        return unorderedPairKey(k1, k2);
-    },
-
-    mapFact(factA: CongruentTrianglesFact, mapper: TheoremEntityMapperLike): CongruentTrianglesFact | undefined {
-        const triA = mapper.mapTriangle(factA.triA);
-        const triB = mapper.mapTriangle(factA.triB);
-        if (triA === undefined || triB === undefined) {
-            return undefined;
-        }
-        if (triA.points.every((p, idx) => p === triB.points[idx])) {
-            return undefined;
-        }
-        return { kind: "congruent_triangles", triA, triB };
-    },
-
-    verifyLogical(env: Env, fact: CongruentTrianglesFact): boolean {
-        return matchesTrianglePairLogical(fact.triA.points, fact.triB.points, env.relations.congruentTriangles);
-    },
-
-    applyToEnv(envB: Env, factB: CongruentTrianglesFact): PredicateApplyResult {
-        addCongruentTriangles(envB, factB.triA, factB.triB);
-        return {
-            applied: true,
-            createdShapes: [],
-            affectedShapes: [...factB.triA.points, ...factB.triB.points],
-        };
-    },
-
-    toGoal(
-        _index: EnvEntityIndex,
-        fact: CongruentTrianglesFact
-    ): Extract<TheoremGoal, { readonly kind: "congruent_triangles" }> {
-        return {
-            kind: "congruent_triangles",
-            triA: fact.triA.points.map(makePointRef),
-            triB: fact.triB.points.map(makePointRef),
-        };
-    },
-
-    evaluateGoal(
-        index: EnvEntityIndex,
-        goal: Extract<TheoremGoal, { readonly kind: "congruent_triangles" }>
-    ): boolean {
-        const triA = goal.triA.map(r => resolvePointRef(index, r));
-        const triB = goal.triB.map(r => resolvePointRef(index, r));
-        if (!triA.every(x => x !== undefined) || !triB.every(x => x !== undefined)) {
-            return false;
-        }
-        return matchesTrianglePairLogical(triA as Point[], triB as Point[], index.env.relations.congruentTriangles);
-    },
-};
-
-/**
- * @brief 14. 三角形相似述語コーデック（Phase R2で直接主張型公理へ移行予定）。
- */
-export const similarTrianglesCodec: GeometricPredicateCodec<
-    SimilarTrianglesFact,
-    Extract<TheoremGoal, { readonly kind: "similar_triangles" }>
-> = {
-    kind: "similar_triangles",
-    capabilities: { hypothesis: false, apply: true, goal: true, discovery: false },
-
-    extractFacts(index: EnvEntityIndex, options?: PredicateExtractOptions): SimilarTrianglesFact[] {
-        const result: SimilarTrianglesFact[] = [];
-        for (const group of index.env.relations.similarTriangles) {
-            const tris = Array.from(group);
-            for (let i = 0; i < tris.length; i++) {
-                for (let j = i + 1; j < tris.length; j++) {
-                    const triA = tris[i];
-                    const triB = tris[j];
-                    const ids = [...triA.points.map(p => p.id), ...triB.points.map(p => p.id)];
-                    if (!matchesConclusionFilter(ids, options)) {
-                        continue;
-                    }
-                    result.push({ kind: "similar_triangles", triA, triB });
-                }
-            }
-        }
-        return result;
-    },
-
-    factKey(fact: SimilarTrianglesFact): string {
-        const k1 = fact.triA.points.map(p => p.id).join("-");
-        const k2 = fact.triB.points.map(p => p.id).join("-");
-        return unorderedPairKey(k1, k2);
-    },
-
-    mapFact(factA: SimilarTrianglesFact, mapper: TheoremEntityMapperLike): SimilarTrianglesFact | undefined {
-        const triA = mapper.mapTriangle(factA.triA);
-        const triB = mapper.mapTriangle(factA.triB);
-        if (triA === undefined || triB === undefined) {
-            return undefined;
-        }
-        if (triA.points.every((p, idx) => p === triB.points[idx])) {
-            return undefined;
-        }
-        return { kind: "similar_triangles", triA, triB };
-    },
-
-    verifyLogical(env: Env, fact: SimilarTrianglesFact): boolean {
-        return matchesTrianglePairLogical(fact.triA.points, fact.triB.points, env.relations.similarTriangles);
-    },
-
-    applyToEnv(envB: Env, factB: SimilarTrianglesFact): PredicateApplyResult {
-        addSimilarTriangles(envB, factB.triA, factB.triB);
-        return {
-            applied: true,
-            createdShapes: [],
-            affectedShapes: [...factB.triA.points, ...factB.triB.points],
-        };
-    },
-
-    toGoal(
-        _index: EnvEntityIndex,
-        fact: SimilarTrianglesFact
-    ): Extract<TheoremGoal, { readonly kind: "similar_triangles" }> {
-        return {
-            kind: "similar_triangles",
-            triA: fact.triA.points.map(makePointRef),
-            triB: fact.triB.points.map(makePointRef),
-        };
-    },
-
-    evaluateGoal(
-        index: EnvEntityIndex,
-        goal: Extract<TheoremGoal, { readonly kind: "similar_triangles" }>
-    ): boolean {
-        const triA = goal.triA.map(r => resolvePointRef(index, r));
-        const triB = goal.triB.map(r => resolvePointRef(index, r));
-        if (!triA.every(x => x !== undefined) || !triB.every(x => x !== undefined)) {
-            return false;
-        }
-        return matchesTrianglePairLogical(triA as Point[], triB as Point[], index.env.relations.similarTriangles);
-    },
-};
-
-/**
- * @brief 15. 場合分け証明完了述語コーデック。
+ * @brief 13. 場合分け証明完了述語コーデック。
  */
 export const caseSplitProvedCodec: GeometricPredicateCodec<
     CaseSplitProvedFact,
@@ -1724,8 +1491,6 @@ export const PREDICATE_REGISTRY: readonly GeometricPredicateCodec<any, any>[] = 
     angleSumCodec,
     lengthSumCodec,
     areaSumCodec,
-    congruentTrianglesCodec,
-    similarTrianglesCodec,
     caseSplitProvedCodec,
 ];
 
@@ -1766,8 +1531,6 @@ export const APPLY_PREDICATE_CODECS: readonly GeometricPredicateCodec<any, any>[
     angleSumCodec,
     areaSumCodec,
     lengthRatioCodec,
-    congruentTrianglesCodec,
-    similarTrianglesCodec,
 ];
 
 /**
@@ -1784,8 +1547,6 @@ export const GOAL_PREDICATE_CODECS: readonly GeometricPredicateCodec<any, any>[]
     angleSumCodec,
     lengthSumCodec,
     areaSumCodec,
-    congruentTrianglesCodec,
-    similarTrianglesCodec,
 ];
 
 /**

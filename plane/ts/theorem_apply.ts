@@ -3,7 +3,6 @@
  * @brief 確定した1:1対応（仮定＋主張）に基づき、述語レジストリ経由で定理の仮定検証と主張適用を行う。
  */
 import type { Reading } from "@i18n";
-import { Polygon__setEqualAreaMarks } from "./deduction/area_equality";
 import { Angle, Angle__setEqualAngleMarks, LengthSymbol, LengthSymbol__setEqualLengthKinds } from "./dimension_symbol";
 import { provedColor } from "./display_settings";
 import { buildEnvEntityIndex, TheoremEntityMapper } from "./entity_mapping";
@@ -31,7 +30,7 @@ import {
     addPerpendicularPairs,
     addPointOnCircleArcs,
 } from "./relations";
-import { AbstractLine, CircleArc, Point, Polygon, Shape } from "./shape";
+import { AbstractLine, CircleArc, Point, Polygon, Polygon__setEqualAreaMarks, Shape } from "./shape";
 import { Statement } from "./statement";
 import type { TheoremMatchSolution } from "./theorem_matching";
 

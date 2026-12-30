@@ -8,7 +8,7 @@ import { drawAiHints } from "./ai_target_map";
 import { isPseudoEquation, PseudoEquation } from "./deduction/pseudo_equation";
 import { Angle, LengthSymbol } from "./dimension_symbol";
 import { assumptionColor, provedColor } from "./display_settings";
-import { AngleEqualityReason, AreaEqualityReason, LengthEqualityReason, LineKind, PseudoEquationKind } from "./enums";
+import { LineKind, PseudoEquationKind } from "./enums";
 import type { Env } from "./env";
 import { AbstractLine, Arc, ArcByPoint, ArcByRadius, Arc__getAngles, Circle, LineByPoints, Point, Polygon, Shape } from "./shape";
 
@@ -424,15 +424,11 @@ export const AI_TOOLBAR_TOOL_NAMES: readonly string[] = [
     "ArcByRadiusBuilder",
     "AngleBuilder",
     "LengthSymbolBuilder",
-    "TriangleCongruenceBuilder",
-    "TriangleSimilarityBuilder",
-    "LengthEqualityBuilder",
-    "AngleEqualityBuilder",
-    "AreaEqualityBuilder",
     "EqualityConstraintBuilder",
     "ParallelConstraintBuilder",
     "PerpendicularConstraintBuilder",
     "PseudoEquationBuilder",
+    "AlgebraBuilder",
     "CaseSplitBuilder",
     "TheoremApply",
 ];
@@ -515,31 +511,6 @@ export function buildAiToolButtonLayouts(): AiToolButtonLayout[] {
  */
 export function getEnumValuesForTool(toolName: string): number[] {
     switch (toolName) {
-        case "LengthEqualityBuilder": {
-            return [
-                LengthEqualityReason.radii_equal,
-                LengthEqualityReason.common_circle,
-                LengthEqualityReason.congruent_triangles,
-                LengthEqualityReason.equivalence_class,
-                LengthEqualityReason.pseudo_equation,
-            ];
-        }
-        case "AngleEqualityBuilder": {
-            return [
-                AngleEqualityReason.congruent_triangles,
-                AngleEqualityReason.similar_triangles,
-                AngleEqualityReason.pseudo_equation,
-                AngleEqualityReason.equivalence_class,
-            ];
-        }
-        case "AreaEqualityBuilder": {
-            return [
-                AreaEqualityReason.congruent_triangles,
-                AreaEqualityReason.same_base_parallel,
-                AreaEqualityReason.pseudo_equation,
-                AreaEqualityReason.equivalence_class,
-            ];
-        }
         case "PseudoEquationBuilder": {
             return [
                 PseudoEquationKind.angle_sum_pi,
@@ -872,77 +843,6 @@ export function inspectToolProgress(env: Env): AiToolProgress {
             completedSlots = pts.length;
             break;
         }
-        case "TriangleCongruenceBuilder":
-        case "TriangleSimilarityBuilder": {
-            totalSlots = 6;
-            const pairSel = tool.trianglePairSelector as Record<string, unknown> | undefined;
-            if (pairSel !== undefined) {
-                const triA = pairSel.triangleA as { points?: unknown[] } | undefined;
-                if (triA !== undefined && Array.isArray(triA.points)) {
-                    for (let i = 0; i < triA.points.length; i++) {
-                        pushIfShape(triA.points[i], i + 1, 0);
-                    }
-                    completedSlots += triA.points.length;
-                }
-                const sel = pairSel.selector as { points?: unknown[] } | undefined;
-                if (sel !== undefined && Array.isArray(sel.points)) {
-                    const groupIdx = triA !== undefined ? 1 : 0;
-                    for (let i = 0; i < sel.points.length; i++) {
-                        pushIfShape(sel.points[i], i + 1, groupIdx);
-                    }
-                    completedSlots += sel.points.length;
-                }
-            }
-            break;
-        }
-        case "LengthEqualityBuilder": {
-            totalSlots = 2;
-            let ord = 1;
-            if (tool.pseudoEqA instanceof Shape) {
-                pushIfShape(tool.pseudoEqA, ord++, 0);
-                totalSlots = 3;
-            }
-            if (tool.lengthSymbolA instanceof Shape) {
-                pushIfShape(tool.lengthSymbolA, ord++, 0);
-            }
-            if (tool.lengthSymbolB instanceof Shape) {
-                pushIfShape(tool.lengthSymbolB, ord++, 0);
-            }
-            completedSlots = selectedShapes.length;
-            break;
-        }
-        case "AngleEqualityBuilder": {
-            totalSlots = 2;
-            let ord = 1;
-            if (tool.pseudoEqA instanceof Shape) {
-                pushIfShape(tool.pseudoEqA, ord++, 0);
-                totalSlots = 3;
-            }
-            if (tool.angleA instanceof Shape) {
-                pushIfShape(tool.angleA, ord++, 0);
-            }
-            if (tool.angleB instanceof Shape) {
-                pushIfShape(tool.angleB, ord++, 0);
-            }
-            completedSlots = selectedShapes.length;
-            break;
-        }
-        case "AreaEqualityBuilder": {
-            totalSlots = 2;
-            let ord = 1;
-            if (tool.pseudoEqA instanceof Shape) {
-                pushIfShape(tool.pseudoEqA, ord++, 0);
-                totalSlots = 3;
-            }
-            if (tool.polyA instanceof Shape) {
-                pushIfShape(tool.polyA, ord++, 0);
-            }
-            if (tool.polyB instanceof Shape) {
-                pushIfShape(tool.polyB, ord++, 0);
-            }
-            completedSlots = selectedShapes.length;
-            break;
-        }
         case "EqualityConstraintBuilder": {
             totalSlots = 2;
             if (tool.lengthSymbolA instanceof Shape) {
@@ -1230,64 +1130,6 @@ function drawToolIconVector(
             ctx.stroke();
             break;
         }
-        case "TriangleCongruenceBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 11, cy + 6);
-            ctx.lineTo(cx - 6, cy - 6);
-            ctx.lineTo(cx - 1, cy + 6);
-            ctx.closePath();
-            ctx.moveTo(cx + 1, cy + 6);
-            ctx.lineTo(cx + 6, cy - 6);
-            ctx.lineTo(cx + 11, cy + 6);
-            ctx.closePath();
-            ctx.stroke();
-            break;
-        }
-        case "TriangleSimilarityBuilder": {
-            ctx.beginPath();
-            ctx.moveTo(cx - 12, cy + 6);
-            ctx.lineTo(cx - 7, cy - 7);
-            ctx.lineTo(cx - 1, cy + 6);
-            ctx.closePath();
-            ctx.moveTo(cx + 3, cy + 6);
-            ctx.lineTo(cx + 7, cy - 2);
-            ctx.lineTo(cx + 11, cy + 6);
-            ctx.closePath();
-            ctx.stroke();
-            break;
-        }
-        case "LengthEqualityBuilder": {
-            ctx.strokeStyle = accent;
-            ctx.beginPath();
-            ctx.moveTo(cx - 10, cy - 4);
-            ctx.lineTo(cx + 10, cy - 4);
-            ctx.moveTo(cx - 10, cy + 4);
-            ctx.lineTo(cx + 10, cy + 4);
-            ctx.moveTo(cx, cy - 7);
-            ctx.lineTo(cx, cy - 1);
-            ctx.moveTo(cx, cy + 1);
-            ctx.lineTo(cx, cy + 7);
-            ctx.stroke();
-            break;
-        }
-        case "AngleEqualityBuilder": {
-            ctx.strokeStyle = accent;
-            ctx.beginPath();
-            ctx.arc(cx - 6, cy + 4, 7, -1.0, 0, false);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(cx + 4, cy + 4, 7, -1.0, 0, false);
-            ctx.stroke();
-            break;
-        }
-        case "AreaEqualityBuilder": {
-            ctx.fillStyle = "rgba(51, 153, 255, 0.35)";
-            ctx.fillRect(cx - 10, cy - 5, 8, 10);
-            ctx.strokeRect(cx - 10, cy - 5, 8, 10);
-            ctx.fillRect(cx + 2, cy - 5, 8, 10);
-            ctx.strokeRect(cx + 2, cy - 5, 8, 10);
-            break;
-        }
         case "EqualityConstraintBuilder": {
             ctx.strokeStyle = AI_KNOWN_COLOR;
             ctx.lineWidth = 2.4;
@@ -1520,8 +1362,7 @@ function drawEnumIconVector(ctx: CanvasRenderingContext2D, enumVal: number, rect
             ctx.stroke();
             break;
         }
-        case PseudoEquationKind.length_ratio:
-        case AngleEqualityReason.similar_triangles: {
+        case PseudoEquationKind.length_ratio: {
             ctx.beginPath();
             ctx.moveTo(cx - 26, cy + 16);
             ctx.lineTo(cx - 12, cy - 18);
@@ -1531,97 +1372,6 @@ function drawEnumIconVector(ctx: CanvasRenderingContext2D, enumVal: number, rect
             ctx.lineTo(cx + 16, cy - 4);
             ctx.lineTo(cx + 26, cy + 16);
             ctx.closePath();
-            ctx.stroke();
-            break;
-        }
-        case LengthEqualityReason.radii_equal: {
-            ctx.beginPath();
-            ctx.arc(cx - 14, cy, 12, 0, 2 * Math.PI);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(cx + 14, cy, 12, 0, 2 * Math.PI);
-            ctx.stroke();
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.beginPath();
-            ctx.moveTo(cx - 14, cy);
-            ctx.lineTo(cx - 2, cy);
-            ctx.moveTo(cx + 14, cy);
-            ctx.lineTo(cx + 26, cy);
-            ctx.stroke();
-            break;
-        }
-        case LengthEqualityReason.common_circle: {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 20, 0, 2 * Math.PI);
-            ctx.stroke();
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx + 18, cy - 8);
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx - 14, cy - 14);
-            ctx.stroke();
-            break;
-        }
-        case LengthEqualityReason.congruent_triangles:
-        case AngleEqualityReason.congruent_triangles:
-        case AreaEqualityReason.congruent_triangles: {
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy + 14);
-            ctx.lineTo(cx - 14, cy - 14);
-            ctx.lineTo(cx - 2, cy + 14);
-            ctx.closePath();
-            ctx.moveTo(cx + 2, cy + 14);
-            ctx.lineTo(cx + 14, cy - 14);
-            ctx.lineTo(cx + 26, cy + 14);
-            ctx.closePath();
-            ctx.stroke();
-            break;
-        }
-        case AreaEqualityReason.same_base_parallel: {
-            ctx.strokeStyle = AI_KNOWN_COLOR;
-            ctx.beginPath();
-            ctx.moveTo(cx - 26, cy - 14);
-            ctx.lineTo(cx + 26, cy - 14);
-            ctx.moveTo(cx - 26, cy + 16);
-            ctx.lineTo(cx + 26, cy + 16);
-            ctx.stroke();
-            ctx.strokeStyle = "#0f172a";
-            ctx.beginPath();
-            ctx.moveTo(cx - 14, cy + 16);
-            ctx.lineTo(cx - 8, cy - 14);
-            ctx.lineTo(cx + 12, cy + 16);
-            ctx.moveTo(cx - 14, cy + 16);
-            ctx.lineTo(cx + 16, cy - 14);
-            ctx.lineTo(cx + 12, cy + 16);
-            ctx.stroke();
-            break;
-        }
-        case LengthEqualityReason.equivalence_class:
-        case AngleEqualityReason.equivalence_class:
-        case AreaEqualityReason.equivalence_class: {
-            for (const [ox, oy] of [[-16, 12], [0, -14], [16, 12]] as [number, number][]) {
-                ctx.beginPath();
-                ctx.arc(cx + ox, cy + oy, 6, 0, 2 * Math.PI);
-                ctx.fill();
-            }
-            ctx.beginPath();
-            ctx.moveTo(cx - 12, cy + 6);
-            ctx.lineTo(cx - 3, cy - 8);
-            ctx.moveTo(cx + 3, cy - 8);
-            ctx.lineTo(cx + 12, cy + 6);
-            ctx.stroke();
-            break;
-        }
-        case LengthEqualityReason.pseudo_equation:
-        case AngleEqualityReason.pseudo_equation:
-        case AreaEqualityReason.pseudo_equation: {
-            ctx.strokeRect(cx - 22, cy - 14, 44, 28);
-            ctx.beginPath();
-            ctx.moveTo(cx - 10, cy - 4);
-            ctx.lineTo(cx + 10, cy - 4);
-            ctx.moveTo(cx - 10, cy + 4);
-            ctx.lineTo(cx + 10, cy + 4);
             ctx.stroke();
             break;
         }
@@ -2409,12 +2159,9 @@ function drawStatusBar(
             const slots = Math.min(8, progress.totalSlots);
             const startX = 90;
             const stepX = 36;
-            const isTrianglePair = progress.toolName === "TriangleCongruenceBuilder"
-                || progress.toolName === "TriangleSimilarityBuilder";
 
             for (let i = 0; i < slots; i++) {
-                const extraGap = isTrianglePair && i >= 3 ? 16 : 0;
-                const sx = startX + i * stepX + extraGap;
+                const sx = startX + i * stepX;
                 const isDone = i < progress.completedSlots;
                 const isNext = i === progress.completedSlots;
 
@@ -2441,18 +2188,6 @@ function drawStatusBar(
                     ctx.strokeStyle = "#94a3b8";
                     ctx.lineWidth = 2.0;
                     ctx.stroke();
-                }
-
-                // 三角形合同・相似のスロット内にも単・二・三重の非言語順序リングを重ねる。
-                if (isTrianglePair && isDone) {
-                    const orderInTri = (i % 3) + 1;
-                    ctx.strokeStyle = "#ffffff";
-                    ctx.lineWidth = 1.4;
-                    for (let r = 1; r < orderInTri; r++) {
-                        ctx.beginPath();
-                        ctx.arc(sx, midY, 10 - r * 3.0, 0, 2 * Math.PI);
-                        ctx.stroke();
-                    }
                 }
             }
         }

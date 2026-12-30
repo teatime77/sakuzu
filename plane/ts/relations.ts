@@ -91,8 +91,6 @@ export function initRelations(env: Env){
     env.relations.equalAreaStore.clear();
     env.relations.areaSums.clear();
     env.relations.equalCircleArcStore.clear();
-    env.relations.congruentTriangles.clear();
-    env.relations.similarTriangles.clear();
 
     env.view!.relationLogs = [];
 }
@@ -308,163 +306,6 @@ export function getCommonPointOfLines(env: Env, lineA : AbstractLine, lineB : Ab
     }
 
     return undefined;
-}
-
-/**
- * @brief 頂点の対応添字を保って合同・相似グループへ三角形を登録する。
- * @param env 状態と表示を所有する作図環境。
- * @param is_congruent 合同の対応を使う場合はtrue、相似の対応を使う場合はfalse。
- * @param triangle1 一方の三角形の対応頂点。
- * @param triangle2 他方の三角形の対応頂点。
- */
-export function addCongruentSimilarTriangles(env: Env, is_congruent : boolean, triangle1 : Triangle, triangle2 : Triangle){
-    if(!(relationTypes.isTriangle(triangle1) &&  relationTypes.isTriangle(triangle2))){
-        msg("old Congruent Triangles")
-        return;
-    }
-
-    const triangles_list = is_congruent ? env.relations.congruentTriangles : env.relations.similarTriangles;
-    const isSameOrder = (a : Triangle, b : Triangle) : boolean => {
-        return a.points.length == b.points.length
-            && range(a.points.length).every(
-                /**
-                 * @brief 同じ位置の頂点が一致するか調べる。
-                 * @param i 対象の添字。
-                 * @return 一致すればtrue。
-                 */
-                i => a.points[i] == b.points[i]);
-    };
-
-    for(const triangles of triangles_list){
-        // 自己合同・自己相似（例: △ABC ≡ △ACB）の重複再登録を安全にスキップする。
-        if(triangles.some(
-            /**
-             * @brief 第1三角形と頂点順まで一致するか調べる。
-             * @param x 登録済み三角形。
-             * @return 一致すればtrue。
-             */
-            x => isSameOrder(x, triangle1))
-            && triangles.some(
-                /**
-                 * @brief 第2三角形と頂点順まで一致するか調べる。
-                 * @param x 登録済み三角形。
-                 * @return 一致すればtrue。
-                 */
-                x => isSameOrder(x, triangle2))){
-            return;
-        }
-        // 自己対称ペア同士は別グループとの頂点順衝突を避けるためスキップする。
-        if(triangle1.isEqual(triangle2)){
-            continue;
-        }
-
-        let equal_triangle1 = triangles.find(
-            /**
-             * @brief 検索対象の要素が条件を満たすか調べる。
-             * @param x X成分または演算の入力値。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            x => x.isEqual(triangle1));
-        let equal_triangle2 = triangles.find(
-            /**
-             * @brief 検索対象の要素が条件を満たすか調べる。
-             * @param x X成分または演算の入力値。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            x => x.isEqual(triangle2));
-
-        let indexes1 : number[] | undefined;
-        let indexes2 : number[] | undefined;
-        if(equal_triangle1 != undefined){
-            indexes1 = triangle1.points.map(
-                /**
-                 * @brief 各要素を出力用の値へ変換する。
-                 * @param p 処理対象の点または項。
-                 * @return 取得・生成した数値。
-                 */
-                p => equal_triangle1.points.indexOf(p)) ;
-        }
-
-        if(equal_triangle2 != undefined){
-            indexes2 = triangle2.points.map(
-                /**
-                 * @brief 各要素を出力用の値へ変換する。
-                 * @param p 処理対象の点または項。
-                 * @return 取得・生成した数値。
-                 */
-                p => equal_triangle2.points.indexOf(p)) ;
-        }
-
-        if(indexes1 != undefined){
-            if(indexes2 != undefined){
-                if(range(3).every(
-                    /**
-                     * @brief すべての要素に要求する条件を判定する。
-                     * @param i 対象の添字。
-                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                     */
-                    i => indexes1[i] == indexes2[i])){
-                    return;
-                }
-                else{
-                    throw new MyError();
-                }
-            }
-            else{
-                if(range(3).every(
-                    /**
-                     * @brief すべての要素に要求する条件を判定する。
-                     * @param i 対象の添字。
-                     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                     */
-                    i => indexes1[i] == i)){
-                    triangles.push(triangle2);
-                    return;
-                }
-                else{
-                    throw new MyError();
-                }
-            }
-        }
-        else if(indexes2 != undefined){
-            if(range(3).every(
-                /**
-                 * @brief すべての要素に要求する条件を判定する。
-                 * @param i 対象の添字。
-                 * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-                 */
-                i => indexes2[i] == i)){
-                triangles.push(triangle1);
-                return;
-            }
-            else{
-                throw new MyError();
-            }
-
-        }
-    }
-
-    triangles_list.push(new MyArray<Triangle>(env, [triangle1, triangle2]));
-}
-
-/**
- * @brief 三角形を対応頂点付きの合同グループへ登録する。
- * @param env 状態と表示を所有する作図環境。
- * @param triangle1 一方の三角形の対応頂点。
- * @param triangle2 他方の三角形の対応頂点。
- */
-export function addCongruentTriangles(env: Env, triangle1 : Triangle, triangle2 : Triangle){
-    return addCongruentSimilarTriangles(env, true, triangle1, triangle2);
-}
-
-/**
- * @brief 三角形を対応頂点付きの相似グループへ登録する。
- * @param env 状態と表示を所有する作図環境。
- * @param triangle1 一方の三角形の対応頂点。
- * @param triangle2 他方の三角形の対応頂点。
- */
-export function addSimilarTriangles(env: Env, triangle1 : Triangle, triangle2 : Triangle){
-    return addCongruentSimilarTriangles(env, false, triangle1, triangle2);
 }
 
 /**
@@ -1304,14 +1145,6 @@ export class Relations {
      * @brief 面積の和の関係（分割和・2倍関係）の配列。
      */
     readonly areaSums: MyArray<AreaSumRelation>;
-    /**
-     * @brief 対応頂点順に登録した合同な三角形。
-     */
-    readonly congruentTriangles: MyArray<MyArray<Triangle>>;
-    /**
-     * @brief 対応頂点順に登録した相似な三角形。
-     */
-    readonly similarTriangles: MyArray<MyArray<Triangle>>;
 
     /**
      * @brief 一つの作図に登録された幾何関係を初期化する。
@@ -1341,7 +1174,5 @@ export class Relations {
         this.proportionalLengths = new MyArray<LengthRatioRelation>(env);
         this.equalAreas = this.equalAreaStore.groups;
         this.areaSums = new MyArray<AreaSumRelation>(env);
-        this.congruentTriangles = new MyArray<MyArray<Triangle>>(env);
-        this.similarTriangles = new MyArray<MyArray<Triangle>>(env);
     }
 }

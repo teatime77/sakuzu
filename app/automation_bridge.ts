@@ -354,14 +354,6 @@ export interface AutomationRelationsSummary {
         readonly total : string;
     }[];
     /**
-     * @brief 合同三角形グループ（各三角形の3頂点ID配列）。
-     */
-    readonly congruentTriangles : string[][][];
-    /**
-     * @brief 相似三角形グループ（各三角形の3頂点ID配列）。
-     */
-    readonly similarTriangles : string[][][];
-    /**
      * @brief 場合分け木が存在するか。
      */
     readonly hasCaseTree : boolean;
@@ -545,9 +537,6 @@ export function installAutomationBridge(env : Env) : void {
     let aiSession : AiProofSession | undefined;
 
     const menuTools = new Set<string>([
-        "AngleEqualityBuilder",
-        "AreaEqualityBuilder",
-        "LengthEqualityBuilder",
         "PseudoEquationBuilder",
     ]);
 
@@ -1101,10 +1090,6 @@ export function installAutomationBridge(env : Env) : void {
                 terms : r.terms.map(p => p.id),
                 total : r.total.id,
             }));
-            const congruentTriangles = Array.from(env.relations.congruentTriangles).map(group =>
-                Array.from(group).map(tri => tri.points.map(p => p.id)));
-            const similarTriangles = Array.from(env.relations.similarTriangles).map(group =>
-                Array.from(group).map(tri => tri.points.map(p => p.id)));
 
             return {
                 equalAngles,
@@ -1116,8 +1101,6 @@ export function installAutomationBridge(env : Env) : void {
                 angleSums,
                 lengthSums,
                 areaSums,
-                congruentTriangles,
-                similarTriangles,
                 hasCaseTree : env.caseTree.root != undefined,
             };
         },

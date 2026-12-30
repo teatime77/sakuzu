@@ -480,9 +480,6 @@ const {
     deduceLengthEqualityFromPseudoEquations,
 } = await import(pathToFileURL(path.join(ROOT, "plane/ts/deduction/pseudo_equation_deduction.ts")).href);
 const {
-    AngleEqualityReason,
-    AreaEqualityReason,
-    LengthEqualityReason,
     LineKind,
     PseudoEquationKind,
 } = await import(pathToFileURL(path.join(ROOT, "plane/ts/enums.ts")).href);
@@ -511,27 +508,27 @@ const TRI_AXIOM_LINE_IDS_B = ["10", "12", "13"];
 // ---------------------------------------------------------------------------
 // Enum maps matching docs/exercise_generation_prompt.md
 // ---------------------------------------------------------------------------
-const LENGTH_REASON_MAP = {
-    radii_equal: LengthEqualityReason.radii_equal,
-    common_circle: LengthEqualityReason.common_circle,
-    congruent_triangles: LengthEqualityReason.congruent_triangles,
-    equivalence_class: LengthEqualityReason.equivalence_class,
-    pseudo_equation: LengthEqualityReason.pseudo_equation,
-};
+const VALID_LENGTH_REASONS = new Set([
+    "radii_equal",
+    "common_circle",
+    "congruent_triangles",
+    "equivalence_class",
+    "pseudo_equation",
+]);
 
-const ANGLE_REASON_MAP = {
-    congruent_triangles: AngleEqualityReason.congruent_triangles,
-    similar_triangles: AngleEqualityReason.similar_triangles,
-    pseudo_equation: AngleEqualityReason.pseudo_equation,
-    equivalence_class: AngleEqualityReason.equivalence_class,
-};
+const VALID_ANGLE_REASONS = new Set([
+    "congruent_triangles",
+    "similar_triangles",
+    "pseudo_equation",
+    "equivalence_class",
+]);
 
-const AREA_REASON_MAP = {
-    congruent_triangles: AreaEqualityReason.congruent_triangles,
-    same_base_parallel: AreaEqualityReason.same_base_parallel,
-    pseudo_equation: AreaEqualityReason.pseudo_equation,
-    equivalence_class: AreaEqualityReason.equivalence_class,
-};
+const VALID_AREA_REASONS = new Set([
+    "congruent_triangles",
+    "same_base_parallel",
+    "pseudo_equation",
+    "equivalence_class",
+]);
 
 const PSEUDO_EQ_MAP = {
     angle_sum_pi: PseudoEquationKind.angle_sum_pi,
@@ -1899,17 +1896,17 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
             return;
         }
         case "equal_length": {
-            const reason = LENGTH_REASON_MAP[step.reason];
-            if (reason === undefined) {
+            const reason = step.reason;
+            if (!VALID_LENGTH_REASONS.has(reason)) {
                 throw new Error(`${phaseLabel} [equal_length]: unknown reason "${step.reason}"`);
             }
             const a = requireId(step.a, LengthSymbol, "LengthSymbol");
             const b = requireId(step.b, LengthSymbol, "LengthSymbol");
-            if (reason === LengthEqualityReason.congruent_triangles || reason === LengthEqualityReason.equivalence_class) {
+            if (reason === "congruent_triangles" || reason === "equivalence_class") {
                 if (isEqualLength(env, a, b)) {
                     return;
                 }
-                if (reason === LengthEqualityReason.congruent_triangles) {
+                if (reason === "congruent_triangles") {
                     for (let i = compileState.appliedTriangleAxioms.length - 1; i >= 0; i--) {
                         const entry = compileState.appliedTriangleAxioms[i];
                         if (entry.kind !== "congruent") {
@@ -1923,7 +1920,7 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
                 }
                 throw new Error(`${phaseLabel} [equal_length]: relation not established with reason "${step.reason}"`);
             }
-            if (reason === LengthEqualityReason.common_circle) {
+            if (reason === "common_circle") {
                 let circle = step.circle ? requireId(step.circle, CircleArc, "CircleArc") : undefined;
                 if (!circle) {
                     const ptsA = [a.pointA, a.pointB];
@@ -1958,7 +1955,7 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
                 }
                 return;
             }
-            if (reason === LengthEqualityReason.pseudo_equation) {
+            if (reason === "pseudo_equation") {
                 const pair = findAlgebraCardPair(env, view, dslMap, step, "length", a, b);
                 if (!pair) {
                     throw new Error(`${phaseLabel} [equal_length]: could not find PseudoEquation pair deducing "${step.a}" == "${step.b}"`);
@@ -1976,23 +1973,23 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
             throw new Error(`${phaseLabel} [equal_length]: unsupported v4 reason "${step.reason}"`);
         }
         case "equal_angle": {
-            const reason = ANGLE_REASON_MAP[step.reason];
-            if (reason === undefined) {
+            const reason = step.reason;
+            if (!VALID_ANGLE_REASONS.has(reason)) {
                 throw new Error(`${phaseLabel} [equal_angle]: unknown reason "${step.reason}"`);
             }
             const a = requireId(step.a, Angle, "Angle");
             const b = requireId(step.b, Angle, "Angle");
             if (
-                reason === AngleEqualityReason.congruent_triangles
-                || reason === AngleEqualityReason.similar_triangles
-                || reason === AngleEqualityReason.equivalence_class
+                reason === "congruent_triangles"
+                || reason === "similar_triangles"
+                || reason === "equivalence_class"
             ) {
                 if (isEqualAngle(env, a, b)) {
                     return;
                 }
-                const targetKind = reason === AngleEqualityReason.congruent_triangles
+                const targetKind = reason === "congruent_triangles"
                     ? "congruent"
-                    : reason === AngleEqualityReason.similar_triangles
+                    : reason === "similar_triangles"
                         ? "similar"
                         : null;
                 if (targetKind) {
@@ -2009,7 +2006,7 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
                 }
                 throw new Error(`${phaseLabel} [equal_angle]: relation not established with reason "${step.reason}"`);
             }
-            if (reason === AngleEqualityReason.pseudo_equation) {
+            if (reason === "pseudo_equation") {
                 const pair = findAlgebraCardPair(env, view, dslMap, step, "angle", a, b);
                 if (!pair) {
                     throw new Error(`${phaseLabel} [equal_angle]: could not find PseudoEquation pair deducing "${step.a}" == "${step.b}"`);
@@ -2027,17 +2024,17 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
             throw new Error(`${phaseLabel} [equal_angle]: unsupported v4 reason "${step.reason}"`);
         }
         case "equal_area": {
-            const reason = AREA_REASON_MAP[step.reason];
-            if (reason === undefined) {
+            const reason = step.reason;
+            if (!VALID_AREA_REASONS.has(reason)) {
                 throw new Error(`${phaseLabel} [equal_area]: unknown reason "${step.reason}"`);
             }
             const a = requireId(step.a, Polygon, "Polygon");
             const b = requireId(step.b, Polygon, "Polygon");
-            if (reason === AreaEqualityReason.congruent_triangles || reason === AreaEqualityReason.equivalence_class) {
+            if (reason === "congruent_triangles" || reason === "equivalence_class") {
                 if (isEqualArea(env, a, b)) {
                     return;
                 }
-                if (reason === AreaEqualityReason.congruent_triangles) {
+                if (reason === "congruent_triangles") {
                     for (let i = compileState.appliedTriangleAxioms.length - 1; i >= 0; i--) {
                         const entry = compileState.appliedTriangleAxioms[i];
                         if (entry.kind !== "congruent") {
@@ -2051,7 +2048,7 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
                 }
                 throw new Error(`${phaseLabel} [equal_area]: relation not established with reason "${step.reason}"`);
             }
-            if (reason === AreaEqualityReason.same_base_parallel) {
+            if (reason === "same_base_parallel") {
                 const axiomOp = buildParallelAreaAxiomOp(env, a, b);
                 if (!axiomOp) {
                     throw new Error(`${phaseLabel} [equal_area]: failed to build 平行線と面積 axiom op`);
@@ -2062,7 +2059,7 @@ async function compileStep(env, view, recordedOps, dslMap, step, phaseLabel, com
                 }
                 return;
             }
-            if (reason === AreaEqualityReason.pseudo_equation) {
+            if (reason === "pseudo_equation") {
                 const pair = findAlgebraCardPair(env, view, dslMap, step, "area", a, b);
                 if (!pair) {
                     throw new Error(`${phaseLabel} [equal_area]: could not find PseudoEquation pair deducing "${step.a}" == "${step.b}"`);

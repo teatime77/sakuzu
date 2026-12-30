@@ -272,34 +272,6 @@ export type TheoremGoal =
     }
     | {
         /**
-         * @brief 三角形の合同目標。
-         */
-        readonly kind: "congruent_triangles";
-        /**
-         * @brief 1つ目の三角形の3頂点。
-         */
-        readonly triA: GoalPointRef[];
-        /**
-         * @brief 2つ目の三角形の対応する3頂点。
-         */
-        readonly triB: GoalPointRef[];
-    }
-    | {
-        /**
-         * @brief 三角形の相似目標。
-         */
-        readonly kind: "similar_triangles";
-        /**
-         * @brief 1つ目の三角形の3頂点。
-         */
-        readonly triA: GoalPointRef[];
-        /**
-         * @brief 2つ目の三角形の対応する3頂点。
-         */
-        readonly triB: GoalPointRef[];
-    }
-    | {
-        /**
          * @brief 場合分け証明完了目標。
          */
         readonly kind: "case_split_proved";
@@ -609,8 +581,6 @@ export type PredicateKind =
     | "length_sum"
     | "area_sum"
     | "length_ratio"
-    | "congruent_triangles"
-    | "similar_triangles"
     | "case_split_proved";
 
 /**
@@ -726,24 +696,6 @@ export interface LengthRatioFact {
 }
 
 /**
- * @brief 三角形合同事実を表す（Phase R2で直接主張公理へ移行予定）。
- */
-export interface CongruentTrianglesFact {
-    readonly kind: "congruent_triangles"; ///< 述語種別。
-    readonly triA: Triangle;              ///< 一方の三角形。
-    readonly triB: Triangle;              ///< 他方の三角形。
-}
-
-/**
- * @brief 三角形相似事実を表す（Phase R2で直接主張公理へ移行予定）。
- */
-export interface SimilarTrianglesFact {
-    readonly kind: "similar_triangles"; ///< 述語種別。
-    readonly triA: Triangle;            ///< 一方の三角形。
-    readonly triB: Triangle;            ///< 他方の三角形。
-}
-
-/**
  * @brief 場合分け証明完了事実を表す。
  */
 export interface CaseSplitProvedFact {
@@ -768,8 +720,6 @@ export type PredicateFact =
     | LengthSumFact
     | AreaSumFact
     | LengthRatioFact
-    | CongruentTrianglesFact
-    | SimilarTrianglesFact
     | CaseSplitProvedFact;
 
 /**

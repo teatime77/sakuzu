@@ -11,8 +11,8 @@ import type { Env } from "../env";
 import type { MathEntity } from "../json";
 import { addEqualAngles, addEqualAreas, addEqualLengths } from "../relations";
 import type { Polygon } from "../shape";
+import { Polygon__setEqualAreaMarks } from "../shape";
 import { Statement } from "../statement";
-import { Polygon__setEqualAreaMarks } from "./area_equality";
 import type { PseudoEquation } from "./pseudo_equation";
 import {
     deduceAngleEqualityFromPseudoEquations,

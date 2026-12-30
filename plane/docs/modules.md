@@ -18,8 +18,8 @@
 | 幾何述語レジストリ・共通型・図形写像と参照解決 | `predicate_types.ts`、`entity_mapping.ts`、`predicates.ts` |
 | 定理の仮定検証・主張適用・証明目標抽出と評価 | `theorem_matching.ts`、`theorem_apply.ts`、`theorem_goal.ts` |
 | 制約、角と長さの表示記号 | `constraint.ts`、`dimension_symbol.ts` |
-| 推論結果と、その条件判定・生成 | 対応する`deduction/*.ts` |
-| 推論理由の説明・画像・教材参照 | `deduction/reasons.ts` |
+| 疑似数式・量代数推論（生成・代数消去・描画） | `deduction/pseudo_equation*.ts`、`deduction/algebra_deduction.ts` |
+| 疑似数式種別の説明・画像対応 | `deduction/reasons.ts` |
 | 文字・数式の要素と編集イベント・DOM・スタイル | `json.ts`、`text_block.ts` |
 | 属性の編集部品・属性表示・編集ダイアログ | `property.ts` |
 | 属性の状態・接続口・setter呼び出し | `property_context.ts` |
@@ -42,7 +42,7 @@
 | 図形IDの対応表 | `Env.idMap` |
 | 識別子・図形の依存順序・色の採番 | `Env.entity`（`EntityState`のインスタンス） |
 | 画面・表示半径・途中の点 | `Env.view`、`Env.plane`、`Env.pointRadius`、`Env.angleRadius`、`Env.tempPoints` |
-| 現在のツール・選択補助 | `Env.tool`、合同・相似ツール内の三角形選択 |
+| 現在のツール・選択補助 | `Env.tool` |
 | 再生状態・位置・操作列 | `Env.playback`、`Env.playMode` |
 | 文字・属性編集・ドラッグ中の対象 | `Env.textBlockEvent`、`Env.property`、`Env.usedPropertyNames`、`Env.capturedShape` |
 | 幾何関係の集合と対応表 | `Env.relations`（`Relations`のインスタンス） |
@@ -95,7 +95,7 @@ await initPlane(drawing.env, drawing.plane, drawing.root);
 await initPlane(theorem.env, theorem.plane, theorem.root);
 ```
 
-図形の生成は`new Point(env, {position: new Vec2(x, y)})`のように行う。操作履歴のAPIも`loadOperationsJSON(env, data)`、`getOperationsText(env)`、`playBack(env, mode)`のように対象Envを明示する。JSONにEnvやDOMの接頭辞は含めず、操作履歴のversion 3形式は維持する。図形のプロパティJSONによる復元はまだ追加していない。
+図形の生成は`new Point(env, {position: new Vec2(x, y)})`のように行う。操作履歴のAPIも`loadOperationsJSON(env, data)`、`getOperationsText(env)`、`playBack(env, mode)`のように対象Envを明示する。JSONにEnvやDOMの接頭辞は含めず、操作履歴はversion 4形式（公理・定理適用と`AlgebraBuilder`）を採用する。図形のプロパティJSONによる復元はまだ追加していない。
 
 DOMのIDは`env.domId()`で作図ごとの接頭辞を付ける。ラベル削除・属性画面の検索はその画面内に限定する。各Envはダイアログの表示先、案内表示、再生ポインターを持つ。音声の字幕出力先と再生速度も生成時にEnvへ固定する。音声を伴う操作再生は一度に一つとし、他のEnvでの再生開始は拒否する。
 
