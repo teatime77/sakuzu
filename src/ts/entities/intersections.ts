@@ -9,7 +9,7 @@ import { calcFootOfPerpendicular, calcLineLineIntersection } from "../core/geome
 import type { MathEntity } from "../core/entity_base";
 import { addPointOnCircleArcs, addPointOnLines } from "../relations/relations";
 import type { CircleArc } from "./circle";
-import { Arc, Circle } from "./circle";
+import { Circle } from "./circle";
 import type { AbstractLine } from "./line";
 import { Point, Shape } from "./shape";
 
@@ -216,9 +216,6 @@ export class LineArcIntersection extends Shape {
         if(this.arc instanceof Circle){
             return new Reading(this, TT("Find the intersection of the circle and the line."), []);
         }
-        else if(this.arc instanceof Arc){
-            return new Reading(this, TT("Find the intersection of the arc and the line."), []);
-        }
         else{
             throw new SakuzuError();
         }
@@ -377,11 +374,8 @@ export class ArcArcIntersection extends Shape {
         if(this.arc1 instanceof Circle && this.arc2 instanceof Circle){
             return new Reading(this, TT("Find the intersection of two circles."), []);
         }
-        else if(this.arc1 instanceof Arc && this.arc2 instanceof Arc){
-            return new Reading(this, TT("Find the intersection of two arcs."), []);
-        }
         else{
-            return new Reading(this, TT("Find the intersection of the circle and the arc."), []);
+            throw new SakuzuError();
         }
     }
 

@@ -143,8 +143,6 @@ const TOOL_ICON_OPS: Readonly<Record<string, readonly IconDrawOp[]>> = {
     ParallelLineBuilder: [["S", [[-10, -4, 10, -4], [-10, 4, 10, 4]]]],
     CircleByPointBuilder: [["C", 0, 0, 8, undefined, "fg"], ["C", 0, 0, 2.2, "fg"], ["C", 8, 0, 2.2, "fg"]],
     CircleByRadiusBuilder: [["C", 0, 0, 8, undefined, "fg"], ["S", [[0, 0, 8, 0]], "accent"]],
-    ArcByPointBuilder: [["C", 0, 2, 8, undefined, "fg", -Math.PI * 0.85, -Math.PI * 0.15], ["C", 0, 2, 2.2, "fg"]],
-    ArcByRadiusBuilder: [["C", 0, 2, 8, undefined, "fg", -Math.PI * 0.85, -Math.PI * 0.15], ["S", [[0, 2, 6, -4]], "accent"]],
     AngleBuilder: [["S", [[9, 6, -8, 6, 6, -7]]], ["C", -8, 6, 8, undefined, "accent", -0.75, 0]],
     LengthSymbolBuilder: [["S", [[-10, 4, 10, -4]]], ["S", [[-2, -5, 2, 5]], "accent"]],
     EqualityConstraintBuilder: [["S", [[-8, -3, 8, -3], [-8, 3, 8, 3]], "known", 2.4]],

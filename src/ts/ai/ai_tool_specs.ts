@@ -33,7 +33,6 @@ export type AiToolHitMode =
     | "polygon"
     | "any_measure"
     | "circle_radius"
-    | "arc_radius"
     | "line_or_point"
     | "pseudo_eq";
 
@@ -112,8 +111,6 @@ export const AI_TOOL_SPECS: Readonly<Record<string, AiToolSpec>> = {
     ParallelLineBuilder: { slots: 2, fields: ["line"], hit: "line_or_point" },
     CircleByPointBuilder: { slots: 2, fields: ["center"], hit: "point16" },
     CircleByRadiusBuilder: { slots: 2, fields: ["center"], hit: "circle_radius" },
-    ArcByPointBuilder: { slots: 3, fields: ["center", "pointA"], hit: "point16" },
-    ArcByRadiusBuilder: { slots: 2, hit: "arc_radius" },
     AngleBuilder: { slots: 2, fields: ["line1"], hit: "line18" },
     LengthSymbolBuilder: { slots: 2, fields: ["pointA"], hit: "point18" },
     EqualityConstraintBuilder: { slots: 2, anyFields: ["lengthSymbolA", "angleA"], hit: "any_measure" },

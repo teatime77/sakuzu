@@ -1140,23 +1140,6 @@ function resolveNormalCanvasClick(
             const sym = findHitMatchableShape(env, vp, px, py, "length");
             return { pos: drawPos, shapeId: sym?.id };
         }
-        case "arc_radius": {
-            const builder = env.tool.current as { lengthSymbol?: LengthSymbol; circle?: CircleArc } | undefined;
-            if (builder?.lengthSymbol === undefined && builder?.circle === undefined) {
-                const sym = findHitMatchableShape(env, vp, px, py, "length");
-                if (sym !== undefined) {
-                    return { pos: drawPos, shapeId: sym.id };
-                }
-                const pt = findHitPointInViewport(env, vp, px, py, 14);
-                if (pt !== undefined) {
-                    return { pos: pt.position, shapeId: pt.id };
-                }
-                const curve = findHitCurveInViewport(env, vp, px, py, 16, true);
-                return { pos: drawPos, shapeId: curve instanceof CircleArc ? curve.id : undefined };
-            }
-            const pt = findHitPointInViewport(env, vp, px, py, 16);
-            return pt !== undefined ? { pos: pt.position, shapeId: pt.id } : { pos: drawPos, shapeId: undefined };
-        }
         case "line_or_point": {
             const builder = env.tool.current as { line?: AbstractLine; point?: Point; pointA?: Point } | undefined;
             const hasLine = builder?.line !== undefined;

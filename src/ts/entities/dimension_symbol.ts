@@ -8,7 +8,7 @@ import { ANGLE_NUM_MARKS, ANGLE_OUTER_SCALE, NotationState } from "../core/displ
 import { inRange, toDegree } from "../core/geometry_math";
 import type { MathEntity } from "../core/entity_base";
 import { Mylist, angleKey, getCommonLineOfPoints, getCommonPointOfLines } from "../relations/relations";
-import type { ArcByRadius, CircleByRadius } from "./circle";
+import type { CircleByRadius } from "./circle";
 import type { AbstractLine } from "./line";
 import type { Point } from "./shape";
 import { Shape, pairKey } from "./shape";
@@ -318,9 +318,9 @@ export class LengthSymbol extends Shape {
      */
     line? : AbstractLine;
     /**
-     * @brief 参照する円または円弧。
+     * @brief 参照する円。
      */
-    circle? : CircleByRadius | ArcByRadius;
+    circle? : CircleByRadius;
 
     /**
      * @brief 二点間の長さ記号を初期化する。
@@ -518,7 +518,7 @@ export class LengthSymbol extends Shape {
                      * @param x X成分または演算の入力値。
                      * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
                      */
-                    x => x.includesPoint(point)) as CircleByRadius | ArcByRadius;
+                    x => x.includesPoint(point)) as CircleByRadius | undefined;
                 if(this.circle != undefined){
                     break;
                 }

@@ -12,7 +12,7 @@ import { drawEnumIconVector, drawToolIconVector } from "./ai_icons";
 import { MathEntity } from "../core/entity_base";
 import { LineKind, PseudoEquationKind } from "../core/enums";
 import type { Env } from "../core/env";
-import { Arc, ArcByPoint, ArcByRadius, Circle, getArcAngles } from "../entities/circle";
+import { Circle } from "../entities/circle";
 import { AbstractLine, LineByPoints } from "../entities/line";
 import { Polygon } from "../entities/polygon";
 import { Point, Shape } from "../entities/shape";
@@ -645,11 +645,6 @@ export function computeSharedRectViewport(
                     includeXY(s.center.position.x + r, s.center.position.y + r);
                 }
             }
-            else if (s instanceof ArcByPoint || s instanceof ArcByRadius) {
-                includeXY(s.center.position.x, s.center.position.y);
-                includeXY(s.pointA.position.x, s.pointA.position.y);
-                includeXY(s.pointB.position.x, s.pointB.position.y);
-            }
         }
     }
 
@@ -1026,7 +1021,6 @@ function renderGeometryInViewport(
 
     const polygons: Polygon[] = [];
     const circles: Circle[] = [];
-    const arcs: Arc[] = [];
     const lines: AbstractLine[] = [];
     const angles: Angle[] = [];
     const lengthSymbols: LengthSymbol[] = [];
@@ -1038,9 +1032,6 @@ function renderGeometryInViewport(
         }
         else if (s instanceof Circle) {
             circles.push(s);
-        }
-        else if (s instanceof Arc) {
-            arcs.push(s);
         }
         else if (s instanceof AbstractLine) {
             lines.push(s);
@@ -1106,7 +1097,7 @@ function renderGeometryInViewport(
         ctx.restore();
     }
 
-    // 2. 円・円弧
+    // 2. 円
     for (const circle of circles) {
         const r = circle.radius();
         if (!isFiniteVec2(circle.center.position) || !Number.isFinite(r) || r <= 0) {
@@ -1121,42 +1112,6 @@ function renderGeometryInViewport(
         ctx.lineWidth = col === AI_ACTIVE_GREEN ? 3.2 : 2.0;
         ctx.strokeStyle = col;
         ctx.stroke();
-        ctx.restore();
-    }
-
-    for (const arc of arcs) {
-        if (!(arc instanceof ArcByPoint || arc instanceof ArcByRadius)) {
-            continue;
-        }
-        const r = arc.radius();
-        if (!isFiniteVec2(arc.center.position) || !Number.isFinite(r) || r <= 0) {
-            continue;
-        }
-        const cPx = drawingToAiPixel(vp, arc.center.position);
-        const rPx = r * vp.scale;
-        const [start, end] = getArcAngles(arc.center, arc.pointA, arc.pointB);
-        const col = resolveColor(arc);
-        // 回転・反転に対応するため弧を折れ線で描画する。
-        const span = ccwAngleSpan(start, end);
-        const steps = Math.max(12, Math.ceil((span / (2 * Math.PI)) * 48));
-        ctx.save();
-        ctx.beginPath();
-        for (let i = 0; i <= steps; i++) {
-            const theta = start + (span * i) / steps;
-            const pos = arc.center.position.add(new Vec2(Math.cos(theta) * r, Math.sin(theta) * r));
-            const pPx = drawingToAiPixel(vp, pos);
-            if (i === 0) {
-                ctx.moveTo(pPx.x, pPx.y);
-            }
-            else {
-                ctx.lineTo(pPx.x, pPx.y);
-            }
-        }
-        ctx.lineWidth = col === AI_ACTIVE_GREEN ? 3.2 : 2.0;
-        ctx.strokeStyle = col;
-        ctx.stroke();
-        // 未使用警告防止のためrPx参照は不要だがそのまま完結。
-        void rPx;
         ctx.restore();
     }
 
