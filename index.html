@@ -84,17 +84,38 @@
             flex-shrink: 0;
         }
         .popup-preview-toolbar button {
-            padding: 2px 8px;
-            border: 1px solid #888888;
+            width: 36px;
+            height: 36px;
+            padding: 2px;
+            border: 2px solid #94a3b8;
+            border-radius: 4px;
             background-color: #ffffff;
             color: #222222;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
             cursor: pointer;
-            font-size: 13px;
+        }
+        .popup-preview-toolbar button img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .popup-preview-toolbar button:hover:not(:disabled) {
+            border-color: #2b6cb0;
+            background-color: #ebf4ff;
         }
         .popup-preview-toolbar button.active {
-            background-color: #2b6cb0;
+            background-color: #dbeafe;
             border-color: #2b6cb0;
-            color: #ffffff;
+            box-shadow: 0 0 0 1px #2b6cb0;
+        }
+        .popup-preview-toolbar button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            filter: grayscale(40%);
         }
         .popup-preview-viewport {
             position: relative;

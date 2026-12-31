@@ -713,35 +713,37 @@ export class DrawingBrowser {
             const toolbar = document.createElement("div");
             toolbar.className = "popup-preview-toolbar";
 
-            const flipVerticalButton = document.createElement("button");
-            flipVerticalButton.type = "button";
-            flipVerticalButton.textContent = "上下反転";
+            /**
+             * @brief 定理適用ポップアップのツールバー用アイコンボタンを生成する。
+             * @param label ツールチップおよびアクセシブル名。
+             * @param iconFile public/plane/images配下のアイコンファイル名。
+             * @return 生成したボタン要素。
+             */
+            const makeToolbarIconButton = (label: string, iconFile: string): HTMLButtonElement => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.title = label;
+                button.setAttribute("aria-label", label);
+                const img = document.createElement("img");
+                img.src = `./plane/images/${iconFile}`;
+                img.alt = "";
+                button.append(img);
+                return button;
+            };
 
-            const flipHorizontalButton = document.createElement("button");
-            flipHorizontalButton.type = "button";
-            flipHorizontalButton.textContent = "左右反転";
+            const flipVerticalButton = makeToolbarIconButton("上下反転", "flip_vertical.png");
+            const flipHorizontalButton = makeToolbarIconButton("左右反転", "flip_horizontal.png");
 
-            const moveModeButton = document.createElement("button");
-            moveModeButton.type = "button";
-            moveModeButton.textContent = "移動";
+            const moveModeButton = makeToolbarIconButton("移動", "move.png");
             moveModeButton.className = "active";
 
-            const rotateModeButton = document.createElement("button");
-            rotateModeButton.type = "button";
-            rotateModeButton.textContent = "回転";
+            const rotateModeButton = makeToolbarIconButton("回転", "rotate.png");
+            const matchButton = makeToolbarIconButton("対応を探索", "match_search.png");
 
-            const matchButton = document.createElement("button");
-            matchButton.type = "button";
-            matchButton.textContent = "対応を探索";
-
-            const applyButton = document.createElement("button");
-            applyButton.type = "button";
-            applyButton.textContent = "定理を適用";
+            const applyButton = makeToolbarIconButton("定理を適用", "apply_theorem.png");
             applyButton.disabled = true;
 
-            const clearMatchButton = document.createElement("button");
-            clearMatchButton.type = "button";
-            clearMatchButton.textContent = "対応クリア";
+            const clearMatchButton = makeToolbarIconButton("対応クリア", "clear_match.png");
 
             toolbar.append(
                 flipVerticalButton,
