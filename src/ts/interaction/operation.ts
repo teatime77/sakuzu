@@ -555,21 +555,6 @@ export async function loadOperationsJSON(env: Env, data: any): Promise<Operation
 }
 
 /**
- * @brief 現在の操作列をJSONとしてダウンロードする。
- * @param env 状態と表示を所有する作図環境。
- * @param anchor クリックするリンク要素。
- */
-export function saveJson(env: Env, anchor : HTMLAnchorElement){
-    const text = getOperationsText(env);
-    const blob = new Blob([text], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    anchor.href = url;
-    anchor.download = "movie.json";
-    anchor.click();
-    URL.revokeObjectURL(url);
-}
-
-/**
  * @brief 現在の操作列をversion 3のJSON文字列へ変換する。
  * @param env 状態と表示を所有する作図環境。
  * @return 保存可能な操作JSONの文字列。

@@ -184,7 +184,7 @@ body { overflow: auto; background-color: #003000; }
 /* 作図画面のCSSグリッド・フレックスレイアウト（旧 layout/ts 代替） */
 .plane-root {
     display: grid;
-    grid-template-rows: 36px 720px 96px 40px;
+    grid-template-rows: 42px 720px 96px;
     gap: 4px;
     padding: 4px;
     box-sizing: border-box;
@@ -196,8 +196,34 @@ body { overflow: auto; background-color: #003000; }
 .plane-controls {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 6px;
+    position: relative;
+}
+
+.plane-hamburger-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.plane-hamburger-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    background: #0b4a1b;
+    border: 1px solid #4c8c5c;
+    border-radius: 6px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.plane-hamburger-menu[hidden] {
+    display: none;
 }
 
 .plane-menu-bar button,
@@ -215,13 +241,35 @@ body { overflow: auto; background-color: #003000; }
     background: #146929;
 }
 
+.plane-menu-bar .plane-icon-button,
+.plane-hamburger-menu .plane-icon-button,
 .plane-icon-button {
-    width: 28px;
-    height: 28px;
+    width: 36px;
+    height: 36px;
     padding: 2px;
+    background: #f8fafc;
+    border: 2px solid #94a3b8;
+    border-radius: 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
+}
+
+.plane-menu-bar .plane-icon-button:hover,
+.plane-hamburger-menu .plane-icon-button:hover,
+.plane-icon-button:hover {
+    border-color: #38bdf8;
+    background: #e0f2fe;
+}
+
+.plane-menu-bar .plane-icon-button.is-active,
+.plane-menu-bar .plane-icon-button[aria-expanded="true"],
+.plane-hamburger-menu .plane-icon-button.is-active,
+.plane-hamburger-menu .plane-icon-button[aria-pressed="true"] {
+    border-color: #38bdf8;
+    background: #bae6fd;
+    box-shadow: 0 0 0 1px #38bdf8;
 }
 
 .plane-icon-button img,

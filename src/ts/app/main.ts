@@ -6,7 +6,7 @@ import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
 import { Env, EnvRegistry, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, WorkspaceDom, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
 import { isPlaying, replay, runPlayback, stop } from "./playback_control";
-import { initLanguageDialog, makeLanguageButtons, restoreLanguages } from "./language_settings";
+import { initLanguageDialog, restoreLanguages, showLangDlg } from "./language_settings";
 import "../../plane.css";
 
 /**
@@ -17,22 +17,6 @@ import "../../plane.css";
 function reportError(error: unknown): void {
     console.error(error);
     alert(error instanceof Error ? error.message || error.name : String(error));
-}
-
-/**
- * @brief 操作バー用のテキストボタン要素を生成する。
- * @param text ボタン表示文字列。
- * @param onClick クリック時の処理。
- * @return 生成したボタン要素。
- */
-function makeControlButton(text: string, onClick: () => void | Promise<void>): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.addEventListener("click", () => {
-        void onClick();
-    });
-    return button;
 }
 
 /**
@@ -53,6 +37,8 @@ async function start(): Promise<void> {
     const env = new Env();
     const plane = new WorkspaceDom(env);
     const drawings = new DrawingBrowser(env, reportError);
+    const openFile = document.getElementById("open-file") as HTMLInputElement;
+
     plane.theorem_start_button.addEventListener("click", () => {
         if (isPlaying()) {
             return;
@@ -61,6 +47,7 @@ async function start(): Promise<void> {
         env.theorem.conclusionShapes.clear();
         env.showPrompt("定理開始を記録しました。");
     });
+
     plane.theorem_finish_button.addEventListener("click", () => {
         if (isPlaying()) {
             return;
@@ -68,61 +55,74 @@ async function start(): Promise<void> {
         setTheoremConclusionSelectionTool(env);
         env.showPrompt("定理の主張となる図形をクリックして選択してください。");
     });
-    plane.drawing_list_button.addEventListener("click", async () => {
-        await drawings.show();
-    });
+
     plane.theorem_list_button.addEventListener("click", async () => {
         await drawings.showForPopup();
     });
 
-    const openFile = document.getElementById("open-file") as HTMLInputElement;
-    const controls = document.createElement("div");
-    controls.className = "plane-controls";
-    controls.append(
-        makeControlButton("Open JSON", () => {
-            if (!isPlaying()) {
-                openFile.click();
-            }
-        }),
-        makeControlButton("作図を保存", async () => {
-            if (isPlaying()) {
-                return;
-            }
-            try {
-                await saveDrawing(env);
-            }
-            catch (error) {
-                reportError(error);
-            }
-        }),
-        makeControlButton("Play", async () => {
-            try {
-                await replay(env, PlayMode.normal);
-            }
-            catch (error) {
-                reportError(error);
-            }
-        }),
-        makeControlButton("Fast forward", async () => {
-            if (EnvRegistry.playbackEnv === env) {
-                env.setPlayMode(PlayMode.fastForward);
-                return;
-            }
-            if (isPlaying()) {
-                return;
-            }
-            try {
-                await replay(env, PlayMode.fastForward);
-            }
-            catch (error) {
-                reportError(error);
-            }
-        }),
-        makeControlButton("Stop", () => {
-            stop(env);
-        }),
-        ...makeLanguageButtons()
-    );
+    plane.play_button.addEventListener("click", async () => {
+        try {
+            await replay(env, PlayMode.normal);
+        }
+        catch (error) {
+            reportError(error);
+        }
+    });
+
+    plane.stop_button.addEventListener("click", () => {
+        stop(env);
+    });
+
+    plane.fast_forward_button.addEventListener("click", async () => {
+        if (EnvRegistry.playbackEnv === env) {
+            env.setPlayMode(PlayMode.fastForward);
+            return;
+        }
+        if (isPlaying()) {
+            return;
+        }
+        try {
+            await replay(env, PlayMode.fastForward);
+        }
+        catch (error) {
+            reportError(error);
+        }
+    });
+
+    plane.drawing_list_button.addEventListener("click", async () => {
+        plane.setHamburgerMenuOpen(false);
+        await drawings.show();
+    });
+
+    plane.open_drawing_button.addEventListener("click", () => {
+        plane.setHamburgerMenuOpen(false);
+        if (!isPlaying()) {
+            openFile.click();
+        }
+    });
+
+    plane.save_drawing_button.addEventListener("click", async () => {
+        plane.setHamburgerMenuOpen(false);
+        if (isPlaying()) {
+            return;
+        }
+        try {
+            await saveDrawing(env);
+        }
+        catch (error) {
+            reportError(error);
+        }
+    });
+
+    plane.subtitle_language_button.addEventListener("click", () => {
+        plane.setHamburgerMenuOpen(false);
+        showLangDlg(false);
+    });
+
+    plane.voice_language_button.addEventListener("click", () => {
+        plane.setHamburgerMenuOpen(false);
+        showLangDlg(true);
+    });
 
     const workspace = document.createElement("div");
     workspace.className = "plane-workspace";
@@ -130,7 +130,7 @@ async function start(): Promise<void> {
 
     const root = document.createElement("div");
     root.className = "plane-root";
-    root.append(plane.menu_block, workspace, plane.narration_box, controls);
+    root.append(plane.menu_block, workspace, plane.narration_box);
     document.body.append(root);
 
     await initPlane(env, plane, root);

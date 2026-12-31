@@ -3,31 +3,55 @@
  * @brief 作図画面のメニュー・領域・表示設定とCanvasを生成する。
  */
 import type { Env } from "../core/env";
-import { setUrlOriginParams, urlBase, urlParams } from "@i18n";
-import { saveJson } from "../interaction/operation";
+import { setUrlOriginParams, urlParams } from "@i18n";
 import { makeToolButtons } from "../interaction/tool_context";
 
 /**
- * @brief チェックボックスとラベルを束ねたDOM要素を生成する。
- * @param text 表示テキスト。
- * @param onChange 変更時の処理。
- * @return ラベル要素とチェックボックス要素の組。
+ * @brief トグル状態のアイコンボタンと内部チェックボックスの組を生成する。
+ * @param label ボタンのツールチップおよびアクセシブル名。
+ * @param iconUrl アイコン画像のパス。
+ * @param onChange 状態変化時の処理。
+ * @return アイコンボタン要素と内部チェックボックス要素の組。
  */
-function makeCheckboxItem(
-    text: string,
+function makeToggleIconItem(
+    label: string,
+    iconUrl: string,
     onChange?: () => void
-): { readonly label: HTMLLabelElement; readonly input: HTMLInputElement } {
-    const label = document.createElement("label");
-    label.className = "plane-checkbox";
+): { readonly button: HTMLButtonElement; readonly input: HTMLInputElement } {
     const input = document.createElement("input");
     input.type = "checkbox";
-    if (onChange !== undefined) {
-        input.addEventListener("change", onChange);
-    }
-    const span = document.createElement("span");
-    span.textContent = text;
-    label.append(input, span);
-    return { label, input };
+
+    const button = makeButton({
+        className: "plane-icon-button",
+        iconUrl,
+        label,
+    });
+    button.setAttribute("aria-pressed", "false");
+
+    /**
+     * @brief 内部チェックボックスの状態をボタンの選択表示へ反映する。
+     */
+    const syncState = (): void => {
+        button.setAttribute("aria-pressed", String(input.checked));
+        button.classList.toggle("is-active", input.checked);
+    };
+
+    input.addEventListener("change", () => {
+        syncState();
+        if (onChange !== undefined) {
+            onChange();
+        }
+    });
+
+    button.addEventListener("click", () => {
+        input.checked = !input.checked;
+        syncState();
+        if (onChange !== undefined) {
+            onChange();
+        }
+    });
+
+    return { button, input };
 }
 
 /**
@@ -39,6 +63,7 @@ function makeButton(options: {
     readonly id?: string;
     readonly text?: string;
     readonly iconUrl?: string;
+    readonly label?: string;
     readonly className?: string;
     readonly onClick?: () => void | Promise<void>;
 }): HTMLButtonElement {
@@ -49,6 +74,10 @@ function makeButton(options: {
     }
     if (options.className !== undefined) {
         button.className = options.className;
+    }
+    if (options.label !== undefined) {
+        button.title = options.label;
+        button.setAttribute("aria-label", options.label);
     }
     if (options.text !== undefined) {
         button.textContent = options.text;
@@ -108,6 +137,14 @@ export class WorkspaceDom {
      */
     snap_to_grid!: HTMLInputElement;
     /**
+     * @brief ハンバーガーメニューを開閉するボタン。
+     */
+    hamburger_button: HTMLButtonElement;
+    /**
+     * @brief ハンバーガーボタン押下時に表示するアイコンメニュー領域。
+     */
+    hamburger_menu: HTMLDivElement;
+    /**
      * @brief 定理の前提となる図形の状態を記録するボタン。
      */
     theorem_start_button: HTMLButtonElement;
@@ -123,6 +160,34 @@ export class WorkspaceDom {
      * @brief 定理一覧を表示するボタン。
      */
     theorem_list_button: HTMLButtonElement;
+    /**
+     * @brief ローカルの作図JSONを開くボタン。
+     */
+    open_drawing_button: HTMLButtonElement;
+    /**
+     * @brief 現在の作図を名前付きで保存するボタン。
+     */
+    save_drawing_button: HTMLButtonElement;
+    /**
+     * @brief 操作履歴を通常再生するボタン。
+     */
+    play_button: HTMLButtonElement;
+    /**
+     * @brief 操作履歴の再生を停止するボタン。
+     */
+    stop_button: HTMLButtonElement;
+    /**
+     * @brief 操作履歴を早送り再生するボタン。
+     */
+    fast_forward_button: HTMLButtonElement;
+    /**
+     * @brief 字幕の言語設定ダイアログを開くボタン。
+     */
+    subtitle_language_button: HTMLButtonElement;
+    /**
+     * @brief 音声の言語設定ダイアログを開くボタン。
+     */
+    voice_language_button: HTMLButtonElement;
 
     /**
      * @brief 作図画面を構成する領域と表示設定を初期化する。
@@ -136,45 +201,53 @@ export class WorkspaceDom {
 
         const tool_buttons = makeToolButtons(env);
 
-        const axisItem = makeCheckboxItem("Axis", () => {
+        const axisItem = makeToggleIconItem("Axis", "./plane/images/axis.png", () => {
             env.view!.dirty = true;
         });
         this.show_axis = axisItem.input;
 
-        const gridItem = makeCheckboxItem("Grid", () => {
+        const gridItem = makeToggleIconItem("Grid", "./plane/images/grid.png", () => {
             env.view!.dirty = true;
         });
         this.show_grid = gridItem.input;
 
-        const snapItem = makeCheckboxItem("Snap to Grid");
+        const snapItem = makeToggleIconItem("Snap to Grid", "./plane/images/snap_to_grid.png");
         this.snap_to_grid = snapItem.input;
 
-        const save_anchor = document.createElement("a");
-        save_anchor.style.display = "none";
+        this.hamburger_button = makeButton({
+            id: env.domId("hamburger-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/hamburger.png",
+            label: "メニュー",
+        });
+        this.hamburger_button.setAttribute("aria-haspopup", "menu");
+        this.hamburger_button.setAttribute("aria-expanded", "false");
 
         this.theorem_start_button = makeButton({
             id: env.domId("theorem-start-button"),
-            text: "定理開始",
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/theorem_start.png",
+            label: "定理開始",
         });
 
         this.theorem_finish_button = makeButton({
             id: env.domId("theorem-finish-button"),
-            text: "定理完了",
-        });
-
-        this.drawing_list_button = makeButton({
-            id: env.domId("drawing-list-button"),
-            text: "作図一覧",
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/theorem_finish.png",
+            label: "定理完了",
         });
 
         this.theorem_list_button = makeButton({
             id: env.domId("theorem-list-button"),
-            text: "定理一覧",
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/theorem_list.png",
+            label: "定理一覧",
         });
 
         const undoBtn = makeButton({
             className: "plane-icon-button",
             iconUrl: "./plane/images/undo.png",
+            label: "Undo",
             onClick: async () => {
                 await env.view!.undo();
             },
@@ -183,32 +256,125 @@ export class WorkspaceDom {
         const redoBtn = makeButton({
             className: "plane-icon-button",
             iconUrl: "./plane/images/redo.png",
+            label: "Redo",
             onClick: async () => {
                 await env.view!.redo();
             },
         });
 
-        const saveBtn = makeButton({
-            text: "Save",
-            onClick: () => {
-                saveJson(env, save_anchor);
-            },
+        this.play_button = makeButton({
+            id: env.domId("play-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/play.png",
+            label: "Play",
         });
+
+        this.stop_button = makeButton({
+            id: env.domId("stop-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/stop.png",
+            label: "Stop",
+        });
+
+        this.fast_forward_button = makeButton({
+            id: env.domId("fast-forward-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/fast_forward.png",
+            label: "Fast Forward",
+        });
+
+        this.drawing_list_button = makeButton({
+            id: env.domId("drawing-list-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/drawing_list.png",
+            label: "作図一覧",
+        });
+
+        this.open_drawing_button = makeButton({
+            id: env.domId("open-drawing-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/open_drawing.png",
+            label: "作図を開く",
+        });
+
+        this.save_drawing_button = makeButton({
+            id: env.domId("save-drawing-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/save_drawing.png",
+            label: "作図を保存",
+        });
+
+        this.subtitle_language_button = makeButton({
+            id: env.domId("subtitle-language-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/subtitle.png",
+            label: "字幕の言語",
+        });
+        this.subtitle_language_button.setAttribute("aria-haspopup", "dialog");
+
+        this.voice_language_button = makeButton({
+            id: env.domId("voice-language-button"),
+            className: "plane-icon-button",
+            iconUrl: "./plane/images/volume.png",
+            label: "音声の言語",
+        });
+        this.voice_language_button.setAttribute("aria-haspopup", "dialog");
+
+        this.hamburger_menu = document.createElement("div");
+        this.hamburger_menu.id = env.domId("hamburger-menu");
+        this.hamburger_menu.className = "plane-hamburger-menu";
+        this.hamburger_menu.setAttribute("role", "menu");
+        this.hamburger_menu.hidden = true;
+        this.hamburger_menu.append(
+            this.drawing_list_button,
+            this.open_drawing_button,
+            this.save_drawing_button,
+            axisItem.button,
+            gridItem.button,
+            snapItem.button,
+            this.subtitle_language_button,
+            this.voice_language_button
+        );
+
+        const hamburgerAnchor = document.createElement("div");
+        hamburgerAnchor.className = "plane-hamburger-anchor";
+        hamburgerAnchor.append(this.hamburger_button, this.hamburger_menu);
+
+        const signal = env.lifetime.signal;
+        this.hamburger_button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            this.setHamburgerMenuOpen(this.hamburger_menu.hidden);
+        }, { signal });
+
+        document.addEventListener("click", (event) => {
+            if (this.hamburger_menu.hidden) {
+                return;
+            }
+            const target = event.target as Node | null;
+            if (typeof hamburgerAnchor.contains === "function" && target !== null && hamburgerAnchor.contains(target)) {
+                return;
+            }
+            this.setHamburgerMenuOpen(false);
+        }, { signal });
+
+        document.addEventListener("keydown", (event) => {
+            if (!this.hamburger_menu.hidden && event.key === "Escape") {
+                this.setHamburgerMenuOpen(false);
+            }
+        }, { signal });
 
         this.menu_block = document.createElement("div");
         this.menu_block.className = "plane-menu-bar";
         this.menu_block.append(
-            axisItem.label,
-            gridItem.label,
-            snapItem.label,
-            undoBtn,
-            redoBtn,
-            saveBtn,
-            save_anchor,
+            hamburgerAnchor,
             this.theorem_start_button,
             this.theorem_finish_button,
-            this.drawing_list_button,
-            this.theorem_list_button
+            this.theorem_list_button,
+            undoBtn,
+            redoBtn,
+            this.play_button,
+            this.stop_button,
+            this.fast_forward_button
         );
 
         this.tool_block = document.createElement("div");
@@ -226,6 +392,16 @@ export class WorkspaceDom {
         this.narration_box = document.createElement("div");
         this.narration_box.id = env.domId("narration-box");
         this.narration_box.className = "plane-narration";
+    }
+
+    /**
+     * @brief ハンバーガーメニューの開閉状態を切り替える。
+     * @param open メニューを開く場合はtrue、閉じる場合はfalse。
+     */
+    setHamburgerMenuOpen(open: boolean): void {
+        this.hamburger_menu.hidden = !open;
+        this.hamburger_button.setAttribute("aria-expanded", String(open));
+        this.hamburger_button.classList.toggle("is-active", open);
     }
 
     /**

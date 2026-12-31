@@ -1369,8 +1369,8 @@ const tool_list : [typeof Builder, string, string, (typeof MathEntity)[]][] = [
     [ EqualityConstraintBuilder , "equality_constraint", TT("equality constraint"), [ LengthEqualityConstraint, AngleEqualityConstraint ] ],
     [ ParallelConstraintBuilder , "parallel_constraint", TT("parallel constraint"), [ ParallelConstraint ]],
     [ PerpendicularConstraintBuilder , "perpendicular_constraint" , TT("perpendicular constraint"), [ PerpendicularConstraint ]],
-    [ PseudoEquationBuilder     , "shape_equation"     , TT("pseudo equation")    , [ PseudoEquation ] ],
-    [ AlgebraBuilder            , "shape_equation"     , TT("algebra deduction")  , [ AlgebraDeduction ] ],
+    [ PseudoEquationBuilder     , "pseudo_equation"    , TT("pseudo equation")    , [ PseudoEquation ] ],
+    [ AlgebraBuilder            , "algebra_deduction"  , TT("algebra deduction")  , [ AlgebraDeduction ] ],
     [ CaseSplitBuilder          , "bullet_list"        , TT("case split")         , [  ] ],
 ];
 
