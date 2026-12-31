@@ -3,7 +3,7 @@
  * @brief 生成した図形・記述を履歴ボタンへ対応付け、選択と再生開始位置を接続する。
  */
 import type { Env } from "../core/env";
-import { SakuzuError, assert, urlBase } from "@i18n";
+import { onLanguageChange, SakuzuError, assert, t } from "@i18n";
 import { ShapeMode } from "../core/enums";
 import type { MathEntity } from "../core/entity_base";
 import { setPlaybackStartIndex } from "../interaction/playback_context";
@@ -20,8 +20,9 @@ import { availableTools } from "../interaction/tool_context";
  */
 export function makeShapeButton(env: Env, shape: MathEntity, in_shape_history: boolean): HTMLButtonElement {
     let shape_img_name: string | undefined;
+    let labelKey: string | undefined;
 
-    for (const [, img_name, , shape_classes] of availableTools()) {
+    for (const [, img_name, titleKey, shape_classes] of availableTools()) {
         if (shape_classes.some(
             /**
              * @brief 条件を満たす要素があるか調べるための判定を行う。
@@ -30,6 +31,7 @@ export function makeShapeButton(env: Env, shape: MathEntity, in_shape_history: b
              */
             x => x.name == shape.constructor.name)) {
             shape_img_name = img_name;
+            labelKey = titleKey;
             break;
         }
     }
@@ -37,9 +39,11 @@ export function makeShapeButton(env: Env, shape: MathEntity, in_shape_history: b
     if (shape_img_name == undefined) {
         if (shape instanceof TheoremApplication) {
             shape_img_name = "statement";
+            labelKey = "history.theoremApplication";
         }
         else if (isPolygon(shape)) {
             shape_img_name = "polygon";
+            labelKey = "history.polygon";
         }
         else {
             throw new SakuzuError(`unknown shape class name:[${shape.constructor.name}]`);
@@ -49,6 +53,20 @@ export function makeShapeButton(env: Env, shape: MathEntity, in_shape_history: b
     const button = document.createElement("button");
     button.type = "button";
     button.className = "plane-shape-button";
+
+    const indexNumber = env.view !== undefined ? env.view.shapes.indexOf(shape) + 1 : 0;
+    const resolvedKey = labelKey ?? "";
+    /**
+     * @brief 履歴ボタンのツールチップを現在の言語で更新する。
+     */
+    const updateTooltip = (): void => {
+        const name = resolvedKey !== "" ? t(resolvedKey) : shape.constructor.name;
+        const label = indexNumber > 0 ? `#${indexNumber} ${name}` : name;
+        button.title = label;
+        button.setAttribute("aria-label", label);
+    };
+    updateTooltip();
+    onLanguageChange(updateTooltip, env.lifetime.signal);
 
     const img = document.createElement("img");
     img.src = `./plane/images/${shape_img_name}.png`;

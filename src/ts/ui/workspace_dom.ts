@@ -3,8 +3,21 @@
  * @brief 作図画面のメニュー・領域・表示設定・トースト通知とCanvasを生成する。
  */
 import type { Env } from "../core/env";
-import { onLanguageChange, setI18nTitle, setUrlOriginParams, t, urlParams } from "@i18n";
+import { LineKind } from "../core/enums";
+import { onLanguageChange, PlayMode, setI18nTitle, setUrlOriginParams, t, urlParams } from "@i18n";
 import { makeToolButtons } from "../interaction/tool_context";
+
+/**
+ * @brief メニュー内の視覚的な区切り要素を生成する。
+ * @param className 区切り線へ付与するCSSクラス名。
+ * @return 生成した区切り要素。
+ */
+function makeSeparator(className: string): HTMLDivElement {
+    const sep = document.createElement("div");
+    sep.className = className;
+    sep.setAttribute("role", "separator");
+    return sep;
+}
 
 /**
  * @brief トグル状態のアイコンボタンと内部チェックボックスの組を生成する。
@@ -188,6 +201,18 @@ export class WorkspaceDom {
      */
     language_button: HTMLButtonElement;
     /**
+     * @brief 選択中の線の種別（線分・直線・半直線）を切り替える小型バー。
+     */
+    line_kind_bar: HTMLDivElement;
+    /**
+     * @brief 線種切替ボタンとLineKind値の組一覧。
+     */
+    private readonly lineKindButtons: { readonly kind: number; readonly button: HTMLButtonElement }[] = [];
+    /**
+     * @brief 線種変更時に呼び出す現在のハンドラー。
+     */
+    private onLineKindPick: ((kind: number) => void) | undefined;
+    /**
      * @brief トースト自動消去タイマーの識別子。
      */
     private toastTimer: number | undefined;
@@ -318,7 +343,7 @@ export class WorkspaceDom {
         this.language_button = makeButton({
             id: env.domId("language-button"),
             className: "plane-icon-button",
-            iconUrl: "./plane/images/subtitle.png",
+            iconUrl: "./plane/images/language.png",
             labelKey: "toolbar.language",
         });
         this.language_button.setAttribute("aria-haspopup", "dialog");
@@ -332,11 +357,39 @@ export class WorkspaceDom {
             this.drawing_list_button,
             this.open_drawing_button,
             this.save_drawing_button,
+            makeSeparator("plane-hamburger-sep"),
             axisItem.button,
             gridItem.button,
             snapItem.button,
+            makeSeparator("plane-hamburger-sep"),
             this.language_button
         );
+
+        this.line_kind_bar = document.createElement("div");
+        this.line_kind_bar.className = "plane-line-kind-bar";
+        this.line_kind_bar.hidden = true;
+        const lineKindSpecs: readonly [number, string, string][] = [
+            [LineKind.line_segment, "line_segment.png", "lineKind.line_segment"],
+            [LineKind.line, "line.png", "lineKind.line"],
+            [LineKind.ray, "half_line_1.png", "lineKind.ray"],
+            [LineKind.ray_reverse, "half_line_2.png", "lineKind.ray_reverse"],
+        ];
+        this.line_kind_bar.append(makeSeparator("plane-menu-sep"));
+        for (const [kind, iconFile, labelKey] of lineKindSpecs) {
+            const btn = makeButton({
+                className: "plane-icon-button",
+                iconUrl: `./plane/images/${iconFile}`,
+                labelKey,
+                onClick: () => {
+                    if (this.onLineKindPick !== undefined) {
+                        this.onLineKindPick(kind);
+                        this.updateLineKindButtons(kind);
+                    }
+                },
+            });
+            this.lineKindButtons.push({ kind, button: btn });
+            this.line_kind_bar.append(btn);
+        }
 
         const hamburgerAnchor = document.createElement("div");
         hamburgerAnchor.className = "plane-hamburger-anchor";
@@ -369,14 +422,18 @@ export class WorkspaceDom {
         this.menu_block.className = "plane-menu-bar";
         this.menu_block.append(
             hamburgerAnchor,
+            makeSeparator("plane-menu-sep"),
             this.theorem_start_button,
             this.theorem_finish_button,
             this.theorem_list_button,
+            makeSeparator("plane-menu-sep"),
             undoBtn,
             redoBtn,
+            makeSeparator("plane-menu-sep"),
             this.play_button,
             this.stop_button,
-            this.fast_forward_button
+            this.fast_forward_button,
+            this.line_kind_bar
         );
 
         this.tool_block = document.createElement("div");
@@ -450,6 +507,64 @@ export class WorkspaceDom {
             this.toast_box.hidden = true;
             this.toastTimer = undefined;
         }, durationMs);
+    }
+
+    /**
+     * @brief 線種切替ボタン群の選択表示を更新する。
+     * @param activeKind 選択中のLineKind値。
+     */
+    private updateLineKindButtons(activeKind: number): void {
+        for (const item of this.lineKindButtons) {
+            const active = item.kind === activeKind;
+            item.button.classList.toggle("is-active", active);
+            item.button.setAttribute("aria-pressed", String(active));
+        }
+    }
+
+    /**
+     * @brief 選択中の線に対する線種切替バーの表示とコールバックを更新する。
+     * @param currentKind 現在のLineKind値。未選択時はundefinedでバーを隠す。
+     * @param onPick 線種ボタン押下時のコールバック。
+     */
+    setSelectedLineKind(currentKind: number | undefined, onPick?: (kind: number) => void): void {
+        if (currentKind === undefined || onPick === undefined) {
+            this.onLineKindPick = undefined;
+            this.line_kind_bar.hidden = true;
+            return;
+        }
+        this.onLineKindPick = onPick;
+        this.updateLineKindButtons(currentKind);
+        this.line_kind_bar.hidden = false;
+    }
+
+    /**
+     * @brief 定理開始の記録中表示を切り替える。
+     * @param active 定理開始が記録済みの場合はtrue。
+     */
+    setTheoremStartActive(active: boolean): void {
+        this.theorem_start_button.classList.toggle("is-active", active);
+        this.theorem_start_button.setAttribute("aria-pressed", String(active));
+    }
+
+    /**
+     * @brief 定理完了（主張選択中）のハイライト表示を切り替える。
+     * @param active 主張選択モード中の場合はtrue。
+     */
+    setTheoremFinishActive(active: boolean): void {
+        this.theorem_finish_button.classList.toggle("is-active", active);
+        this.theorem_finish_button.setAttribute("aria-pressed", String(active));
+    }
+
+    /**
+     * @brief 再生モードに応じて再生系ボタンの有効状態と強調表示を同期する。
+     * @param mode 現在の再生モード。
+     */
+    syncPlaybackState(mode: PlayMode): void {
+        const playing = mode !== PlayMode.stop;
+        this.play_button.disabled = playing;
+        this.play_button.classList.toggle("is-active", mode === PlayMode.normal);
+        this.fast_forward_button.classList.toggle("is-active", mode === PlayMode.fastForward);
+        this.stop_button.classList.toggle("is-active", playing);
     }
 
     /**

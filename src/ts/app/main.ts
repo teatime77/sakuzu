@@ -45,6 +45,8 @@ async function start(): Promise<void> {
         }
         env.theorem.startOperationIndex = env.view.operations.length;
         env.theorem.conclusionShapes.clear();
+        plane.setTheoremStartActive(true);
+        plane.setTheoremFinishActive(false);
         env.showPrompt(t("prompt.theoremStartRecorded"));
     });
 
@@ -53,6 +55,7 @@ async function start(): Promise<void> {
             return;
         }
         setTheoremConclusionSelectionTool(env);
+        plane.setTheoremFinishActive(true);
         env.showPrompt(t("prompt.selectConclusionShapes"));
     });
 

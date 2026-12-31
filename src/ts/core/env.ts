@@ -228,6 +228,7 @@ export class Env {
         if (EnvRegistry.playbackEnv === this) {
             setSpeechPlayMode(mode);
         }
+        this.plane?.syncPlaybackState(mode);
     }
 
     /**
@@ -278,6 +279,10 @@ export class Env {
      * @param text 表示・解析・読み上げに使う文字列。
      */
     showPrompt(text: string): void {
+        if (this.plane !== undefined) {
+            this.plane.showToast(text, this.getPlayMode() === PlayMode.fastForward ? 150 : 3000);
+            return;
+        }
         if (!this.helpDialog) {
             const dialog = document.createElement("dialog");
             dialog.id = this.domId("help");

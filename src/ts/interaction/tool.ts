@@ -812,7 +812,7 @@ export class PseudoEquationBuilder extends Builder {
      * @param shape 操作する作図要素。
      */
     async click(view : View, position : Vec2, shape : Shape | undefined){
-        if(shape == undefined){
+        if(shape == undefined || this.kind == PseudoEquationKind.none){
             return;
         }
         const allowDuplicateLength = this.kind == PseudoEquationKind.length_ratio && shape instanceof LengthSymbol;
@@ -1128,6 +1128,8 @@ export async function resetCurrentTool(env: Env, view : View){
 export async function setToolByName(env: Env, tool_name : string, record_operation : boolean){
     env.tool.name = tool_name;
     env.tool.current = makeToolByType(env, tool_name);
+    env.plane?.setSelectedLineKind(undefined);
+    env.plane?.setTheoremFinishActive(false);
 
     if(record_operation){
         if(tool_name != "SelectionTool"){

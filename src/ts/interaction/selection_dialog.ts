@@ -3,7 +3,7 @@
  * @brief 理由を選ぶダイアログを生成し、選択値の記録と再生入力を扱う。
  */
 import type { Env } from "../core/env";
-import { assert, SakuzuError, setI18nText } from "@i18n";
+import { assert, SakuzuError, setI18nText, setI18nTitle } from "@i18n";
 import { enumToImgName } from "./reasons";
 import { PseudoEquationKind } from "../core/enums";
 import { EnumSelection, isEnumSelection } from "./operation";
@@ -50,9 +50,16 @@ export async function makeSelectionDlg(env: Env): Promise<void> {
                 img.className = enumSelectionClassName;
                 img.src = `./plane/images/${img_name}.png`;
                 img.dataset.operation_value = `${value}`;
+                setI18nTitle(img, `enum.pseudoEquation.${key}`);
                 grid.append(img);
             }
         }
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "menu-dlg-cancel";
+        setI18nText(cancelBtn, "common.cancel");
+        grid.append(cancelBtn);
 
         dlg.append(grid);
         (env.modalHost ?? document.body).append(dlg);
@@ -97,12 +104,17 @@ export async function showMenu(env: Env, dlgType: menuDialogType): Promise<numbe
     }
     else {
         value = await waitForClick(dlg, env.lifetime.signal);
-        if (!env.disposed) {
+        if (Number.isNaN(value)) {
+            value = 0;
+        }
+        else if (!env.disposed) {
             env.view!.addOperation(new EnumSelection(env, value));
         }
     }
 
-    dlg.close();
+    if (dlg.open) {
+        dlg.close();
+    }
     return value;
 }
 
@@ -110,7 +122,7 @@ export async function showMenu(env: Env, dlgType: menuDialogType): Promise<numbe
  * @brief 選択項目のクリックまたは環境終了の通知まで待つ。
  * @param element 操作対象のDOM要素。
  * @param signal 操作の取消を通知する中止信号。
- * @return 取得・生成した数値。非同期の完了時に返す。
+ * @return 取得・生成した数値。キャンセル時はNaN。非同期の完了時に返す。
  */
 export async function waitForClick(element: HTMLElement, signal?: AbortSignal): Promise<number> {
     return new Promise<number>(
@@ -130,6 +142,7 @@ export async function waitForClick(element: HTMLElement, signal?: AbortSignal): 
              */
             const finish = (value: number): void => {
                 element.removeEventListener("click", clickHandler);
+                element.removeEventListener("cancel", cancelHandler);
                 signal?.removeEventListener("abort", abortHandler);
                 resolve(value);
             };
@@ -140,22 +153,33 @@ export async function waitForClick(element: HTMLElement, signal?: AbortSignal): 
                 finish(NaN);
             };
             /**
+             * @brief Escapeキー等によるキャンセル時に待機を終了する。
+             * @param ev キャンセルイベント。
+             */
+            const cancelHandler = (ev: Event): void => {
+                ev.preventDefault();
+                finish(NaN);
+            };
+            /**
              * @brief 選択対象のクリックから理由の列挙値を読み、待機を完了する。
              * @param ev ブラウザーから届いたイベント。
              */
             const clickHandler = (ev: MouseEvent): void => {
                 const target = ev.target as HTMLElement;
-                let result_value = NaN;
                 if (target.className == enumSelectionClassName) {
-                    result_value = parseInt(target.dataset.operation_value!);
+                    const result_value = parseInt(target.dataset.operation_value!);
+                    finish(result_value);
                 }
-                finish(result_value);
+                else if (target.className == "menu-dlg-cancel") {
+                    finish(NaN);
+                }
             };
             if (signal?.aborted) {
                 finish(NaN);
                 return;
             }
             signal?.addEventListener("abort", abortHandler, { once: true });
+            element.addEventListener("cancel", cancelHandler);
             element.addEventListener("click", clickHandler);
         });
 }

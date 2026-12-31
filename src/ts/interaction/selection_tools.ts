@@ -5,8 +5,10 @@
 import type { Env } from "../core/env";
 import type { MathEntity } from "../core/entity_base";
 import { msg, Vec2 } from "@i18n";
-import { ShapeMode } from "../core/enums";
+import { LineKind, ShapeMode } from "../core/enums";
+import { AbstractLine } from "../entities/line";
 import { Shape } from "../entities/shape";
+import { PropertySetting } from "./operation";
 import { Tool } from "./tool_base";
 import type { View } from "../ui/view";
 
@@ -43,6 +45,17 @@ export class SelectionTool extends Tool {
         this.resetTool(undefined);
         if(shape != undefined){
             shape.setMode(ShapeMode.target);
+        }
+        if(shape instanceof AbstractLine){
+            const targetLine = shape;
+            this.env.plane?.setSelectedLineKind(targetLine.lineKind, (nextKind: number) => {
+                targetLine.lineKind = nextKind as LineKind;
+                view.addOperation(new PropertySetting(this.env, targetLine.id, "lineKind", nextKind));
+                view.dirty = true;
+            });
+        }
+        else{
+            this.env.plane?.setSelectedLineKind(undefined);
         }
     }
 

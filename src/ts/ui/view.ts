@@ -228,6 +228,9 @@ export class View {
         this.dirty = true;
 
         this.env.plane!.clearPlane();
+        this.env.plane!.setSelectedLineKind(undefined);
+        this.env.plane!.setTheoremStartActive(false);
+        this.env.plane!.setTheoremFinishActive(false);
         clearShapeList(this.env);
 
         initRelations(this.env);
@@ -415,7 +418,7 @@ export class View {
         this.repaint();
         this.env.entity.polygonColorIndex = 0;
 
-        this.grid.showGrid(this.env.plane!.show_axis.checked, this.env.plane!.show_grid.checked);
+        this.grid.showGrid(this.env.plane!.show_grid.checked, this.env.plane!.show_axis.checked);
 
         const shapes = this.allRealShapes();
         const visible_shapes = shapes.filter(
