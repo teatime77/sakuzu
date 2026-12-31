@@ -2,6 +2,7 @@
  * @file src/ts/theorem/theorem_apply.ts
  * @brief 確定した1:1対応（仮定＋主張）に基づき、述語レジストリ経由で定理の仮定検証と主張適用を行う。
  */
+import { t, translateTheoremName } from "@i18n";
 import type { Reading } from "@i18n";
 import { Angle, setEqualAngleMarks, LengthSymbol, setEqualLengthKinds } from "../entities/dimension_symbol";
 import { provedColor } from "../core/display_settings";
@@ -87,7 +88,7 @@ export class TheoremApplication extends Statement {
      * @return 読み上げ文。
      */
     reading(): Reading {
-        return this.textReading(this.theoremFile.replace(/^.*[/\\]/, "").replace(/\.json$/i, "").replace(/^公理_/, ""));
+        return this.textReading(translateTheoremName(this.theoremFile));
     }
 }
 
@@ -350,11 +351,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = equalAngleCodec.mapFact!({ kind: "equal_angle", angleA: a1, angleB: a2 }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`等角仮定(${idA1}, ${idA2})に対応する角が作図側にありません。`);
+            failedReasons.push(t("verify.equalAngleMissing", { id1: idA1, id2: idA2 }));
             continue;
         }
         if (!equalAngleCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`等角仮定(${idA1}=${idA2})が作図側(${mapped.angleA.id}, ${mapped.angleB.id})で未成立です。`);
+            failedReasons.push(t("verify.equalAngleFailed", { id1: idA1, id2: idA2, mapped1: mapped.angleA.id, mapped2: mapped.angleB.id }));
         }
     }
 
@@ -370,12 +371,7 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
             mapper
         );
         if (mapped === undefined || !rightAngleCodec.verifyLogical(envB, mapped)) {
-            if (mapped?.angle !== undefined) {
-                failedReasons.push(`直角仮定(${idA})が作図側(${mapped.angle.id})で未成立です。`);
-            }
-            else {
-                failedReasons.push(`直角仮定(${idA})が作図側で未成立です。`);
-            }
+            failedReasons.push(t("verify.rightAngleFailed", { id: idA }));
         }
     }
 
@@ -389,11 +385,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = equalLengthCodec.mapFact!({ kind: "equal_length", lengthA: s1, lengthB: s2 }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`等長仮定(${idA1}, ${idA2})に対応する寸法記号が作図側にありません。`);
+            failedReasons.push(t("verify.equalLengthMissing", { id1: idA1, id2: idA2 }));
             continue;
         }
         if (!equalLengthCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`等長仮定(${idA1}=${idA2})が作図側(${mapped.lengthA.id}, ${mapped.lengthB.id})で未成立です。`);
+            failedReasons.push(t("verify.equalLengthFailed", { id1: idA1, id2: idA2, mapped1: mapped.lengthA.id, mapped2: mapped.lengthB.id }));
         }
     }
 
@@ -407,11 +403,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = parallelCodec.mapFact!({ kind: "parallel", lineA: lA1, lineB: lA2 }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`平行仮定(${idA1}//${idA2})に対応する直線が作図側にありません。`);
+            failedReasons.push(t("verify.parallelMissing", { id1: idA1, id2: idA2 }));
             continue;
         }
         if (!parallelCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`平行仮定(${idA1}//${idA2})が作図側(${mapped.lineA.id}, ${mapped.lineB.id})で未成立です。`);
+            failedReasons.push(t("verify.parallelFailed", { id1: idA1, id2: idA2, mapped1: mapped.lineA.id, mapped2: mapped.lineB.id }));
         }
     }
 
@@ -425,11 +421,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = perpendicularCodec.mapFact!({ kind: "perpendicular", lineA: lA1, lineB: lA2 }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`垂直仮定(${idA1}⊥${idA2})に対応する直線が作図側にありません。`);
+            failedReasons.push(t("verify.perpendicularMissing", { id1: idA1, id2: idA2 }));
             continue;
         }
         if (!perpendicularCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`垂直仮定(${idA1}⊥${idA2})が作図側(${mapped.lineA.id}, ${mapped.lineB.id})で未成立です。`);
+            failedReasons.push(t("verify.perpendicularFailed", { id1: idA1, id2: idA2, mapped1: mapped.lineA.id, mapped2: mapped.lineB.id }));
         }
     }
 
@@ -443,11 +439,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = equalAreaCodec.mapFact!({ kind: "equal_area", polyA: pA1, polyB: pA2 }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`等積仮定(${idA1}, ${idA2})に対応する多角形が作図側にありません。`);
+            failedReasons.push(t("verify.equalAreaMissing", { id1: idA1, id2: idA2 }));
             continue;
         }
         if (!equalAreaCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`等積仮定(${idA1}=${idA2})が作図側(${mapped.polyA.id}, ${mapped.polyB.id})で未成立です。`);
+            failedReasons.push(t("verify.equalAreaFailed", { id1: idA1, id2: idA2, mapped1: mapped.polyA.id, mapped2: mapped.polyB.id }));
         }
     }
 
@@ -461,11 +457,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = equalCircleArcCodec.mapFact!({ kind: "equal_circle_arc", circleA: cA1, circleB: cA2 }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`等半径仮定(${idA1}, ${idA2})に対応する円・円弧が作図側にありません。`);
+            failedReasons.push(t("verify.equalCircleMissing", { id1: idA1, id2: idA2 }));
             continue;
         }
         if (!equalCircleArcCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`等半径仮定(${idA1}=${idA2})が作図側(${mapped.circleA.id}, ${mapped.circleB.id})で未成立です。`);
+            failedReasons.push(t("verify.equalCircleFailed", { id1: idA1, id2: idA2, mapped1: mapped.circleA.id, mapped2: mapped.circleB.id }));
         }
     }
 
@@ -482,11 +478,11 @@ export function verifyTheoremHypotheses(input: VerifyTheoremHypothesesInput): Ve
         checkedCount++;
         const mapped = pointOnCircleCodec.mapFact!({ kind: "point_on_circle", circle: cA, point: pA }, mapper);
         if (mapped === undefined) {
-            failedReasons.push(`共円仮定(${cAId}, ${pAId})に対応する円または点が作図側にありません。`);
+            failedReasons.push(t("verify.pointOnCircleMissing", { pointId: pAId, circleId: cAId }));
             continue;
         }
         if (!pointOnCircleCodec.verifyLogical(envB, mapped)) {
-            failedReasons.push(`共円仮定(点${mapped.point.id}が円${mapped.circle.id}上)が作図側で未成立です。`);
+            failedReasons.push(t("verify.pointOnCircleFailed", { pointId: mapped.point.id, circleId: mapped.circle.id }));
         }
     }
 

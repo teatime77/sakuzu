@@ -53,6 +53,10 @@ export async function initPlane(env: Env, plane: WorkspaceDom, root: HTMLElement
                 const toolName = btn.dataset.toolName ?? btn.value;
                 if (toolName) {
                     plane.setActiveTool(toolName);
+                    const toastKey = btn.dataset.toastKey;
+                    if (toastKey !== undefined) {
+                        plane.showToastKey(toastKey);
+                    }
                     await setToolByName(env, toolName, true);
                 }
             }, { signal: view.eventSignal });

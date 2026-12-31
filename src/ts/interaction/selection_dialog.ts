@@ -3,7 +3,7 @@
  * @brief 理由を選ぶダイアログを生成し、選択値の記録と再生入力を扱う。
  */
 import type { Env } from "../core/env";
-import { assert, SakuzuError, TT } from "@i18n";
+import { assert, SakuzuError, setI18nText } from "@i18n";
 import { enumToImgName } from "./reasons";
 import { PseudoEquationKind } from "../core/enums";
 import { EnumSelection, isEnumSelection } from "./operation";
@@ -21,11 +21,11 @@ export const enumSelectionClassName = "enum_selection_item";
  */
 export async function makeSelectionDlg(env: Env): Promise<void> {
     const data: [string, string, typeof PseudoEquationKind][] = [
-        [TT("Equation derived from shapes"), "pseudo-equation-kind", PseudoEquationKind],
+        ["dialog.pseudoEquationTitle", "pseudo-equation-kind", PseudoEquationKind],
     ];
 
     env.menuDialogs.clear();
-    for (const [titleText, idPrefix, dic] of data) {
+    for (const [titleKey, idPrefix, dic] of data) {
         const dlg = document.createElement("dialog");
         dlg.className = "menu_dlg";
 
@@ -34,7 +34,7 @@ export async function makeSelectionDlg(env: Env): Promise<void> {
 
         const title = document.createElement("div");
         title.className = "menu-dlg-title";
-        title.textContent = titleText;
+        setI18nText(title, titleKey);
         grid.append(title);
 
         for (const [key, value] of Object.entries(dic)) {

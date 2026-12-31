@@ -2,6 +2,7 @@
  * @file src/ts/app/local_files.ts
  * @brief Vite開発サーバーを実行しているPCの、プロジェクト内のファイルを扱う。
  */
+import { t } from "@i18n";
 /**
  * @brief 開発サーバーのローカルファイルAPIの基底パス。
  */
@@ -20,7 +21,7 @@ async function requestFile(operation: string, path: string, init?: RequestInit):
     const host = typeof window !== "undefined" ? window.location.hostname : "";
     const isLocalHost = host === "127.0.0.1" || host === "localhost";
     if (!import.meta.env.DEV && (isWrite || !isLocalHost)) {
-        throw new Error("ローカルファイル操作にはViteの開発サーバーが必要です。");
+        throw new Error(t("error.localFilesDevOnly"));
     }
     const response = await fetch(`${endpoint}/${operation}?${new URLSearchParams({path})}`, {
         ...init,

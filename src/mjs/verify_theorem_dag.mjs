@@ -170,11 +170,11 @@ async function main() {
     for (const absPath of drawingFiles) {
         const rel = toPosixRel(args.drawingsDir, absPath);
         const data = JSON.parse(fs.readFileSync(absPath, "utf8"));
-        const isInAxiomDir = rel.startsWith("00_公理/");
+        const isInAxiomDir = rel.startsWith("00_axioms/");
         const hasAxiomField = data.isAxiom === true || Array.isArray(data.axiomConclusions);
 
         if (hasAxiomField && !isInAxiomDir) {
-            errors.push(`[AXIOM_LEAK] 00_公理/ 外のファイルに isAxiom/axiomConclusions が含まれています: ${rel}`);
+            errors.push(`[AXIOM_LEAK] 00_axioms/ 外のファイルに isAxiom/axiomConclusions が含まれています: ${rel}`);
         }
         if (isInAxiomDir) {
             axioms.push(rel);

@@ -3,7 +3,7 @@
  * @brief Canvasの座標変換・描画・近傍選択・入力と、操作履歴・再計算を管理する。
  */
 import type { Env } from "../core/env";
-import { msg, PlayMode, unique, Vec2 } from "@i18n";
+import { msg, PlayMode, t, unique, Vec2 } from "@i18n";
 import { Angle, LengthSymbol } from "../entities/dimension_symbol";
 import { isPseudoEquation, PseudoEquation } from "../deduction/pseudo_equation";
 import { ANGLE_RADIUS_PX, bgColor, defaultLineWidth, fgColor, getModeColor, modeLineWidth, modePointRadius, POINT_RADIUS_PX } from "../core/display_settings";
@@ -549,7 +549,7 @@ export class View {
         // 場合分け中の葉ノードで大小関係と等号の矛盾が検出された場合は自動で棄却する。
         if(this.env.caseTree.hasBranches() && this.env.caseTree.current.status == "open" && hasContradiction(this.env)){
             this.env.caseTree.setNodeStatus(this.env.caseTree.current, "rejected");
-            this.env.showPrompt("仮定と大小関係の矛盾を検出したため、このケースを棄却しました。");
+            this.env.showPrompt(t("prompt.caseRejected"));
         }
 
         this.dirty = true;

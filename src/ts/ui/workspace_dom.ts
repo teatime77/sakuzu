@@ -1,20 +1,20 @@
 /**
  * @file src/ts/ui/workspace_dom.ts
- * @brief 作図画面のメニュー・領域・表示設定とCanvasを生成する。
+ * @brief 作図画面のメニュー・領域・表示設定・トースト通知とCanvasを生成する。
  */
 import type { Env } from "../core/env";
-import { setUrlOriginParams, urlParams } from "@i18n";
+import { onLanguageChange, setI18nTitle, setUrlOriginParams, t, urlParams } from "@i18n";
 import { makeToolButtons } from "../interaction/tool_context";
 
 /**
  * @brief トグル状態のアイコンボタンと内部チェックボックスの組を生成する。
- * @param label ボタンのツールチップおよびアクセシブル名。
+ * @param labelKey ボタンのツールチップおよびアクセシブル名の翻訳キー。
  * @param iconUrl アイコン画像のパス。
  * @param onChange 状態変化時の処理。
  * @return アイコンボタン要素と内部チェックボックス要素の組。
  */
 function makeToggleIconItem(
-    label: string,
+    labelKey: string,
     iconUrl: string,
     onChange?: () => void
 ): { readonly button: HTMLButtonElement; readonly input: HTMLInputElement } {
@@ -24,7 +24,7 @@ function makeToggleIconItem(
     const button = makeButton({
         className: "plane-icon-button",
         iconUrl,
-        label,
+        labelKey,
     });
     button.setAttribute("aria-pressed", "false");
 
@@ -63,7 +63,7 @@ function makeButton(options: {
     readonly id?: string;
     readonly text?: string;
     readonly iconUrl?: string;
-    readonly label?: string;
+    readonly labelKey?: string;
     readonly className?: string;
     readonly onClick?: () => void | Promise<void>;
 }): HTMLButtonElement {
@@ -75,9 +75,8 @@ function makeButton(options: {
     if (options.className !== undefined) {
         button.className = options.className;
     }
-    if (options.label !== undefined) {
-        button.title = options.label;
-        button.setAttribute("aria-label", options.label);
+    if (options.labelKey !== undefined) {
+        setI18nTitle(button, options.labelKey);
     }
     if (options.text !== undefined) {
         button.textContent = options.text;
@@ -120,6 +119,10 @@ export class WorkspaceDom {
      * @brief 字幕を表示する部品。
      */
     narration_box: HTMLDivElement;
+    /**
+     * @brief 画面下部に短時間の操作ヒントを表示するトースト要素。
+     */
+    toast_box: HTMLDivElement;
     /**
      * @brief 編集操作を許すモード。
      */
@@ -181,13 +184,21 @@ export class WorkspaceDom {
      */
     fast_forward_button: HTMLButtonElement;
     /**
-     * @brief 字幕の言語設定ダイアログを開くボタン。
+     * @brief 表示言語と音声言語を一括切替するダイアログを開くボタン。
      */
-    subtitle_language_button: HTMLButtonElement;
+    language_button: HTMLButtonElement;
     /**
-     * @brief 音声の言語設定ダイアログを開くボタン。
+     * @brief トースト自動消去タイマーの識別子。
      */
-    voice_language_button: HTMLButtonElement;
+    private toastTimer: number | undefined;
+    /**
+     * @brief 現在表示中トーストの翻訳キー。
+     */
+    private activeToastKey: string | undefined;
+    /**
+     * @brief 現在表示中トーストの置換パラメーター。
+     */
+    private activeToastParams: Record<string, string | number> | undefined;
 
     /**
      * @brief 作図画面を構成する領域と表示設定を初期化する。
@@ -201,24 +212,24 @@ export class WorkspaceDom {
 
         const tool_buttons = makeToolButtons(env);
 
-        const axisItem = makeToggleIconItem("Axis", "./plane/images/axis.png", () => {
+        const axisItem = makeToggleIconItem("toolbar.axis", "./plane/images/axis.png", () => {
             env.view!.dirty = true;
         });
         this.show_axis = axisItem.input;
 
-        const gridItem = makeToggleIconItem("Grid", "./plane/images/grid.png", () => {
+        const gridItem = makeToggleIconItem("toolbar.grid", "./plane/images/grid.png", () => {
             env.view!.dirty = true;
         });
         this.show_grid = gridItem.input;
 
-        const snapItem = makeToggleIconItem("Snap to Grid", "./plane/images/snap_to_grid.png");
+        const snapItem = makeToggleIconItem("toolbar.snapToGrid", "./plane/images/snap_to_grid.png");
         this.snap_to_grid = snapItem.input;
 
         this.hamburger_button = makeButton({
             id: env.domId("hamburger-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/hamburger.png",
-            label: "メニュー",
+            labelKey: "toolbar.menu",
         });
         this.hamburger_button.setAttribute("aria-haspopup", "menu");
         this.hamburger_button.setAttribute("aria-expanded", "false");
@@ -227,27 +238,27 @@ export class WorkspaceDom {
             id: env.domId("theorem-start-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/theorem_start.png",
-            label: "定理開始",
+            labelKey: "toolbar.theoremStart",
         });
 
         this.theorem_finish_button = makeButton({
             id: env.domId("theorem-finish-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/theorem_finish.png",
-            label: "定理完了",
+            labelKey: "toolbar.theoremFinish",
         });
 
         this.theorem_list_button = makeButton({
             id: env.domId("theorem-list-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/theorem_list.png",
-            label: "定理一覧",
+            labelKey: "toolbar.theoremList",
         });
 
         const undoBtn = makeButton({
             className: "plane-icon-button",
             iconUrl: "./plane/images/undo.png",
-            label: "Undo",
+            labelKey: "toolbar.undo",
             onClick: async () => {
                 await env.view!.undo();
             },
@@ -256,7 +267,7 @@ export class WorkspaceDom {
         const redoBtn = makeButton({
             className: "plane-icon-button",
             iconUrl: "./plane/images/redo.png",
-            label: "Redo",
+            labelKey: "toolbar.redo",
             onClick: async () => {
                 await env.view!.redo();
             },
@@ -266,59 +277,51 @@ export class WorkspaceDom {
             id: env.domId("play-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/play.png",
-            label: "Play",
+            labelKey: "toolbar.play",
         });
 
         this.stop_button = makeButton({
             id: env.domId("stop-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/stop.png",
-            label: "Stop",
+            labelKey: "toolbar.stop",
         });
 
         this.fast_forward_button = makeButton({
             id: env.domId("fast-forward-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/fast_forward.png",
-            label: "Fast Forward",
+            labelKey: "toolbar.fastForward",
         });
 
         this.drawing_list_button = makeButton({
             id: env.domId("drawing-list-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/drawing_list.png",
-            label: "作図一覧",
+            labelKey: "toolbar.drawingList",
         });
 
         this.open_drawing_button = makeButton({
             id: env.domId("open-drawing-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/open_drawing.png",
-            label: "作図を開く",
+            labelKey: "toolbar.openDrawing",
         });
 
         this.save_drawing_button = makeButton({
             id: env.domId("save-drawing-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/save_drawing.png",
-            label: "作図を保存",
+            labelKey: "toolbar.saveDrawing",
         });
 
-        this.subtitle_language_button = makeButton({
-            id: env.domId("subtitle-language-button"),
+        this.language_button = makeButton({
+            id: env.domId("language-button"),
             className: "plane-icon-button",
             iconUrl: "./plane/images/subtitle.png",
-            label: "字幕の言語",
+            labelKey: "toolbar.language",
         });
-        this.subtitle_language_button.setAttribute("aria-haspopup", "dialog");
-
-        this.voice_language_button = makeButton({
-            id: env.domId("voice-language-button"),
-            className: "plane-icon-button",
-            iconUrl: "./plane/images/volume.png",
-            label: "音声の言語",
-        });
-        this.voice_language_button.setAttribute("aria-haspopup", "dialog");
+        this.language_button.setAttribute("aria-haspopup", "dialog");
 
         this.hamburger_menu = document.createElement("div");
         this.hamburger_menu.id = env.domId("hamburger-menu");
@@ -332,8 +335,7 @@ export class WorkspaceDom {
             axisItem.button,
             gridItem.button,
             snapItem.button,
-            this.subtitle_language_button,
-            this.voice_language_button
+            this.language_button
         );
 
         const hamburgerAnchor = document.createElement("div");
@@ -392,6 +394,62 @@ export class WorkspaceDom {
         this.narration_box = document.createElement("div");
         this.narration_box.id = env.domId("narration-box");
         this.narration_box.className = "plane-narration";
+
+        this.toast_box = document.createElement("div");
+        this.toast_box.id = env.domId("toast-box");
+        this.toast_box.className = "plane-toast";
+        this.toast_box.setAttribute("role", "status");
+        this.toast_box.setAttribute("aria-live", "polite");
+        this.toast_box.hidden = true;
+
+        onLanguageChange(() => {
+            if (!this.toast_box.hidden && this.activeToastKey !== undefined) {
+                this.toast_box.textContent = t(this.activeToastKey, this.activeToastParams);
+            }
+        }, signal);
+
+        signal.addEventListener("abort", () => {
+            if (this.toastTimer !== undefined) {
+                clearTimeout(this.toastTimer);
+                this.toastTimer = undefined;
+            }
+        }, { once: true });
+    }
+
+    /**
+     * @brief 画面下部に翻訳キーで指定したトースト通知を表示する。
+     * @param key 表示するメッセージの翻訳キー。
+     * @param params テンプレート置換パラメーター。
+     * @param durationMs 自動消去までの時間（ミリ秒）。
+     */
+    showToastKey(key: string, params?: Record<string, string | number>, durationMs: number = 3000): void {
+        this.activeToastKey = key;
+        this.activeToastParams = params;
+        this.showToast(t(key, params), durationMs, true);
+    }
+
+    /**
+     * @brief 画面下部に任意の文字列でトースト通知を表示する。
+     * @param message 表示するテキスト。
+     * @param durationMs 自動消去までの時間（ミリ秒）。
+     * @param keepKey 翻訳キー情報を維持する場合はtrue。
+     */
+    showToast(message: string, durationMs: number = 3000, keepKey: boolean = false): void {
+        if (!keepKey) {
+            this.activeToastKey = undefined;
+            this.activeToastParams = undefined;
+        }
+        this.toast_box.textContent = message;
+        this.toast_box.hidden = false;
+        this.toast_box.classList.add("is-visible");
+        if (this.toastTimer !== undefined) {
+            clearTimeout(this.toastTimer);
+        }
+        this.toastTimer = window.setTimeout(() => {
+            this.toast_box.classList.remove("is-visible");
+            this.toast_box.hidden = true;
+            this.toastTimer = undefined;
+        }, durationMs);
     }
 
     /**

@@ -3,7 +3,7 @@
  * @brief 名前付き作図（操作履歴JSON）の保存、一覧からの読込・復元、および定理一覧からのポップアップ表示を管理する。
  */
 import type { AbstractSpeech } from "@i18n";
-import { PlayMode, sleep, Vec2 } from "@i18n";
+import { onLanguageChange, PlayMode, setI18nText, setI18nTitle, sleep, t, translateCategoryName, translateTheoremName, Vec2 } from "@i18n";
 import { AbstractLine, Angle, applyAxiomConclusions, applyTheorem, buildMatchGraphFromEnv, CircleArc, Env, initPlane, initRelations, LengthSymbol, loadOperationsJSON, matchTheoremShapes, MathEntity, WorkspaceDom, PlayBack, playBack, Point, setPreviewSelectionTool, Shape, ShapeMode, snapshotTheoremHypotheses, TheoremApply, verifyTheoremHypotheses } from "@plane";
 import type { MatchAngle, MatchLengthSymbol, TheoremHypothesisSnapshot, TheoremMatchSolution } from "@plane";
 import { listFiles, readTextFile, writeTextFile } from "./local_files";
@@ -109,18 +109,18 @@ const DRAWINGS_FOLDER = "public/drawings";
  * @param env 状態と表示を所有する作図環境。
  */
 export async function saveDrawing(env: Env): Promise<void> {
-    const input = window.prompt("作図の名前を入力してください（フォルダー階層は / 区切りで指定可能）");
+    const input = window.prompt(t("dialog.savePrompt"));
     if (input === null) {
         return;
     }
     const trimmed = input.trim().replace(/\.json$/i, "").replace(/\\/g, "/");
     if (trimmed === "") {
-        throw new Error("作図の名前を入力してください。");
+        throw new Error(t("dialog.saveNameRequired"));
     }
     const segments = trimmed.split("/");
     for (const seg of segments) {
         if (seg === "" || seg === "." || seg === ".." || /[:*?"<>|\x00-\x1f]/.test(seg)) {
-            throw new Error("ファイル名またはフォルダー名に使えない文字が含まれています。");
+            throw new Error(t("dialog.saveInvalidChars"));
         }
     }
     const payload: Record<string, unknown> = {
@@ -198,7 +198,7 @@ export class DrawingBrowser {
     ) {
         const signal = env.lifetime.signal;
         this.title.id = env.domId("drawing-list-title");
-        this.title.textContent = "作図一覧";
+        setI18nText(this.title, "dialog.drawingListTitle");
         this.title.style.marginTop = "0";
 
         this.dialog.setAttribute("aria-labelledby", this.title.id);
@@ -216,7 +216,7 @@ export class DrawingBrowser {
         this.list.style.margin = "12px 0";
 
         this.closeButton.type = "button";
-        this.closeButton.textContent = "閉じる";
+        setI18nText(this.closeButton, "common.close");
         this.closeButton.addEventListener("click",
             /**
              * @brief 閉じるボタン押下時に一覧ダイアログを閉じる。
@@ -268,7 +268,7 @@ export class DrawingBrowser {
     private async replayTheoremApply(operation: TheoremApply, silent: boolean, speech?: AbstractSpeech, destEnv: Env = this.env): Promise<void> {
         const text = await readTextFile(`public/drawings/${operation.theoremFile}`);
         const data = JSON.parse(text);
-        const theoremTitle = operation.theoremFile.replace(/^.*[/\\]/, "").replace(/\.json$/i, "").replace(/^公理_/, "");
+        const theoremTitle = translateTheoremName(operation.theoremFile);
 
         const targetEnv = new Env();
         targetEnv.applyTheoremOperation = async (subOp: TheoremApply): Promise<void> => {
@@ -291,7 +291,7 @@ export class DrawingBrowser {
 
             if (!silent) {
                 popup = new PopupWindow({
-                    title: `定理適用: ${theoremTitle}`,
+                    title: t("popup.title", { title: theoremTitle }),
                     width: 640,
                     height: 380,
                 });
@@ -422,7 +422,7 @@ export class DrawingBrowser {
      * @brief 保存済みの作図ファイル一覧を取得して、現在の作図へ読み込むダイアログを表示する。
      */
     async show(): Promise<void> {
-        await this.showList("作図一覧",
+        await this.showList("dialog.drawingListTitle",
             /**
              * @brief 選択した作図を現在の画面へ読み込む。
              * @param fileName 選択されたJSONファイル名。
@@ -436,7 +436,7 @@ export class DrawingBrowser {
      * @brief 保存済みの作図ファイル一覧を取得して、ポップアップウインドウへ表示するダイアログを開く。
      */
     async showForPopup(): Promise<void> {
-        await this.showList("定理一覧",
+        await this.showList("dialog.theoremListTitle",
             /**
              * @brief 選択した作図をポップアップウインドウに表示する。
              * @param fileName 選択されたJSONファイル名。
@@ -447,11 +447,11 @@ export class DrawingBrowser {
     }
 
     /**
-     * @brief 指定した見出しと選択時処理で作図ファイル一覧ダイアログを表示する。
-     * @param heading ダイアログの見出し文字列。
+     * @brief 指定した見出しキーと選択時処理で作図ファイル一覧ダイアログを表示する。
+     * @param headingKey ダイアログ見出しの翻訳キー。
      * @param onSelect ファイル名ボタン選択時の処理。
      */
-    private async showList(heading: string, onSelect: (fileName: string) => void): Promise<void> {
+    private async showList(headingKey: string, onSelect: (fileName: string) => void): Promise<void> {
         if (this.env.disposed || this.busy || isPlaying() || this.env.getPlayMode() !== PlayMode.stop) {
             return;
         }
@@ -460,9 +460,9 @@ export class DrawingBrowser {
             this.dialog.close();
         }
         this.closeButton.disabled = true;
-        this.title.textContent = heading;
+        setI18nText(this.title, headingKey);
         this.list.replaceChildren();
-        this.status.textContent = "一覧を読み込んでいます…";
+        setI18nText(this.status, "dialog.loadingList");
         if (!this.dialog.open) {
             this.dialog.showModal();
         }
@@ -480,10 +480,10 @@ export class DrawingBrowser {
             }
 
             if (files.length === 0) {
-                this.status.textContent = "保存済みの作図はありません。";
+                setI18nText(this.status, "dialog.noSavedDrawings");
                 return;
             }
-            this.status.textContent = "表示する作図を選んでください。";
+            setI18nText(this.status, "dialog.selectDrawing");
             this.renderFileTree(files, onSelect);
         }
         catch (error) {
@@ -548,7 +548,8 @@ export class DrawingBrowser {
                 details.style.marginLeft = depth > 0 ? "14px" : "0";
 
                 const summary = document.createElement("summary");
-                summary.textContent = folderName;
+                summary.textContent = translateCategoryName(folderName);
+                summary.dataset.i18n = `category.${folderName}`;
                 summary.style.cursor = "pointer";
                 summary.style.fontWeight = "bold";
                 summary.style.padding = "4px 2px";
@@ -569,7 +570,7 @@ export class DrawingBrowser {
             for (const file of folder.files) {
                 const button = document.createElement("button");
                 button.type = "button";
-                button.textContent = file.name;
+                button.textContent = translateTheoremName(file.fullPath);
                 button.style.textAlign = "left";
                 button.style.padding = "6px 10px";
                 button.addEventListener("click",
@@ -595,7 +596,7 @@ export class DrawingBrowser {
             return;
         }
         const hasDrawing = this.env.view.shapes.length > 0 || this.env.view.operations.length > 0;
-        if (hasDrawing && !window.confirm("現在の作図を消して読み込みますか？")) {
+        if (hasDrawing && !window.confirm(t("dialog.confirmReplace"))) {
             return;
         }
         this.busy = true;
@@ -606,7 +607,7 @@ export class DrawingBrowser {
         for (const btn of this.list.querySelectorAll("button")) {
             btn.disabled = true;
         }
-        this.status.textContent = "読み込んでいます…";
+        setI18nText(this.status, "dialog.loading");
         try {
             await runPlayback(this.env,
                 /**
@@ -663,7 +664,7 @@ export class DrawingBrowser {
         for (const btn of this.list.querySelectorAll("button")) {
             btn.disabled = true;
         }
-        this.status.textContent = "読み込んでいます…";
+        setI18nText(this.status, "dialog.loading");
         let popup: PopupWindow | undefined;
         let previewEnv: Env | undefined;
         try {
@@ -676,7 +677,7 @@ export class DrawingBrowser {
                 this.dialog.close();
             }
 
-            const displayName = fileName.replace(/^.*[/\\]/, "").replace(/\.json$/i, "");
+            const displayName = translateTheoremName(fileName);
             previewEnv = new Env();
             const targetEnv = previewEnv;
             targetEnv.applyTheoremOperation = async (subOp: TheoremApply): Promise<void> => {
@@ -715,15 +716,14 @@ export class DrawingBrowser {
 
             /**
              * @brief 定理適用ポップアップのツールバー用アイコンボタンを生成する。
-             * @param label ツールチップおよびアクセシブル名。
+             * @param labelKey ツールチップおよびアクセシブル名の翻訳キー。
              * @param iconFile public/plane/images配下のアイコンファイル名。
              * @return 生成したボタン要素。
              */
-            const makeToolbarIconButton = (label: string, iconFile: string): HTMLButtonElement => {
+            const makeToolbarIconButton = (labelKey: string, iconFile: string): HTMLButtonElement => {
                 const button = document.createElement("button");
                 button.type = "button";
-                button.title = label;
-                button.setAttribute("aria-label", label);
+                setI18nTitle(button, labelKey);
                 const img = document.createElement("img");
                 img.src = `./plane/images/${iconFile}`;
                 img.alt = "";
@@ -731,19 +731,19 @@ export class DrawingBrowser {
                 return button;
             };
 
-            const flipVerticalButton = makeToolbarIconButton("上下反転", "flip_vertical.png");
-            const flipHorizontalButton = makeToolbarIconButton("左右反転", "flip_horizontal.png");
+            const flipVerticalButton = makeToolbarIconButton("popup.flipVertical", "flip_vertical.png");
+            const flipHorizontalButton = makeToolbarIconButton("popup.flipHorizontal", "flip_horizontal.png");
 
-            const moveModeButton = makeToolbarIconButton("移動", "move.png");
+            const moveModeButton = makeToolbarIconButton("popup.move", "move.png");
             moveModeButton.className = "active";
 
-            const rotateModeButton = makeToolbarIconButton("回転", "rotate.png");
-            const matchButton = makeToolbarIconButton("対応を探索", "match_search.png");
+            const rotateModeButton = makeToolbarIconButton("popup.rotate", "rotate.png");
+            const matchButton = makeToolbarIconButton("popup.matchSearch", "match_search.png");
 
-            const applyButton = makeToolbarIconButton("定理を適用", "apply_theorem.png");
+            const applyButton = makeToolbarIconButton("popup.applyTheorem", "apply_theorem.png");
             applyButton.disabled = true;
 
-            const clearMatchButton = makeToolbarIconButton("対応クリア", "clear_match.png");
+            const clearMatchButton = makeToolbarIconButton("popup.clearMatch", "clear_match.png");
 
             toolbar.append(
                 flipVerticalButton,
@@ -764,7 +764,14 @@ export class DrawingBrowser {
 
             const statusBar = document.createElement("div");
             statusBar.className = "popup-preview-status";
-            statusBar.textContent = "定理側の角・寸法記号・点・直線をクリックしてから、作図側の同じ種類をクリックして対応付けできます。";
+            setI18nText(statusBar, "popup.initialStatus");
+
+            const titleSpanEl = popup.element.querySelector<HTMLElement>(".popup-window-title");
+            onLanguageChange(() => {
+                if (titleSpanEl !== null) {
+                    titleSpanEl.textContent = translateTheoremName(fileName);
+                }
+            }, targetEnv.lifetime.signal);
 
             layout.append(toolbar, viewport, statusBar);
             popup.content.append(layout);
@@ -955,7 +962,13 @@ export class DrawingBrowser {
                  * @param detail 追加で表示するメッセージ。
                  */
                 const updateMatchStatus = (detail?: string): void => {
-                    const summary = `対応: 角 ${anglePairs.length}, 寸法 ${lengthSymbolPairs.length}, 点 ${pointPairs.length}, 直線 ${linePairs.length}`;
+                    delete statusBar.dataset.i18n;
+                    const summary = t("popup.pairCounts", {
+                        angles: anglePairs.length,
+                        lengths: lengthSymbolPairs.length,
+                        points: pointPairs.length,
+                        lines: linePairs.length,
+                    });
                     if (detail !== undefined) {
                         statusBar.textContent = `${summary} — ${detail}`;
                     }
@@ -1019,22 +1032,22 @@ export class DrawingBrowser {
                         if (shape instanceof Angle) {
                             pendingPopupShape = shape;
                             highlightUserPairs();
-                            updateMatchStatus("作図側の「角」をクリックして対応付けてください。");
+                            updateMatchStatus(t("popup.selectDrawingAngle"));
                         }
                         else if (shape instanceof LengthSymbol) {
                             pendingPopupShape = shape;
                             highlightUserPairs();
-                            updateMatchStatus("作図側の「寸法記号」をクリックして対応付けてください。");
+                            updateMatchStatus(t("popup.selectDrawingLength"));
                         }
                         else if (shape instanceof Point) {
                             pendingPopupShape = shape;
                             highlightUserPairs();
-                            updateMatchStatus("作図側の「点」をクリックして対応付けてください。");
+                            updateMatchStatus(t("popup.selectDrawingPoint"));
                         }
                         else if (shape instanceof AbstractLine) {
                             pendingPopupShape = shape;
                             highlightUserPairs();
-                            updateMatchStatus("作図側の「直線」をクリックして対応付けてください。");
+                            updateMatchStatus(t("popup.selectDrawingLine"));
                         }
                         else {
                             pendingPopupShape = undefined;
@@ -1077,7 +1090,7 @@ export class DrawingBrowser {
                         pendingPopupShape = undefined;
                         invalidateMatch();
                         highlightUserPairs();
-                        updateMatchStatus("対応を追加しました。");
+                        updateMatchStatus(t("popup.pairAdded"));
                     }, { capture: true, signal: targetEnv.lifetime.signal });
 
                 matchButton.addEventListener("click",
@@ -1243,7 +1256,7 @@ export class DrawingBrowser {
                                 highlightPairs(result.commonLinePairs, ShapeMode.depend);
                                 targetEnv.view.dirty = true;
                                 this.env.view.dirty = true;
-                                updateMatchStatus(`1:1対応は確定しましたが、定理の仮定条件が満たされていません（${verification.failedReasons[0]}）。`);
+                                updateMatchStatus(t("popup.matchHypothesesFailed", { reason: verification.failedReasons[0] ?? "" }));
                             }
                             else {
                                 matchedSolution = candidateSolution;
@@ -1252,7 +1265,11 @@ export class DrawingBrowser {
                                 highlightPairs(result.commonLinePairs, ShapeMode.target);
                                 targetEnv.view.dirty = true;
                                 this.env.view.dirty = true;
-                                updateMatchStatus(`1:1対応が確定しました（点 ${result.commonPointPairs.length}組, 直線 ${result.commonLinePairs.length}組, 仮定検証 ${verification.checkedCount}件通過）。`);
+                                updateMatchStatus(t("popup.matchConfirmed", {
+                                    points: result.commonPointPairs.length,
+                                    lines: result.commonLinePairs.length,
+                                    checked: verification.checkedCount,
+                                }));
                             }
                         }
                         else if (result.status === "multiple") {
@@ -1261,12 +1278,12 @@ export class DrawingBrowser {
                             highlightPairs(result.commonLinePairs, ShapeMode.depend);
                             targetEnv.view.dirty = true;
                             this.env.view.dirty = true;
-                            updateMatchStatus(`候補が複数（${result.solutions.length}件）あります。対応済みの点・直線に色を付けました。追加の点を対応付けて再探索してください。`);
+                            updateMatchStatus(t("popup.matchMultiple", { count: result.solutions.length }));
                         }
                         else {
                             invalidateMatch();
                             highlightUserPairs();
-                            updateMatchStatus("マッチングに失敗しました。反転・回転や対応指定を確認してください。");
+                            updateMatchStatus(t("popup.matchFailed"));
                         }
                     });
 
@@ -1291,7 +1308,7 @@ export class DrawingBrowser {
                             });
                             if (!verification.satisfied) {
                                 applyButton.disabled = false;
-                                updateMatchStatus(`定理の仮定条件が満たされていません（${verification.failedReasons[0]}）。`);
+                                updateMatchStatus(t("popup.applyHypothesesFailed", { reason: verification.failedReasons[0] ?? "" }));
                                 return;
                             }
                             const applied = applyTheorem({
@@ -1305,7 +1322,7 @@ export class DrawingBrowser {
                             });
                             if (applied.appliedCount === 0) {
                                 applyButton.disabled = false;
-                                updateMatchStatus("適用できる拘束（等角・等長・平行・垂直）が見つかりませんでした。");
+                                updateMatchStatus(t("popup.applyNoConclusions"));
                                 return;
                             }
                             const theoremOp = new TheoremApply(this.env, {
@@ -1333,7 +1350,7 @@ export class DrawingBrowser {
                             theoremOp.shapesLength = this.env.view.shapes.length;
                             theoremOp.relationLogsLength = this.env.view.relationLogs.length;
                             this.env.view.addOperation(theoremOp);
-                            this.env.showPrompt(`定理を適用しました（拘束 ${applied.appliedCount}件）。`);
+                            this.env.showPrompt(t("popup.applySuccess", { count: applied.appliedCount }));
                             targetPopup.close();
                         }
                         catch (error) {
@@ -1355,7 +1372,7 @@ export class DrawingBrowser {
                         invalidateMatch();
                         targetEnv.view.resetMode();
                         this.env.view.resetMode();
-                        updateMatchStatus("対応付けをクリアしました。");
+                        updateMatchStatus(t("popup.cleared"));
                     });
                 previewTool.dragMode = "move";
                 previewTool.getRotateCenter =

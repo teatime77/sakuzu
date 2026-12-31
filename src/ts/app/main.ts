@@ -2,7 +2,7 @@
  * @file src/ts/app/main.ts
  * @brief 独立した作図画面を起動し、ローカル教材・JSONファイル・再生操作を接続する。
  */
-import { disposeSpeech, initI18n, initSpeech, PlayMode } from "@i18n";
+import { applyI18n, disposeSpeech, initI18n, initSpeech, PlayMode, t } from "@i18n";
 import { Env, EnvRegistry, initializePlaneServices, initPlane, initRelations, loadOperationsJSON, WorkspaceDom, playBack, setTheoremConclusionSelectionTool } from "@plane";
 import { DrawingBrowser, saveDrawing } from "./drawings";
 import { isPlaying, replay, runPlayback, stop } from "./playback_control";
@@ -45,7 +45,7 @@ async function start(): Promise<void> {
         }
         env.theorem.startOperationIndex = env.view.operations.length;
         env.theorem.conclusionShapes.clear();
-        env.showPrompt("定理開始を記録しました。");
+        env.showPrompt(t("prompt.theoremStartRecorded"));
     });
 
     plane.theorem_finish_button.addEventListener("click", () => {
@@ -53,7 +53,7 @@ async function start(): Promise<void> {
             return;
         }
         setTheoremConclusionSelectionTool(env);
-        env.showPrompt("定理の主張となる図形をクリックして選択してください。");
+        env.showPrompt(t("prompt.selectConclusionShapes"));
     });
 
     plane.theorem_list_button.addEventListener("click", async () => {
@@ -114,14 +114,9 @@ async function start(): Promise<void> {
         }
     });
 
-    plane.subtitle_language_button.addEventListener("click", () => {
+    plane.language_button.addEventListener("click", () => {
         plane.setHamburgerMenuOpen(false);
-        showLangDlg(false);
-    });
-
-    plane.voice_language_button.addEventListener("click", () => {
-        plane.setHamburgerMenuOpen(false);
-        showLangDlg(true);
+        showLangDlg();
     });
 
     const workspace = document.createElement("div");
@@ -130,10 +125,11 @@ async function start(): Promise<void> {
 
     const root = document.createElement("div");
     root.className = "plane-root";
-    root.append(plane.menu_block, workspace, plane.narration_box);
+    root.append(plane.menu_block, workspace, plane.narration_box, plane.toast_box);
     document.body.append(root);
 
     await initPlane(env, plane, root);
+    applyI18n(document);
     initSpeech();
     initRelations(env);
 

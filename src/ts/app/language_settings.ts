@@ -1,74 +1,71 @@
 /**
  * @file src/ts/app/language_settings.ts
- * @brief 音声と字幕の言語選択を共有し、URLとCookieから設定を復元する。
+ * @brief 表示言語と音声言語を一括管理し、URL・Cookieからの復元と即時切替を行う。
  */
-import { langCodeList, loadTranslationMap, setTextLanguageCode, setVoiceLanguageCode, textLanguageCode, voiceLanguageCode } from "@i18n";
+import { loadTranslationMap, notifyLanguageChange, setTextLanguageCode, setVoiceLanguageCode, t, textLanguageCode } from "@i18n";
 
 /**
- * @brief URLとCookieから対応言語だけを選んで復元する。
+ * @brief 現在UIで対応している言語コード一覧。
+ */
+const supportedUiLanguageCodes: readonly string[] = ["eng", "jpn"];
+
+/**
+ * @brief 対応しているUI言語コードかどうかを判定する。
+ * @param code 判定対象の言語コード。
+ * @return 対応言語であればtrue。
+ */
+function isSupportedLanguage(code: string | null | undefined): code is string {
+    return code !== null && code !== undefined && supportedUiLanguageCodes.includes(code);
+}
+
+/**
+ * @brief URLとCookieから言語コードを選び、表示言語と音声言語の両方へ設定する。
  * @param url 取得元または接続先のURL。
- * @details 対応する言語コードだけを採用し、URL引数、Cookie、jpnの順に選ぶ。字幕と音声は独立して復元する。
- * @details URLと保存済みの値は、対応する12言語のコードだけを受け付ける。
+ * @details URL引数（lang / text_lang / voice_lang）、Cookie（Language / TextLanguage）、英語(eng)の順に選ぶ。
  */
 export function restoreLanguages(url: URL): void {
     const cookies = new Map(document.cookie.split(";").map(
         /**
-         * @brief 各要素を出力用の値へ変換する。
+         * @brief Cookie文字列をキーと値の組へ分割する。
          * @param cookie 言語設定を取り出すCookie文字列。
-         * @return 宣言した順に結果を並べた組。
+         * @return キーと値の組。
          */
         cookie => {
-        const [name, value] = cookie.trim().split("=");
-        return [name, value] as const;
-    }));
-    /**
-     * @brief 対応している言語コードか調べる。
-     * @param code 設定する言語コード。
-     * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-     */
-    const supported = (code: string | null | undefined): code is string => {
-        return langCodeList.some(
-            /**
-             * @brief 条件を満たす要素があるか調べるための判定を行う。
-             * @param [language] 対応言語一覧から取り出した言語コード。
-             * @return 説明した条件を満たす場合はtrue、それ以外はfalse。
-             */
-            ([language]) => language === code);
-    };
-    /**
-     * @brief URLとCookieを優先順に調べ、対応言語または日本語を選ぶ。
-     * @param parameter 読み込むURL引数の名前。
-     * @param cookie 言語設定を取り出すCookie文字列。
-     * @return 取得・生成した文字列。
-     */
-    const read = (parameter: string, cookie: string): string => {
-        const requested = url.searchParams.get(parameter);
-        const saved = cookies.get(cookie);
-        if (supported(requested)) {
-            return requested;
+            const [name, value] = cookie.trim().split("=");
+            return [name, value] as const;
+        }));
+
+    const candidates = [
+        url.searchParams.get("lang"),
+        url.searchParams.get("text_lang"),
+        url.searchParams.get("voice_lang"),
+        cookies.get("Language"),
+        cookies.get("TextLanguage"),
+        cookies.get("VoiceLanguage"),
+    ];
+
+    let chosen = "eng";
+    for (const candidate of candidates) {
+        if (isSupportedLanguage(candidate)) {
+            chosen = candidate;
+            break;
         }
-        return supported(saved) ? saved : "jpn";
-    };
-    setTextLanguageCode(read("text_lang", "TextLanguage"));
-    setVoiceLanguageCode(read("voice_lang", "VoiceLanguage"));
+    }
+
+    setTextLanguageCode(chosen);
+    setVoiceLanguageCode(chosen);
 }
 
 /**
- * @brief 共有ダイアログが音声言語を編集中かどうか。
- * @details ダイアログの選択対象。音声ボタンと字幕ボタンで切り替える。
+ * @brief 現在の言語を示して言語選択ダイアログを開く。
  */
-let isVoiceLanguage = true;
-
-/**
- * @brief 音声または字幕の選択中の言語を示してダイアログを開く。
- * @param isVoice 音声言語を編集する場合はtrue。
- * @details 選択中の言語を示して、共通の言語ダイアログを開く。Escapeや閉じる操作では変更しない。
- */
-export function showLangDlg(isVoice: boolean): void {
-    isVoiceLanguage = isVoice;
+export function showLangDlg(): void {
     const dialog = document.getElementById("lang-dlg") as HTMLDialogElement;
-    document.getElementById("lang-dlg-title")!.textContent = isVoice ? "音声の言語" : "字幕の言語";
-    const selected = isVoice ? voiceLanguageCode : textLanguageCode;
+    const titleEl = document.getElementById("lang-dlg-title");
+    if (titleEl !== null) {
+        titleEl.textContent = t("app.language");
+    }
+    const selected = textLanguageCode;
     for (const button of dialog.querySelectorAll<HTMLButtonElement>(".lang_button")) {
         button.setAttribute("aria-pressed", String(button.value === selected));
     }
@@ -76,9 +73,8 @@ export function showLangDlg(isVoice: boolean): void {
 }
 
 /**
- * @brief 言語選択の入力と翻訳の再読込を接続する。
+ * @brief 言語選択ダイアログのボタン押下を翻訳・音声の一括切替へ接続する。
  * @param reportError 失敗を画面へ通知する処理。
- * @details 字幕翻訳の読込完了まで選択を止め、失敗は起動元のエラー表示へ渡す。
  */
 export function initLanguageDialog(reportError:
     /**
@@ -91,65 +87,35 @@ export function initLanguageDialog(reportError:
     for (const button of buttons) {
         button.addEventListener("click",
             /**
-             * @brief clickイベントを受け取り、対応する状態・表示を更新する。
+             * @brief clickイベントを受け取り、表示言語と音声言語を一括更新する。
              */
             async () => {
-            const isVoice = isVoiceLanguage;
-            for (const item of buttons) {
-                item.disabled = true;
-            }
-            const previousTextLanguage = textLanguageCode;
-            try {
-                if (isVoice) {
-                    setVoiceLanguageCode(button.value);
-                }
-                else {
-                    setTextLanguageCode(button.value);
-                    await loadTranslationMap();
-                }
-                const name = isVoice ? "VoiceLanguage" : "TextLanguage";
-                document.cookie = `${name}=${button.value}; max-age=${20 * 365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
-                dialog.close();
-            }
-            catch (error) {
-                setTextLanguageCode(previousTextLanguage);
-                reportError(error);
-            }
-            finally {
                 for (const item of buttons) {
-                    item.disabled = false;
+                    item.disabled = true;
                 }
-            }
-        });
-    }
-}
-
-/**
- * @brief 音声・字幕の言語選択ボタンを生成する。
- * @return 取得・生成したクリックボタンの配列。
- */
-export function makeLanguageButtons(): HTMLButtonElement[] {
-    return [true, false].map(
-        /**
-         * @brief 各要素を出力用の値へ変換する。
-         * @param isVoice 音声言語を編集する場合はtrue。
-         * @return 取得・生成したクリックボタン。
-         */
-        isVoice => {
-            const label = isVoice ? "音声の言語" : "字幕の言語";
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "language-setting-button";
-            button.title = label;
-            button.setAttribute("aria-label", label);
-            button.setAttribute("aria-haspopup", "dialog");
-            button.addEventListener("click", () => {
-                showLangDlg(isVoice);
+                const previousLanguage = textLanguageCode;
+                try {
+                    const nextCode = button.value;
+                    setTextLanguageCode(nextCode);
+                    setVoiceLanguageCode(nextCode);
+                    await loadTranslationMap();
+                    const maxAge = 20 * 365 * 24 * 60 * 60;
+                    document.cookie = `Language=${nextCode}; max-age=${maxAge}; path=/; SameSite=Lax`;
+                    document.cookie = `TextLanguage=${nextCode}; max-age=${maxAge}; path=/; SameSite=Lax`;
+                    document.cookie = `VoiceLanguage=${nextCode}; max-age=${maxAge}; path=/; SameSite=Lax`;
+                    notifyLanguageChange();
+                    dialog.close();
+                }
+                catch (error) {
+                    setTextLanguageCode(previousLanguage);
+                    setVoiceLanguageCode(previousLanguage);
+                    reportError(error);
+                }
+                finally {
+                    for (const item of buttons) {
+                        item.disabled = false;
+                    }
+                }
             });
-            const img = document.createElement("img");
-            img.src = `./plane/images/${isVoice ? "volume" : "subtitle"}.png`;
-            img.alt = "";
-            button.append(img);
-            return button;
-        });
+    }
 }

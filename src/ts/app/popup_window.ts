@@ -2,6 +2,7 @@
  * @file src/ts/app/popup_window.ts
  * @brief ドラッグ移動・左上リサイズ・閉じる操作を備えたポップアップウインドウを提供する。
  */
+import { setI18nTitle } from "@i18n";
 
 /**
  * @brief ポップアップウインドウの生成オプションを表す。
@@ -125,7 +126,7 @@ export class PopupWindow {
 
         this.resizeHandle = document.createElement("div");
         this.resizeHandle.className = "popup-window-resize-handle";
-        this.resizeHandle.title = "ドラッグしてサイズ変更";
+        setI18nTitle(this.resizeHandle, "popup.resizeTooltip");
 
         this.titleBar = document.createElement("div");
         this.titleBar.className = "popup-window-title-bar";
@@ -138,7 +139,7 @@ export class PopupWindow {
         closeButton.type = "button";
         closeButton.className = "popup-window-close";
         closeButton.textContent = "×";
-        closeButton.setAttribute("aria-label", "閉じる");
+        setI18nTitle(closeButton, "common.close");
 
         closeButton.addEventListener("pointerdown",
             /**

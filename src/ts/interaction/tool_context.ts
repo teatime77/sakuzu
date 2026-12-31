@@ -3,7 +3,7 @@
  * @brief 登録されたツールを名前で検索し、ツールボタンを生成する。
  */
 import type { Env } from "../core/env";
-import { SakuzuError, urlBase } from "@i18n";
+import { SakuzuError, setI18nTitle } from "@i18n";
 import type { MathEntity } from "../core/entity_base";
 import type { Tool } from "./tool_base";
 
@@ -15,19 +15,20 @@ import type { Tool } from "./tool_base";
 export function makeToolButtons(env: Env): HTMLButtonElement[] {
     const tool_buttons: HTMLButtonElement[] = [];
 
-    for (const [tool, img_name, title] of availableTools()) {
+    for (const [tool, img_name, titleKey] of availableTools()) {
         const button = document.createElement("button");
         button.type = "button";
         button.id = env.domId(`${tool.name}-radio`);
         button.className = "plane-tool-button";
         button.value = tool.name;
-        button.title = title;
+        setI18nTitle(button, titleKey);
         button.dataset.toolName = tool.name;
+        button.dataset.toastKey = `tool.${tool.name}.toast`;
         button.setAttribute("aria-pressed", "false");
 
         const img = document.createElement("img");
         img.src = `./plane/images/${img_name}.png`;
-        img.alt = title;
+        img.alt = "";
         button.append(img);
 
         tool_buttons.push(button);

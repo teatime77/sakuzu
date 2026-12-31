@@ -4,6 +4,7 @@
  */
 
 export { AbstractSpeech, getIdFromText, initI18n, AppMode, appMode, Reading, token, TT, upperLatinLetters, isEdge, EngTextToId, textLanguageCode, setTextLanguageCode, loadTranslationMap } from "./reading.js";
+export { applyI18n, loadUiLocale, notifyLanguageChange, onLanguageChange, setI18nText, setI18nTitle, t, translateCategoryName, translateTheoremName } from "./i18n_ui.js";
 
 export type { Readable } from "./reading.js";
 

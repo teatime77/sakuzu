@@ -4,6 +4,7 @@
  */
 
 import { assert, fetchText, msg, SakuzuError, parseURL, range } from "./util.js";
+import { loadUiLocale } from "./i18n_ui.js";
 
 
 /**
@@ -628,6 +629,7 @@ async function getTranslationMap(lang_code : string) : Promise<[Map<number, stri
  * @details 翻訳の読込成功後にマップを置き換え、言語切替時に前の言語の訳を残さない。
  */
 export async function loadTranslationMap() {
+    await loadUiLocale(textLanguageCode);
     const [id_to_text1, text_to_id1] = await getTranslationMap("eng");
     EngTextToId = text_to_id1;
 

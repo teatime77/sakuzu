@@ -79,7 +79,7 @@ def strip_theorem_json(data: dict[str, Any]) -> dict[str, Any]:
 def _should_skip_drawing_file(path: Path, rel: str, *, exclude_axioms: bool) -> bool:
     """問題 JSON として不適（非作図 JSON・公理ファイル）なら True を返す。"""
     rel_parts = norm_nfc(rel).split("/")
-    if exclude_axioms and ("00_公理" in rel_parts or "00_公理" in norm_nfc(path.as_posix()).split("/")):
+    if exclude_axioms and ("00_axioms" in rel_parts or "00_axioms" in norm_nfc(path.as_posix()).split("/")):
         return True
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -100,7 +100,7 @@ def collect_drawing_entries(
 ) -> list[tuple[Path, str]]:
     """指定ファイル/ディレクトリ群から証明対象の問題 JSON の (絶対パス, 基準相対パス) 一覧を収集する。
 
-    既定では公理ファイル（`isAxiom: true` または `00_公理/` 配下）および
+    既定では公理ファイル（`isAxiom: true` または `00_axioms/` 配下）および
     `operations` を持たないメタ JSON（`teacher_batch.json` 等）を除外する。
     """
     entries: list[tuple[Path, str]] = []
