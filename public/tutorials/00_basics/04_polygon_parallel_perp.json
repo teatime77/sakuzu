@@ -1,0 +1,114 @@
+{
+    "id": "04_polygon_parallel_perp",
+    "courseId": "00_basics",
+    "effect": "sakura",
+    "steps": [
+        {
+            "icon": "parallel_line.png",
+            "key": "04_polygon_parallel_perp.step1"
+        },
+        {
+            "icon": "perpendicular_line.png",
+            "key": "04_polygon_parallel_perp.step2"
+        },
+        {
+            "icon": "polygon.png",
+            "key": "04_polygon_parallel_perp.step3"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0
+        },
+        {
+            "op": "click",
+            "x": 2.2,
+            "y": -1.0
+        },
+        {
+            "op": "tool",
+            "name": "PointBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.2
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "ParallelLineBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": -1.0,
+            "shapeId": "4"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.2,
+            "shapeId": "5"
+        },
+        {
+            "op": "tool",
+            "name": "PerpendicularLineBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": -1.0,
+            "shapeId": "4"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "tool",
+            "name": "PolygonBuilder"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 2.2,
+            "y": -1.0,
+            "shapeId": "3"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.2,
+            "shapeId": "5"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0,
+            "shapeId": "2"
+        }
+    ],
+    "goal": {
+        "type": "shapes",
+        "minCounts": {
+            "ParallelLine": 1,
+            "PerpendicularLine": 1,
+            "Polygon": 1
+        }
+    }
+}

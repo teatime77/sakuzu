@@ -1,0 +1,76 @@
+{
+    "id": "03_circle_and_intersection",
+    "courseId": "00_basics",
+    "effect": "fireworks",
+    "steps": [
+        {
+            "icon": "circle_by_point.png",
+            "key": "03_circle_and_intersection.step1"
+        },
+        {
+            "icon": "intersection.png",
+            "key": "03_circle_and_intersection.step2"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -2.8,
+            "y": 0.0
+        },
+        {
+            "op": "click",
+            "x": 2.8,
+            "y": 0.0
+        },
+        {
+            "op": "property",
+            "id": "4",
+            "name": "lineKind",
+            "value": 0
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "CircleByPointBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 0.4
+        },
+        {
+            "op": "click",
+            "x": 1.5,
+            "y": 0.4
+        },
+        {
+            "op": "tool",
+            "name": "IntersectionBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.5,
+            "y": 0.0,
+            "shapeId": "4"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.9,
+            "shapeId": "7"
+        }
+    ],
+    "goal": {
+        "type": "shapes",
+        "minCounts": {
+            "Circle": 1,
+            "Intersection": 1
+        }
+    }
+}

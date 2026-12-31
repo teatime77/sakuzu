@@ -1,0 +1,81 @@
+{
+    "id": "05_angle_length_constraint",
+    "courseId": "00_basics",
+    "effect": "fireworks",
+    "steps": [
+        {
+            "icon": "length_symbol.png",
+            "key": "05_angle_length_constraint.step1"
+        },
+        {
+            "icon": "equality_constraint.png",
+            "key": "05_angle_length_constraint.step2"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.5
+        },
+        {
+            "op": "click",
+            "x": -1.8,
+            "y": -1.0
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.5,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 2.2,
+            "y": -1.3
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "LengthSymbolBuilder"
+        },
+        {
+            "op": "click",
+            "x": -0.9,
+            "y": 0.25,
+            "shapeId": "4"
+        },
+        {
+            "op": "click",
+            "x": 1.1,
+            "y": 0.1,
+            "shapeId": "6"
+        },
+        {
+            "op": "tool",
+            "name": "EqualityConstraintBuilder"
+        },
+        {
+            "op": "click",
+            "x": -0.9,
+            "y": 0.25,
+            "shapeId": "7"
+        },
+        {
+            "op": "click",
+            "x": 1.1,
+            "y": 0.1,
+            "shapeId": "8"
+        }
+    ],
+    "goal": {
+        "type": "relation",
+        "kind": "equal_length",
+        "minPairs": 1
+    }
+}

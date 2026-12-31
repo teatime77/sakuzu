@@ -1,0 +1,28 @@
+{
+    "id": "07_pseudo_equation_algebra",
+    "courseId": "00_basics",
+    "effect": "fireworks",
+    "steps": [
+        {
+            "icon": "pseudo_equation.png",
+            "key": "07_pseudo_equation_algebra.step1"
+        },
+        {
+            "icon": "algebra_deduction.png",
+            "key": "07_pseudo_equation_algebra.step2"
+        }
+    ],
+    "initialDrawing": {
+        "path": "01_lines_and_angles/vertical_angles_are_equal.json",
+        "untilTheoremStart": true
+    },
+    "demoDrawing": {
+        "path": "01_lines_and_angles/vertical_angles_are_equal.json",
+        "fromIndex": 15
+    },
+    "goal": {
+        "type": "pseudoEquationAndAlgebra",
+        "minPseudoEquations": 2,
+        "minAlgebra": 1
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "course.title": "コース2：初等幾何の基本作図",
+    "01_perpendicular_bisector.title": "1. 垂直二等分線の作図",
+    "01_perpendicular_bisector.desc": "定規とコンパス（円・交点・線分）だけで、線分ABの垂直二等分線を作図します。",
+    "01_perpendicular_bisector.step1": "「中心と通過点の円」で、両端を中心とし他端を通る2つの円を描きます。",
+    "01_perpendicular_bisector.step2": "「交点」ツールで、2つの円の2交点を作ります。",
+    "01_perpendicular_bisector.step3": "「線分」ツールで、2つの交点を結びます。",
+    "02_equilateral_triangle.title": "2. 正三角形の作図",
+    "02_equilateral_triangle.desc": "与えられた線分ABを1辺とする正三角形を作図します（ユークリッド『原論』第1巻命題1）。",
+    "02_equilateral_triangle.step1": "「中心と通過点の円」で、両端を中心とし他端を通る2つの円を描きます。",
+    "02_equilateral_triangle.step2": "「交点」ツールで、2つの円の交点を作ります。",
+    "02_equilateral_triangle.step3": "「線分」ツールで、線分ABの両端と交点をそれぞれ結んで正三角形を完成させます。",
+    "03_angle_bisector.title": "3. 角の二等分線の作図",
+    "03_angle_bisector.desc": "与えられた角を2等分する直線を、定規とコンパスで作図します。",
+    "03_angle_bisector.step1": "「中心と通過点の円」で、角の頂点を中心として2辺と交わる円を描きます。",
+    "03_angle_bisector.step2": "「交点」ツールで、円と2辺の交点を作ります。",
+    "03_angle_bisector.step3": "2つの交点を中心とする同じ半径の2円を描き、その交点を作ります。",
+    "03_angle_bisector.step4": "「線分」ツールで、角の頂点と交点を結びます。"
+}

@@ -4,7 +4,7 @@
  */
 import type { Env } from "../core/env";
 import { LineKind } from "../core/enums";
-import { onLanguageChange, PlayMode, setI18nTitle, setUrlOriginParams, t, urlParams } from "@i18n";
+import { onLanguageChange, PlayMode, setI18nText, setI18nTitle, setUrlOriginParams, t, urlParams } from "@i18n";
 import { makeToolButtons } from "../interaction/tool_context";
 
 /**
@@ -35,9 +35,10 @@ function makeToggleIconItem(
     input.type = "checkbox";
 
     const button = makeButton({
-        className: "plane-icon-button",
+        className: "plane-menu-item",
         iconUrl,
         labelKey,
+        showLabelText: true,
     });
     button.setAttribute("aria-pressed", "false");
 
@@ -77,6 +78,7 @@ function makeButton(options: {
     readonly text?: string;
     readonly iconUrl?: string;
     readonly labelKey?: string;
+    readonly showLabelText?: boolean;
     readonly className?: string;
     readonly onClick?: () => void | Promise<void>;
 }): HTMLButtonElement {
@@ -99,6 +101,12 @@ function makeButton(options: {
         img.src = options.iconUrl;
         img.alt = "";
         button.append(img);
+    }
+    if (options.showLabelText && options.labelKey !== undefined) {
+        const span = document.createElement("span");
+        span.className = "plane-menu-item-label";
+        setI18nText(span, options.labelKey);
+        button.append(span);
     }
     if (options.onClick !== undefined) {
         button.addEventListener("click", () => {
@@ -200,6 +208,10 @@ export class WorkspaceDom {
      * @brief 表示言語と音声言語を一括切替するダイアログを開くボタン。
      */
     language_button: HTMLButtonElement;
+    /**
+     * @brief チュートリアルペインを開閉するボタン。
+     */
+    tutorial_button: HTMLButtonElement;
     /**
      * @brief 選択中の線の種別（線分・直線・半直線）を切り替える小型バー。
      */
@@ -321,32 +333,45 @@ export class WorkspaceDom {
 
         this.drawing_list_button = makeButton({
             id: env.domId("drawing-list-button"),
-            className: "plane-icon-button",
+            className: "plane-menu-item",
             iconUrl: "./plane/images/drawing_list.png",
             labelKey: "toolbar.drawingList",
+            showLabelText: true,
         });
 
         this.open_drawing_button = makeButton({
             id: env.domId("open-drawing-button"),
-            className: "plane-icon-button",
+            className: "plane-menu-item",
             iconUrl: "./plane/images/open_drawing.png",
             labelKey: "toolbar.openDrawing",
+            showLabelText: true,
         });
 
         this.save_drawing_button = makeButton({
             id: env.domId("save-drawing-button"),
-            className: "plane-icon-button",
+            className: "plane-menu-item",
             iconUrl: "./plane/images/save_drawing.png",
             labelKey: "toolbar.saveDrawing",
+            showLabelText: true,
         });
 
         this.language_button = makeButton({
             id: env.domId("language-button"),
-            className: "plane-icon-button",
+            className: "plane-menu-item",
             iconUrl: "./plane/images/language.png",
             labelKey: "toolbar.language",
+            showLabelText: true,
         });
         this.language_button.setAttribute("aria-haspopup", "dialog");
+
+        this.tutorial_button = makeButton({
+            id: env.domId("tutorial-button"),
+            className: "plane-menu-item",
+            iconUrl: "./plane/images/tutorial.png",
+            labelKey: "toolbar.tutorial",
+            showLabelText: true,
+        });
+        this.tutorial_button.setAttribute("aria-pressed", "false");
 
         this.hamburger_menu = document.createElement("div");
         this.hamburger_menu.id = env.domId("hamburger-menu");
@@ -362,7 +387,8 @@ export class WorkspaceDom {
             gridItem.button,
             snapItem.button,
             makeSeparator("plane-hamburger-sep"),
-            this.language_button
+            this.language_button,
+            this.tutorial_button
         );
 
         this.line_kind_bar = document.createElement("div");

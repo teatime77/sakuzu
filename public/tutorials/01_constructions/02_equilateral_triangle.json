@@ -1,0 +1,114 @@
+{
+    "id": "02_equilateral_triangle",
+    "courseId": "01_constructions",
+    "effect": "sakura",
+    "steps": [
+        {
+            "icon": "circle_by_point.png",
+            "key": "02_equilateral_triangle.step1"
+        },
+        {
+            "icon": "intersection.png",
+            "key": "02_equilateral_triangle.step2"
+        },
+        {
+            "icon": "line_segment.png",
+            "key": "02_equilateral_triangle.step3"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.3,
+            "y": -0.8
+        },
+        {
+            "op": "click",
+            "x": 1.3,
+            "y": -0.8
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "CircleByPointBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.3,
+            "y": -0.8,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 1.3,
+            "y": -0.8,
+            "shapeId": "3"
+        },
+        {
+            "op": "click",
+            "x": 1.3,
+            "y": -0.8,
+            "shapeId": "3"
+        },
+        {
+            "op": "click",
+            "x": -1.3,
+            "y": -0.8,
+            "shapeId": "2"
+        },
+        {
+            "op": "tool",
+            "name": "IntersectionBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.3,
+            "y": 1.8,
+            "shapeId": "5"
+        },
+        {
+            "op": "click",
+            "x": 1.3,
+            "y": 1.8,
+            "shapeId": "6"
+        },
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.3,
+            "y": -0.8,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.45,
+            "shapeId": "7"
+        },
+        {
+            "op": "click",
+            "x": 1.3,
+            "y": -0.8,
+            "shapeId": "3"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.45,
+            "shapeId": "7"
+        }
+    ],
+    "goal": {
+        "type": "equilateralTriangle",
+        "pointAId": "2",
+        "pointBId": "3"
+    }
+}

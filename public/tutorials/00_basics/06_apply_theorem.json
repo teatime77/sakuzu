@@ -1,0 +1,32 @@
+{
+    "id": "06_apply_theorem",
+    "courseId": "00_basics",
+    "effect": "sakura",
+    "steps": [
+        {
+            "icon": "theorem_list.png",
+            "key": "06_apply_theorem.step1"
+        },
+        {
+            "icon": "match_search.png",
+            "key": "06_apply_theorem.step2"
+        },
+        {
+            "icon": "apply_theorem.png",
+            "key": "06_apply_theorem.step3"
+        }
+    ],
+    "initialDrawing": {
+        "path": "01_lines_and_angles/alternate_interior_angles.json",
+        "untilTheoremStart": true
+    },
+    "demoDrawing": {
+        "path": "01_lines_and_angles/alternate_interior_angles.json",
+        "fromIndex": 23,
+        "toIndex": 24
+    },
+    "goal": {
+        "type": "theoremApplied",
+        "minCount": 1
+    }
+}

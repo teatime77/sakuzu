@@ -1,0 +1,43 @@
+{
+    "id": "02_select_and_line_kind",
+    "courseId": "00_basics",
+    "effect": "sakura",
+    "steps": [
+        {
+            "icon": "selection.png",
+            "key": "02_select_and_line_kind.step1"
+        },
+        {
+            "icon": "line.png",
+            "key": "02_select_and_line_kind.step2"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.8,
+            "y": -0.5
+        },
+        {
+            "op": "click",
+            "x": 1.8,
+            "y": 0.7
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "property",
+            "id": "4",
+            "name": "lineKind",
+            "value": 0
+        }
+    ],
+    "goal": {
+        "type": "lineKind",
+        "kind": 0
+    }
+}

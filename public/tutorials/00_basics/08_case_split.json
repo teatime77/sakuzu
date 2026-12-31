@@ -1,0 +1,43 @@
+{
+    "id": "08_case_split",
+    "courseId": "00_basics",
+    "effect": "sakura",
+    "steps": [
+        {
+            "icon": "bullet_list.png",
+            "key": "08_case_split.step1"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "CircleByPointBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "op": "click",
+            "x": 1.6,
+            "y": 0.0
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "CaseSplitBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 1.6,
+            "shapeId": "4"
+        }
+    ],
+    "goal": {
+        "type": "caseSplit",
+        "minBranches": 2
+    }
+}

@@ -1,0 +1,27 @@
+{
+    "version": 1,
+    "courses": [
+        {
+            "id": "00_basics",
+            "lessons": [
+                "00_basics/01_point_and_segment.json",
+                "00_basics/02_select_and_line_kind.json",
+                "00_basics/03_circle_and_intersection.json",
+                "00_basics/04_polygon_parallel_perp.json",
+                "00_basics/05_angle_length_constraint.json",
+                "00_basics/06_apply_theorem.json",
+                "00_basics/07_pseudo_equation_algebra.json",
+                "00_basics/08_case_split.json",
+                "00_basics/09_mini_proof.json"
+            ]
+        },
+        {
+            "id": "01_constructions",
+            "lessons": [
+                "01_constructions/01_perpendicular_bisector.json",
+                "01_constructions/02_equilateral_triangle.json",
+                "01_constructions/03_angle_bisector.json"
+            ]
+        }
+    ]
+}

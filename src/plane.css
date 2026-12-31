@@ -213,14 +213,59 @@ body { overflow: auto; background-color: #003000; }
     top: calc(100% + 4px);
     left: 0;
     z-index: 200;
+    min-width: 210px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     padding: 6px;
     background: #0b4a1b;
     border: 1px solid #4c8c5c;
     border-radius: 6px;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.plane-hamburger-menu .plane-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 5px 10px 5px 6px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: #f8fafc;
+    font-size: 14px;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.plane-hamburger-menu .plane-menu-item:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.plane-hamburger-menu .plane-menu-item.is-active,
+.plane-hamburger-menu .plane-menu-item[aria-pressed="true"] {
+    background: rgba(56, 189, 248, 0.25);
+    border-color: #38bdf8;
+}
+
+.plane-hamburger-menu .plane-menu-item img {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+    background: #f8fafc;
+    border: 1px solid #94a3b8;
+    border-radius: 4px;
+    object-fit: contain;
+    display: block;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.plane-hamburger-menu .plane-menu-item-label {
+    flex: 1;
 }
 
 .plane-hamburger-menu[hidden] {
@@ -436,4 +481,248 @@ body { overflow: auto; background-color: #003000; }
 
 .plane-toast[hidden] {
     display: none;
+}
+
+.plane-shell {
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.plane-shell > .plane-root {
+    flex: 1;
+    min-width: 0;
+}
+
+.plane-tutorial-pane {
+    width: 340px;
+    flex-shrink: 0;
+    height: 100vh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: #f8fafc;
+    color: #0f172a;
+    border-right: 2px solid #cbd5e1;
+    font-family: sans-serif;
+    overflow: hidden;
+}
+
+.plane-tutorial-pane[hidden] {
+    display: none;
+}
+
+.tutorial-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tutorial-header h2 {
+    margin: 0;
+    font-size: 18px;
+    color: #0f172a;
+}
+
+.tutorial-header-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.tutorial-mini-btn {
+    width: 30px;
+    height: 30px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    cursor: pointer;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tutorial-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tutorial-select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    background: #ffffff;
+    font-size: 13px;
+}
+
+.tutorial-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tutorial-progress-text {
+    font-size: 12px;
+    color: #475569;
+}
+
+.tutorial-progress-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+
+.tutorial-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #16a34a;
+    transition: width 0.25s ease;
+}
+
+.tutorial-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 2px;
+}
+
+.tutorial-lesson-title {
+    margin: 0;
+    font-size: 16px;
+    color: #1e293b;
+}
+
+.tutorial-lesson-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #334155;
+}
+
+.tutorial-steps {
+    margin: 0;
+    padding-left: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tutorial-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.tutorial-step-icon {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    object-fit: contain;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #ffffff;
+    padding: 1px;
+}
+
+.tutorial-state-banner {
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tutorial-state-banner[hidden] {
+    display: none;
+}
+
+.tutorial-state-banner.is-demo {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.tutorial-state-banner.is-challenge {
+    background: #fef9c3;
+    color: #854d0e;
+}
+
+.tutorial-state-banner.is-cleared {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.tutorial-actions,
+.tutorial-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.tutorial-btn {
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid #94a3b8;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tutorial-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.tutorial-btn-demo {
+    border-color: #0284c7;
+    color: #0369a1;
+}
+
+.tutorial-btn-demo.is-active {
+    background: #0284c7;
+    color: #ffffff;
+}
+
+.tutorial-btn-challenge {
+    border-color: #16a34a;
+    background: #16a34a;
+    color: #ffffff;
+}
+
+.tutorial-btn-primary {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.pointer.is-tutorial-demo {
+    width: 52px;
+    height: 52px;
+    z-index: 1100;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+
+.tutorial-celebration-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    pointer-events: none;
 }

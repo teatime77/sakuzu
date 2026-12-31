@@ -1,0 +1,150 @@
+{
+    "id": "03_angle_bisector",
+    "courseId": "01_constructions",
+    "effect": "both",
+    "steps": [
+        {
+            "icon": "circle_by_point.png",
+            "key": "03_angle_bisector.step1"
+        },
+        {
+            "icon": "intersection.png",
+            "key": "03_angle_bisector.step2"
+        },
+        {
+            "icon": "circle_by_point.png",
+            "key": "03_angle_bisector.step3"
+        },
+        {
+            "icon": "line_segment.png",
+            "key": "03_angle_bisector.step4"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0
+        },
+        {
+            "op": "click",
+            "x": 2.2,
+            "y": -1.0
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 1.2,
+            "y": 1.8
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "CircleByPointBuilder"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": -0.4,
+            "y": -1.0,
+            "shapeId": "4"
+        },
+        {
+            "op": "tool",
+            "name": "IntersectionBuilder"
+        },
+        {
+            "op": "click",
+            "x": -0.5,
+            "y": 0.4,
+            "shapeId": "6"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": 0.8,
+            "shapeId": "8"
+        },
+        {
+            "op": "tool",
+            "name": "CircleByPointBuilder"
+        },
+        {
+            "op": "click",
+            "x": -0.4,
+            "y": -1.0,
+            "shapeId": "7"
+        },
+        {
+            "op": "click",
+            "x": -0.81,
+            "y": 0.14,
+            "shapeId": "10"
+        },
+        {
+            "op": "click",
+            "x": -0.81,
+            "y": 0.14,
+            "shapeId": "10"
+        },
+        {
+            "op": "click",
+            "x": -0.4,
+            "y": -1.0,
+            "shapeId": "7"
+        },
+        {
+            "op": "tool",
+            "name": "IntersectionBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.8,
+            "y": -1.0,
+            "shapeId": "12"
+        },
+        {
+            "op": "click",
+            "x": 0.4,
+            "y": 0.5,
+            "shapeId": "13"
+        },
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -2.2,
+            "y": -1.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 0.55,
+            "y": 0.13,
+            "shapeId": "15"
+        }
+    ],
+    "goal": {
+        "type": "angleBisector",
+        "vertexId": "2",
+        "pointAId": "3",
+        "pointBId": "5"
+    }
+}

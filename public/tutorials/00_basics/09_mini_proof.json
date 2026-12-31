@@ -1,0 +1,30 @@
+{
+    "id": "09_mini_proof",
+    "courseId": "00_basics",
+    "effect": "both",
+    "steps": [
+        {
+            "icon": "theorem_list.png",
+            "key": "09_mini_proof.step1"
+        },
+        {
+            "icon": "apply_theorem.png",
+            "key": "09_mini_proof.step2"
+        }
+    ],
+    "initialDrawing": {
+        "path": "01_lines_and_angles/alternate_interior_angles.json",
+        "untilTheoremStart": true
+    },
+    "demoDrawing": {
+        "path": "01_lines_and_angles/alternate_interior_angles.json",
+        "fromIndex": 23
+    },
+    "goal": {
+        "type": "equalAngles",
+        "angleIds": [
+            "12",
+            "14"
+        ]
+    }
+}

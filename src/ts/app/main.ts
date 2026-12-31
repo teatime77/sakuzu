@@ -7,6 +7,7 @@ import { Env, EnvRegistry, initializePlaneServices, initPlane, initRelations, lo
 import { DrawingBrowser, saveDrawing } from "./drawings";
 import { isPlaying, replay, runPlayback, stop } from "./playback_control";
 import { initLanguageDialog, restoreLanguages, showLangDlg } from "./language_settings";
+import { TutorialController } from "./tutorial";
 import "../../plane.css";
 
 /**
@@ -25,6 +26,7 @@ function reportError(error: unknown): void {
  */
 async function start(): Promise<void> {
     const url = new URL(location.href);
+    const startWithTutorial = url.searchParams.get("mode") === "tutorial";
     if (!url.searchParams.has("mode")) {
         url.searchParams.set("mode", "edit");
         history.replaceState(null, "", url);
@@ -37,6 +39,7 @@ async function start(): Promise<void> {
     const env = new Env();
     const plane = new WorkspaceDom(env);
     const drawings = new DrawingBrowser(env, reportError);
+    const tutorial = new TutorialController(env, plane, reportError);
     const openFile = document.getElementById("open-file") as HTMLInputElement;
 
     plane.theorem_start_button.addEventListener("click", () => {
@@ -122,6 +125,11 @@ async function start(): Promise<void> {
         showLangDlg();
     });
 
+    plane.tutorial_button.addEventListener("click", () => {
+        plane.setHamburgerMenuOpen(false);
+        void tutorial.setOpen(!tutorial.isOpen());
+    });
+
     const workspace = document.createElement("div");
     workspace.className = "plane-workspace";
     workspace.append(plane.tool_block, plane.canvas_block, plane.shapes_block);
@@ -129,12 +137,19 @@ async function start(): Promise<void> {
     const root = document.createElement("div");
     root.className = "plane-root";
     root.append(plane.menu_block, workspace, plane.narration_box, plane.toast_box);
-    document.body.append(root);
+
+    const shell = document.createElement("div");
+    shell.className = "plane-shell";
+    shell.append(tutorial.pane, root);
+    document.body.append(shell);
 
     await initPlane(env, plane, root);
     applyI18n(document);
     initSpeech();
     initRelations(env);
+    if (startWithTutorial) {
+        await tutorial.setOpen(true);
+    }
 
     openFile.addEventListener("change", async () => {
         const file = openFile.files?.[0];

@@ -1,0 +1,102 @@
+{
+    "id": "01_perpendicular_bisector",
+    "courseId": "01_constructions",
+    "effect": "fireworks",
+    "steps": [
+        {
+            "icon": "circle_by_point.png",
+            "key": "01_perpendicular_bisector.step1"
+        },
+        {
+            "icon": "intersection.png",
+            "key": "01_perpendicular_bisector.step2"
+        },
+        {
+            "icon": "line_segment.png",
+            "key": "01_perpendicular_bisector.step3"
+        }
+    ],
+    "initialOperations": [
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.4,
+            "y": 0.0
+        },
+        {
+            "op": "click",
+            "x": 1.4,
+            "y": 0.0
+        }
+    ],
+    "demoOperations": [
+        {
+            "op": "tool",
+            "name": "CircleByPointBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.4,
+            "y": 0.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "click",
+            "x": 1.4,
+            "y": 0.0,
+            "shapeId": "3"
+        },
+        {
+            "op": "click",
+            "x": 1.4,
+            "y": 0.0,
+            "shapeId": "3"
+        },
+        {
+            "op": "click",
+            "x": -1.4,
+            "y": 0.0,
+            "shapeId": "2"
+        },
+        {
+            "op": "tool",
+            "name": "IntersectionBuilder"
+        },
+        {
+            "op": "click",
+            "x": -1.4,
+            "y": 2.8,
+            "shapeId": "5"
+        },
+        {
+            "op": "click",
+            "x": 1.4,
+            "y": 2.8,
+            "shapeId": "6"
+        },
+        {
+            "op": "tool",
+            "name": "LineSegmentBuilder"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": 2.42,
+            "shapeId": "7"
+        },
+        {
+            "op": "click",
+            "x": 0.0,
+            "y": -2.42,
+            "shapeId": "8"
+        }
+    ],
+    "goal": {
+        "type": "perpendicularBisector",
+        "pointAId": "2",
+        "pointBId": "3"
+    }
+}

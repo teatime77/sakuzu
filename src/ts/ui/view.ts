@@ -761,11 +761,35 @@ export class View {
     }
 
     /**
-     * @brief 表示領域に合わせてCanvas寸法を更新する。
+     * @brief 表示領域に合わせてCanvas寸法と等方座標スケールを更新する。
      */
     resizeCanvas() : void {
-        this.canvas.width  = this.canvas.clientWidth;
-        this.canvas.height = this.canvas.clientHeight;
+        const oldW = this.canvas.width;
+        const oldH = this.canvas.height;
+        const newW = this.canvas.clientWidth;
+        const newH = this.canvas.clientHeight;
+
+        this.canvas.width  = newW;
+        this.canvas.height = newH;
+
+        if (newW > 0 && newH > 0 && this.min != undefined && this.max != undefined) {
+            const oldSpanX = this.max.x - this.min.x;
+            const oldSpanY = this.max.y - this.min.y;
+            const isSizeChanged = oldW !== newW || oldH !== newH;
+            const isAnisotropic = Math.abs((oldSpanX / newW) - (oldSpanY / newH)) > 1e-9;
+
+            if (isSizeChanged || isAnisotropic) {
+                const unitsPerPix = oldH > 0 && oldSpanY > 0 ? oldSpanY / oldH : 0.01;
+                const cx = (this.min.x + this.max.x) * 0.5;
+                const cy = (this.min.y + this.max.y) * 0.5;
+                const newSpanX = unitsPerPix * newW;
+                const newSpanY = unitsPerPix * newH;
+                this.setMinMax(
+                    new Vec2(cx - newSpanX * 0.5, cy - newSpanY * 0.5),
+                    new Vec2(cx + newSpanX * 0.5, cy + newSpanY * 0.5)
+                );
+            }
+        }
 
         this.dirty = true;
 

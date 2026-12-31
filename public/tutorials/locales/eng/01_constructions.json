@@ -1,0 +1,19 @@
+{
+    "course.title": "Course 2: Elementary Constructions",
+    "01_perpendicular_bisector.title": "1. Perpendicular Bisector",
+    "01_perpendicular_bisector.desc": "Construct the perpendicular bisector of segment AB using only circles, intersections, and a line.",
+    "01_perpendicular_bisector.step1": "Draw two circles of radius AB centered at each endpoint (Circle by Center & Point).",
+    "01_perpendicular_bisector.step2": "Create the two intersection points of the two circles using the Intersection tool.",
+    "01_perpendicular_bisector.step3": "Connect the two intersection points with Line Segment.",
+    "02_equilateral_triangle.title": "2. Equilateral Triangle",
+    "02_equilateral_triangle.desc": "Construct an equilateral triangle on the given base segment AB (Euclid's Elements Book I, Prop. 1).",
+    "02_equilateral_triangle.step1": "Draw two circles with radius AB centered at each endpoint.",
+    "02_equilateral_triangle.step2": "Find an intersection point of the two circles using Intersection.",
+    "02_equilateral_triangle.step3": "Connect both endpoints of AB to the intersection point to complete the equilateral triangle.",
+    "03_angle_bisector.title": "3. Angle Bisector",
+    "03_angle_bisector.desc": "Bisect the given angle using a compass and straightedge.",
+    "03_angle_bisector.step1": "Draw a circle centered at the vertex that cuts both sides of the angle.",
+    "03_angle_bisector.step2": "Mark the intersection points on both sides of the angle.",
+    "03_angle_bisector.step3": "Draw two equal circles centered at those two intersection points and find their intersection.",
+    "03_angle_bisector.step4": "Connect the angle vertex to that intersection point."
+}
