@@ -5,10 +5,67 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
 各問題の証明操作列を 1 クリック単位の click_steps と AiSessionReplayAction 配列へ展開・検証する。
 
 使い方:
-    python src/py/data/build_backplay_traces.py \
+    python3 src/py/data/build_backplay_traces.py \
         --input public/drawings --input public/exercises \
         --drawings-root public/drawings \
-        --output backplay_traces --workers 4 --skip-existing
+        --output work/backplay_traces --workers 2 --skip-existing
+
+コマンドラインオプション:
+    --input <path>           入力 JSON またはディレクトリ（複数指定可）
+    --drawings-root <dir>    定理参照（theoremFile）の解決ルート（既定: public/drawings）
+    --output <dir>           trace.json 群と traces_index.json の出力先ディレクトリ
+    --theorem <keyword>      対象問題を絞り込む部分一致キーワード（任意）
+    --grid-size <N>          ターゲットマップ計算用グリッド解像度（既定: 128）
+    --sigma-px <px>          距離場標準偏差（512px 換算、既定: 10.0）
+    --workers <N>            並列 Node Skia ワーカー数（既定: 1。8GB RAM 環境では 2〜3 推奨）
+    --skip-existing          既存の trace.json を再利用する
+    --skip-verify            往復リプレイ検証（最終手前未完了＋最終手完了）を省略して高速生成する
+    --dry-run                対象ファイル一覧のみ確認して終了する
+
+出力ファイルフォーマット:
+    1. 個別トレース（<output>/<カテゴリ>/<問題名>/trace.json）:
+       {
+         "version": 1,
+         "generated_at": "<UTC ISO 8601>",
+         "theorem_name": "<問題stem>",
+         "relative_path": "<相対パス>",
+         "source_path": "<元JSON絶対パス>",
+         "theorem_start_index": 18,
+         "status": "ok" | "verify_failed" | "error",
+         "valid": true,
+         "total_clicks": 9,                        // 証明フェーズのクリック総数
+         "total_replay_actions": 10,               // AiSessionReplayAction 総数
+         "step_action_end_indices": [1, 2, ...],   // 各クリック完了時点の replay_actions 終端添字
+         "verified_before_last": true,             // 最終 1 手前時点で未完了であることを確認済み
+         "verified_full": true,                    // 全手再生後に目標達成であることを確認済み
+         "elapsed_sec": 0.45,
+         "goal_eval_start": { ... },
+         "goal_eval_final": { ... },
+         "warnings": [],
+         "error": null,
+         "click_steps": [ { "u": 0.5, "v": 0.5, "op_kind": "...", ... } ],
+         "replay_actions": [
+           { "kind": "click", "u": 0.5, "v": 0.5 },
+           { "kind": "submit_candidates", "candidates": [ ... ] }
+         ]
+       }
+    2. トレース索引（<output>/traces_index.json）:
+       {
+         "version": 1,
+         "generated_at": "<UTC ISO 8601>",
+         "inputs": ["public/drawings", "public/exercises"],
+         "drawings_root": "public/drawings",
+         "verify_replay": true,
+         "total": 336,
+         "valid_count": 336,
+         "invalid_count": 0,
+         "elapsed_sec": 42.1,
+         "by_relative_path": { "<相対パス>": "<trace.json相対パス>" },
+         "by_stem": { "<問題stem>": "<trace.json相対パス>" },
+         "traces": [
+           { "theorem_name", "relative_path", "trace_file", "status", "valid", "total_clicks", "total_replay_actions", "elapsed_sec" }
+         ]
+       }
 """
 
 from __future__ import annotations

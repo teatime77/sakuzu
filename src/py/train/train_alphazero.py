@@ -6,8 +6,101 @@ Phase R4-3 + 高速化:
     - Policy+Value・合成/実フィードバック Theorem OBB・検証ローダーをすべて
       マルチワーカー `DataLoader(num_workers, pin_memory, persistent_workers)` で
       非同期先読みし、L4/A100 GPU での CPU 律速を解消する。
-    - `--export-templates` で Node Skia（または Playwright）による全公理・定理
-      テンプレート出力も単一コマンドで実行できる。
+    - `--export-templates` で Node Skia による全公理・定理テンプレート出力も単一コマンドで実行できる。
+
+使い方:
+    # テンプレート出力
+    python3 src/py/train/train_alphazero.py \
+        --export-templates --drawings-root public/drawings --template-dir work/theorem_templates
+
+    # マルチタスク学習
+    python3 src/py/train/train_alphazero.py \
+        --dataset-dir work/dataset_workspace --template-dir work/theorem_templates \
+        --drawings-root public/drawings --output-dir work/checkpoints/unified \
+        --epochs 60 --batch-size 12 --num-workers 4
+
+コマンドラインオプション:
+    --export-templates           Node Skia 経由で全公理・定理テンプレート PNG を出力して終了する
+    --template-size <N>          テンプレート画像の 1 辺ピクセル数（既定: 256）
+    --dataset-dir <dir>          基本ワークスペースデータセットディレクトリ（generate_dataset.py 出力）
+    --extra-dataset-dir <dir>    追加蒸留データセット（複数指定可）
+    --extra-repeat <N>           追加蒸留 Policy サンプルの反復倍率（既定: 1）
+    --template-dir <dir>         公理・定理テンプレートディレクトリ（catalog.json）
+    --theorem-feedback-dir <dir> distill_trajectories.py --export-theorem-feedback 出力先（複数指定可）
+    --rollout-dir <dir>          KL-GRPO 学習用ロールアウトディレクトリ（複数指定可）
+    --drawings-root <dir>        公理・定理クラス一覧の既定ルート（既定: public/drawings）
+    --init-from <ckpt>           転移初期化チェックポイント（形状一致テンソルのみロード）
+    --ref-checkpoint <ckpt>      KL-GRPO 用の凍結参照モデル（省略時は --init-from）
+    --output-dir <dir>           チェックポイント・学習履歴出力先（既定: work/checkpoints/unified_alphazero）
+    --img-size <N>               入力画像サイズ（既定: 512）
+    --hm-size <N>                Click Policy ヒートマップ解像度（既定: 128）
+    --base-ch <N>                モデル基本チャネル数（既定: 32）
+    --epochs <N>                 学習エポック数（既定: 10）
+    --batch-size <N>             バッチサイズ（既定: 16）
+    --num-workers <N>            DataLoader 並列ワーカー数（既定: -1 = CUDA 時 4 / CPU 時 0）
+    --lr <float>                 AdamW 学習率（既定: 2e-4）
+    --value-weight <float>       Value 損失重み（既定: 0.5）
+    --theorem-weight <float>     Theorem OBB 損失重み（既定: 0.5）
+    --theorem-mix-ratio <p>      1 ステップあたり定理 OBB バッチを混合する確率（既定: 0.35）
+    --theorem-steps-per-epoch <N> dataset-dir 未指定時の 1 エポックあたり OBB ステップ数（既定: 50）
+    --hint-strength <h>          学習時の動的フラット黄色ヒント適用強度 h ∈ [0, 1]（既定: 0.0）
+    --val-ratio <float>          元定理グループ単位の検証データ割合（既定: 0.15）
+    --value-gamma <float>        成功エピソード Value ターゲット割引率 γ（既定: 0.96）
+    --kl-beta <float>            KL-GRPO の KL 正則化係数（既定: 0.04）
+    --clip-eps <float>           KL-GRPO の方策比クリッピング幅（既定: 0.2）
+    --seed <int>                 乱数シード（既定: 42）
+    --dry-run                    データ件数・クラス数のみ確認して終了する
+
+出力ファイルフォーマット:
+    1. テンプレート出力時（--export-templates -> <template_dir>/）:
+       - th_XXX_hyp.png / th_XXX_goal.png : 各公理・定理の仮定 / 目標 PNG（256x256 等）
+       - catalog.json :
+         {
+           "drawings_dir": "public/drawings",
+           "template_size": 256,
+           "theorems": [
+             {
+               "id": 0,
+               "theorem_file": "00_axioms/...",
+               "hyp_image": "th_000_hyp.png",
+               "goal_image": "th_000_goal.png",
+               "size": 256,
+               "box_width_norm": 0.72,
+               "box_height_norm": 0.65
+             }
+           ]
+         }
+    2. チェックポイント（<output_dir>/best.pt および last.pt、PyTorch dict）:
+       {
+         "arch": "UnifiedAlphaZeroNet",
+         "img_size": 512,
+         "hm_size": 128,
+         "base_ch": 32,
+         "theorem_files": ["00_axioms/...", ...],
+         "has_value_head": true,
+         "epoch": 42,
+         "val_loss": 0.312,
+         "val_brier": 0.041,
+         "model_state": { ... }
+       }
+    3. 学習サマリー（<output_dir>/train_summary.json）:
+       {
+         "arch": "UnifiedAlphaZeroNet",
+         "best_val_loss": 0.312,
+         "theorem_classes": 46,
+         "history": [
+           {
+             "epoch": 1,
+             "train_policy_loss": 2.41,
+             "train_value_loss": 0.52,
+             "train_theorem_loss": 1.85,
+             "train_grpo_loss": 0.0,
+             "val_loss": 2.18,
+             "val_brier": 0.19,
+             "elapsed_sec": 18.4
+           }
+         ]
+       }
 """
 
 from __future__ import annotations

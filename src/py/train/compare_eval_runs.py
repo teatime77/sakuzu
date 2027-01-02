@@ -1,27 +1,35 @@
-"""
-Phase 5B 評価比較スクリプト（Greedy / Beam / MCTS / Value Head 等の複数 eval_runs を一括比較）。
+"""複数 eval_visual_student.py 評価ディレクトリ（Greedy / Beam / MCTS 等）を一括比較するスクリプト。
 
 eval_visual_student.py が出力した評価ディレクトリ群（summary.json および各定理の eval_result.json）を
-読み込み、以下をコンソール・Markdown・CSV で出力する:
-    1. 全体サマリー比較表（成功率・基準Runとの差分・作図進行率・平均手数・展開数・定理適用/誤発火・所要時間）
-    2. 基準Run（先頭指定）に対する Gain（新規成功） / Regression（退行）一覧
+読み込み、先頭 Run を基準として以下をコンソール・Markdown・CSV で出力する:
+    1. 全体サマリー比較表（成功率・基準 Run との差分・平均手数・展開数・定理適用/誤発火・所要時間）
+    2. 基準 Run に対する Gain（新規成功） / Regression（退行）一覧
     3. カテゴリ別の証明成功率比較表
-    4. 定理別のクロス比較表（--only-diff で結果が変わった定理のみ抽出可能）
+    4. 定理別のクロス比較表（--only-diff で結果が変わった問題のみ抽出可能）
 
 使い方:
-    # 既存の複数評価ディレクトリを比較
-    python src/py/train/compare_eval_runs.py \
-        work/eval_runs/5b_greedy \
-        work/eval_runs/5b_beam4 \
-        work/eval_runs/5b_mcts
+    python3 src/py/train/compare_eval_runs.py \
+        greedy=work/eval_runs/greedy_v1 \
+        mcts=work/eval_runs/mcts_v1 \
+        --only-diff --markdown work/eval_runs/compare.md --csv work/eval_runs/compare.csv
 
-    # ラベル明示＋Markdown/CSV出力
-    python src/py/train/compare_eval_runs.py \
-        greedy=work/eval_runs/5b_greedy \
-        beam4=work/eval_runs/5b_beam4 \
-        mcts=work/eval_runs/5b_mcts \
-        --markdown work/eval_runs/compare_5b.md \
-        --csv work/eval_runs/compare_5b.csv
+コマンドラインオプション:
+    runs (位置引数, 1個以上)  比較対象の評価ディレクトリ（'label=path' 形式も可。先頭を基準 Run とする）
+    --only-diff               定理別比較一覧で証明成否に差分があった問題のみ表示する
+    --markdown <file>         比較レポートを書き出す Markdown ファイルパス（任意）
+    --csv <file>              問題別の詳細比較を書き出す CSV ファイルパス（任意）
+
+出力ファイルフォーマット:
+    1. Markdown レポート（--markdown 指定時）:
+       全体サマリー表・Gain/Regression 一覧・カテゴリ別成功率表・問題別クロス比較表を含む Markdown 文書。
+    2. CSV 詳細比較表（--csv 指定時）:
+       ヘッダー列:
+         relative_path, category, theorem,
+         <label>__proved (0|1), <label>__steps, <label>__expansions, <label>__stop_reason,
+         <label>__new_shapes, <label>__new_relations, <label>__theorem_applied,
+         <label>__theorem_detects, <label>__theorem_detect_rejected,
+         <label>__miss_count, <label>__elapsed_sec
+       （※ 各 Run のラベル <label> ごとに上記 11 列が繰り返される）
 """
 
 from __future__ import annotations

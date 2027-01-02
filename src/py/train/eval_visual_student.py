@@ -1,13 +1,103 @@
 #!/usr/bin/env python3
-"""非言語・純粋視覚 AI（PureClickGeometryNet ＋ 任意で TheoremDetectorNet）の統一評価・探索スクリプト。
+"""非言語・純粋視覚 AI（UnifiedAlphaZeroNet 等）の統一評価・探索スクリプト。
 
 Phase R3-4:
     - 4 重の探索経路（greedy / beam / mcts / rollout）を単一の統一 PUCT MCTS
       エンジン `run_mcts_episode` へ一本化。
-    - 手書きビームスコア（score_beam_node）・対応付けボーナス・章番号比較フィルタ
-      （extract_chapter_index / is_allowed_theorem_candidate）を完全撤廃。
     - `SakuzuEnv`（src/py/env/sakuzu_env.py）と `TheoremDag`（src/py/env/theorem_dag.py）を使用。
     - 報酬は最小スパース報酬（完了時 1 - 0.1 * steps / max_steps、未完了 0）へ統一。
+
+使い方:
+    python3 src/py/train/eval_visual_student.py \
+        --drawing public/drawings --drawings-root public/drawings \
+        --dag-json work/theorem_dag.json \
+        --checkpoint work/checkpoints/unified/best.pt \
+        --search-mode mcts --workers 2 --no-save-images \
+        --output work/eval_runs/mcts_v1
+
+コマンドラインオプション:
+    --backend {node}              互換フラグ（Node Skia 固定）
+    --drawing <path>              対象 JSON ファイルまたはディレクトリ（複数指定可・必須）
+    --theorem <keyword>           問題名の部分一致フィルタ（任意）
+    --checkpoint <ckpt>           UnifiedAlphaZeroNet（または通常モード）のチェックポイント（必須）
+    --detector-checkpoint <ckpt>  別チェックポイントの定理検出器を併用する場合に指定（任意）
+    --detector-threshold <float>  定理 OBB 検出スコア閾値
+    --detector-top-k <N>          1 盤面あたり採用する定理検出候補の上限数
+    --auto-theorem-detect         通常盤面でも自動で定理 OBB 検出を試行する
+    --auto-detect-threshold <f>   自動定理検出を発火させるスコア閾値
+    --oracle-theorem-detect       デバッグ用の正解定理オラクル補助を有効化
+    --output <dir>                評価結果ディレクトリ出力先
+    --drawings-root <dir>         定理参照解決ルート（既定: public/drawings）
+    --dag-json <file>             循環証明防止用 theorem_dag.json（未指定時は drawings-root から構築）
+    --max-steps <N>               1 エピソードの最大手数
+    --search-mode <mode>          探索モード: auto / greedy / beam / mcts / rollout
+    --workers <N>                 並列ワーカー数
+    --branch-k <N>                1 ノードあたり展開するクリック候補数
+    --beam-width <N>              ビーム探索互換幅
+    --max-expansions <N>          1 問題の最大ノード展開回数
+    --value-weight <float>        Value Head の重み（0 で無効化）
+    --mcts-c-puct <float>         PUCT 探索定数 c_puct（既定: 1.5）
+    --mcts-theorem-top-m <N>      MCTS 展開に含める定理候補上限数
+    --mcts-policy-temperature <f> MCTS 訪問分布の温度パラメーター
+    --mcts-time-limit-sec <sec>   1 問題あたりの探索時間上限（秒）
+    --rollout-group-size <N>      rollout モード時の 1 問題あたり試行本数（GRPO 用）
+    --rollout-temperature <float> rollout サンプリング温度
+    --rollout-top-k <N>           rollout サンプリング上位候補数
+    --rollout-step-penalty <f>    rollout 報酬の手数ペナルティ係数
+    --backplay-trace-dir <dir>    Backplay トレースディレクトリ（traces_index.json）
+    --remaining-clicks <N>        Backplay でゴールから残り N クリック地点から開始
+    --backplay-plan <file>        PLR が生成した plr_plan.json を読み込み問題別設定を適用
+    --backplay-auto-max-steps     remaining-clicks に応じて max-steps を自動設定
+    --no-save-images              ステップ画像（goal_0000.png / final.png）の保存を省略
+    --headed / --speed <float>    互換オプション
+    --seed <int>                  乱数シード
+
+出力ファイルフォーマット:
+    1. 問題別結果（<output>/<カテゴリ>/<問題名>/eval_result.json）:
+       {
+         "theorem": "<問題stem>",
+         "relative_path": "<相対パス>",
+         "source_drawing_path": "<元JSONパス>",
+         "detector_mode": "unified" | "separate" | "none",
+         "search_mode": "mcts" | "greedy" | "beam" | "rollout",
+         "use_value_head": true,
+         "proved": true,
+         "steps": 8,
+         "expansions": 24,
+         "elapsed_sec": 3.12,
+         "reward": 0.96,
+         "stop_reason": "proved" | "max_steps" | "max_expansions" | ...,
+         "goal_evaluation": { "completed": true, "satisfiedCount": 1, "totalCount": 1, ... },
+         "replay_actions": [ { "kind": "click", "u": 0.5, "v": 0.5 }, ... ],
+         "mcts_policy_trace": [ { "prefix_action_count": 0, "parent_q": 0.8, "candidates": [ ... ] } ],
+         "theorem_search_events": [ { "prefix_action_count": 2, "theorem_file": "...", "obb": {...}, "q_value": 0.9, "led_to_proof": true } ],
+         "backplay": null | { "prefix_action_count": 5, "remaining_clicks": 3, ... }
+       }
+       （※ --no-save-images 未指定時は同ディレクトリ配下に images/goal_0000.png, images/final.png を保存）
+    2. 全体サマリー（<output>/summary.json）:
+       {
+         "total": 46,
+         "proved_count": 28,
+         "proved_rate": 0.6087,
+         "elapsed_sec": 142.3,
+         "workers": 2,
+         "detector_mode": "unified",
+         "use_value_head": true,
+         "search_mode": "mcts",
+         "checkpoint": "work/checkpoints/unified/best.pt",
+         "detector_checkpoint": null,
+         "results": [ <各 eval_result.json と同構造の配列> ]
+       }
+    3. ロールアウト索引（rollout モード時のみ <output>/rollouts_index.json）:
+       {
+         "generated_at": "<UTC ISO 8601>",
+         "checkpoint": "...",
+         "group_count": 10,
+         "total_rollouts": 40,
+         "proved_rollouts": 12,
+         "elapsed_sec": 85.0,
+         "groups": [ ... ]
+       }
 """
 
 from __future__ import annotations

@@ -483,17 +483,18 @@ flowchart LR
 > **重要事項**
 > - **入力対象データの厳守**：AI の学習・評価・DAG 検証の入力は **`public/drawings` と `public/exercises` のみ**とし、`public/tutorials` や `public/i18n` を混ぜないでください。
 > - **非互換変更時の再生成**：ツールバー構成（18 ツール）や英語パスを変更した後は、旧チェックポイント・旧 `.f16z`・旧テンプレート・旧 `theorem_dag.json` を使い回さず、Step 1〜2 からすべて再生成してください。
+> - **各スクリプトのオプションと出力形式の詳細**：コマンドラインオプション一覧および生成ファイル（`theorem_dag.json`、`workspace_samples.json`、`trace.json`、`eval_result.json` 等）の正確なフォーマット定義は、**各スクリプトファイルの先頭コメント**（および `npm run docs` で生成される API ドキュメント）に記載しています。
 > - **必要ランタイム**：
 >   - Node.js 22 系＋`npm install` 済み（`@napi-rs/canvas` による Chromium レス高速描画を使用）。
 >   - Python 3.12 系＋`torch`, `numpy`, `pillow`（仮想環境 `.venv` 利用推奨）。
 >   - **GTX 1070（Pascal `sm_61`）など旧世代 GPU の注意**：最新の CUDA 12.6+ 向け PyTorch は `sm_61` 非対応のため、ローカル GPU 実行時は `pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124` を使用してください（RTX 20 系以降なら最新 CUDA 版で可）。
-> - **メモリと並列数（`--workers`）の目安**：Step 2 や Step 4 の Node Skia ワーカーは 1 プロセスあたり数百 MB を消費します。RAM 8 GB クラスの PC では **`--workers 2`〜`3`** に抑えるとスワップを防げます。
+> - **メモリと並列数（`--workers`）の目安**：Node Skia ワーカーは 1 プロセスあたり数百 MB を消費するため、RAM 8 GB クラスの PC では **`--workers 2`〜`3`** を推奨します。
 
 ---
 
 #### Step 1：定理依存 DAG の検証と出力（`src/mjs/verify_theorem_dag.mjs`）
 
-全 336 件（公理 10・定理 36・演習 290）の `TheoremApplication` 参照辺から依存グラフを構築し、**公理分離・循環証明ゼロ（`isDag=true`）・全件往復目標達成**を一括検証して `theorem_dag.json` を書き出します。
+全 336 件（公理 10・定理 36・演習 290）の公理分離・循環証明ゼロ（`isDag=true`）・全件往復目標達成を一括検証し、`theorem_dag.json` を書き出します（オプション詳細・出力形式は `src/mjs/verify_theorem_dag.mjs` 先頭コメント参照）。
 
 ```bash
 node src/mjs/verify_theorem_dag.mjs \
@@ -503,95 +504,33 @@ node src/mjs/verify_theorem_dag.mjs \
     --export-dag work/theorem_dag.json
 ```
 
-| 主なオプション | 既定値 | 説明 |
-|---|---|---|
-| `--drawings-dir <dir>` | `public/drawings` | 公理・定理ディレクトリ（`00_axioms/` を公理として扱う） |
-| `--exercises-dir <dir>` | `public/exercises` | 演習問題ディレクトリ |
-| `--check-goals` | 無効 | ヘッドレス再生で全問題の「仮定終了時に未完了／証明終了時に達成」を検証 |
-| `--export-dag <file>` | 出力なし | 探索時の循環証明防止フィルタに使う `theorem_dag.json` の出力先 |
-| `--verbose` | 無効 | 各定理・演習の詳細ログを表示 |
-
-- **確認ポイント**：標準出力に `axioms=10, theorems=36, exercises=290, isDag=true` が表示され、終了コード 0 で完了すること。
-
 ---
 
 #### Step 2：学習データ・Backplay トレース・定理テンプレート生成（ローカル CPU + Node Skia）
 
-すべて CPU＋Node.js（`@napi-rs/canvas`）処理であり GPU を使わないため、**ローカル PC で実行する**のが最も高速かつ安全です。`--skip-existing` により途中中断からの再開にも対応します。
-
-##### Step 2a：相似変換による JSON 水増し（任意：`src/py/data/augment_drawings.py`）
-元の作図 JSON に対して、反時計回りの角の向きを保つ **2D 相似変換（回転・一様拡大縮小・平行移動）** のみを適用して JSON を水増しします（鏡映は角の向きを反転させるため行いません）。
+すべて CPU＋Node.js（`@napi-rs/canvas`）処理であり GPU を使わないため、**ローカル PC で実行する**のが最も高速かつ安全です（`--skip-existing` で途中再開可能）。各スクリプトのオプション・出力スキーマは各ファイル先頭コメントを参照してください。
 
 ```bash
+# Step 2a (任意): 2D 相似変換（回転・拡縮・平行移動）で JSON を水増し（鏡映なし）
 python3 src/py/data/augment_drawings.py \
     --input public/drawings --input public/exercises \
     --output work/drawings_augmented \
     --variants 5 --seed 42
-```
 
-| 主なオプション | 既定値 | 説明 |
-|---|---|---|
-| `--input <path>` | `public/drawings` | 入力ファイル／ディレクトリ（複数指定可。複数時はサブフォルダへ名前空間分離） |
-| `--output <dir>` | `drawings_augmented` | 水増し済み JSON の出力先 |
-| `--variants <N>` | `5` | 1 問題あたりに生成する変換バリエーション数（元データ込みで $N+1$ 倍） |
-| `--max-angle-deg <deg>` | `180.0` | 回転角の最大絶対値（度） |
-| `--scale-min` / `--scale-max` | `0.75` / `1.20` | 拡大縮小倍率の範囲（キャンバス安全領域内へ自動補正） |
-| `--max-shift <val>` | `0.6` | 平行移動の最大幅（作図座標単位） |
-| `--no-original` | 無効 | 元 JSON を出力先へコピーせず拡張版のみ出力 |
-| `--theorem <kw>` | なし | 問題名の部分一致で対象を絞り込む |
-
-##### Step 2b：512×512 統合画面＋`.f16z` ターゲットマップ生成（`src/py/data/generate_dataset.py`）
-各問題の証明フェーズ全ステップについて、`curr_XXXX.png`・`goal_XXXX.png`・128×128 距離場ターゲットマップ（`target_maps/step_XXXX.f16z`）・ヒント描画用メタ情報を含む `workspace_samples.json` を並列生成します。
-
-```bash
-# 元 336 問のみから生成する場合
+# Step 2b: 512x512 統合画面 + 128x128 距離場ターゲットマップ (.f16z) 生成
+# （水増し版を使う場合は --input work/drawings_augmented を指定）
 python3 src/py/data/generate_dataset.py \
     --input public/drawings --input public/exercises \
     --drawings-root public/drawings \
     --output work/dataset_workspace --workers 2 --skip-existing
 
-# Step 2a の水増し済み JSON から生成する場合
-python3 src/py/data/generate_dataset.py \
-    --input work/drawings_augmented \
-    --drawings-root public/drawings \
-    --output work/dataset_workspace_aug --workers 2 --skip-existing
-```
-
-| 主なオプション | 既定値 | 説明 |
-|---|---|---|
-| `--input <path>` | — | 入力 JSON またはディレクトリ（複数指定可） |
-| `--drawings-root <dir>` | `public/drawings` | 定理参照（`theoremFile`）の解決ルート |
-| `--output <dir>` | — | データセット出力先ディレクトリ |
-| `--grid-size <N>` | `128` | `.f16z` ターゲットマップ解像度（既定 `128×128`） |
-| `--sigma-px <px>` | `10.0` | 距離場ガウス分布の標準偏差（512px 換算） |
-| `--workers <N>` | `1` | 並列 Node Skia ワーカー数（8GB RAM 環境では `2`〜`3` 推奨） |
-| `--skip-existing` | 無効 | 既存の `workspace_samples.json` がある問題をスキップして再開 |
-| `--theorem <kw>` | なし | 対象問題の絞り込みキーワード |
-
-- **出力構造**：`<output>/<カテゴリ>/<問題名>/` 配下に `drawing.json`, `workspace_samples.json`, `images/curr_XXXX.png`, `images/goal_XXXX.png`, `target_maps/step_XXXX.f16z` が作成されます。
-
-##### Step 2c：Backplay 逆算カリキュラム用トレース生成（`src/py/data/build_backplay_traces.py`）
-各問題の操作列を 1 クリック単位の `click_steps` と `AiSessionReplayAction` 配列へ展開し、往復リプレイ検証を通過した `trace.json` 群および一覧 `traces_index.json` を生成します。
-
-```bash
+# Step 2c: 1 クリック逆算カリキュラム（Backplay）用トレース生成
 python3 src/py/data/build_backplay_traces.py \
     --input public/drawings --input public/exercises \
     --drawings-root public/drawings \
     --output work/backplay_traces --workers 2 --skip-existing
-```
 
-| 主なオプション | 既定値 | 説明 |
-|---|---|---|
-| `--output <dir>` | — | `trace.json` 群と `traces_index.json` の出力先 |
-| `--workers <N>` | `1` | 並列ワーカー数 |
-| `--skip-existing` | 無効 | 既存の `trace.json` を再利用 |
-| `--skip-verify` | 無効 | 往復リプレイ検証を省略して高速生成（デバッグ用） |
-| `--dry-run` | 無効 | 対象ファイル件数の確認のみ |
-
-##### Step 2d：全公理・定理テンプレート PNG 出力（`src/py/train/train_alphazero.py --export-templates`）
-Theorem/Axiom OBB Head の合成学習に必要な `th_XXX_hyp.png`（仮定のみ）・`th_XXX_goal.png`（仮定青＋主張赤）・`catalog.json` を Node Skia 経由で一括出力します。
-
-```bash
+# Step 2d: 全公理・定理テンプレート PNG（catalog.json + th_XXX_hyp/goal.png）出力
 python3 src/py/train/train_alphazero.py \
     --export-templates \
     --drawings-root public/drawings \
@@ -603,7 +542,7 @@ python3 src/py/train/train_alphazero.py \
 
 #### Step 3：統合モデル（`UnifiedAlphaZeroNet`）の学習（`src/py/train/train_alphazero.py`）
 
-Click Policy・Theorem/Axiom OBB・Value（および任意で KL-GRPO）を単一コマンドでマルチタスク学習します。まずは `--dry-run` でサンプル数・定理クラス数（46）を確認してから本学習を実行します。
+Click Policy・Theorem/Axiom OBB・Value（および任意で KL-GRPO）を単一コマンドでマルチタスク学習します（全オプションと `best.pt` / `train_summary.json` 形式は `src/py/train/train_alphazero.py` 先頭コメント参照）。
 
 ```bash
 # 1. 件数と構成の事前確認（GPU 不要・数秒で完了）
@@ -622,7 +561,7 @@ python3 src/py/train/train_alphazero.py \
     --output-dir work/checkpoints/unified \
     --epochs 60 --batch-size 12 --num-workers 4 --lr 2e-4
 
-# 3. 蒸留データ・定理フィードバック・GRPO を加えた追加学習（転移初期化）
+# 3. 蒸留データ・定理フィードバックを加えた追加学習（転移初期化）
 python3 src/py/train/train_alphazero.py \
     --dataset-dir work/dataset_workspace \
     --extra-dataset-dir work/dataset_distilled --extra-repeat 2 \
@@ -633,29 +572,6 @@ python3 src/py/train/train_alphazero.py \
     --output-dir work/checkpoints/unified_r2 \
     --epochs 20 --batch-size 12 --lr 1e-4
 ```
-
-| 主なオプション | 既定値 | 説明 |
-|---|---|---|
-| `--dataset-dir <dir>` | なし | 基本ワークスペースデータセット（Step 2b 出力） |
-| `--extra-dataset-dir <dir>` | `[]` | 追加蒸留データセット（複数指定可） |
-| `--extra-repeat <N>` | `1` | 追加蒸留 Policy サンプルの反復倍率 |
-| `--template-dir <dir>` | なし | 公理・定理テンプレートディレクトリ（`catalog.json`） |
-| `--theorem-feedback-dir <dir>` | なし | `distill_trajectories.py --export-theorem-feedback` 出力先（複数可） |
-| `--rollout-dir <dir>` | `[]` | KL-GRPO 学習に使うロールアウトディレクトリ（複数可） |
-| `--init-from <ckpt>` | なし | 継続・転移初期化チェックポイント（形状一致テンソルのみロード） |
-| `--ref-checkpoint <ckpt>` | `--init-from` | KL-GRPO 用の凍結参照モデル $\pi_{\text{ref}}$ |
-| `--epochs` / `--batch-size` / `--lr` | `10` / `16` / `2e-4` | エポック数・バッチサイズ・学習率 |
-| `--num-workers <N>` | `-1` | DataLoader 並列ワーカー数（`-1` で CUDA 時 4 / CPU 時 0） |
-| `--value-weight` / `--theorem-weight` | `0.5` / `0.5` | Value 損失・Theorem OBB 損失の重み係数 |
-| `--theorem-mix-ratio <p>` | `0.35` | 1 イテレーションあたり定理 OBB バッチを混合する確率 |
-| `--hint-strength <h>` | `0.0` | 学習時の動的黄色フラットヒント適用強度 $h \in [0, 1]$ |
-| `--val-ratio` / `--value-gamma` | `0.15` / `0.96` | 元定理グループ単位の検証分割比・Value 割引率 $\gamma$ |
-| `--kl-beta` / `--clip-eps` | `0.04` / `0.2` | KL-GRPO の KL 正則化係数とクリッピング幅 |
-
-- **出力ファイル（`--output-dir` 配下）**：
-  - `best.pt`：ヒントなし検証セットで `val_loss` が最小となったチェックポイント
-  - `last.pt`：最新エポックのチェックポイント
-  - `train_summary.json`：エポックごとの `train_policy_loss`, `train_value_loss`, `train_theorem_loss`, `train_grpo_loss`, `val_loss`, `val_brier`, `elapsed_sec` の履歴
 
 ##### ローカル生成 ⇔ Colab Pro GPU 学習の分業手順
 数万個の小ファイル（PNG / `.f16z`）を Google Drive マウント（FUSE）上で直接読むと極端に遅くなるため、以下の無圧縮 `tar` 経由手順を推奨します：
@@ -678,18 +594,17 @@ python3 src/py/train/train_alphazero.py \
        --output-dir /content/drive/MyDrive/sakuzu/checkpoints/unified \
        --epochs 60 --batch-size 16 --num-workers 4
    ```
-   - 読み込みは `/content`（高速 SSD）、保存先（`--output-dir`）だけ Drive に向けておくと、I/O 律速を避けつつセッション切断時も `best.pt` / `last.pt` が安全に残ります。
+   読み込みは `/content`（高速 SSD）、保存先（`--output-dir`）だけ Drive に向けることで、I/O 律速を避けつつセッション切断時も `best.pt` / `last.pt` を安全に保持できます。
 4. **ローカルへ回収**：学習完了後、`best.pt` と `train_summary.json` をローカルの `work/checkpoints/unified/` へ配置して Step 4 へ進みます。
 
 ---
 
 #### Step 4：統一 PUCT MCTS 評価・比較・軌跡蒸留
 
-##### Step 4a：評価・探索実行（`src/py/train/eval_visual_student.py`）
-学習済みチェックポイントを Node Skia 常駐ワーカーへ接続し、各問題の証明を自律探索・評価します。
+各スクリプトのオプションと出力形式（`eval_result.json`, `summary.json`, CSV 列定義, `distill_summary.json`, 定理フィードバック `meta.json`）はそれぞれのファイル先頭コメントを参照してください。
 
 ```bash
-# 統一 PUCT MCTS で全定理を評価
+# Step 4a: 統一 PUCT MCTS で評価（1問だけ確認したい場合は --drawing に単一 JSON を指定）
 python3 src/py/train/eval_visual_student.py \
     --drawing public/drawings \
     --drawings-root public/drawings \
@@ -700,16 +615,7 @@ python3 src/py/train/eval_visual_student.py \
     --workers 2 --no-save-images \
     --output work/eval_runs/mcts_v1
 
-# 特定の 1 問だけヒートマップ画像付きで詳細確認
-python3 src/py/train/eval_visual_student.py \
-    --drawing public/drawings/01_lines_and_angles/alternate_interior_angles.json \
-    --drawings-root public/drawings \
-    --dag-json work/theorem_dag.json \
-    --checkpoint work/checkpoints/unified/best.pt \
-    --search-mode greedy \
-    --output work/eval_runs/debug_one
-
-# Backplay 評価（ゴールから残り 3 クリック地点から探索）
+# Step 4a (Backplay 例): ゴールから残り 3 クリック地点から探索
 python3 src/py/train/eval_visual_student.py \
     --drawing public/drawings \
     --drawings-root public/drawings \
@@ -720,43 +626,16 @@ python3 src/py/train/eval_visual_student.py \
     --remaining-clicks 3 --backplay-auto-max-steps \
     --workers 2 --no-save-images \
     --output work/eval_runs/backplay_n3
-```
 
-| 主なオプション | 説明 |
-|---|---|
-| `--drawing <path>` | 対象 JSON ファイルまたはディレクトリ（複数指定可） |
-| `--theorem <kw>` | 問題名の部分一致フィルタ |
-| `--checkpoint <ckpt>` | `UnifiedAlphaZeroNet`（または通常モード）の `best.pt` |
-| `--detector-checkpoint <ckpt>` | 別チェックポイントの定理検出器を併用する場合に指定（統合モデル単体時は不要） |
-| `--dag-json <file>` | 循環証明防止 DAG（未指定時は `--drawings-root` から動的構築） |
-| `--search-mode` | `greedy`（最速の貪欲評価）／`beam`／`mcts`（統一 PUCT MCTS）／`rollout`（GRPO 用複数サンプル）／`auto` |
-| `--branch-k` / `--max-expansions` / `--mcts-c-puct` | 1 ノードあたり展開候補数・最大展開回数・PUCT 探索定数 $c_{\text{puct}}$ |
-| `--detector-threshold` / `--auto-theorem-detect` | 定理 OBB 検出スコア閾値・通常画面での自動定理検出トリガー |
-| `--backplay-trace-dir` / `--remaining-clicks` / `--backplay-plan` | Backplay トレースからの途中再開設定（`--backplay-plan` は PLR 計画 JSON を受け取る） |
-| `--no-save-images` | ステップごとの PNG / ヒートマップ保存を省略してディスクと時間を節約 |
-
-- **出力構造（`--output` 配下）**：
-  - `summary.json`：全体の証明成功率・平均手数・所要時間サマリー
-  - `<問題名>/eval_result.json`：証明成否・リプレイ行動列（`replay_actions`）・MCTS 訪問統計
-  - `<問題名>/predicted_drawing.json`：仮定＋AI 予測操作列（ブラウザの「作図を開く」でそのまま再生可能）
-  - `<問題名>/images/`：各ステップ画像およびクリック予測ヒートマップ可視化（`--no-save-images` 未指定時）
-
-##### Step 4b：複数 Run の比較レポート生成（`src/py/train/compare_eval_runs.py`）
-先頭に指定した Run を基準として、全体成功率の差分・新規成功（Gain）／退行（Regression）・カテゴリ別成功率・問題別クロス表を出力します。
-
-```bash
+# Step 4b: 複数評価 Run の比較レポート生成（Markdown / CSV）
 python3 src/py/train/compare_eval_runs.py \
     greedy=work/eval_runs/greedy_v1 \
     mcts=work/eval_runs/mcts_v1 \
     --only-diff \
     --markdown work/eval_runs/compare.md \
     --csv work/eval_runs/compare.csv
-```
 
-##### Step 4c：依存グラフ剪定＋蒸留データ生成（`src/py/train/distill_trajectories.py`）
-`eval_visual_student.py` の出力から、成功軌跡を依存グラフ逆探索剪定（`proof_pruner`）で最短本質手順へ縮約し、次ラウンド学習用のデータセットと定理検出フィードバックを生成します。
-
-```bash
+# Step 4c: 成功軌跡の依存グラフ逆探索剪定＋多峰性 MCTS 蒸留＋定理フィードバック出力
 python3 src/py/train/distill_trajectories.py \
     --eval-dir work/eval_runs/mcts_v1 \
     --drawings-root public/drawings \
@@ -766,26 +645,11 @@ python3 src/py/train/distill_trajectories.py \
     --output work/dataset_distilled
 ```
 
-| 主なオプション | 説明 |
-|---|---|
-| `--eval-dir <dir>` | `eval_visual_student.py` の出力ディレクトリ（`eval_result.json` 群を再帰探索） |
-| `--output <dir>` | 蒸留データセット出力先（`clean/`, `mcts_policy/`, `failed_value/`, `distill_summary.json`） |
-| `--use-mcts-policy` | MCTS 訪問確率分布から多峰性ガウシアンターゲットマップを生成して追加 |
-| `--export-theorem-feedback <dir>` | 定理探索の成功例（`positives/`）と低 Q 値誤発火（`hard_negatives/`）を別ディレクトリへ書き出し |
-| `--backplay-tail-only` | Backplay 実行時に AI が自力で解いた末尾区間のみを蒸留 |
-| `--no-semantic-prune` / `--no-failed-value` | 依存グラフ剪定・失敗 Value 負例生成をそれぞれ無効化 |
-| `--overwrite` | 既存の出力ディレクトリを上書き再生成 |
-
 ---
 
 #### Step 5：自動カリキュラム自己学習ループ（`src/py/train/run_self_learning.py`）
 
-Step 3〜4 および教師 RL 問題生成を自動で反復するオーケストレーターです。1 ラウンドあたり次の 5 工程を実行し、状態を `self_learning_state.json` へ永続化するため途中中断後もそのまま再開できます：
-1. Discounted EXP3 が選択したメタアームに応じて、`teacher_rl.py` が未知幾何問題バッチを生成
-2. PLR がスコア上位のタスクバッチ（問題・残り手数 $n$・ヒント強度 $h$）を `plr_plan.json` へ書き出し、`eval_visual_student.py` で MCTS 探索を実行
-3. `distill_trajectories.py` で成功軌跡の依存グラフ剪定・MCTS 蒸留・定理フィードバックを蓄積プールへ追加
-4. `train_alphazero.py` で基本データ＋蒸留プール＋定理テンプレート＋定理フィードバックを統合学習して新チェックポイントを生成
-5. 固定ホールドアウト集合（`--holdout-drawing`）で評価し、PLR のタスク統計・Discounted EXP3 のアーム重み・教師 RL の PAIRED GRPO 重みを更新
+1 ラウンドごとに「教師 RL 問題生成 → PLR バッチ出題＆MCTS 探索 → 依存グラフ剪定＆蒸留 → マルチタスク更新 → ホールドアウト評価＆PLR/EXP3/教師 GRPO 更新」を自動反復し、`self_learning_state.json` に永続化します（オプション・状態ファイル形式は `src/py/train/run_self_learning.py` 先頭コメント参照）。
 
 ```bash
 python3 src/py/train/run_self_learning.py \
@@ -802,24 +666,11 @@ python3 src/py/train/run_self_learning.py \
     --train-epochs 3 --train-batch-size 12 --workers 2
 ```
 
-| 主なオプション | 説明 |
-|---|---|
-| `--work-dir <dir>` | ラウンド別ログ・蒸留プール・状態 JSON の保存ルート |
-| `--drawing <dir>` | 自己学習の対象問題ディレクトリ（複数可） |
-| `--holdout-drawing <dir>` | Discounted EXP3 のメタ報酬計測に使う固定ホールドアウト問題ディレクトリ |
-| `--init-checkpoint <ckpt>` | Round 1 開始時の初期チェックポイント |
-| `--base-dataset-dir` / `--template-dir` / `--trace-dir` | 忘却防止用の基本データセット・定理テンプレート・Backplay トレース |
-| `--rounds` / `--tasks-per-round` | 実行ラウンド数・1 ラウンドあたりの PLR 出題タスク数 |
-| `--backplay-levels` / `--hint-levels` | カンマ区切りの残りクリック数候補（`0`=フル証明）とヒント強度候補 |
-| `--dry-run` | サブプロセスを実行せず実行コマンド計画と PLR バッチのみ確認 |
-
-- **主な出力物（`--work-dir` 配下）**：`self_learning_state.json`, `teacher_policy.json`, `distilled_pool/`, `theorem_fb_pool/`, `auto_problems/round_XXXX/`, `round_XXXX/plr_plan.json`
-
 ---
 
 #### Step 6：教師 RL 問題生成器の単体実行（`src/py/train/teacher_rl.py`）
 
-通常は Step 5 から自動呼び出しされますが、未知問題の生成確認や PAIRED 更新の単体デバッグも CLI から直接実行できます。
+通常は Step 5 から自動呼び出しされますが、未知問題の生成確認や PAIRED GRPO 更新の単体実行も可能です（オプション・`teacher_policy.json` / `teacher_batch.json` 形式は `src/py/train/teacher_rl.py` 先頭コメント参照）。
 
 ```bash
 # 未知の version 4 幾何問題を 10 問生成し、ブートストラップ報酬で 1 回更新

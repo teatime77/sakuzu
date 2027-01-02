@@ -12,6 +12,63 @@ sakuzu の基本作図・逐次拘束（13 離散行動）を 2 層 MLP 教師�
 
 PyTorch 未導入環境でも動作するよう軽量 NumPy GRPO（グループ相対アドバンテージ＋
 エントロピー正則化）で重みを JSON 永続化する。
+
+使い方:
+    # 未知問題生成＋ブートストラップ更新
+    python3 src/py/train/teacher_rl.py \
+        --policy-path work/teacher_policy.json --output-dir work/teacher_samples \
+        --count 10 --max-attempts 60 --max-steps 16 --bootstrap-update
+
+    # 生徒評価結果を用いた PAIRED GRPO 更新
+    python3 src/py/train/teacher_rl.py \
+        --policy-path work/teacher_policy.json \
+        --update-batch-meta work/teacher_samples/teacher_batch.json \
+        --eval-summary work/eval_runs/teacher_eval/summary.json --lr 0.015
+
+コマンドラインオプション:
+    --policy-path <file>         教師 MLP 重み JSON の読込／保存先（既定: work/checkpoints/teacher_policy.json）
+    --output-dir <dir>           生成した問題 JSON と teacher_batch.json の出力先
+    --count <N>                  目標とする有効問題の生成件数
+    --max-attempts <N>           生成試行の上限回数
+    --max-steps <N>              1 問題の最大作図ステップ数
+    --seed <int>                 乱数シード
+    --lr <float>                 GRPO 学習率（既定: 0.015）
+    --update-batch-meta <file>   既存 teacher_batch.json から PAIRED GRPO 更新のみを実行する
+    --eval-summary <file>        生徒の eval_visual_student.py 出力 summary.json（PAIRED 報酬計算用）
+    --bootstrap-update           生成直後にブートストラップ報酬（0.4 + λ_nov * Novelty）で 1 回 GRPO 更新する
+    --dry-run                    ファイルを書き出さずに生成・検証のみ試す
+
+出力ファイルフォーマット:
+    1. 教師方策重み（--policy-path の teacher_policy.json）:
+       {
+         "hidden_dim": 64,
+         "updates": 5,
+         "signature_counts": { "<構造シグネチャ>": 3, ... },
+         "w1": [[...]],   // 16 x 64
+         "b1": [...],     // 64
+         "w2": [[...]],   // 64 x 13
+         "b2": [...]      // 13
+       }
+    2. 生成問題 JSON（<output_dir>/<propertyKind>/teacher_XXXX_<propertyKind>.json）:
+       sakuzu の標準 version 4 作図・証明問題 JSON（仮定・拘束・theoremStartIndex・主張図形を含む）。
+    3. バッチメタ情報（<output_dir>/teacher_batch.json）:
+       {
+         "accepted": 10,
+         "attempts": 34,
+         "valid_rate": 0.2941,
+         "episodes": [
+           {
+             "attempt": 0,
+             "seed": 42,
+             "valid": true,
+             "problem_file": "equal_angle/teacher_0001_equal_angle.json",
+             "signature": "equal_angle|p5|l4|c1|k2",
+             "novelty": 0.70711,
+             "reward": 0.57678,
+             "steps": [ { "obs": [16 floats], "mask": [13 bools], "action": 0, "log_prob": -2.1 } ]
+           }
+         ]
+       }
 """
 
 from __future__ import annotations

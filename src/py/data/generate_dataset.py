@@ -6,10 +6,72 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
 ヒントメタ情報（targets）を並列生成する。
 
 使い方:
-    python src/py/data/generate_dataset.py \
+    python3 src/py/data/generate_dataset.py \
         --input public/drawings --input public/exercises \
         --drawings-root public/drawings \
-        --output dataset_workspace --workers 4 --skip-existing
+        --output work/dataset_workspace --workers 2 --skip-existing
+
+コマンドラインオプション:
+    --input <path>           入力 JSON またはディレクトリ（複数指定可）
+    --drawings-root <dir>    定理参照（theoremFile）を解決する公理・定理ルート（既定: public/drawings）
+    --output <dir>           データセット出力先ディレクトリ
+    --theorem <keyword>      対象問題を絞り込む部分一致キーワード（任意）
+    --ai-workspace           互換フラグ（常に 512x512 workspace 形式で出力）
+    --grid-size <N>          .f16z ターゲットマップの解像度（既定: 128 -> 128x128）
+    --sigma-px <px>          距離場ガウス分布の標準偏差（512px 換算、既定: 10.0）
+    --workers <N>            並列 Node Skia ワーカー数（既定: 1。8GB RAM 環境では 2〜3 推奨）
+    --skip-existing          生成済み workspace_samples.json がある問題をスキップして再開
+
+出力ファイルフォーマット:
+    1. 問題別ディレクトリ（<output>/<カテゴリ>/<問題名>/）:
+       - drawing.json                   : 元問題のコピー
+       - images/curr_XXXX.png           : 各ステップの 512x512 現在画面 PNG
+       - images/goal_XXXX.png           : 512x512 目標画面 PNG（ハッシュ重複排除）
+       - target_maps/step_XXXX.f16z     : zlib 圧縮 IEEE 754 float16 配列（<grid_size*grid_size> 要素・行優先）
+       - workspace_samples.json         :
+         {
+           "theorem_name": "<問題stem>",
+           "relative_path": "<相対パス>",
+           "status": "ok" | "warning" | "error",
+           "generated_at": "<UTC ISO 8601>",
+           "duration_sec": 1.234,
+           "frame_size": 512,
+           "grid_size": 128,
+           "sigma_px": 10.0,
+           "sample_count": 12,
+           "samples": [
+             {
+               "step": 0,
+               "op_kind": "tool" | "click" | "select" | "theorem" | ...,
+               "mode": "normal" | "enum_menu" | "theorem_match",
+               "curr_image": "images/curr_0000.png",
+               "goal_image": "images/goal_0000.png",
+               "target_map": "target_maps/step_0000.f16z",
+               "targets": [ { "kind": "button" | "point" | "segment" | "circle" | "angle_arc", ... } ],
+               "peak_x": 0.5,
+               "peak_y": 0.5
+             }
+           ],
+           "theorem_detections": [ ... ],   // 定理適用ステップの OBB 情報
+           "goal_check": {
+             "completed": true,
+             "total_count": 1,
+             "start_satisfied": 0,
+             "final_satisfied": 1,
+             "goal_kinds": ["equal_angle"],
+             "conclusion_shape_ids": ["..."]
+           },
+           "final_state": { ... },
+           "warnings": [],
+           "python_exception": null
+         }
+    2. 全体サマリー（<output>/summary.json）:
+       {
+         "generated_at": "<UTC ISO 8601>",
+         "elapsed_sec": 120.5,
+         "counts": { "total": 336, "reused": 0, "ok": 336, "warning": 0, "error": 0 },
+         "items": [ { "theorem_name", "relative_path", "status", "sample_count", "duration_sec", "goal_completed" } ]
+       }
 """
 
 from __future__ import annotations

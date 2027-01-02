@@ -2,11 +2,36 @@
 /**
  * @file src/mjs/verify_theorem_dag.mjs
  * @brief 公理分離・定理依存DAG（循環証明ゼロ）・全件往復目標達成を一括検証し、theorem_dag.jsonを出力する。
+ * @details
+ * 使い方:
+ *   node src/mjs/verify_theorem_dag.mjs \
+ *       --drawings-dir public/drawings \
+ *       --exercises-dir public/exercises \
+ *       --check-goals \
+ *       --export-dag work/theorem_dag.json
  *
- * Usage:
- *   node src/mjs/verify_theorem_dag.mjs
- *   node src/mjs/verify_theorem_dag.mjs --export-dag work/theorem_dag.json
- *   node src/mjs/verify_theorem_dag.mjs --check-goals --exercises-dir public/exercises
+ * コマンドラインオプション:
+ *   --drawings-dir <dir>   公理・定理ディレクトリ（既定: public/drawings。配下の 00_axioms/ を公理として扱う）
+ *   --exercises-dir <dir>  演習問題ディレクトリ（既定: public/exercises）
+ *   --export-dag <file>    探索時の循環証明防止フィルタに使う theorem_dag.json の出力先（既定: 出力なし）
+ *   --check-goals          ヘッドレス再生で全問題の「仮定終了時に未完了／証明終了時に達成」を往復検証する
+ *   --verbose              各定理・演習の詳細ログを表示する
+ *
+ * 出力ファイルフォーマット（--export-dag で生成される theorem_dag.json）:
+ *   {
+ *     "generatedAt": "2027-01-01T00:00:00.000Z",          // 生成時刻（UTC ISO 8601）
+ *     "axiomCount": 10,                                    // 公理件数（00_axioms/ 配下）
+ *     "theoremCount": 36,                                  // 定理件数（00_axioms/ 以外）
+ *     "isDag": true,                                       // 依存グラフが非巡回（循環証明ゼロ）なら true
+ *     "axioms": ["00_axioms/...", ...],                    // 公理相対パス一覧（昇順）
+ *     "topologicalOrder": ["00_axioms/...", ...],          // 依存元から依存先へのトポロジカル順配列
+ *     "dependencies": {                                    // 各定理が証明内で直接適用している公理・定理の相対パス一覧
+ *       "<theoremRelPath>": ["<depRelPath>", ...]
+ *     },
+ *     "allowedCandidatesByTheorem": {                      // 各定理の探索時に循環辺を生まない適用候補一覧
+ *       "<theoremRelPath>": ["<candidateRelPath>", ...]
+ *     }
+ *   }
  */
 import fs from "node:fs";
 import path from "node:path";

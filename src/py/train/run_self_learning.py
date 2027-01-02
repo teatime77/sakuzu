@@ -2,11 +2,80 @@
 """PLR（Prioritized Level Replay）× 非定常バンディット（Discounted EXP3）による自動カリキュラム自己学習ループ。
 
 Phase R4-4:
-    - 固定カリキュラム 3 種（compute_hint_curriculum / update_problem_frontiers /
-      CURRICULUM_STAGES）を廃止し、統一タスク座標 τ = (problem_id, n, h) 上の
-      PLR 優先度サンプリングと Discounted EXP3 メタ制御へ統合する。
-    - `run_alphazero_backplay.py` と `run_curriculum_loop.py` の機能を単一の
-      `run_self_learning.py` へ統合する。
+    - 統一タスク座標 τ = (problem_id, n, h) 上の PLR 優先度サンプリングと
+      Discounted EXP3 メタ制御により、問題生成 → MCTS 探索 → 依存グラフ剪定・蒸留 →
+      マルチタスク学習 → ホールドアウト評価の 5 工程を自動反復する。
+    - 状態を self_learning_state.json へ永続化するため、途中中断後も同引数で再開できる。
+
+使い方:
+    python3 src/py/train/run_self_learning.py \
+        --work-dir work/self_learning \
+        --drawing public/drawings --drawing public/exercises \
+        --holdout-drawing public/exercises/01_lines_and_angles \
+        --drawings-root public/drawings \
+        --init-checkpoint work/checkpoints/unified/best.pt \
+        --base-dataset-dir work/dataset_workspace \
+        --template-dir work/theorem_templates \
+        --trace-dir work/backplay_traces \
+        --rounds 10 --workers 2
+
+コマンドラインオプション:
+    --work-dir <dir>              ラウンド別ログ・蒸留プール・状態 JSON の保存先（既定: work/runs/self_learning）
+    --backend {node}              互換フラグ（Node Skia 固定）
+    --problem-generator {teacher} 互換フラグ（PAIRED 教師 RL 固定）
+    --drawings-root <dir>         公理・定理ルート（既定: public/drawings）
+    --drawing <dir>               自己学習対象の問題ディレクトリ（複数指定可・必須）
+    --holdout-drawing <dir>       EXP3 メタ報酬計測用の固定ホールドアウトディレクトリ（任意）
+    --init-checkpoint <ckpt>      Round 1 開始時の初期チェックポイント（必須）
+    --base-dataset-dir <dir>      忘却防止用の基本教師データセット（任意）
+    --template-dir <dir>          公理・定理テンプレートディレクトリ（任意）
+    --trace-dir <dir>             Backplay トレースディレクトリ（任意）
+    --rounds <N>                  実行ラウンド数（既定: 5）
+    --tasks-per-round <N>         1 ラウンドあたりの PLR 出題タスク数（既定: 24）
+    --backplay-levels <csv>       残りクリック数候補（0=フル証明、既定: 2,4,8,0）
+    --hint-levels <csv>           ヒント強度候補（既定: 0.0,0.25,0.5）
+    --train-epochs <N>            各ラウンドの学習エポック数（既定: 4）
+    --train-batch-size <N>        各ラウンドの学習バッチサイズ（既定: 16）
+    --train-num-workers <N>       各ラウンド学習の DataLoader ワーカー数（既定: 4）
+    --base-lr <float>             基準学習率（EXP3 アームの lr_scale が乗算される、既定: 1e-4）
+    --detector-threshold <float>  定理検出スコア閾値（既定: 0.35）
+    --auto-detect-threshold <f>   自動定理検出の発火閾値（既定: 0.45）
+    --workers <N>                 探索・蒸留ワーカー数（既定: 4）
+    --seed <int>                  乱数シード（既定: 42）
+    --dry-run                     サブプロセスを実行せず実行コマンド計画と PLR バッチのみ確認
+
+出力ファイルフォーマット:
+    1. 永続化状態（<work_dir>/self_learning_state.json）:
+       {
+         "round": 3,
+         "last_holdout_solve_rate": 0.42,
+         "last_holdout_brier": 0.14,
+         "bandit_log_weights": [0.12, -0.05, 0.21, 0.0],
+         "tasks": {
+           "<problem_id>|n=2|h=0.00": {
+             "problem_id": "...", "remaining_clicks": 2, "hint_strength": 0.0,
+             "ema_success": 0.65, "prev_ema_success": 0.50, "ema_value_error": 0.22,
+             "visits": 3, "last_round": 3
+           }
+         },
+         "history": [
+           { "round": 1, "arm": "fast_explore_balanced", "mean_hint": 0.25,
+             "holdout_solve_rate": 0.35, "holdout_brier": 0.18, "meta_reward": 0.05 }
+         ]
+       }
+    2. ラウンド別出題計画（<work_dir>/round_XXXX/plr_plan.json）:
+       {
+         "round": 1,
+         "meta_arm": { "name", "max_expansions", "theorem_mix_ratio", "lr_scale", "kl_beta", "auto_gen_count" },
+         "problems": {
+           "<problem_id>": { "remaining_clicks": 2 | null, "hint_strength": 0.25, "max_expansions": 60 }
+         }
+       }
+    3. 蓄積プール・生成物:
+       - <work_dir>/teacher_policy.json          : 教師 RL 方策重み
+       - <work_dir>/distilled_pool/              : 蒸留データ蓄積プール
+       - <work_dir>/theorem_fb_pool/             : 定理検出フィードバック蓄積プール
+       - <work_dir>/auto_problems/round_XXXX/    : 教師 RL 生成問題群
 """
 
 from __future__ import annotations

@@ -1,23 +1,43 @@
-"""
-public/drawings や public/exercises 以下の作図・定理・演習JSON（version 3）に対して、
-幾何学的性質と反時計回りの角の向きを完全に保つ2次元相似変換
-（回転・一様拡大縮小・平行移動）を適用し、学習用JSONを水増しするスクリプト。
+"""public/drawings・public/exercises 配下の作図 JSON へ 2D 相似変換を適用し学習用 JSON を水増しする。
 
-注意:
-    鏡映（左右/上下反転）は反時計回りの角度定義を反転させてしまうため行わない。
-    変換後の全クリック座標が sakuzu の標準キャンバス表示範囲内に収まるよう
-    自動でスケール補正と平行移動クランプを行う。
-    --input を複数指定した場合は、各入力ディレクトリ名のサブフォルダ配下へ統合出力する。
+幾何学的性質と反時計回りの角の向きを完全に保つ 2 次元相似変換（回転・一様拡大縮小・平行移動）のみを
+適用する（鏡映は角の向きを反転させるため行わない）。変換後の全クリック座標が標準キャンバス範囲内に
+収まるようスケール補正と平行移動クランプを自動適用する。
 
 使い方:
-    1. 39定理から各5パターンを生成:
-         python src/py/data/augment_drawings.py --input public/drawings --output work/drawings_augmented --variants 5
-    2. 定理集＋演習問題集を統合して生成:
-         python src/py/data/augment_drawings.py --input public/drawings --input public/exercises --output work/drawings_augmented --variants 5
-    3. Node Skia で AI向け画像を生成:
-         python src/py/data/generate_dataset.py --input work/drawings_augmented --output work/dataset_ai_aug
-    4. 統合モデル（UnifiedAlphaZeroNet）で学習:
-         python src/py/train/train_alphazero.py --dataset-dir work/dataset_ai_aug --output-dir work/checkpoints/unified
+    python3 src/py/data/augment_drawings.py \
+        --input public/drawings --input public/exercises \
+        --output work/drawings_augmented --variants 5 --seed 42
+
+コマンドラインオプション:
+    --input <path>           入力 JSON ファイルまたはディレクトリ（複数指定可。既定: public/drawings）
+    --output <dir>           拡張済み JSON の出力先ディレクトリ（既定: drawings_augmented）
+    --variants <N>           1 問題あたりに生成する変換バリエーション数（既定: 5。元データ込みで N+1 倍）
+    --max-angle-deg <deg>    回転角の最大絶対値（度、既定: 180.0 = 全方向回転）
+    --scale-min <float>      拡大縮小の下限倍率（既定: 0.75）
+    --scale-max <float>      拡大縮小の上限倍率（既定: 1.20）
+    --max-shift <float>      平行移動の最大幅（作図座標単位、既定: 0.6）
+    --seed <int>             乱数シード（既定: 42）
+    --no-original            元の未変換 JSON を出力ディレクトリへコピーしない
+    --theorem <keyword>      対象問題を絞り込む部分一致キーワード（任意）
+
+出力ファイルフォーマット:
+    1. 拡張済み作図 JSON（<output>/<カテゴリ>/<元名>.json および <元名>__aug01.json 等）:
+       元の作図 JSON（version 4 形式）と同一スキーマで、全 click 操作座標を相似変換したもの。
+    2. マニフェスト JSON（<outputの親>/<output名>_manifest.json）:
+       [
+         {
+           "file": "drawings/01_lines_and_angles/vertical_angles_are_equal__aug01.json",
+           "source": "drawings/01_lines_and_angles/vertical_angles_are_equal.json",
+           "variant": "aug01",            // 元コピーは "original"
+           "params": {                    // 適用した相似変換パラメーター
+             "angle_deg": 42.5,
+             "scale": 0.93,
+             "tx": -0.12,
+             "ty": 0.08
+           }
+         }
+       ]
 """
 
 from __future__ import annotations

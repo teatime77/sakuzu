@@ -1,13 +1,93 @@
 #!/usr/bin/env python3
-"""探索軌跡を依存グラフ逆探索剪定＋多峰性 MCTS ターゲット蒸留する薄い蒸留スクリプト。
+"""探索軌跡を依存グラフ逆探索剪定＋多峰性 MCTS ターゲット蒸留する蒸留スクリプト。
 
 Phase R3-5:
-    - 旧 `structural_prune_units` / ブロック単位アブレーション（UI 種別依存の複雑な
-      ルール群）を廃止し、`SakuzuEnv.prune_proof()`（TypeScript 側の `dependencies()`
-      有向グラフ逆探索 BFS）へ置き換え。
-    - 描画・画像デコード・リプレイ制御を `SakuzuEnv`（src/py/env/sakuzu_env.py）へ集約。
-    - 出力形式（`workspace_samples.json` + `.f16z` + `distill_summary.json` +
-      `--export-theorem-feedback`）は既存トレーナー・自己学習ループと完全互換。
+    - `SakuzuEnv.prune_proof()`（TypeScript 側の `dependencies()` 有向グラフ逆探索 BFS）で
+      成功軌跡から空振り・不要補助線・無関係な定理適用を除去した最短本質証明を生成する。
+    - 多峰性 MCTS 訪問確率分布（`mcts_policy/`）、失敗 Value 負例（`failed_value/`）、
+      定理検出フィードバック（`positives/`・`hard_negatives/`）を次ラウンド学習用に書き出す。
+
+使い方:
+    python3 src/py/train/distill_trajectories.py \
+        --eval-dir work/eval_runs/mcts_v1 --drawings-root public/drawings \
+        --use-mcts-policy --export-theorem-feedback work/theorem_fb \
+        --workers 2 --overwrite --output work/dataset_distilled
+
+コマンドラインオプション:
+    --eval-dir <dir>                 eval_visual_student.py の出力ディレクトリ（複数指定可・必須）
+    --output <dir>                   蒸留データセットの出力先ディレクトリ
+    --backend {node}                 互換フラグ（Node Skia 固定）
+    --drawings-root <dir>            元問題 JSON および定理参照ルート（既定: public/drawings）
+    --extra-drawings-root <dir>      元問題 JSON を追加検索するルート（public/exercises 等、複数可）
+    --grid-size <N>                  .f16z ターゲットマップ解像度（既定: 128）
+    --sigma-px <px>                  ガウシアンターゲット標準偏差（既定: 10.0）
+    --value-gamma <float>            成功軌跡の Value ターゲット割引率（既定: 0.96）
+    --max-prune-replays <N>          剪定リプレイ上限（互換オプション）
+    --no-semantic-prune              依存グラフ逆探索剪定を無効化する
+    --no-recovery / --max-recovery-steps <N>  リカバリ蒸留設定（互換オプション）
+    --no-failed-value                失敗エピソードからの Value 負例（value_target=0）生成を無効化
+    --max-failed-steps <N>           1 失敗エピソードあたり抽出する最大ステップ数
+    --use-mcts-policy                MCTS 訪問確率分布から多峰性ターゲットマップ（mcts_policy/）を蒸留
+    --mcts-min-visit-prob <float>    多峰性ピークに含める最小訪問確率
+    --export-theorem-feedback <dir>  定理探索の正例／誤発火ハードネガティブ出力先ディレクトリ
+    --hn-max-q-value <float>         ハードネガティブとして採用する最大 Q 値上限
+    --backplay-tail-only             Backplay 実行時に AI が自力で解いた末尾区間のみを蒸留
+    --workers <N>                    並列 Node Skia ワーカー数
+    --theorem <keyword>              対象問題の部分一致フィルタ
+    --overwrite                      既存出力ディレクトリを上書き再生成する
+    --dry-run                        対象 eval_result.json 件数のみ確認して終了する
+
+出力ファイルフォーマット:
+    1. 蒸留データセット（<output>/{clean, mcts_policy, failed_value}/<tag>/）:
+       - curr_XXXX.png, goal.png, map_XXXX.f16z（failed_value 時は map なし）
+       - workspace_samples.json :
+         {
+           "status": "ok",
+           "distill_kind": "clean" | "mcts_policy" | "failed_value",
+           "theorem_group": "<元問題stem>",
+           "relative_path": "<相対パス>",
+           "frame_size": 512,
+           "grid_size": 128,
+           "episode_completed": true | false,
+           "samples": [
+             {
+               "step": 0,
+               "curr_image": "curr_0000.png",
+               "goal_image": "goal.png",
+               "target_map": "map_0000.f16z",   // failed_value 時は ""
+               "targets": [ ... ],
+               "op_kind": "click" | "mcts_policy" | "failed_value",
+               "mode": "normal",
+               "peak_x": 0.5,
+               "peak_y": 0.5,
+               "train_policy": true | false,
+               "value_target": 0.96             // failed_value 時は 0.0
+             }
+           ]
+         }
+    2. 蒸留サマリー（<output>/distill_summary.json）:
+       {
+         "clean_samples": 120,
+         "mcts_policy_samples": 80,
+         "recovery_samples": 0,
+         "failed_value_samples": 45,
+         "theorem_feedback_positives": 14,
+         "theorem_feedback_hard_negatives": 22,
+         "pruned_units": 9
+       }
+    3. 定理検出フィードバック（--export-theorem-feedback 指定時 -> <dir>/{positives, hard_negatives}/<tag>_XXX/）:
+       - curr.png, goal.png
+       - meta.json :
+         {
+           "theorem_group": "<問題stem>",
+           "relative_path": "<相対パス>",
+           "theorem_file": "01_lines_and_angles/...",
+           "obb": { "cxNorm": 0.5, "cyNorm": 0.5, "wNorm": 0.4, "hNorm": 0.3, "angleDeg": 15.0, "flipH": false, "flipV": false },
+           "score": 0.72,
+           "q_value": 0.85,
+           "visits": 6,
+           "led_to_proof": true | false
+         }
 """
 
 from __future__ import annotations
