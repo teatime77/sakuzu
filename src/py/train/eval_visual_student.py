@@ -8,29 +8,24 @@ Phase R3-4:
     - 報酬は最小スパース報酬（完了時 1 - 0.1 * steps / max_steps、未完了 0）へ統一。
 
 使い方:
-    python3 src/py/train/eval_visual_student.py \
-        --drawing public/drawings --drawings-root public/drawings \
-        --dag-json work/theorem_dag.json \
-        --checkpoint work/checkpoints/unified/best.pt \
-        --search-mode mcts --workers 2 --no-save-images \
-        --output work/eval_runs/mcts_v1
+    python3 src/py/train/eval_visual_student.py --workers 2 --no-save-images
 
 コマンドラインオプション:
     --backend {node}              互換フラグ（Node Skia 固定）
-    --drawing <path>              対象 JSON ファイルまたはディレクトリ（複数指定可・必須）
+    --drawing <path>              対象 JSON ファイルまたはディレクトリ（複数指定可。既定: public/drawings）
     --theorem <keyword>           問題名の部分一致フィルタ（任意）
-    --checkpoint <ckpt>           UnifiedAlphaZeroNet（または通常モード）のチェックポイント（必須）
+    --checkpoint <ckpt>           UnifiedAlphaZeroNet チェックポイント（既定: work/checkpoints/unified/best.pt）
     --detector-checkpoint <ckpt>  別チェックポイントの定理検出器を併用する場合に指定（任意）
-    --detector-threshold <float>  定理 OBB 検出スコア閾値
-    --detector-top-k <N>          1 盤面あたり採用する定理検出候補の上限数
+    --detector-threshold <float>  定理 OBB 検出スコア閾値（既定: 0.35）
+    --detector-top-k <N>          1 盤面あたり採用する定理検出候補の上限数（既定: 10）
     --auto-theorem-detect         通常盤面でも自動で定理 OBB 検出を試行する
-    --auto-detect-threshold <f>   自動定理検出を発火させるスコア閾値
+    --auto-detect-threshold <f>   自動定理検出を発火させるスコア閾値（既定: 0.55）
     --oracle-theorem-detect       デバッグ用の正解定理オラクル補助を有効化
-    --output <dir>                評価結果ディレクトリ出力先
+    --output <dir>                評価結果ディレクトリ出力先（既定: work/eval_runs/mcts_v1）
     --drawings-root <dir>         定理参照解決ルート（既定: public/drawings）
-    --dag-json <file>             循環証明防止用 theorem_dag.json（未指定時は drawings-root から構築）
-    --max-steps <N>               1 エピソードの最大手数
-    --search-mode <mode>          探索モード: auto / greedy / beam / mcts / rollout
+    --dag-json <file>             循環証明防止用 theorem_dag.json（既定: work/theorem_dag.json）
+    --max-steps <N>               1 エピソードの最大手数（既定: 60）
+    --search-mode <mode>          探索モード: mcts / greedy / beam / rollout / auto（既定: mcts）
     --workers <N>                 並列ワーカー数
     --branch-k <N>                1 ノードあたり展開するクリック候補数
     --beam-width <N>              ビーム探索互換幅
@@ -98,6 +93,13 @@ Phase R3-4:
          "elapsed_sec": 85.0,
          "groups": [ ... ]
        }
+
+サマリー出力の意味:
+    例: [OK] eval_visual_student summary: proved=28/46 (60.9%), mode=mcts, elapsed=142.3s -> work/eval_runs/mcts_v1/summary.json
+    - [OK] / [FAIL] : 評価対象 1 件以上を例外なく完走し summary.json を保存できたら [OK]、対象 0 件なら [FAIL]
+    - proved        : 証明に成功した問題数 / 評価した総問題数（括弧内は証明成功率 %）
+    - mode          : 使用した探索モード（greedy / beam / mcts / rollout / auto）
+    - elapsed       : 評価全体の所要時間（秒）
 """
 
 from __future__ import annotations
@@ -1193,7 +1195,7 @@ def _eval_entries_on_worker(
 def run_eval(args: argparse.Namespace) -> None:
     """単一または並列ワーカーで評価・探索を実行し summary.json 等を書き出す。"""
     t0 = time.perf_counter()
-    raw_entries = collect_drawing_entries(args.drawing, args.theorem)
+    raw_entries = collect_drawing_entries(args.drawing or ["public/drawings"], args.theorem)
     plan_map = load_backplay_plan(Path(args.backplay_plan) if args.backplay_plan else None)
     if plan_map:
         filtered = [
@@ -1269,9 +1271,10 @@ def run_eval(args: argparse.Namespace) -> None:
             encoding="utf-8",
         )
 
+    status = "OK" if len(results) > 0 else "FAIL"
     print(
-        f"\nEval complete: Proved {proved_cnt}/{len(results)} "
-        f"({summary['proved_rate'] * 100:.1f}%) in {elapsed:.1f}s -> {summary_path}",
+        f"\n[{status}] eval_visual_student summary: proved={proved_cnt}/{len(results)} "
+        f"({summary['proved_rate'] * 100:.1f}%), mode={args.search_mode}, elapsed={elapsed:.1f}s -> {summary_path}",
         flush=True,
     )
 
@@ -1280,19 +1283,19 @@ def main() -> None:
     """コマンドライン引数を解析して視覚生徒モデルの評価を実行する。"""
     parser = argparse.ArgumentParser(description="Unified PUCT MCTS evaluator for PureClickGeometryNet + TheoremDetectorNet")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
-    parser.add_argument("--drawing", action="append", required=True, help="対象JSONファイルまたはディレクトリ（複数可）")
+    parser.add_argument("--drawing", action="append", default=None, help="対象JSONファイルまたはディレクトリ（複数可。既定: public/drawings）")
     parser.add_argument("--theorem", default=None, help="問題名の部分一致フィルタ")
-    parser.add_argument("--checkpoint", required=True, help="通常モード AI チェックポイント（best.pt）")
+    parser.add_argument("--checkpoint", default="work/checkpoints/unified/best.pt", help="通常モード AI チェックポイント（既定: work/checkpoints/unified/best.pt）")
     parser.add_argument("--detector-checkpoint", default=None, help="定理検出 AI チェックポイント（任意）")
     parser.add_argument("--detector-threshold", type=float, default=0.35)
     parser.add_argument("--detector-top-k", type=int, default=10)
     parser.add_argument("--auto-theorem-detect", action="store_true")
     parser.add_argument("--auto-detect-threshold", type=float, default=0.55)
-    parser.add_argument("--output", default="work/runs/eval_latest")
+    parser.add_argument("--output", default="work/eval_runs/mcts_v1")
     parser.add_argument("--drawings-root", default="public/drawings")
-    parser.add_argument("--dag-json", default="tmp/theorem_dag.json", help="定理依存DAG JSON（無ければ drawings-root から構築）")
+    parser.add_argument("--dag-json", default="work/theorem_dag.json", help="定理依存DAG JSON（既定: work/theorem_dag.json。無ければ drawings-root から構築）")
     parser.add_argument("--max-steps", type=int, default=60)
-    parser.add_argument("--search-mode", choices=("auto", "greedy", "beam", "mcts", "rollout"), default="auto")
+    parser.add_argument("--search-mode", choices=("auto", "greedy", "beam", "mcts", "rollout"), default="mcts")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--rollout-group-size", type=int, default=8)
     parser.add_argument("--rollout-temperature", type=float, default=0.8)

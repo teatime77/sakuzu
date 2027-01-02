@@ -6,15 +6,14 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
 ヒントメタ情報（targets）を並列生成する。
 
 使い方:
-    python3 src/py/data/generate_dataset.py \
-        --input public/drawings --input public/exercises \
-        --drawings-root public/drawings \
-        --output work/dataset_workspace --workers 2 --skip-existing
+    python3 src/py/data/generate_dataset.py --workers 2
+    # 途中再開・新規問題の差分追加時のみ:
+    python3 src/py/data/generate_dataset.py --workers 2 --skip-existing
 
 コマンドラインオプション:
-    --input <path>           入力 JSON またはディレクトリ（複数指定可）
+    --input <path>           入力 JSON またはディレクトリ（複数指定可。既定: public/drawings, public/exercises）
     --drawings-root <dir>    定理参照（theoremFile）を解決する公理・定理ルート（既定: public/drawings）
-    --output <dir>           データセット出力先ディレクトリ
+    --output <dir>           データセット出力先ディレクトリ（既定: work/dataset_workspace）
     --theorem <keyword>      対象問題を絞り込む部分一致キーワード（任意）
     --ai-workspace           互換フラグ（常に 512x512 workspace 形式で出力）
     --grid-size <N>          .f16z ターゲットマップの解像度（既定: 128 -> 128x128）
@@ -72,6 +71,14 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
          "counts": { "total": 336, "reused": 0, "ok": 336, "warning": 0, "error": 0 },
          "items": [ { "theorem_name", "relative_path", "status", "sample_count", "duration_sec", "goal_completed" } ]
        }
+
+サマリー出力の意味:
+    例: [OK] generate_dataset summary: total=336, ok=336, warning=0, error=0, reused=0, elapsed=120.5s -> work/dataset_workspace/summary.json
+    - [OK] / [WARN] / [FAIL] : error=0 かつ warning=0 なら [OK]、warning>0 なら [WARN]、error>0 なら [FAIL]
+    - total                  : 対象とした問題 JSON の総数
+    - ok / warning / error   : 正常生成 / 警告付き生成（主張未達等） / 例外終了した件数
+    - reused                 : --skip-existing により既存の workspace_samples.json を再利用した件数
+    - elapsed                : 総所要時間（秒）
 """
 
 from __future__ import annotations
@@ -415,9 +422,9 @@ def _run_dataset_worker(payload: dict[str, Any]) -> list[tuple[int, dict[str, An
 def main() -> None:
     """コマンドライン引数を解析して学習用データセット生成を実行する。"""
     parser = argparse.ArgumentParser(description="Node Skia workspace dataset generator for sakuzu")
-    parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可）")
+    parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可。既定: public/drawings, public/exercises）")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理・公理ルートディレクトリ")
-    parser.add_argument("--output", default="work/datasets/base", help="出力ディレクトリ")
+    parser.add_argument("--output", default="work/dataset_workspace", help="出力ディレクトリ（既定: work/dataset_workspace）")
     parser.add_argument("--theorem", default=None, help="対象絞り込みキーワード")
     parser.add_argument("--ai-workspace", action="store_true", help="互換フラグ（常に workspace 形式で出力）")
     parser.add_argument("--grid-size", type=int, default=128)
@@ -426,7 +433,7 @@ def main() -> None:
     parser.add_argument("--skip-existing", action="store_true", help="生成済み workspace_samples.json をスキップする")
     args = parser.parse_args()
 
-    input_paths = [Path(p) for p in (args.input or ["public/drawings"])]
+    input_paths = [Path(p) for p in (args.input or ["public/drawings", "public/exercises"])]
     entries = collect_json_entries(input_paths, args.theorem)
     if not entries:
         raise SystemExit(f"対象の JSON ファイルが見つかりません: {', '.join(str(p) for p in input_paths)}")
@@ -507,7 +514,13 @@ def main() -> None:
         "items": items,
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[generate_dataset] Done in {summary['elapsed_sec']:.1f}s: {counts} -> {out_dir / 'summary.json'}", flush=True)
+    status = "FAIL" if counts["error"] > 0 else ("WARN" if counts["warning"] > 0 else "OK")
+    print(
+        f"[{status}] generate_dataset summary: total={counts['total']}, ok={counts['ok']}, "
+        f"warning={counts['warning']}, error={counts['error']}, reused={counts['reused']}, "
+        f"elapsed={summary['elapsed_sec']:.1f}s -> {out_dir / 'summary.json'}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

@@ -4,16 +4,13 @@
  * @brief 公理分離・定理依存DAG（循環証明ゼロ）・全件往復目標達成を一括検証し、theorem_dag.jsonを出力する。
  * @details
  * 使い方:
- *   node src/mjs/verify_theorem_dag.mjs \
- *       --drawings-dir public/drawings \
- *       --exercises-dir public/exercises \
- *       --check-goals \
- *       --export-dag work/theorem_dag.json
+ *   node src/mjs/verify_theorem_dag.mjs --check-goals
  *
  * コマンドラインオプション:
  *   --drawings-dir <dir>   公理・定理ディレクトリ（既定: public/drawings。配下の 00_axioms/ を公理として扱う）
  *   --exercises-dir <dir>  演習問題ディレクトリ（既定: public/exercises）
- *   --export-dag <file>    探索時の循環証明防止フィルタに使う theorem_dag.json の出力先（既定: 出力なし）
+ *   --export-dag <file>    探索時の循環証明防止フィルタに使う theorem_dag.json の出力先（既定: work/theorem_dag.json）
+ *   --no-export-dag        theorem_dag.json の書き出しを省略する
  *   --check-goals          ヘッドレス再生で全問題の「仮定終了時に未完了／証明終了時に達成」を往復検証する
  *   --verbose              各定理・演習の詳細ログを表示する
  *
@@ -32,6 +29,16 @@
  *       "<theoremRelPath>": ["<candidateRelPath>", ...]
  *     }
  *   }
+ *
+ * サマリー出力の意味:
+ *   例: [OK] DAG check summary: axioms=10, theorems=36, exercises=290, isDag=true, goalCheck=336/336, errors=0
+ *   - [OK] / [FAIL] : 正常終了かどうか（errors=0 かつ isDag=true なら [OK]、1件でもエラーがあれば [FAIL] で終了コード 1）
+ *   - axioms        : 00_axioms/ 配下で検出された公理 JSON 件数
+ *   - theorems      : 00_axioms/ 以外の public/drawings/ 配下の定理 JSON 件数
+ *   - exercises     : public/exercises/ 配下の演習問題 JSON 件数
+ *   - isDag         : 依存グラフに循環証明（閉路）が存在しない場合 true
+ *   - goalCheck     : (--check-goals 指定時のみ) 仮定未完了・完了達成の往復検証を通過した件数 / 対象件数
+ *   - errors        : 検出されたエラー総数（0 であれば正常）
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +52,7 @@ import { collectJsonFiles, loadPlaneRuntime, replayDrawingData, ROOT_DIR } from 
 function parseArgs(argv) {
     let drawingsDir = path.join(ROOT_DIR, "public/drawings");
     let exercisesDir = path.join(ROOT_DIR, "public/exercises");
-    let exportDag = null;
+    let exportDag = path.join(ROOT_DIR, "work/theorem_dag.json");
     let checkGoals = false;
     let verbose = false;
 
@@ -60,6 +67,9 @@ function parseArgs(argv) {
         else if (a === "--export-dag" && argv[i + 1]) {
             exportDag = path.resolve(argv[++i]);
         }
+        else if (a === "--no-export-dag") {
+            exportDag = null;
+        }
         else if (a === "--check-goals") {
             checkGoals = true;
         }
@@ -68,10 +78,11 @@ function parseArgs(argv) {
         }
         else if (a === "--help" || a === "-h") {
             console.log(
-                "Usage: node tools/verify_theorem_dag.mjs [options]\n"
+                "Usage: node src/mjs/verify_theorem_dag.mjs [options]\n"
                 + "  --drawings-dir <dir>   定理・公理ディレクトリ（既定: public/drawings）\n"
                 + "  --exercises-dir <dir>  演習問題ディレクトリ（既定: public/exercises）\n"
-                + "  --export-dag <file>    定理依存DAG JSONの出力先\n"
+                + "  --export-dag <file>    定理依存DAG JSONの出力先（既定: work/theorem_dag.json）\n"
+                + "  --no-export-dag        定理依存DAG JSONを書き出さない\n"
                 + "  --check-goals          ヘッドレス再生で全問題の仮定未完了・完了達成を検証\n"
                 + "  --verbose              詳細ログを表示"
             );
@@ -314,9 +325,12 @@ async function main() {
         }
     }
 
+    const summaryStatus = (errors.length === 0 && topo.isDag) ? "OK" : "FAIL";
     console.log(
-        `DAG check summary: axioms=${axioms.length}, theorems=${theorems.length}, exercises=${exerciseFiles.length}, `
-        + `isDag=${topo.isDag}` + (args.checkGoals ? `, goalCheck=${passedCount}/${checkedCount}` : "")
+        `[${summaryStatus}] DAG check summary: axioms=${axioms.length}, theorems=${theorems.length}, `
+        + `exercises=${exerciseFiles.length}, isDag=${topo.isDag}`
+        + (args.checkGoals ? `, goalCheck=${passedCount}/${checkedCount}` : "")
+        + `, errors=${errors.length}`
     );
     if (errors.length > 0) {
         for (const e of errors) {

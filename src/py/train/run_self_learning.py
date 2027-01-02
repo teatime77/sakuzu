@@ -8,28 +8,19 @@ Phase R4-4:
     - 状態を self_learning_state.json へ永続化するため、途中中断後も同引数で再開できる。
 
 使い方:
-    python3 src/py/train/run_self_learning.py \
-        --work-dir work/self_learning \
-        --drawing public/drawings --drawing public/exercises \
-        --holdout-drawing public/exercises/01_lines_and_angles \
-        --drawings-root public/drawings \
-        --init-checkpoint work/checkpoints/unified/best.pt \
-        --base-dataset-dir work/dataset_workspace \
-        --template-dir work/theorem_templates \
-        --trace-dir work/backplay_traces \
-        --rounds 10 --workers 2
+    python3 src/py/train/run_self_learning.py --rounds 10 --workers 2 --train-batch-size 12 --train-num-workers 4
 
 コマンドラインオプション:
-    --work-dir <dir>              ラウンド別ログ・蒸留プール・状態 JSON の保存先（既定: work/runs/self_learning）
+    --work-dir <dir>              ラウンド別ログ・蒸留プール・状態 JSON の保存先（既定: work/self_learning）
     --backend {node}              互換フラグ（Node Skia 固定）
     --problem-generator {teacher} 互換フラグ（PAIRED 教師 RL 固定）
     --drawings-root <dir>         公理・定理ルート（既定: public/drawings）
-    --drawing <dir>               自己学習対象の問題ディレクトリ（複数指定可・必須）
+    --drawing <dir>               自己学習対象の問題ディレクトリ（複数指定可。既定: public/drawings, public/exercises）
     --holdout-drawing <dir>       EXP3 メタ報酬計測用の固定ホールドアウトディレクトリ（任意）
-    --init-checkpoint <ckpt>      Round 1 開始時の初期チェックポイント（必須）
-    --base-dataset-dir <dir>      忘却防止用の基本教師データセット（任意）
-    --template-dir <dir>          公理・定理テンプレートディレクトリ（任意）
-    --trace-dir <dir>             Backplay トレースディレクトリ（任意）
+    --init-checkpoint <ckpt>      Round 1 開始時の初期チェックポイント（既定: work/checkpoints/unified/best.pt）
+    --base-dataset-dir <dir>      忘却防止用の基本教師データセット（既定: work/dataset_workspace）
+    --template-dir <dir>          公理・定理テンプレートディレクトリ（既定: work/theorem_templates）
+    --trace-dir <dir>             Backplay トレースディレクトリ（既定: work/backplay_traces）
     --rounds <N>                  実行ラウンド数（既定: 5）
     --tasks-per-round <N>         1 ラウンドあたりの PLR 出題タスク数（既定: 24）
     --backplay-levels <csv>       残りクリック数候補（0=フル証明、既定: 2,4,8,0）
@@ -76,6 +67,14 @@ Phase R4-4:
        - <work_dir>/distilled_pool/              : 蒸留データ蓄積プール
        - <work_dir>/theorem_fb_pool/             : 定理検出フィードバック蓄積プール
        - <work_dir>/auto_problems/round_XXXX/    : 教師 RL 生成問題群
+
+サマリー出力の意味:
+    例: [OK] run_self_learning summary: completed_rounds=10, last_round=10, holdout_solve_rate=0.4200, holdout_brier=0.1400 -> work/self_learning/self_learning_state.json
+    - [OK]               : 指定ラウンド数を例外なく完走し self_learning_state.json を保存できたら [OK]
+    - completed_rounds   : 今回の実行で完了したラウンド数
+    - last_round         : 累計ラウンド番号（再開時は前回からの通算値）
+    - holdout_solve_rate : 最新ラウンド時点の固定ホールドアウト証明成功率（0〜1）
+    - holdout_brier      : 最新ラウンド時点の Value 校正指標 Brier スコア（0 に近いほど良好）
 """
 
 from __future__ import annotations
@@ -330,7 +329,8 @@ def run_self_learning(args: argparse.Namespace) -> None:
     work_dir.mkdir(parents=True, exist_ok=True)
     state_path = work_dir / "self_learning_state.json"
 
-    entries = collect_drawing_entries(args.drawing, None)
+    drawings = args.drawing or ["public/drawings", "public/exercises"]
+    entries = collect_drawing_entries(drawings, None)
     all_pids = [norm_nfc(rel) for _, rel in entries]
     rng = random.Random(int(args.seed))
     n_levels = [int(x) for x in str(args.backplay_levels).split(",") if x.strip()]
@@ -426,11 +426,11 @@ def run_self_learning(args: argparse.Namespace) -> None:
             str(float(args.auto_detect_threshold)),
             "--no-save-images",
         ]
-        for d in args.drawing:
+        for d in drawings:
             eval_cmd += ["--drawing", str(d)]
         if round_auto_dir.exists():
             eval_cmd += ["--drawing", str(round_auto_dir)]
-        if args.trace_dir:
+        if args.trace_dir and Path(args.trace_dir).exists():
             eval_cmd += ["--backplay-trace-dir", str(args.trace_dir)]
         run_cmd(eval_cmd, dry_run=bool(args.dry_run))
 
@@ -503,9 +503,9 @@ def run_self_learning(args: argparse.Namespace) -> None:
             "--theorem-feedback-dir",
             str(round_fb),
         ]
-        if args.base_dataset_dir:
+        if args.base_dataset_dir and Path(args.base_dataset_dir).exists():
             train_cmd += ["--dataset-dir", str(args.base_dataset_dir)]
-        if args.template_dir:
+        if args.template_dir and Path(args.template_dir).exists():
             train_cmd += ["--template-dir", str(args.template_dir)]
         if distilled_pool.exists():
             train_cmd += ["--extra-dataset-dir", str(distilled_pool)]
@@ -591,20 +591,28 @@ def run_self_learning(args: argparse.Namespace) -> None:
         )
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    dry_note = " (dry-run)" if args.dry_run else ""
+    print(
+        f"[OK] run_self_learning summary{dry_note}: completed_rounds={int(args.rounds)}, "
+        f"last_round={state['round']}, holdout_solve_rate={float(state['last_holdout_solve_rate']):.4f}, "
+        f"holdout_brier={float(state['last_holdout_brier']):.4f} -> {state_path}",
+        flush=True,
+    )
+
 
 def main() -> None:
     """コマンドライン引数を解析してPLR×EXP3自己学習ループを実行する。"""
     parser = argparse.ArgumentParser(description="PLR x Discounted EXP3 self-learning orchestrator (Phase R4)")
-    parser.add_argument("--work-dir", default="work/runs/self_learning")
+    parser.add_argument("--work-dir", default="work/self_learning")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--problem-generator", choices=("teacher",), default="teacher", help="互換フラグ（PAIRED 教師 RL 固定）")
     parser.add_argument("--drawings-root", default="public/drawings")
-    parser.add_argument("--drawing", action="append", required=True, help="学習対象問題ディレクトリ（複数可）")
+    parser.add_argument("--drawing", action="append", default=None, help="学習対象問題ディレクトリ（複数可。既定: public/drawings, public/exercises）")
     parser.add_argument("--holdout-drawing", default=None, help="メタ報酬評価用の固定ホールドアウトディレクトリ")
-    parser.add_argument("--init-checkpoint", required=True, help="初期チェックポイント")
-    parser.add_argument("--base-dataset-dir", default=None, help="基本教師データセット（任意）")
-    parser.add_argument("--template-dir", default=None, help="公理・定理テンプレートディレクトリ（任意）")
-    parser.add_argument("--trace-dir", default=None, help="Backplay トレースディレクトリ（任意）")
+    parser.add_argument("--init-checkpoint", default="work/checkpoints/unified/best.pt", help="初期チェックポイント（既定: work/checkpoints/unified/best.pt）")
+    parser.add_argument("--base-dataset-dir", default="work/dataset_workspace", help="基本教師データセット（既定: work/dataset_workspace）")
+    parser.add_argument("--template-dir", default="work/theorem_templates", help="公理・定理テンプレートディレクトリ（既定: work/theorem_templates）")
+    parser.add_argument("--trace-dir", default="work/backplay_traces", help="Backplay トレースディレクトリ（既定: work/backplay_traces）")
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--tasks-per-round", type=int, default=24)
     parser.add_argument("--backplay-levels", default="2,4,8,0", help="残りクリック数候補（0=フル証明）")

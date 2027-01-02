@@ -14,27 +14,24 @@ PyTorch 未導入環境でも動作するよう軽量 NumPy GRPO（グループ�
 エントロピー正則化）で重みを JSON 永続化する。
 
 使い方:
-    # 未知問題生成＋ブートストラップ更新
-    python3 src/py/train/teacher_rl.py \
-        --policy-path work/teacher_policy.json --output-dir work/teacher_samples \
-        --count 10 --max-attempts 60 --max-steps 16 --bootstrap-update
+    # 未知問題生成＋ブートストラップ更新（既定: work/teacher_policy.json, work/teacher_samples）
+    python3 src/py/train/teacher_rl.py --bootstrap-update
 
     # 生徒評価結果を用いた PAIRED GRPO 更新
     python3 src/py/train/teacher_rl.py \
-        --policy-path work/teacher_policy.json \
         --update-batch-meta work/teacher_samples/teacher_batch.json \
-        --eval-summary work/eval_runs/teacher_eval/summary.json --lr 0.015
+        --eval-summary work/eval_runs/teacher_eval/summary.json
 
 コマンドラインオプション:
-    --policy-path <file>         教師 MLP 重み JSON の読込／保存先（既定: work/checkpoints/teacher_policy.json）
-    --output-dir <dir>           生成した問題 JSON と teacher_batch.json の出力先
-    --count <N>                  目標とする有効問題の生成件数
-    --max-attempts <N>           生成試行の上限回数
-    --max-steps <N>              1 問題の最大作図ステップ数
-    --seed <int>                 乱数シード
+    --policy-path <file>         教師 MLP 重み JSON の読込／保存先（既定: work/teacher_policy.json）
+    --output-dir <dir>           生成した問題 JSON と teacher_batch.json の出力先（既定: work/teacher_samples）
+    --count <N>                  目標とする有効問題の生成件数（既定: 8）
+    --max-attempts <N>           生成試行の上限回数（既定: 32）
+    --max-steps <N>              1 問題の最大作図ステップ数（既定: 14）
+    --seed <int>                 乱数シード（既定: 42）
     --lr <float>                 GRPO 学習率（既定: 0.015）
     --update-batch-meta <file>   既存 teacher_batch.json から PAIRED GRPO 更新のみを実行する
-    --eval-summary <file>        生徒の eval_visual_student.py 出力 summary.json（PAIRED 報酬計算用）
+    --eval-summary <file>        生徒の eval_visual_student.py 出力 summary.json（既定: work/eval_runs/teacher_eval/summary.json）
     --bootstrap-update           生成直後にブートストラップ報酬（0.4 + λ_nov * Novelty）で 1 回 GRPO 更新する
     --dry-run                    ファイルを書き出さずに生成・検証のみ試す
 
@@ -69,6 +66,18 @@ PyTorch 未導入環境でも動作するよう軽量 NumPy GRPO（グループ�
            }
          ]
        }
+
+サマリー出力の意味:
+    1. 問題生成時:
+       例: [OK] teacher_rl summary: generated=10/10, attempts=34, valid_rate=29.41% -> work/teacher_samples/teacher_batch.json
+       - [OK] / [WARN] / [FAIL] : 目標件数に到達なら [OK]、1件以上生成できたが目標未満なら [WARN]、0件なら [FAIL]
+       - generated              : 不変性質発見・往復検証を通過した有効問題数 / 目標件数（--count）
+       - attempts / valid_rate  : 試行回数と有効問題生成率（%）
+    2. PAIRED GRPO 更新時（--update-batch-meta 指定時）:
+       例: [OK] teacher_rl summary (PAIRED update): mean_reward=0.4500, std_reward=0.3100, steps=142 -> work/teacher_policy.json
+       - [OK] / [WARN] : 1 ステップ以上使って重みを更新できたら [OK]、更新対象 0 ステップなら [WARN]
+       - mean_reward / std_reward : バッチ内の PAIRED 教師報酬の平均・標準偏差
+       - steps                    : 勾配更新に用いた総作図ステップ数
 """
 
 from __future__ import annotations
@@ -431,15 +440,15 @@ def update_teacher_from_student_eval(
 def main() -> None:
     """コマンドライン引数を解析して問題バッチ生成またはPAIRED方策更新を実行する。"""
     parser = argparse.ArgumentParser(description="PAIRED Teacher RL geometry problem generator (Phase R5)")
-    parser.add_argument("--policy-path", default="work/checkpoints/teacher_policy.json")
-    parser.add_argument("--output-dir", default="work/datasets/teacher_problems")
+    parser.add_argument("--policy-path", default="work/teacher_policy.json")
+    parser.add_argument("--output-dir", default="work/teacher_samples")
     parser.add_argument("--count", type=int, default=8)
     parser.add_argument("--max-attempts", type=int, default=32)
     parser.add_argument("--max-steps", type=int, default=14)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--lr", type=float, default=0.015)
     parser.add_argument("--update-batch-meta", default=None, help="既存 teacher_batch.json から PAIRED GRPO 更新を実行")
-    parser.add_argument("--eval-summary", default=None, help="生徒の eval summary.json（PAIRED 報酬計算用）")
+    parser.add_argument("--eval-summary", default="work/eval_runs/teacher_eval/summary.json", help="生徒の eval summary.json（PAIRED 報酬計算用）")
     parser.add_argument("--bootstrap-update", action="store_true", help="生成直後にブートストラップ報酬で1回 GRPO 更新する")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -456,7 +465,13 @@ def main() -> None:
         )
         if not args.dry_run:
             policy.save(policy_path)
-        print(f"[teacher_rl] PAIRED update complete: {stats} -> {policy_path}", flush=True)
+        upd_status = "OK" if float(stats.get("steps", 0.0)) > 0.0 else "WARN"
+        print(
+            f"[{upd_status}] teacher_rl summary (PAIRED update): "
+            f"mean_reward={stats.get('mean_reward', 0.0):.4f}, std_reward={stats.get('std_reward', 0.0):.4f}, "
+            f"steps={int(stats.get('steps', 0))} -> {policy_path}",
+            flush=True,
+        )
         return
 
     meta = generate_teacher_batch(
@@ -473,9 +488,11 @@ def main() -> None:
         print(f"[teacher_rl] Bootstrap GRPO update: {upd}", flush=True)
     if not args.dry_run:
         policy.save(policy_path)
+    gen_status = "OK" if meta["accepted"] >= int(args.count) else ("WARN" if meta["accepted"] > 0 else "FAIL")
     print(
-        f"[teacher_rl] Generated {meta['accepted']}/{args.count} problems "
-        f"(attempts={meta['attempts']}, valid_rate={meta['valid_rate']:.2%})",
+        f"[{gen_status}] teacher_rl summary: generated={meta['accepted']}/{args.count}, "
+        f"attempts={meta['attempts']}, valid_rate={meta['valid_rate']:.2%} "
+        f"-> {Path(args.output_dir) / 'teacher_batch.json'}",
         flush=True,
     )
 

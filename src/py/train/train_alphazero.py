@@ -9,29 +9,25 @@ Phase R4-3 + 高速化:
     - `--export-templates` で Node Skia による全公理・定理テンプレート出力も単一コマンドで実行できる。
 
 使い方:
-    # テンプレート出力
-    python3 src/py/train/train_alphazero.py \
-        --export-templates --drawings-root public/drawings --template-dir work/theorem_templates
+    # テンプレート出力（既定: public/drawings -> work/theorem_templates）
+    python3 src/py/train/train_alphazero.py --export-templates
 
-    # マルチタスク学習
-    python3 src/py/train/train_alphazero.py \
-        --dataset-dir work/dataset_workspace --template-dir work/theorem_templates \
-        --drawings-root public/drawings --output-dir work/checkpoints/unified \
-        --epochs 60 --batch-size 12 --num-workers 4
+    # マルチタスク学習（既定: work/dataset_workspace + work/theorem_templates -> work/checkpoints/unified）
+    python3 src/py/train/train_alphazero.py --epochs 60 --batch-size 12 --num-workers 4
 
 コマンドラインオプション:
     --export-templates           Node Skia 経由で全公理・定理テンプレート PNG を出力して終了する
     --template-size <N>          テンプレート画像の 1 辺ピクセル数（既定: 256）
-    --dataset-dir <dir>          基本ワークスペースデータセットディレクトリ（generate_dataset.py 出力）
+    --dataset-dir <dir>          基本ワークスペースデータセットディレクトリ（既定: work/dataset_workspace）
     --extra-dataset-dir <dir>    追加蒸留データセット（複数指定可）
     --extra-repeat <N>           追加蒸留 Policy サンプルの反復倍率（既定: 1）
-    --template-dir <dir>         公理・定理テンプレートディレクトリ（catalog.json）
+    --template-dir <dir>         公理・定理テンプレートディレクトリ（既定: work/theorem_templates）
     --theorem-feedback-dir <dir> distill_trajectories.py --export-theorem-feedback 出力先（複数指定可）
     --rollout-dir <dir>          KL-GRPO 学習用ロールアウトディレクトリ（複数指定可）
     --drawings-root <dir>        公理・定理クラス一覧の既定ルート（既定: public/drawings）
     --init-from <ckpt>           転移初期化チェックポイント（形状一致テンソルのみロード）
     --ref-checkpoint <ckpt>      KL-GRPO 用の凍結参照モデル（省略時は --init-from）
-    --output-dir <dir>           チェックポイント・学習履歴出力先（既定: work/checkpoints/unified_alphazero）
+    --output-dir <dir>           チェックポイント・学習履歴出力先（既定: work/checkpoints/unified）
     --img-size <N>               入力画像サイズ（既定: 512）
     --hm-size <N>                Click Policy ヒートマップ解像度（既定: 128）
     --base-ch <N>                モデル基本チャネル数（既定: 32）
@@ -101,6 +97,19 @@ Phase R4-3 + 高速化:
            }
          ]
        }
+
+サマリー出力の意味:
+    1. 学習完了時:
+       例: [OK] train_alphazero summary: epochs=60, best_val_loss=0.3120, theorem_classes=46 -> work/checkpoints/unified/train_summary.json
+       - [OK] / [FAIL]    : 有限な検証損失で全エポック完了し best.pt / train_summary.json を保存できたら [OK]
+       - epochs           : 完了した総エポック数
+       - best_val_loss    : ヒントなし検証セットで達成した最小合成損失（Policy + Value）
+       - theorem_classes  : Theorem OBB Head に登録された公理・定理クラス数
+    2. --dry-run 時:
+       例: [OK] train_alphazero summary (dry-run): policy_train=..., policy_val=..., theorem_classes=46, templates=46, grpo_steps=0
+    3. --export-templates 時:
+       例: [OK] export_theorem_templates summary: exported=46/46 -> work/theorem_templates/catalog.json
+       - exported         : 書き出しに成功した公理・定理テンプレート数 / 対象件数
 """
 
 from __future__ import annotations
@@ -534,7 +543,7 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
     val_rows: list[dict[str, Any]] = []
     img_size = int(args.img_size)
     hm_size = int(args.hm_size)
-    if args.dataset_dir:
+    if args.dataset_dir and Path(args.dataset_dir).exists():
         extra_dirs = [Path(p) for p in (args.extra_dataset_dir or [])]
         train_rows, val_rows, _meta = collect_and_split_datasets(
             Path(args.dataset_dir),
@@ -581,6 +590,13 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     if args.dry_run:
+        dry_status = "OK" if (len(train_rows) > 0 or len(templates) > 0 or len(grpo_samples) > 0) else "WARN"
+        print(
+            f"[{dry_status}] train_alphazero summary (dry-run): policy_train={len(train_rows)}, "
+            f"policy_val={len(val_rows)}, theorem_classes={len(theorem_files)}, "
+            f"templates={len(templates)}, grpo_steps={len(grpo_samples)}",
+            flush=True,
+        )
         return {
             "dry_run": True,
             "policy_train": len(train_rows),
@@ -864,6 +880,13 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
         "history": history,
     }
     (out_dir / "train_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    train_status = "OK" if (len(history) > 0 and math.isfinite(best_val_loss)) else "FAIL"
+    print(
+        f"[{train_status}] train_alphazero summary: epochs={len(history)}, "
+        f"best_val_loss={summary['best_val_loss']:.4f}, theorem_classes={len(theorem_files)} "
+        f"-> {out_dir / 'train_summary.json'}",
+        flush=True,
+    )
     return summary
 
 
@@ -872,15 +895,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Unified 3-head AlphaZero trainer (Policy + Value + Theorem OBB + KL-GRPO)")
     parser.add_argument("--export-templates", action="store_true", help="Node Skia 経由で全公理・定理テンプレート PNG を出力して終了する")
     parser.add_argument("--template-size", type=int, default=256, help="テンプレート画像の 1 辺ピクセル数")
-    parser.add_argument("--dataset-dir", default=None, help="基本ワークスペースデータセットディレクトリ")
+    parser.add_argument("--dataset-dir", default="work/dataset_workspace", help="基本ワークスペースデータセットディレクトリ（既定: work/dataset_workspace）")
     parser.add_argument("--extra-dataset-dir", action="append", default=[], help="追加蒸留データセット（複数可）")
-    parser.add_argument("--template-dir", default=None, help="公理・定理テンプレートディレクトリ（catalog.json）")
+    parser.add_argument("--template-dir", default="work/theorem_templates", help="公理・定理テンプレートディレクトリ（既定: work/theorem_templates）")
     parser.add_argument("--theorem-feedback-dir", action="append", default=[], help="探索定理フィードバックディレクトリ")
     parser.add_argument("--rollout-dir", action="append", default=[], help="GRPO ロールアウトディレクトリ（任意）")
     parser.add_argument("--drawings-root", default="public/drawings", help="公理・定理クラス一覧の既定ルート")
     parser.add_argument("--init-from", default=None, help="転移初期化チェックポイント（Unified または旧 best.pt）")
     parser.add_argument("--ref-checkpoint", default=None, help="GRPO 参照モデル（省略時は --init-from）")
-    parser.add_argument("--output-dir", default="work/checkpoints/unified_alphazero")
+    parser.add_argument("--output-dir", default="work/checkpoints/unified")
     parser.add_argument("--img-size", type=int, default=512)
     parser.add_argument("--hm-size", type=int, default=128)
     parser.add_argument("--base-ch", type=int, default=32)
@@ -903,7 +926,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.export_templates:
-        tpl_dir = Path(args.template_dir or "work/templates")
+        tpl_dir = Path(args.template_dir or "work/theorem_templates")
         export_theorem_templates(
             Path(args.drawings_root),
             tpl_dir,

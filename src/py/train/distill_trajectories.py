@@ -8,17 +8,14 @@ Phase R3-5:
       定理検出フィードバック（`positives/`・`hard_negatives/`）を次ラウンド学習用に書き出す。
 
 使い方:
-    python3 src/py/train/distill_trajectories.py \
-        --eval-dir work/eval_runs/mcts_v1 --drawings-root public/drawings \
-        --use-mcts-policy --export-theorem-feedback work/theorem_fb \
-        --workers 2 --overwrite --output work/dataset_distilled
+    python3 src/py/train/distill_trajectories.py --use-mcts-policy --workers 2 --overwrite
 
 コマンドラインオプション:
-    --eval-dir <dir>                 eval_visual_student.py の出力ディレクトリ（複数指定可・必須）
-    --output <dir>                   蒸留データセットの出力先ディレクトリ
+    --eval-dir <dir>                 eval_visual_student.py の出力ディレクトリ（複数指定可。既定: work/eval_runs/mcts_v1）
+    --output <dir>                   蒸留データセットの出力先ディレクトリ（既定: work/dataset_distilled）
     --backend {node}                 互換フラグ（Node Skia 固定）
     --drawings-root <dir>            元問題 JSON および定理参照ルート（既定: public/drawings）
-    --extra-drawings-root <dir>      元問題 JSON を追加検索するルート（public/exercises 等、複数可）
+    --extra-drawings-root <dir>      元問題 JSON を追加検索するルート（既定: public/exercises、複数可）
     --grid-size <N>                  .f16z ターゲットマップ解像度（既定: 128）
     --sigma-px <px>                  ガウシアンターゲット標準偏差（既定: 10.0）
     --value-gamma <float>            成功軌跡の Value ターゲット割引率（既定: 0.96）
@@ -29,7 +26,7 @@ Phase R3-5:
     --max-failed-steps <N>           1 失敗エピソードあたり抽出する最大ステップ数
     --use-mcts-policy                MCTS 訪問確率分布から多峰性ターゲットマップ（mcts_policy/）を蒸留
     --mcts-min-visit-prob <float>    多峰性ピークに含める最小訪問確率
-    --export-theorem-feedback <dir>  定理探索の正例／誤発火ハードネガティブ出力先ディレクトリ
+    --export-theorem-feedback <dir>  定理探索の正例／誤発火ハードネガティブ出力先（既定: work/theorem_fb。空文字で無効）
     --hn-max-q-value <float>         ハードネガティブとして採用する最大 Q 値上限
     --backplay-tail-only             Backplay 実行時に AI が自力で解いた末尾区間のみを蒸留
     --workers <N>                    並列 Node Skia ワーカー数
@@ -88,6 +85,16 @@ Phase R3-5:
            "visits": 6,
            "led_to_proof": true | false
          }
+
+サマリー出力の意味:
+    例: [OK] distill_trajectories summary: episodes=46, clean=120, mcts_policy=80, failed_value=45, th_pos=14, th_hn=22, pruned_units=9 -> work/dataset_distilled/distill_summary.json
+    - [OK] / [WARN] : 1 サンプル以上を蒸留して distill_summary.json を保存できたら [OK]、抽出 0 件なら [WARN]
+    - episodes      : 処理対象として解決できた eval_result.json 件数
+    - clean         : 依存グラフ剪定後の最短本質証明から生成したサンプル数
+    - mcts_policy   : MCTS 訪問確率分布から生成した多峰性ポリシーサンプル数
+    - failed_value  : 失敗エピソードから抽出した Value 負例サンプル数
+    - th_pos / th_hn: 書き出した定理検出の正例数 / 誤発火ハードネガティブ数
+    - pruned_units  : 依存グラフ逆探索で除去した不要操作ユニット総数
 """
 
 from __future__ import annotations
@@ -588,7 +595,7 @@ def distill_all(args: argparse.Namespace) -> None:
     """評価ディレクトリ群から軌跡を収集し、依存グラフ剪定＋蒸留を実行する。"""
     roots = [Path(args.drawings_root)] + [Path(p) for p in (args.extra_drawings_root or [])]
     stem_index = build_stem_index(roots)
-    eval_paths = collect_eval_results(args.eval_dir, args.theorem)
+    eval_paths = collect_eval_results(args.eval_dir or ["work/eval_runs/mcts_v1"], args.theorem)
 
     resolved: list[tuple[Path, Path]] = []
     for ep in eval_paths:
@@ -642,14 +649,28 @@ def distill_all(args: argparse.Namespace) -> None:
 
     summary_path = out_root / "distill_summary.json"
     summary_path.write_text(json.dumps(totals, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[distill_trajectories] Done -> {summary_path}: {totals}", flush=True)
+    total_samples = (
+        totals.get("clean_samples", 0)
+        + totals.get("mcts_policy_samples", 0)
+        + totals.get("failed_value_samples", 0)
+    )
+    status = "OK" if total_samples > 0 else "WARN"
+    print(
+        f"[{status}] distill_trajectories summary: episodes={len(resolved)}, "
+        f"clean={totals.get('clean_samples', 0)}, mcts_policy={totals.get('mcts_policy_samples', 0)}, "
+        f"failed_value={totals.get('failed_value_samples', 0)}, "
+        f"th_pos={totals.get('theorem_feedback_positives', 0)}, "
+        f"th_hn={totals.get('theorem_feedback_hard_negatives', 0)}, "
+        f"pruned_units={totals.get('pruned_units', 0)} -> {summary_path}",
+        flush=True,
+    )
 
 
 def main() -> None:
     """コマンドライン引数を解析して探索軌跡の剪定・蒸留を実行する。"""
     parser = argparse.ArgumentParser(description="Dependency-graph proof pruner & trajectory distiller (Phase R3)")
-    parser.add_argument("--eval-dir", action="append", required=True)
-    parser.add_argument("--output", default="work/runs/distilled")
+    parser.add_argument("--eval-dir", action="append", default=None, help="評価ディレクトリ（複数可。既定: work/eval_runs/mcts_v1）")
+    parser.add_argument("--output", default="work/dataset_distilled")
     parser.add_argument("--backend", choices=("node",), default="node", help="互換フラグ（Node Skia 固定）")
     parser.add_argument("--drawings-root", default="public/drawings")
     parser.add_argument("--extra-drawings-root", action="append", default=["public/exercises"])
@@ -664,7 +685,7 @@ def main() -> None:
     parser.add_argument("--max-failed-steps", type=int, default=20)
     parser.add_argument("--use-mcts-policy", action="store_true")
     parser.add_argument("--mcts-min-visit-prob", type=float, default=0.05)
-    parser.add_argument("--export-theorem-feedback", default=None)
+    parser.add_argument("--export-theorem-feedback", default="work/theorem_fb", help="定理フィードバック出力先（既定: work/theorem_fb、空文字で無効）")
     parser.add_argument("--hn-max-q-value", type=float, default=0.35)
     parser.add_argument("--backplay-tail-only", action="store_true")
     parser.add_argument("--workers", type=int, default=1)

@@ -619,7 +619,11 @@ def export_theorem_templates(
         ),
         encoding="utf-8",
     )
-    print(f"Exported {len(catalog)} theorem templates to {template_dir}", flush=True)
+    status = "OK" if len(catalog) == len(json_files) and len(catalog) > 0 else "FAIL"
+    print(
+        f"[{status}] export_theorem_templates summary: exported={len(catalog)}/{len(json_files)} -> {template_dir / 'catalog.json'}",
+        flush=True,
+    )
 
 
 # ---------------------------------------------------------------------------

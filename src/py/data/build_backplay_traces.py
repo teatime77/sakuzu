@@ -5,15 +5,14 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
 各問題の証明操作列を 1 クリック単位の click_steps と AiSessionReplayAction 配列へ展開・検証する。
 
 使い方:
-    python3 src/py/data/build_backplay_traces.py \
-        --input public/drawings --input public/exercises \
-        --drawings-root public/drawings \
-        --output work/backplay_traces --workers 2 --skip-existing
+    python3 src/py/data/build_backplay_traces.py --workers 2
+    # 途中再開・新規問題の差分追加時のみ:
+    python3 src/py/data/build_backplay_traces.py --workers 2 --skip-existing
 
 コマンドラインオプション:
-    --input <path>           入力 JSON またはディレクトリ（複数指定可）
+    --input <path>           入力 JSON またはディレクトリ（複数指定可。既定: public/drawings, public/exercises）
     --drawings-root <dir>    定理参照（theoremFile）の解決ルート（既定: public/drawings）
-    --output <dir>           trace.json 群と traces_index.json の出力先ディレクトリ
+    --output <dir>           trace.json 群と traces_index.json の出力先ディレクトリ（既定: work/backplay_traces）
     --theorem <keyword>      対象問題を絞り込む部分一致キーワード（任意）
     --grid-size <N>          ターゲットマップ計算用グリッド解像度（既定: 128）
     --sigma-px <px>          距離場標準偏差（512px 換算、既定: 10.0）
@@ -66,6 +65,13 @@ Chromium / Playwright / HTTP サーバー不要で、SakuzuEnv.from_node_worker(
            { "theorem_name", "relative_path", "trace_file", "status", "valid", "total_clicks", "total_replay_actions", "elapsed_sec" }
          ]
        }
+
+サマリー出力の意味:
+    例: [OK] build_backplay_traces summary: valid=336/336, invalid=0, elapsed=42.1s -> work/backplay_traces/traces_index.json
+    - [OK] / [WARN] / [FAIL] : 全件 valid（invalid=0）なら [OK]、一部失敗があれば [WARN]、全滅なら [FAIL]
+    - valid                  : 往復リプレイ検証を通過した有効トレース件数 / 全対象件数
+    - invalid                : 検証失敗またはエラーとなった件数（0 であれば全件正常）
+    - elapsed                : 総所要時間（秒）
 """
 
 from __future__ import annotations
@@ -862,9 +868,9 @@ def _run_trace_worker(payload: dict[str, Any]) -> list[tuple[int, dict[str, Any]
 def main() -> None:
     """コマンドライン引数を解析してBackplayトレース群を一括生成する。"""
     parser = argparse.ArgumentParser(description="Node Skia 1-click Backplay trace builder for sakuzu")
-    parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可）")
+    parser.add_argument("--input", action="append", default=None, help="入力 JSON またはディレクトリ（複数可。既定: public/drawings, public/exercises）")
     parser.add_argument("--drawings-root", default="public/drawings", help="定理・公理ルートディレクトリ")
-    parser.add_argument("--output", default="work/traces", help="出力ディレクトリ")
+    parser.add_argument("--output", default="work/backplay_traces", help="出力ディレクトリ（既定: work/backplay_traces）")
     parser.add_argument("--theorem", default=None, help="対象絞り込みキーワード")
     parser.add_argument("--grid-size", type=int, default=128)
     parser.add_argument("--sigma-px", type=float, default=10.0)
@@ -874,7 +880,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    input_paths = [Path(p) for p in (args.input or ["public/drawings"])]
+    input_paths = [Path(p) for p in (args.input or ["public/drawings", "public/exercises"])]
     entries = collect_json_entries(input_paths, args.theorem)
     if not entries:
         raise SystemExit(f"対象の JSON ファイルが見つかりません: {', '.join(str(p) for p in input_paths)}")
@@ -999,7 +1005,12 @@ def main() -> None:
     }
     index_path = out_dir / "traces_index.json"
     index_path.write_text(json.dumps(index_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\nBackplay traces complete: valid {valid_cnt} / {len(rows)} in {elapsed_total:.1f}s -> {index_path}", flush=True)
+    status = "OK" if (len(rows) > 0 and valid_cnt == len(rows)) else ("WARN" if valid_cnt > 0 else "FAIL")
+    print(
+        f"\n[{status}] build_backplay_traces summary: valid={valid_cnt}/{len(rows)}, "
+        f"invalid={len(rows) - valid_cnt}, elapsed={elapsed_total:.1f}s -> {index_path}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

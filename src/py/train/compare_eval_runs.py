@@ -30,6 +30,13 @@ eval_visual_student.py が出力した評価ディレクトリ群（summary.json
          <label>__theorem_detects, <label>__theorem_detect_rejected,
          <label>__miss_count, <label>__elapsed_sec
        （※ 各 Run のラベル <label> ごとに上記 11 列が繰り返される）
+
+サマリー出力の意味:
+    例: [OK] compare_eval_runs summary: runs=2, baseline=greedy, markdown=work/eval_runs/compare.md, csv=work/eval_runs/compare.csv
+    - [OK] / [FAIL] : 1 件以上の評価 Run を読み込んで比較レポート生成に成功したら [OK]、0 件なら [FAIL]
+    - runs          : 比較対象として読み込んだ評価 Run 数
+    - baseline      : 差分計算（Gain / Regression）の基準とした先頭 Run のラベル名
+    - markdown / csv: 保存した出力ファイルパス（未指定時は none）
 """
 
 from __future__ import annotations
@@ -566,6 +573,14 @@ def main() -> None:
         csv_path = Path(args.csv)
         write_comparison_csv(loaded_runs, csv_path)
         print(f"[compare_eval_runs] Saved CSV -> {csv_path}")
+
+
+    status = "OK" if len(loaded_runs) > 0 else "FAIL"
+    baseline_label = loaded_runs[0].label if loaded_runs else "none"
+    print(
+        f"[{status}] compare_eval_runs summary: runs={len(loaded_runs)}, baseline={baseline_label}, "
+        f"markdown={args.markdown or 'none'}, csv={args.csv or 'none'}"
+    )
 
 
 if __name__ == "__main__":

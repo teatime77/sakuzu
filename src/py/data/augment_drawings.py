@@ -5,13 +5,11 @@
 収まるようスケール補正と平行移動クランプを自動適用する。
 
 使い方:
-    python3 src/py/data/augment_drawings.py \
-        --input public/drawings --input public/exercises \
-        --output work/drawings_augmented --variants 5 --seed 42
+    python3 src/py/data/augment_drawings.py
 
 コマンドラインオプション:
-    --input <path>           入力 JSON ファイルまたはディレクトリ（複数指定可。既定: public/drawings）
-    --output <dir>           拡張済み JSON の出力先ディレクトリ（既定: drawings_augmented）
+    --input <path>           入力 JSON ファイルまたはディレクトリ（複数指定可。既定: public/drawings, public/exercises）
+    --output <dir>           拡張済み JSON の出力先ディレクトリ（既定: work/drawings_augmented）
     --variants <N>           1 問題あたりに生成する変換バリエーション数（既定: 5。元データ込みで N+1 倍）
     --max-angle-deg <deg>    回転角の最大絶対値（度、既定: 180.0 = 全方向回転）
     --scale-min <float>      拡大縮小の下限倍率（既定: 0.75）
@@ -38,6 +36,13 @@
            }
          }
        ]
+
+サマリー出力の意味:
+    例: [OK] augment_drawings summary: sources=336, written=2016, variants=5 -> work/drawings_augmented (manifest: work/drawings_augmented_manifest.json)
+    - [OK] / [FAIL] : 1 件以上書き出せて正常終了すれば [OK]、0 件なら [FAIL]
+    - sources       : 入力として読み込んだ元の作図 JSON 件数
+    - written       : 出力先へ書き出した総 JSON 件数（元コピー＋水増し分）
+    - variants      : 1 問題あたりに生成した相似変換バリエーション数
 """
 
 from __future__ import annotations
@@ -230,12 +235,12 @@ def main() -> None:
         "--input",
         action="append",
         default=None,
-        help="入力JSONファイルまたはディレクトリ（複数指定可。既定: public/drawings）",
+        help="入力JSONファイルまたはディレクトリ（複数指定可。既定: public/drawings, public/exercises）",
     )
     parser.add_argument(
         "--output",
-        default="drawings_augmented",
-        help="拡張済みJSONの出力ディレクトリ（既定: drawings_augmented）",
+        default="work/drawings_augmented",
+        help="拡張済みJSONの出力ディレクトリ（既定: work/drawings_augmented）",
     )
     parser.add_argument(
         "--variants",
@@ -285,7 +290,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    input_paths = [Path(p) for p in (args.input or ["public/drawings"])]
+    input_paths = [Path(p) for p in (args.input or ["public/drawings", "public/exercises"])]
     entries = collect_input_entries(input_paths, args.theorem)
 
     if not entries:
@@ -347,9 +352,10 @@ def main() -> None:
         json.dumps(manifest, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    status = "OK" if total_written > 0 else "FAIL"
     print(
-        f"Augmented {len(entries)} drawings -> {total_written} JSON files in {out_dir} "
-        f"(manifest: {manifest_path})"
+        f"[{status}] augment_drawings summary: sources={len(entries)}, written={total_written}, "
+        f"variants={args.variants} -> {out_dir} (manifest: {manifest_path})"
     )
 
 
