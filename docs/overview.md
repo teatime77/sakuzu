@@ -302,12 +302,12 @@ flowchart TD
 [`src/py/train/train_alphazero.py`](../src/py/train/train_alphazero.py) は、`UnifiedAlphaZeroNet` の 3 ヘッドとオンライン強化学習（GRPO）を単一ループで同時に最適化するマルチタスクトレーナーです。
 
 #### 最適化とデータ供給
-- **オプティマイザ**：`AdamW`（既定 `lr = 2e-4`, `weight_decay = 1e-4`）、勾配ノルムクリッピング `2.0`。
+- **オプティマイザ＆スケジューラ**：`AdamW`（既定 `lr = 2e-4`, `weight_decay = 1e-4`）＋ **`CosineAnnealingLR`**（最終 `eta_min = lr * 0.05`）、勾配ノルムクリッピング `2.0`。
 - **混合精度（AMP）**：CUDA 使用時は `torch.amp.autocast("cuda", dtype=torch.float16)` ＋ `GradScaler` を使用し、数値安定性が重要なすべての損失計算（`log_softmax`, Focal Loss, BCE, KL）は明示的に **FP32（`.float()`）** で評価します。
 - **並列プリフェッチ**：Policy+Value・Theorem OBB・検証の 3 つの `DataLoader` すべてでマルチワーカー（`pin_memory=True`, `persistent_workers=True`, `prefetch_factor=2`）による非同期先読みを行います。
 - **リーク防止グループ分割＆チェックポイント選抜**：
   - `split_by_group()` により、拡張・蒸留サフィックス（`__aug01`, `__distill` 等）を除いた**元の問題・定理グループ単位**で `train / val`（既定 `val_ratio = 0.15`）に分割します。
-  - 検証セットは常に**ヒントなし（`hint_strength = 0.0`）**で評価し、Policy + Value 合成検証損失 `val_loss` が最良を更新したエポックを `best.pt`、毎エポックを `last.pt` に保存します（Value 校正指標 `val_brier` も [`train_summary.json`](../work/checkpoints/unified/train_summary.json) に記録）。
+  - 検証セットは常に**ヒントなし（`hint_strength = 0.0`）**で評価し、クリック命中率 `val_hit`・Value 校正 `val_brier`・未見定理 OBB 検証損失 `val_th_loss`・正解近傍確率 `val_th_pos_p`・負例偽陽性率 `val_th_neg_fp` を毎エポック [`train_summary.json`](../work/checkpoints/unified/train_summary.json) に記録します。`best.pt` は `val_loss + 0.25 * val_th_loss` 最小で選抜されます。
 
 #### 1 ステップの結合損失関数
 
@@ -327,18 +327,20 @@ $$\mathcal{L}_{\text{total}} = \underbrace{\mathcal{L}_{\text{policy}} + \lambda
 - **フラットヒント重畳（`render_uniform_hints_pil`）**：
   - 学習時に `hint_strength` $h \in (0, 1]$ が指定された場合、確率 $h$ で対象図形マスクへ一様色の半透明黄色（`#facc15`, 不透明度 $0.45 h$, サイズ倍率 `1.8x`）を重畳します。グラデーションを付けないことで「一番濃い画素だけを探す」ショートカット学習を防ぎ、損失教師には常に元の滑らかな距離場マップを使います。
 
-#### (B) Theorem/Axiom OBB 学習（合成＋実フィードバック＋$O(2)$ 標準化）
+#### (B) Theorem/Axiom OBB 学習（実データ＋合成＋ハードネガティブ＋$O(2)$ 標準化）
 - **サンプル混合比率**：
-  - 探索フィードバックがある場合：確率 `25%` で実成功正例（`positives`）、確率 `15%` で誤発火ハードネガティブ負例（`hard_negatives`、全セル目標 `0`）、残りをオンザフライ合成。フィードバックがない場合は 100% オンザフライ合成。
+  - `workspace_samples.json` から抽出した実画面 `theorem_detections`（`35%`）、探索フィードバック正例（`15%`）、実通常盤面＋探索誤発火ハードネガティブ負例（`15%`、全セル目標 `0`）、残りをオンザフライ合成テンプレートで混合学習します（元問題グループ単位で `train / val` を厳密分離）。
 - **オンザフライ合成シーン生成（`synthesize_detection_sample`）**：
   - [`catalog.json`](../work/theorem_templates/catalog.json) の白背景透過テンプレート（`*_hyp.png`, `*_goal.png`）から 1〜2 個を選び、ランダムな背景ノイズ（線分・円・点）・スケール・任意回転（$-180^\circ \sim 180^\circ$）・反転を適用して 512×512 統合画面へ合成します。
   - **Goal Dropout**：`50%` は通常ゴール表示、`25%` はゴールにも背景ノイズ重畳（多段証明の途中ステップ模擬）、`25%` はゴール全面黒（目標が遠い局面でも `curr` の幾何構造だけから適用可能な定理を検出できるようにする）。
 - **2 次元直交群 $O(2)$ の標準化（`canonicalize_o2_transform`）**：
-  - 2D では「上下反転＋角度 $\theta$」と「左右反転トグル＋角度 $\theta + 180^\circ$」がピクセル単位で完全一致するため、そのまま学習するとラベル矛盾で角度誤差が約 $90^\circ$ で頭打ちになります。これを防ぐため、`flip_v = True` の教師ラベルを必ず `flip_h = not flip_h, flip_v = False, angle_deg = wrap(angle_deg + 180°)` の標準形へ一意変換しています。
-- **OBB 損失**：
-  $$\mathcal{L}_{\text{theorem}} = \mathcal{L}_{\text{cls}} + 2.0\,\mathcal{L}_{\text{wh}} + \mathcal{L}_{\text{off}} + \mathcal{L}_{\text{ang}} + 0.5\,\mathcal{L}_{\text{flip}}$$
-  - $\mathcal{L}_{\text{cls}}$：CenterNet 型 Focal Loss（$\alpha = 2$、正例セル数で正規化）
-  - $\mathcal{L}_{\text{wh}}, \mathcal{L}_{\text{off}}, \mathcal{L}_{\text{ang}}$：正例セルのみを対象とした L1 損失（角度は単位ベクトル $(\sin\theta, \cos\theta)$ 回帰）
+  - 2D では「上下反転＋角度 $\theta$」と「左右反転トグル＋角度 $\theta + 180^\circ$」がピクセル単位で完全一致するため、そのまま学習するとラベル矛盾で角度誤差が約 $90^\circ$ で頭打ちになります。これを防ぐため、実データ・合成データともに `flip_v = True` の教師ラベルを必ず `flip_h = not flip_h, flip_v = False, angle_deg = wrap(angle_deg + 180°)` の標準形へ一意変換しています。
+- **CenterNet 2D ガウス軟化＋OBB 損失**：
+  - `cls_head` 最終層バイアスを `-2.19`（初期 sigmoid 確率 $\approx 0.1$）で初期化し、教師ヒートマップには外接サイズに応じた半径 `2〜6` セルの 2D ガウス分布を描画します。
+  $$\mathcal{L}_{\text{theorem}} = \mathcal{L}_{\text{cls}} + 2.0\,\mathcal{L}_{\text{wh}} + 1.0\,\mathcal{L}_{\text{off}} + 1.5\,\mathcal{L}_{\text{ang}} + 1.0\,\mathcal{L}_{\text{flip}}$$
+  - $\mathcal{L}_{\text{cls}}$：CenterNet Modified Focal Loss（$\alpha = 2, \beta = 4$、中心近傍の負例重みを $(1 - Y_{cxy})^4$ で軟化、正例セル数で正規化）
+  - $\mathcal{L}_{\text{wh}}, \mathcal{L}_{\text{off}}$：正例セルのみを対象とした Smooth L1 損失
+  - $\mathcal{L}_{\text{ang}}$：正例セルにおける単位ベクトル $(\sin\theta, \cos\theta)$ の余弦距離 $1 - (\hat{u} \cdot u)$
   - $\mathcal{L}_{\text{flip}}$：正例セルのみを対象とした 4 クラス Cross-Entropy 損失
 
 #### (C) KL 正則化 GRPO（`--rollout-dir` 指定時）

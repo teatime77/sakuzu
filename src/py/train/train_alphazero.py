@@ -130,11 +130,14 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.py.env.dataset_utils import (
+    base_theorem_group,
+    canonicalize_o2_transform,
     collect_and_split_datasets,
     export_theorem_templates,
     flip_flags_to_class,
     load_rollout_samples,
     load_target_map_f16z,
+    normalize_theorem_group,
     render_uniform_hints_pil,
     synthesize_detection_sample,
     white_to_transparent_rgba,
@@ -164,7 +167,7 @@ def build_single_theorem_targets(
     num_classes: int,
     grid_size: int = 64,
 ) -> tuple[Any, Any, Any, Any, Any, Any]:
-    """1 サンプル分の OBB アノテーションから 64x64 CPU ターゲットテンソル群を構築する。"""
+    """1 サンプル分の OBB アノテーションから 64x64 CenterNet ガウス＋回帰ターゲット群を構築する。"""
     import torch
 
     cls_tgt = torch.zeros((num_classes, grid_size, grid_size), dtype=torch.float32)
@@ -184,26 +187,43 @@ def build_single_theorem_targets(
         gy = min(grid_size - 1, max(0, int(cy)))
         dx = max(-0.5, min(0.5, cx - (gx + 0.5)))
         dy = max(-0.5, min(0.5, cy - (gy + 0.5)))
+        w_norm = float(ann["w_norm"])
+        h_norm = float(ann["h_norm"])
 
+        # CenterNet 標準の 2D ガウス軟化ヒートマップを描画（ピークは必ず 1.0）
+        radius = max(2, min(6, int(round(min(w_norm, h_norm) * grid_size * 0.25))))
+        sigma = max(1.0, radius / 2.0)
+        y0 = max(0, gy - radius)
+        y1 = min(grid_size, gy + radius + 1)
+        x0 = max(0, gx - radius)
+        x1 = min(grid_size, gx + radius + 1)
+        yy = torch.arange(y0, y1, dtype=torch.float32).unsqueeze(1) - float(gy)
+        xx = torch.arange(x0, x1, dtype=torch.float32).unsqueeze(0) - float(gx)
+        gauss = torch.exp(-(xx * xx + yy * yy) / (2.0 * sigma * sigma))
+        cls_tgt[cid, y0:y1, x0:x1] = torch.maximum(cls_tgt[cid, y0:y1, x0:x1], gauss)
         cls_tgt[cid, gy, gx] = 1.0
-        wh_tgt[0, gy, gx] = float(ann["w_norm"])
-        wh_tgt[1, gy, gx] = float(ann["h_norm"])
-        off_tgt[0, gy, gx] = dx
-        off_tgt[1, gy, gx] = dy
-        rad = math.radians(float(ann.get("angle_deg", 0.0)))
-        ang_tgt[0, gy, gx] = math.sin(rad)
-        ang_tgt[1, gy, gx] = math.cos(rad)
-        flip_tgt[gy, gx] = flip_flags_to_class(
+
+        # O(2) 回転・反転の二重表現を標準形（flip_v=False, angle∈[-180, 180)）へ正規化
+        angle_deg, flip_h, flip_v = canonicalize_o2_transform(
+            float(ann.get("angle_deg", 0.0)),
             bool(ann.get("flip_h", False)),
             bool(ann.get("flip_v", False)),
         )
+        wh_tgt[0, gy, gx] = w_norm
+        wh_tgt[1, gy, gx] = h_norm
+        off_tgt[0, gy, gx] = dx
+        off_tgt[1, gy, gx] = dy
+        rad = math.radians(angle_deg)
+        ang_tgt[0, gy, gx] = math.sin(rad)
+        ang_tgt[1, gy, gx] = math.cos(rad)
+        flip_tgt[gy, gx] = flip_flags_to_class(flip_h, flip_v)
         pos_mask[gy, gx] = True
 
     return cls_tgt, wh_tgt, off_tgt, ang_tgt, flip_tgt, pos_mask
 
 
 def compute_theorem_detection_loss(preds: dict[str, Any], targets: dict[str, Any]) -> Any:
-    """CenterNet 型 focal クラス分類損失＋正例セルの OBB 回帰（wh/offset/sincos/flip）損失を計算する。"""
+    """CenterNet Modified Focal Loss（α=2, β=4）＋正例セルの OBB 回帰損失を計算する。"""
     import torch
     import torch.nn.functional as F
 
@@ -212,8 +232,10 @@ def compute_theorem_detection_loss(preds: dict[str, Any], targets: dict[str, Any
     probs = torch.sigmoid(cls_logits).clamp(1e-6, 1.0 - 1e-6)
     pos = cls_tgt == 1.0
     neg = ~pos
+    # 中心近傍の負例ペナルティを (1 - Y)^4 で軟化（CenterNet 標準）
+    neg_weights = torch.pow(1.0 - cls_tgt, 4.0)
     pos_loss = -((1.0 - probs) ** 2) * torch.log(probs) * pos.float()
-    neg_loss = -(probs**2) * torch.log(1.0 - probs) * neg.float()
+    neg_loss = -(probs**2) * torch.log(1.0 - probs) * neg_weights * neg.float()
     n_pos = pos.float().sum().clamp(min=1.0)
     loss_cls = (pos_loss.sum() + neg_loss.sum()) / n_pos
 
@@ -222,12 +244,15 @@ def compute_theorem_detection_loss(preds: dict[str, Any], targets: dict[str, Any
         return loss_cls
 
     mask_2 = mask.unsqueeze(1).expand_as(targets["wh_tgt"])
-    loss_wh = F.l1_loss(preds["wh_pred"].float()[mask_2], targets["wh_tgt"][mask_2])
-    loss_off = F.l1_loss(preds["off_pred"].float()[mask_2], targets["off_tgt"][mask_2])
-    loss_ang = F.l1_loss(preds["angle_pred"].float()[mask_2], targets["ang_tgt"][mask_2])
+    loss_wh = F.smooth_l1_loss(preds["wh_pred"].float()[mask_2], targets["wh_tgt"][mask_2])
+    loss_off = F.smooth_l1_loss(preds["off_pred"].float()[mask_2], targets["off_tgt"][mask_2])
+    # 角度は単位ベクトル (sin θ, cos θ) の余弦距離 1 - (u_hat · u) で最適化
+    pred_ang = preds["angle_pred"].float().permute(0, 2, 3, 1)[mask]
+    tgt_ang = targets["ang_tgt"].permute(0, 2, 3, 1)[mask]
+    loss_ang = (1.0 - (pred_ang * tgt_ang).sum(dim=1)).mean()
     flip_logits = preds["flip_logits"].float().permute(0, 2, 3, 1)[mask]
     loss_flip = F.cross_entropy(flip_logits, targets["flip_tgt"][mask])
-    return loss_cls + 2.0 * loss_wh + loss_off + loss_ang + 0.5 * loss_flip
+    return loss_cls + 2.0 * loss_wh + 1.0 * loss_off + 1.5 * loss_ang + 1.0 * loss_flip
 
 
 def compute_policy_and_value_loss(
@@ -297,6 +322,91 @@ def load_theorem_template_catalog(
         template_paths[item_copy["id"]] = (str(hyp_p), str(goal_p))
         valid_templates.append(item_copy)
     return valid_templates, template_paths, theorem_files
+
+
+def collect_real_theorem_samples(
+    dataset_roots: list[Path],
+    file_to_id: dict[str, int],
+    val_groups: set[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """workspace_samples.json から実データの定理 OBB 正例および通常盤面ハードネガティブをリークなく収集する。"""
+    train_pos: list[dict[str, Any]] = []
+    val_pos: list[dict[str, Any]] = []
+    train_neg: list[dict[str, Any]] = []
+    val_neg: list[dict[str, Any]] = []
+
+    for root in dataset_roots:
+        if not root.exists():
+            continue
+        for sf in sorted(root.rglob("workspace_samples.json")):
+            tdir = sf.parent
+            payload = json.loads(sf.read_text(encoding="utf-8"))
+            if payload.get("status") == "error":
+                continue
+            raw_tg = payload.get("theorem_group")
+            group_key = (
+                normalize_theorem_group(str(raw_tg))
+                if isinstance(raw_tg, str) and raw_tg.strip()
+                else base_theorem_group(tdir, root)
+            )
+            is_val = group_key in val_groups
+
+            det_curr_set: set[str] = set()
+            for det in payload.get("theorem_detections") or []:
+                tf = normalize_rel_path(str(det.get("theorem_file", "")))
+                tid = file_to_id.get(tf, -1)
+                if tid < 0:
+                    continue
+                curr_rel = str(det.get("curr_image", ""))
+                goal_rel = str(det.get("goal_image", ""))
+                curr_p = tdir / curr_rel
+                goal_p = tdir / goal_rel
+                if not (curr_rel and goal_rel and curr_p.is_file() and goal_p.is_file()):
+                    continue
+                det_curr_set.add(curr_rel)
+                item = {
+                    "curr_path": str(curr_p),
+                    "goal_path": str(goal_p),
+                    "theorem_id": tid,
+                    "theorem_file": tf,
+                    "obb": {
+                        "cxNorm": float(det.get("cx_norm", 0.5)),
+                        "cyNorm": float(det.get("cy_norm", 0.5)),
+                        "wNorm": float(det.get("w_norm", 0.5)),
+                        "hNorm": float(det.get("h_norm", 0.5)),
+                        "angleDeg": float(det.get("angle_deg", 0.0)),
+                        "flipH": bool(det.get("flip_h", False)),
+                        "flipV": bool(det.get("flip_v", False)),
+                    },
+                }
+                (val_pos if is_val else train_pos).append(item)
+
+            # 通常盤面（定理適用ステップ以外）をハードネガティブ負例候補として間引き収集する
+            samples = payload.get("samples") or []
+            for s in samples[::3]:
+                if str(s.get("mode", "normal")) != "normal":
+                    continue
+                op_kind = str(s.get("op_kind", ""))
+                if "theorem" in op_kind:
+                    continue
+                curr_rel = str(s.get("curr_image", ""))
+                goal_rel = str(s.get("goal_image", ""))
+                if not curr_rel or curr_rel in det_curr_set:
+                    continue
+                curr_p = tdir / curr_rel
+                goal_p = tdir / goal_rel
+                if not (curr_p.is_file() and goal_p.is_file()):
+                    continue
+                neg_item = {
+                    "curr_path": str(curr_p),
+                    "goal_path": str(goal_p),
+                    "theorem_id": -1,
+                    "theorem_file": "",
+                    "obb": {},
+                }
+                (val_neg if is_val else train_neg).append(neg_item)
+
+    return train_pos, val_pos, train_neg, val_neg
 
 
 def collect_theorem_feedback_samples(
@@ -416,14 +526,15 @@ def _build_datasets() -> tuple[Any, Any]:
             )
 
     class TheoremObbDataset(Dataset):
-        """公理・定理 OBB 合成＋実フィードバックサンプルを CPU ワーカーで並列生成する Dataset。"""
+        """公理・定理 OBB 合成＋実データ＋探索フィードバックサンプルを CPU ワーカーで並列生成する Dataset。"""
 
         def __init__(
             self,
             templates: list[dict[str, Any]],
             template_paths: dict[int, tuple[str, str]],
+            real_pos: list[dict[str, Any]],
             fb_pos: list[dict[str, Any]],
-            fb_hn: list[dict[str, Any]],
+            hard_negs: list[dict[str, Any]],
             *,
             num_classes: int,
             img_size: int,
@@ -431,11 +542,12 @@ def _build_datasets() -> tuple[Any, Any]:
             length: int,
             base_seed: int,
         ) -> None:
-            """定理テンプレートと実フィードバック一覧から定理OBB学習データセットを初期化する。"""
+            """定理テンプレート・実データ正例・フィードバック・負例から定理OBB学習データセットを初期化する。"""
             self.templates = templates
             self.template_paths = template_paths
+            self.real_pos = real_pos
             self.fb_pos = fb_pos
-            self.fb_hn = fb_hn
+            self.hard_negs = hard_negs
             self.num_classes = int(num_classes)
             self.img_size = int(img_size)
             self.grid_size = int(grid_size)
@@ -463,44 +575,45 @@ def _build_datasets() -> tuple[Any, Any]:
             """1エポックあたりの合成・実サンプル総数を返す。"""
             return self.length
 
+        @staticmethod
+        def _load_real_item(item: dict[str, Any]) -> tuple[Any, Any, list[dict[str, Any]]]:
+            """実画像ペアと単一 OBB アノテーションを読み込む。"""
+            with Image.open(item["curr_path"]) as cr:
+                c_img = cr.convert("RGB")
+            with Image.open(item["goal_path"]) as gr:
+                g_img = gr.convert("RGB")
+            tid = int(item.get("theorem_id", -1))
+            if tid < 0:
+                return c_img, g_img, []
+            obb = item.get("obb") or {}
+            anns = [
+                {
+                    "theorem_id": tid,
+                    "cx_norm": float(obb.get("cxNorm", 0.5)),
+                    "cy_norm": float(obb.get("cyNorm", 0.5)),
+                    "w_norm": float(obb.get("wNorm", 0.5)),
+                    "h_norm": float(obb.get("hNorm", 0.5)),
+                    "angle_deg": float(obb.get("angleDeg", 0.0)),
+                    "flip_h": bool(obb.get("flipH", False)),
+                    "flip_v": bool(obb.get("flipV", False)),
+                }
+            ]
+            return c_img, g_img, anns
+
         def __getitem__(
             self,
             idx: int,
         ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-            """合成画像またはフィードバック画像から6ch入力とOBB教師テンソル群を返す。"""
+            """実データ正例・探索フィードバック・ハードネガティブ・オンザフライ合成から 6ch 入力と OBB 教師群を返す。"""
             rng = random.Random(self.base_seed + idx * 7919 + random.randint(0, 10**6))
             roll = rng.random()
-            if self.fb_pos and roll < 0.25:
-                item = rng.choice(self.fb_pos)
-                with Image.open(item["curr_path"]) as cr:
-                    c_img = cr.convert("RGB")
-                with Image.open(item["goal_path"]) as gr:
-                    g_img = gr.convert("RGB")
-                obb = item["obb"]
-                anns = (
-                    [
-                        {
-                            "theorem_id": item["theorem_id"],
-                            "cx_norm": float(obb.get("cxNorm", 0.5)),
-                            "cy_norm": float(obb.get("cyNorm", 0.5)),
-                            "w_norm": float(obb.get("wNorm", 0.5)),
-                            "h_norm": float(obb.get("hNorm", 0.5)),
-                            "angle_deg": float(obb.get("angleDeg", 0.0)),
-                            "flip_h": bool(obb.get("flipH", False)),
-                            "flip_v": bool(obb.get("flipV", False)),
-                        }
-                    ]
-                    if item["theorem_id"] >= 0
-                    else []
-                )
-            elif self.fb_hn and roll < 0.40:
-                item = rng.choice(self.fb_hn)
-                with Image.open(item["curr_path"]) as cr:
-                    c_img = cr.convert("RGB")
-                with Image.open(item["goal_path"]) as gr:
-                    g_img = gr.convert("RGB")
-                anns = []
-            else:
+            if self.real_pos and roll < 0.35:
+                c_img, g_img, anns = self._load_real_item(rng.choice(self.real_pos))
+            elif self.fb_pos and roll < 0.50:
+                c_img, g_img, anns = self._load_real_item(rng.choice(self.fb_pos))
+            elif self.hard_negs and roll < 0.65:
+                c_img, g_img, anns = self._load_real_item(rng.choice(self.hard_negs))
+            elif self.templates:
                 loaded_rgba = self._ensure_rgba()
                 c_img, g_img, anns = synthesize_detection_sample(
                     self.templates,
@@ -508,6 +621,10 @@ def _build_datasets() -> tuple[Any, Any]:
                     rng,
                     frame_size=self.img_size,
                 )
+            elif self.real_pos:
+                c_img, g_img, anns = self._load_real_item(rng.choice(self.real_pos))
+            else:
+                c_img, g_img, anns = self._load_real_item(rng.choice(self.fb_pos))
 
             img_pair = torch.cat(
                 [pil_to_tensor(c_img, self.img_size), pil_to_tensor(g_img, self.img_size)],
@@ -520,7 +637,45 @@ def _build_datasets() -> tuple[Any, Any]:
             )
             return img_pair, cls_t, wh_t, off_t, ang_t, flip_t, pos_m
 
-    return PolicyValueDataset, TheoremObbDataset
+    class FixedTheoremValDataset(Dataset):
+        """未見の検証用定理 OBB サンプル（正例＋負例）を評価する Dataset。"""
+
+        def __init__(
+            self,
+            items: list[dict[str, Any]],
+            *,
+            num_classes: int,
+            img_size: int,
+            grid_size: int,
+        ) -> None:
+            """検証サンプル一覧で固定 OBB 検証データセットを初期化する。"""
+            self.items = items
+            self.num_classes = int(num_classes)
+            self.img_size = int(img_size)
+            self.grid_size = int(grid_size)
+
+        def __len__(self) -> int:
+            """検証サンプル総数を返す。"""
+            return len(self.items)
+
+        def __getitem__(
+            self,
+            idx: int,
+        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+            """指定インデックスの 6ch 画像と OBB 教師テンソル群を返す。"""
+            c_img, g_img, anns = TheoremObbDataset._load_real_item(self.items[idx])
+            img_pair = torch.cat(
+                [pil_to_tensor(c_img, self.img_size), pil_to_tensor(g_img, self.img_size)],
+                dim=0,
+            )
+            cls_t, wh_t, off_t, ang_t, flip_t, pos_m = build_single_theorem_targets(
+                anns,
+                self.num_classes,
+                grid_size=self.grid_size,
+            )
+            return img_pair, cls_t, wh_t, off_t, ang_t, flip_t, pos_m
+
+    return PolicyValueDataset, TheoremObbDataset, FixedTheoremValDataset
 
 
 # ---------------------------------------------------------------------------
@@ -555,7 +710,7 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             extra_repeat=int(args.extra_repeat),
         )
 
-    # 2. 公理・定理テンプレート＆フィードバック収集（Theorem OBB Head）
+    # 2. 公理・定理テンプレート＆実データ OBB＆フィードバック収集（Theorem OBB Head）
     templates, template_paths, theorem_files = load_theorem_template_catalog(
         Path(args.template_dir) if args.template_dir else None
     )
@@ -565,10 +720,21 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             for p in Path(args.drawings_root).rglob("*.json")
         )
     file_to_id = {tf: i for i, tf in enumerate(theorem_files)}
+    val_groups = {str(s["group"]) for s in val_rows}
+    ds_roots: list[Path] = []
+    if args.dataset_dir and Path(args.dataset_dir).exists():
+        ds_roots.append(Path(args.dataset_dir))
+    ds_roots.extend(Path(p) for p in (args.extra_dataset_dir or []) if Path(p).exists())
+    real_th_train, real_th_val, real_hn_train, real_hn_val = collect_real_theorem_samples(
+        ds_roots,
+        file_to_id,
+        val_groups,
+    )
     fb_pos, fb_hn = collect_theorem_feedback_samples(
         [Path(p) for p in (args.theorem_feedback_dir or [])],
         file_to_id,
     )
+    all_train_hn = real_hn_train + fb_hn
 
     # 3. GRPO ロールアウト収集（任意）
     grpo_samples: list[Any] = []
@@ -585,17 +751,19 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
     print(
         f"[train_alphazero] device={device} (num_workers={eff_workers}) "
         f"| policy_train={len(train_rows)}, policy_val={len(val_rows)} "
-        f"| theorem_classes={len(theorem_files)}, templates={len(templates)}, fb_pos={len(fb_pos)}, fb_hn={len(fb_hn)} "
+        f"| theorem_classes={len(theorem_files)}, templates={len(templates)}, "
+        f"real_th={len(real_th_train)}/{len(real_th_val)}, fb_pos={len(fb_pos)}, hn={len(all_train_hn)} "
         f"| grpo_steps={len(grpo_samples)} | hint_strength={float(args.hint_strength):.2f}",
         flush=True,
     )
 
     if args.dry_run:
-        dry_status = "OK" if (len(train_rows) > 0 or len(templates) > 0 or len(grpo_samples) > 0) else "WARN"
+        dry_status = "OK" if (len(train_rows) > 0 or len(templates) > 0 or len(real_th_train) > 0 or len(grpo_samples) > 0) else "WARN"
         print(
             f"[{dry_status}] train_alphazero summary (dry-run): policy_train={len(train_rows)}, "
             f"policy_val={len(val_rows)}, theorem_classes={len(theorem_files)}, "
-            f"templates={len(templates)}, grpo_steps={len(grpo_samples)}",
+            f"templates={len(templates)}, real_th_train={len(real_th_train)}, real_th_val={len(real_th_val)}, "
+            f"grpo_steps={len(grpo_samples)}",
             flush=True,
         )
         return {
@@ -604,6 +772,8 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             "policy_val": len(val_rows),
             "theorem_classes": len(theorem_files),
             "templates": len(templates),
+            "real_th_train": len(real_th_train),
+            "real_th_val": len(real_th_val),
             "grpo_steps": len(grpo_samples),
         }
 
@@ -638,6 +808,11 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                 p.requires_grad_(False)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=float(args.lr), weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer,
+        T_max=max(1, int(args.epochs)),
+        eta_min=float(args.lr) * 0.05,
+    )
     scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -645,10 +820,11 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
     hint_strength = max(0.0, min(1.0, float(args.hint_strength)))
     bsz = max(1, int(args.batch_size))
     th_bsz = max(2, bsz // 2)
+    best_val_score = float("inf")
     best_val_loss = float("inf")
     history: list[dict[str, Any]] = []
 
-    PolicyValueDataset, TheoremObbDataset = _build_datasets()
+    PolicyValueDataset, TheoremObbDataset, FixedTheoremValDataset = _build_datasets()
     dl_kwargs: dict[str, Any] = {
         "num_workers": eff_workers,
         "pin_memory": pin_mem,
@@ -683,9 +859,10 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
 
     n_policy_batches = len(train_loader) if train_loader is not None else 0
     n_batches_per_epoch = max(1, n_policy_batches) if train_loader is not None else max(1, int(args.theorem_steps_per_epoch))
+    has_th_sources = bool(templates or real_th_train or fb_pos)
     expected_th_batches = (
         max(1, int(math.ceil(n_batches_per_epoch * float(args.theorem_mix_ratio))))
-        if (templates and model.cls_head is not None and float(args.theorem_mix_ratio) > 0.0)
+        if (has_th_sources and model.cls_head is not None and float(args.theorem_mix_ratio) > 0.0)
         else 0
     )
 
@@ -694,8 +871,9 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
         th_ds = TheoremObbDataset(
             templates,
             template_paths,
+            real_th_train,
             fb_pos,
-            fb_hn,
+            all_train_hn,
             num_classes=len(theorem_files),
             img_size=img_size,
             grid_size=64,
@@ -703,6 +881,19 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             base_seed=int(args.seed) + 997,
         )
         th_loader = DataLoader(th_ds, batch_size=th_bsz, shuffle=False, **dl_kwargs)
+
+    th_val_loader: Any = None
+    if model.cls_head is not None and (real_th_val or real_hn_val):
+        val_th_rng = random.Random(int(args.seed) + 2027)
+        val_pos_sub = real_th_val if len(real_th_val) <= 240 else val_th_rng.sample(real_th_val, 240)
+        val_neg_sub = real_hn_val if len(real_hn_val) <= 120 else val_th_rng.sample(real_hn_val, 120)
+        th_val_ds = FixedTheoremValDataset(
+            val_pos_sub + val_neg_sub,
+            num_classes=len(theorem_files),
+            img_size=img_size,
+            grid_size=64,
+        )
+        th_val_loader = DataLoader(th_val_ds, batch_size=th_bsz, shuffle=False, num_workers=0, pin_memory=pin_mem)
 
     amp_ctx = (lambda: torch.amp.autocast("cuda", dtype=torch.float16)) if device.type == "cuda" else contextlib.nullcontext
     log_interval_sec = float(getattr(args, "log_interval_sec", 60.0))
@@ -829,13 +1020,16 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                     )
                     last_log_t = now_t
 
-        # 検証損失（Policy + Value、並列 DataLoader）
+        # 検証損失（Policy + Value + クリック命中率 + 定理 OBB 検出評価）
         val_loss = ep_pol / max(1, steps)
         val_brier = 0.0
+        val_hit = 0.0
         if val_loader is not None:
             model.eval()
             v_tot = 0.0
             v_brier = 0.0
+            v_hits = 0
+            v_hit_n = 0
             v_n = 0
             with torch.inference_mode(), amp_ctx():
                 for bx, bmap, bmask, bval in val_loader:
@@ -857,17 +1051,83 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                     v_tot += float(l_pv.item()) * n_cur
                     v_brier += float(((v_pred - bval) ** 2).sum().item())
                     v_n += n_cur
+
+                    # クリック命中率（予測ピーク位置のターゲット強度が最大値の 25% 以上なら命中）
+                    if bool(bmask.any()):
+                        p_flat = out["policy_logits"].float()[bmask].flatten(1)
+                        t_flat = bmap.float()[bmask].flatten(1)
+                        pred_idx = p_flat.argmax(dim=1, keepdim=True)
+                        pred_t = t_flat.gather(1, pred_idx).squeeze(1)
+                        max_t = t_flat.max(dim=1).values.clamp(min=1e-6)
+                        v_hits += int((pred_t >= 0.25 * max_t).sum().item())
+                        v_hit_n += int(p_flat.shape[0])
             val_loss = v_tot / max(1, v_n)
             val_brier = v_brier / max(1, v_n)
+            val_hit = v_hits / max(1, v_hit_n)
+
+        val_th_loss = 0.0
+        val_th_pos_p = 0.0
+        val_th_neg_fp = 0.0
+        val_th_n = 0
+        if th_val_loader is not None:
+            model.eval()
+            th_loss_sum = 0.0
+            pos_p_sum = 0.0
+            pos_p_n = 0
+            neg_fp_sum = 0
+            neg_fp_n = 0
+            with torch.inference_mode(), amp_ctx():
+                for th_x, cls_t, wh_t, off_t, ang_t, flip_t, pos_m in th_val_loader:
+                    th_x = th_x.to(device, non_blocking=pin_mem)
+                    th_tgts = {
+                        "cls_tgt": cls_t.to(device, non_blocking=pin_mem),
+                        "wh_tgt": wh_t.to(device, non_blocking=pin_mem),
+                        "off_tgt": off_t.to(device, non_blocking=pin_mem),
+                        "ang_tgt": ang_t.to(device, non_blocking=pin_mem),
+                        "flip_tgt": flip_t.to(device, non_blocking=pin_mem),
+                        "pos_mask": pos_m.to(device, non_blocking=pin_mem),
+                    }
+                    th_out = model(th_x, compute_theorem=True)
+                    l_th_v = compute_theorem_detection_loss(th_out["theorem_preds"], th_tgts)
+                    nb = int(th_x.shape[0])
+                    th_loss_sum += float(l_th_v.item()) * nb
+                    val_th_n += nb
+
+                    probs = torch.sigmoid(th_out["theorem_preds"]["cls_logits"].float())
+                    pooled = F.max_pool2d(probs, kernel_size=3, stride=1, padding=1)
+                    cls_tgt_d = th_tgts["cls_tgt"]
+                    for bi in range(nb):
+                        peak_coords = torch.nonzero(cls_tgt_d[bi] == 1.0, as_tuple=False)
+                        if peak_coords.numel() > 0:
+                            cid_i = int(peak_coords[0, 0].item())
+                            gy_i = int(peak_coords[0, 1].item())
+                            gx_i = int(peak_coords[0, 2].item())
+                            pos_p_sum += float(pooled[bi, cid_i, gy_i, gx_i].item())
+                            pos_p_n += 1
+                        else:
+                            if float(probs[bi].max().item()) >= 0.35:
+                                neg_fp_sum += 1
+                            neg_fp_n += 1
+            val_th_loss = th_loss_sum / max(1, val_th_n)
+            val_th_pos_p = pos_p_sum / max(1, pos_p_n)
+            val_th_neg_fp = neg_fp_sum / max(1, neg_fp_n)
+
+        cur_lr = float(optimizer.param_groups[0]["lr"])
+        scheduler.step()
 
         row_log = {
             "epoch": epoch,
+            "lr": round(cur_lr, 6),
             "train_policy_loss": round(ep_pol / max(1, steps), 4),
             "train_value_loss": round(ep_val / max(1, steps), 4),
             "train_theorem_loss": round(ep_th / max(1, steps), 4),
             "train_grpo_loss": round(ep_grpo / max(1, steps), 4),
             "val_loss": round(val_loss, 4),
+            "val_hit": round(val_hit, 4),
             "val_brier": round(val_brier, 4),
+            "val_th_loss": round(val_th_loss, 4),
+            "val_th_pos_p": round(val_th_pos_p, 4),
+            "val_th_neg_fp": round(val_th_neg_fp, 4),
             "elapsed_sec": round(time.perf_counter() - t0, 2),
         }
         history.append(row_log)
@@ -882,11 +1142,17 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             "has_value_head": True,
             "epoch": epoch,
             "val_loss": val_loss,
+            "val_hit": val_hit,
             "val_brier": val_brier,
+            "val_th_loss": val_th_loss,
+            "val_th_pos_p": val_th_pos_p,
+            "val_th_neg_fp": val_th_neg_fp,
             "model_state": model.state_dict(),
         }
         torch.save(ckpt_payload, out_dir / "last.pt")
-        if val_loss <= best_val_loss:
+        val_score = val_loss + (0.25 * val_th_loss if val_th_n > 0 else 0.0)
+        if val_score <= best_val_score:
+            best_val_score = val_score
             best_val_loss = val_loss
             torch.save(ckpt_payload, out_dir / "best.pt")
 

@@ -685,14 +685,18 @@ def run_mcts_episode(
         # 1. 定理適用候補（通常モードかつ自動定理検出 / oracle 時）
         if node.snap.mode == "normal" and (auto_theorem_detect or oracle_theorem_detect):
             th_cands = (
-                policy.detect_theorems(
-                    node.snap,
-                    env,
-                    threshold=auto_detect_threshold if auto_theorem_detect else detector_threshold,
-                    top_k=detector_top_k,
+                oracle_cands
+                if oracle_theorem_detect
+                else (
+                    policy.detect_theorems(
+                        node.snap,
+                        env,
+                        threshold=auto_detect_threshold if auto_theorem_detect else detector_threshold,
+                        top_k=detector_top_k,
+                    )
+                    if policy.detector is not None
+                    else []
                 )
-                if policy.detector is not None
-                else oracle_cands
             )
             for rank_i, tc in enumerate(th_cands[: max(1, mcts_theorem_top_m)]):
                 cands.append(
@@ -777,9 +781,13 @@ def run_mcts_episode(
         # 定理適用アイコンをクリックして定理検出要求が返った場合は自動接続する
         if res.get("requestTheoremDetect", False):
             th_cands = (
-                policy.detect_theorems(snap, env, threshold=detector_threshold, top_k=detector_top_k)
-                if policy.detector is not None
-                else oracle_cands
+                oracle_cands
+                if oracle_theorem_detect
+                else (
+                    policy.detect_theorems(snap, env, threshold=detector_threshold, top_k=detector_top_k)
+                    if policy.detector is not None
+                    else []
+                )
             )
             snap, _ = env.step_theorem_candidates(th_cands, disable_on_empty=True)
 

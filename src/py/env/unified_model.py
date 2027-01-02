@@ -144,6 +144,8 @@ def build_unified_model_class() -> Any:
 
             if self.num_theorem_classes > 0:
                 self.cls_head = make_det_head(self.num_theorem_classes)
+                # CenterNet 標準の事前確率バイアス初期化（初期 sigmoid ≈ 0.1）で負例過多による潰れを防ぐ
+                nn.init.constant_(self.cls_head[-1].bias, -2.19)
                 self.wh_head = make_det_head(2)
                 self.off_head = make_det_head(2)
                 self.angle_head = make_det_head(2)
