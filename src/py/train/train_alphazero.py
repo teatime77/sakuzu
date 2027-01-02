@@ -45,6 +45,7 @@ Phase R4-3 + 高速化:
     --kl-beta <float>            KL-GRPO の KL 正則化係数（既定: 0.04）
     --clip-eps <float>           KL-GRPO の方策比クリッピング幅（既定: 0.2）
     --seed <int>                 乱数シード（既定: 42）
+    --log-interval-sec <sec>     エポック途中の進捗ログ出力間隔（秒、既定: 60.0。0 で無効）
     --dry-run                    データ件数・クラス数のみ確認して終了する
 
 出力ファイルフォーマット:
@@ -704,9 +705,11 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
         th_loader = DataLoader(th_ds, batch_size=th_bsz, shuffle=False, **dl_kwargs)
 
     amp_ctx = (lambda: torch.amp.autocast("cuda", dtype=torch.float16)) if device.type == "cuda" else contextlib.nullcontext
+    log_interval_sec = float(getattr(args, "log_interval_sec", 60.0))
 
     for epoch in range(1, int(args.epochs) + 1):
         t0 = time.perf_counter()
+        last_log_t = t0
         model.train()
         ep_pol = 0.0
         ep_val = 0.0
@@ -812,6 +815,20 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
                 scaler.update()
             steps += 1
 
+            if log_interval_sec > 0.0 and steps < n_batches_per_epoch:
+                now_t = time.perf_counter()
+                if now_t - last_log_t >= log_interval_sec:
+                    elapsed_ep = now_t - t0
+                    pct = 100.0 * steps / max(1, n_batches_per_epoch)
+                    eta_sec = elapsed_ep * (n_batches_per_epoch - steps) / max(1, steps)
+                    print(
+                        f"  [epoch {epoch}/{args.epochs}] step {steps}/{n_batches_per_epoch} ({pct:5.1f}%) "
+                        f"| pol={ep_pol / steps:.4f} val={ep_val / steps:.4f} th={ep_th / steps:.4f} "
+                        f"| elapsed={elapsed_ep / 60.0:.1f}m eta={eta_sec / 60.0:.1f}m",
+                        flush=True,
+                    )
+                    last_log_t = now_t
+
         # 検証損失（Policy + Value、並列 DataLoader）
         val_loss = ep_pol / max(1, steps)
         val_brier = 0.0
@@ -873,6 +890,15 @@ def train_alphazero(args: argparse.Namespace) -> dict[str, Any]:
             best_val_loss = val_loss
             torch.save(ckpt_payload, out_dir / "best.pt")
 
+        # 途中切断時も学習曲線を残せるよう毎エポック train_summary.json を更新する
+        summary = {
+            "arch": "UnifiedAlphaZeroNet",
+            "best_val_loss": round(best_val_loss, 4),
+            "theorem_classes": len(theorem_files),
+            "history": history,
+        }
+        (out_dir / "train_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+
     summary = {
         "arch": "UnifiedAlphaZeroNet",
         "best_val_loss": round(best_val_loss, 4),
@@ -922,6 +948,7 @@ def main() -> None:
     parser.add_argument("--kl-beta", type=float, default=0.04)
     parser.add_argument("--clip-eps", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--log-interval-sec", type=float, default=60.0, help="エポック途中の進捗ログ出力間隔（秒、0 で無効）")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

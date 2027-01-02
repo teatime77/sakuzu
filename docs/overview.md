@@ -583,25 +583,28 @@ python3 src/py/train/train_alphazero.py \
     --epochs 20 --batch-size 12 --num-workers 4 --lr 1e-4
 ```
 
-##### ローカル生成 ⇔ Colab Pro GPU 学習の分業手順
-数万個の小ファイル（PNG / `.f16z`）を Google Drive マウント（FUSE）上で直接読むと極端に遅くなるため、以下の無圧縮 `tar` 経由手順を推奨します：
+##### ローカル生成 ⇔ Colab Pro GPU 学習の分業手順（統合ノートブック [`src/py/train/colab_pipeline.ipynb`](../src/py/train/colab_pipeline.ipynb)）
+数万個の小ファイル（PNG / `.f16z`）を Google Drive マウント（FUSE）上で直接読むと極端に遅くなるため、無圧縮 `tar` で 1 ファイルに固めて Drive へ配置し、統合ノートブック [`src/py/train/colab_pipeline.ipynb`](../src/py/train/colab_pipeline.ipynb) で `/content/sakuzu`（ローカル SSD）へ展開して実行します（Step 3・Step 4・Step 5 を 1 本で実行でき、全ステップの途中経過をリアルタイム表示します）。
 1. **ローカルで梱包**：
    ```bash
-   tar -cf work/colab_bundle.tar \
-       src/py public/drawings \
+   # Step 3（学習）のみの場合
+   tar --exclude='__pycache__' --exclude='*.pyc' -cf work/colab_bundle.tar \
+       src/__init__.py src/py public/drawings \
        work/theorem_dag.json work/theorem_templates work/dataset_workspace
+
+   # Step 4 / Step 5（MCTS 評価・自己学習）も Colab で実行する場合（フルバンドル）
+   tar --exclude='__pycache__' --exclude='*.pyc' -cf work/colab_bundle.tar \
+       package.json package-lock.json tsconfig.json \
+       src/__init__.py src/py src/ts src/mjs \
+       public/drawings public/exercises \
+       work/theorem_dag.json work/theorem_templates work/dataset_workspace work/backplay_traces
    ```
 2. **Google Drive へ配置**：`work/colab_bundle.tar` を `MyDrive/sakuzu/colab_bundle.tar` にアップロード。
-3. **Colab Pro（L4 / A100）で `/content`（ローカル SSD）へ展開して学習**：
-   ```bash
-   mkdir -p /content/sakuzu
-   tar -xf /content/drive/MyDrive/sakuzu/colab_bundle.tar -C /content/sakuzu
-   cd /content/sakuzu
-   python3 src/py/train/train_alphazero.py \
-       --output-dir /content/drive/MyDrive/sakuzu/checkpoints/unified \
-       --epochs 60 --batch-size 16 --num-workers 4
-   ```
-   読み込みは `/content`（高速 SSD）、保存先（`--output-dir`）だけ Drive に向けることで、I/O 律速を避けつつセッション切断時も `best.pt` / `last.pt` を安全に保持できます。
+3. **Colab Pro（L4 / A100）で [`src/py/train/colab_pipeline.ipynb`](../src/py/train/colab_pipeline.ipynb) を実行**：
+   - セル 1〜2（共通）：GPU 自動チューニング・Drive マウント・`/content/sakuzu` 展開・`--dry-run` 確認。
+   - セル 3（Step 4/5 のみ）：Node.js 22＋`npm ci` セットアップ（Step 3 のみ時はスキップ）。
+   - セル 4〜6：必要な Step を実行（既定 60 秒おきにエポック内ステップ％・損失・ETA をリアルタイム表示し、保存先のみ Drive へ毎エポック永続化）。
+   - セル 7〜8：学習曲線グラフ表示・`AUTO_UNASSIGN=True` 時の完了後自動解放。
 4. **ローカルへ回収**：学習完了後、`best.pt` と [`work/checkpoints/unified/train_summary.json`](../work/checkpoints/unified/train_summary.json) をローカルの `work/checkpoints/unified/` へ配置して Step 4 へ進みます。
 
 ---
@@ -892,6 +895,7 @@ sakuzu/
 | | [`distill_trajectories.py`](../src/py/train/distill_trajectories.py) | 探索成功軌跡の依存グラフ逆探索剪定＋多峰性 MCTS ターゲット蒸留 |
 | | [`run_self_learning.py`](../src/py/train/run_self_learning.py) | PLR × Discounted EXP3 による自動カリキュラム自己学習オーケストレーター |
 | | [`teacher_rl.py`](../src/py/train/teacher_rl.py) | PAIRED / Asymmetric Self-Play 方式の教師 RL 問題生成器（GRPO 更新） |
+| | [`colab_pipeline.ipynb`](../src/py/train/colab_pipeline.ipynb) | Colab Pro GPU 用統合ノートブック（Step 3 学習・Step 4 評価/蒸留・Step 5 自己学習・リアルタイム進捗表示・グラフ可視化） |
 
 ---
 
