@@ -1,39 +1,57 @@
 # sakuzu
 
-uroaの平面作図機能を独立したViteアプリとしてコピーしたものです。
+数式や図形名を使わずに、基本作図・幾何拘束・公理／定理適用・疑似数式カード・場合分けによって初等平面幾何の作図と証明を行う Web アプリケーション、および非言語・純粋視覚による AI 自動証明パイプラインです。
 
-```powershell
+詳しい機能一覧・拡張予定・操作方法（Web UI / AI CLI）・アイコンおよびモジュール構成は **[docs/overview.md](docs/overview.md)** を参照してください。
+
+## 主な特徴
+
+- **最小公理カーネル（JSON `version: 4`）**：公理 10 件（`public/drawings/00_axioms/`）＋定理 36 件（`public/drawings/`）＋演習問題 290 件（`public/exercises/`）を英語 `snake_case` パスで収録。循環証明ゼロ（DAG 検証済み）。
+- **インタラクティブ Web UI**：17 種の作図・拘束・疑似数式・代数導出・場合分けツール、定理ポップアップ適用、操作履歴再生、日英多言語 UI（`public/i18n/locales/`）、2 コース全 12 レッスンのチュートリアル（`public/tutorials/`）。
+- **非言語・純粋視覚 AI 自動証明**：512×512 完全マルコフ統合画面（18 ツール構成）、Chromium レスの Node Skia 常駐ワーカー（`@napi-rs/canvas`）、共有バックボーン 3 ヘッド統合モデル `UnifiedAlphaZeroNet`、統一 PUCT MCTS、PLR × EXP3 自己学習ループ、PAIRED 教師 RL 問題生成。
+
+## クイックスタート
+
+```bash
 npm install
 npm run dev
 ```
 
-表示されたURLを開くと`plane/index.html?mode=edit`へ進み、最初に教材の関連図を表示します。教材をクリックするとその教材を再生します。「全教材を再生」「全教材を早送り」でJSONの並び順に連続再生し、「停止」で次の教材への進行も止めます。「教材グラフへ戻る」で再生を止めて関連図へ戻れます。
+ブラウザで表示された URL を開くと作図画面が起動します（`?mode=tutorial` でチュートリアル付き起動、`?text_lang=jpn` / `eng` で表示言語指定）。
 
-「作図画面へ」では従来の作図、属性編集、Save、Open JSON、Play、Fast forward、Stopを利用できます。作図画面・教材グラフ・教材再生バーの音声（volume.png）と字幕（subtitle.png）のボタンから、それぞれ12言語を選択できます。選択はCookieに保存し、次回も使用します。未選択時は日本語が初期値です。`text_lang=eng&voice_lang=eng`などをURLへ指定すると保存値より優先します。画像・翻訳・KaTeXのCSSとフォント・Vizはローカルに配信し、CDNやuroaのサーバーへ依存しません。
+## 主なコマンド
 
-教材本文は`public/movie/all-kyozai.json`です。このJSONには元のグラフ・セクション・サムネイルが含まれないため、教材名をノードとして表示し、記録された理由の選択と`plane`の既存の対応表から参照の矢印を作ります。各教材の再生完了後、その教材への矢印を実際に使った理由で更新します。矢印は数学的な証明済み状態を表しません。教材・関連図のクラウド読書きや認証は含みません。
+```bash
+# 静的チェック・ビルド・API ドキュメント生成
+npm run typecheck             # TypeScript 型チェック
+npm run check:cycles          # 実行時 import/export の循環依存チェック
+npm run build                 # 型チェック + dist/ 本番ビルド
+npm run preview               # dist/ プレビュー起動
+npm run docs                  # Doxygen コメントから work/docs/index.html を生成
 
-```powershell
-npm run build
-npm run preview
+# 定理依存 DAG・目標達成の一括検証
+node src/mjs/verify_theorem_dag.mjs \
+    --drawings-dir public/drawings \
+    --exercises-dir public/exercises \
+    --check-goals \
+    --export-dag work/theorem_dag.json
 ```
 
-`dist/`が静的配信用の成果物です。独立起動と画面接続は`app/main.ts`、ローカル教材とグラフは`app/lessons.ts`、再生の排他と停止は`app/playback-control.ts`が担当します。クラウド教材管理・認証・他アプリの起動は含みません。
+AI データ生成・学習・MCTS 評価・自己学習の具体的なコマンドは [docs/overview.md](docs/overview.md#52-ai-自動証明パイプラインcli) を参照してください。
 
-作図の関数・状態は機能ごとに配置しています。推論の判定・生成は`plane/ts/deduction/`の対応するファイル、座標計算は`geometry_math.ts`、属性編集は`property.ts`、履歴表示は`shape_history.ts`、再生制御と再生時の表示は`playback.ts`、操作記録の入力・読込・保存は`operation.ts`にあります。再生・属性・文字表示・ツールは、本体と、下位のクラスからも使う状態・接続・補助処理の`*_context.ts`にまとめています。`bootstrap.ts`の`initializePlaneServices()`で文字表示・属性画面・ツール・関係検索を接続してから、`Plane`を生成します。作図内部のimportは機能のファイルを直接参照し、`index.ts`はアプリ向けの公開APIをまとめます。配置と依存関係は[plane/docs/modules.md](plane/docs/modules.md)を参照してください。
+## ディレクトリ概要
 
-`npm run check:cycles`は、型だけの依存を除いた実行時のimport/exportを解析し、`plane/ts`が関わる循環参照を確認します。`npm run check:cycles -- .`ではプロジェクト全体を対象にします。これはソースの依存解析であり、画面や教材再生の動作確認ではありません。
+| パス | 内容 |
+|---|---|
+| `src/ts/` | 作図・幾何推論・定理照合・UI・チュートリアル・AI ワークスペース本体（TypeScript 64 ファイル） |
+| `src/mjs/` | Node Skia 常駐ワーカー・教師 RL ワーカー・DAG 検証・循環検査・ドキュメント生成（6 ファイル） |
+| `src/py/` | AI データ生成・環境アダプタ・`UnifiedAlphaZeroNet`・学習／MCTS 評価／自己学習（13 ファイル） |
+| `public/drawings/` | 公理 10 件＋定理 36 件（AI 学習・DAG 検証対象） |
+| `public/exercises/` | 演習問題 290 件（AI 学習・評価対象） |
+| `public/tutorials/` | チュートリアル 12 レッスン（AI 学習対象外） |
+| `public/i18n/` | UI 多言語辞書（`locales/eng.json`, `locales/jpn.json`）等（AI 学習対象外） |
+| `docs/overview.md` | 総合ドキュメント（機能・拡張予定・操作方法・アイコン／モジュール説明） |
 
-作図ごとの状態は`Env`に保持します。複数画面を組み込む場合は、それぞれ`new Env()`、`new Plane(env)`、`initPlane(env, plane, root)`で生成し、一つのLayout内へ配置します。図形ID・幾何関係・ツール・編集・再生状態はEnvごとに独立し、キーボードは選択中の画面へ送ります。既存の起動画面は一つのEnvを使います。複数画面の組込例とAPIは[plane/docs/modules.md](plane/docs/modules.md)にあります。閉じるときは`env.dispose()`を呼びます。
+## 開発規約
 
-既存の作図・推論・操作記録の制限も引き継ぎます。Open JSONは操作オブジェクト形式version 3以降を対象とし、すべての画面編集を保存・再現できるという意味ではありません。
-
-中点、点から線への垂線と垂足、二円の共通接線、点から円への接線、角の二等分線の専用作図機能は、今後定理として対応するため削除しました。中点・二等分線からの専用の等長・等角生成も削除しています。これらの旧ツールや理由を含む操作記録は再生できません。既存の教材JSONは元の記録として保持しています。線上の点を通る垂線、垂直制約、交点計算などで使う射影計算は引き続き利用します。
-
-対頂角・平行線の角・平行四辺形の対角・二等辺三角形の底角からの等角生成と、平行線間・平行四辺形の対辺・対角線の二等分からの等長生成も、定理としての対応へ移すため削除しました。平行の推論、仮定、命題の専用機能も削除しています。これらの理由・ツールを含む旧操作記録も再生できません。平行線の作図、等長・等角・平行の制約は残しています。
-
-平行四辺形・ひし形・二等辺三角形の分類と、その専用の理由・関係管理・分類ツールも削除しました。これらの分類を含む旧操作記録は再生できません。三角形の作図、合同・相似、図形から得る式は残しています。
-
-理由を選んで式変形結果を作る専用ツールも削除しました。専用の項指定（`term`）・文字入力（`text`）を含む旧操作記録は読み込めません。図形から得る式の表示・簡約と、数式の短押し・長押しによる選択、左右キーでの並べ替え・移項は引き続き利用します。
-
-初回コピーの範囲と照合結果は[COPY_REPORT.md](COPY_REPORT.md)、当時の宣言のハッシュは[copy-manifest.json](copy-manifest.json)を参照してください。もとの仕様資料は`plane/docs/`にあります。
+コードの作成・修正時は [AGENTS.md](AGENTS.md) および [CODING_RULES.md](CODING_RULES.md) に従い、TypeScript を変更した場合は `npm run typecheck` と `npm run check:cycles` を実行してください。
